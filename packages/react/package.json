@@ -1,0 +1,103 @@
+{
+  "name": "@copypaste/react",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/react"
+  },
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "imports": {
+    "#/shared/*": "./src/shared/*/index.ts",
+    "#/entities/*": "./src/entities/*/index.ts",
+    "#/pages/*": "./src/pages/*/index.ts",
+    "#/app/*": "./src/app/*/index.ts"
+  },
+  "exports": {
+    "./app/layout": "./src/app/layout/index.ts",
+    "./app/theme": "./src/app/theme/index.ts",
+    "./shared/api": "./src/shared/api/index.ts",
+    "./shared/config": "./src/shared/config/index.ts",
+    "./shared/crypto": "./src/shared/crypto/index.ts",
+    "./shared/i18n": "./src/shared/i18n/index.ts",
+    "./shared/lib": "./src/shared/lib/index.ts",
+    "./shared/navigation": "./src/shared/navigation/index.ts",
+    "./shared/telemetry": "./src/shared/telemetry/index.ts",
+    "./shared/ui": "./src/shared/ui/index.ts",
+    "./pages/clip": "./src/pages/clip/index.ts",
+    "./pages/error": "./src/pages/error/index.ts",
+    "./pages/home": "./src/pages/home/index.ts",
+    "./pages/not-found": "./src/pages/not-found/index.ts",
+    "./locales": "./src/shared/i18n/locale.ts",
+    "./styles.css": "./styles.css",
+    "./realtime-clients": "./src/shared/realtime/realtime-clients.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "lint:fsd": "steiger ./src --config ./steiger.config.mts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm lint:fsd && pnpm typecheck && pnpm test:coverage"
+  },
+  "peerDependencies": {
+    "@ark-ui/react": "^5.40.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.0",
+    "react": "^19.2",
+    "react-dom": "^19.2",
+    "yjs": "^13.6.33"
+  },
+  "dependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@copypaste/client": "workspace:*",
+    "@copypaste/core": "workspace:*",
+    "@copypaste/crdt": "workspace:*",
+    "@copypaste/crypto": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/ui": "workspace:*",
+    "@lezer/markdown": "catalog:",
+    "@lynstack/class-recipe": "catalog:",
+    "diff": "catalog:",
+    "valibot": "catalog:",
+    "y-codemirror.next": "catalog:"
+  },
+  "devDependencies": {
+    "@ark-ui/react": "5.40.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.0",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@feature-sliced/steiger-plugin": "^0.8.2",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "steiger": "^0.10.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yjs": "13.6.33"
+  }
+}

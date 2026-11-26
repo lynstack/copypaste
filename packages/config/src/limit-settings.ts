@@ -1,0 +1,144 @@
+import {
+  DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
+  DEFAULT_FILE_STORAGE_LIMIT_BYTES,
+  DEFAULT_SITE_LIMITS,
+  fixedDefaultLifetime,
+  lifetimesProblems,
+  offersLifetime,
+  parseLifetime,
+  SITE_LIMIT_BOUNDS,
+  withinBounds,
+  type Lifetime,
+  type SiteLimits,
+} from "@copypaste/core/limits";
+import { LoggableError } from "@copypaste/logger/exception";
+import * as v from "valibot";
+import { optional, readSettings, type Rule } from "./read-settings.ts";
+import type { Source } from "./source.ts";
+
+/** Where the limits an operator sets come from: each unset takes `DEFAULT_SITE_LIMITS`'. */
+export type LimitSources = {
+  /** A clip's text, in KB (1024 bytes). */
+  maxTextKb: Source;
+  /** One file, in MB (1024 × 1024 bytes). */
+  maxFileMb: Source;
+  maxFiles: Source;
+  /** The lifetimes offered, by name and comma-separated: "15m,1h,1d,7d,in-use". */
+  lifetimes: Source;
+  /** One of the lifetimes, by name; unset, the default's when offered, else the shortest. */
+  defaultLifetime: Source;
+  keptWhileUsedDays: Source;
+  fileLifetimeDays: Source;
+  maxLiveDevices: Source;
+  /** The database's size limit, in MB as hosts count them (1,000,000 bytes). */
+  databaseSizeMb: Source;
+  /** What the site's files may hold together, in MB as stores count them (1,000,000 bytes). */
+  fileStorageMb: Source;
+};
+
+const KB = 1024;
+const MB = 1024 * KB;
+
+/** A whole number of `unit` bytes (or of a count, `unit` 1) within `SITE_LIMIT_BOUNDS[key]`. */
+const bounded = (key: keyof typeof SITE_LIMIT_BOUNDS, unit = 1): Rule<number> => {
+  const { min, max } = SITE_LIMIT_BOUNDS[key];
+  return v.pipe(
+    v.string(),
+    v.transform((text) => (/^\d+$/.test(text) ? Number(text) * unit : Number.NaN)),
+    v.check(
+      (value) => withinBounds(key, value),
+      `must be a whole number from ${min / unit} to ${max / unit}`,
+    ),
+  );
+};
+
+const LIFETIME_EXAMPLE = "15m, 1h, 7d or in-use";
+
+/** A lifetime, boxed: "in-use" is null, which a setting unset reads as too. */
+const OneLifetime: Rule<{ lifetime: Lifetime }> = v.pipe(
+  v.string(),
+  v.rawTransform(({ dataset, addIssue, NEVER }) => {
+    const lifetime = parseLifetime(dataset.value);
+    if (lifetime !== undefined) return { lifetime };
+    addIssue({ message: `must be a lifetime such as ${LIFETIME_EXAMPLE}` });
+    return NEVER;
+  }),
+);
+
+const Lifetimes: Rule<Lifetime[]> = v.pipe(
+  v.string(),
+  v.rawTransform(({ dataset, addIssue, NEVER }) => {
+    const read = dataset.value.split(",").map((name) => parseLifetime(name.trim()));
+    const lifetimes = read.filter((lifetime) => lifetime !== undefined);
+    if (lifetimes.length < read.length) {
+      addIssue({ message: `must list lifetimes such as ${LIFETIME_EXAMPLE}, comma-separated` });
+      return NEVER;
+    }
+    const problems = lifetimesProblems(lifetimes);
+    for (const message of problems) addIssue({ message });
+    return problems.length > 0 ? NEVER : lifetimes;
+  }),
+);
+
+/** A size in whole MB as hosts count them (1,000,000 bytes), 1 or more, as bytes. */
+const WholeMb: Rule<number> = v.pipe(
+  v.string(),
+  v.regex(/^[1-9]\d*$/, "must be a whole number of MB, 1 or more"),
+  v.transform((text) => Number(text) * 1_000_000),
+);
+
+/** A site's default lifetime when its operator lists lifetimes and names no default. */
+const implicitDefault = (offered: SiteLimits): Lifetime =>
+  offersLifetime(offered, DEFAULT_SITE_LIMITS.defaultLifetime)
+    ? DEFAULT_SITE_LIMITS.defaultLifetime
+    : fixedDefaultLifetime(offered);
+
+const nameOf = (source: Source, key: string) => source.read().label ?? key;
+
+/**
+ * The limits the operator sets, each unset taking `DEFAULT_SITE_LIMITS`'; throws a
+ * `LoggableError`, naming each variable, for one malformed or out of its bounds, or a default
+ * lifetime not offered.
+ */
+export function readSiteLimits(sources: LimitSources): SiteLimits {
+  const set = readSettings({
+    maxTextBytes: optional(sources.maxTextKb, bounded("maxTextBytes", KB)),
+    maxFileBytes: optional(sources.maxFileMb, bounded("maxFileBytes", MB)),
+    maxFiles: optional(sources.maxFiles, bounded("maxFiles")),
+    lifetimes: optional(sources.lifetimes, Lifetimes),
+    defaultLifetime: optional(sources.defaultLifetime, OneLifetime),
+    keptWhileUsedDays: optional(sources.keptWhileUsedDays, bounded("keptWhileUsedDays")),
+    fileLifetimeDays: optional(sources.fileLifetimeDays, bounded("fileLifetimeDays")),
+    maxLiveDevices: optional(sources.maxLiveDevices, bounded("maxLiveDevices")),
+  });
+  const defaults = DEFAULT_SITE_LIMITS;
+  const lifetimes = set.lifetimes ?? defaults.lifetimes;
+  const offered = { ...defaults, lifetimes, defaultLifetime: null };
+  const defaultLifetime = set.defaultLifetime
+    ? set.defaultLifetime.lifetime
+    : implicitDefault(offered);
+  if (!offersLifetime(offered, defaultLifetime)) {
+    const lifetimesName = nameOf(sources.lifetimes, "lifetimes");
+    throw new LoggableError(
+      `${nameOf(sources.defaultLifetime, "defaultLifetime")} must be one of ${lifetimesName}`,
+    );
+  }
+  return {
+    maxTextBytes: set.maxTextBytes ?? defaults.maxTextBytes,
+    maxFileBytes: set.maxFileBytes ?? defaults.maxFileBytes,
+    maxFiles: set.maxFiles ?? defaults.maxFiles,
+    lifetimes,
+    defaultLifetime,
+    keptWhileUsedDays: set.keptWhileUsedDays ?? defaults.keptWhileUsedDays,
+    fileLifetimeDays: set.fileLifetimeDays ?? defaults.fileLifetimeDays,
+    maxLiveDevices: set.maxLiveDevices ?? defaults.maxLiveDevices,
+  };
+}
+
+/** The database's size limit the daily cleanup warns near, in bytes; unset, Supabase Free's. */
+export const readDatabaseSizeLimit = (source: Source): number =>
+  readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_DATABASE_SIZE_LIMIT_BYTES;
+
+/** What the site's files may hold together, in bytes; unset, `DEFAULT_FILE_STORAGE_LIMIT_BYTES`. */
+export const readFileStorageLimit = (source: Source): number =>
+  readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_FILE_STORAGE_LIMIT_BYTES;

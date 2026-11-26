@@ -1,0 +1,62 @@
+{
+  "name": "copypaste",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git"
+  },
+  "type": "module",
+  "scripts": {
+    "check": "turbo run check && pnpm knip && pnpm format:check",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "dev": "pnpm --filter host-next dev",
+    "generate:host": "node packages/create-copypaste/src/write-reference-host.mts apps/host-next",
+    "build": "turbo run build",
+    "start": "pnpm --filter host-next start",
+    "realtime": "pnpm --filter realtime-node start",
+    "docker:up": "NEXT_DEPLOYMENT_ID=$(git rev-parse --short HEAD) docker compose --file apps/host-next/compose.yml up --build --detach",
+    "lint": "turbo run lint",
+    "lint:fsd": "turbo run lint:fsd",
+    "knip": "knip --no-progress",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:watch": "turbo watch test",
+    "test:coverage": "turbo run test:coverage",
+    "test:mutation": "node tooling/mutation/mutate-changed.mts",
+    "test:e2e": "pnpm --recursive --workspace-concurrency=1 test:e2e",
+    "test:storage": "pnpm --filter host-next test:storage",
+    "test:db": "pnpm --filter @copypaste/db test:db",
+    "test:realtime-conformance": "pnpm --filter @copypaste/realtime-conformance test:external",
+    "db:migrate": "pnpm --filter host-next db:migrate",
+    "db:types": "node infra/docker/stack.mts types > packages/db/src/database.types.ts && prettier --write packages/db/src/database.types.ts && node infra/docker/stack.mts schema > packages/db/schema.sql",
+    "stack:up": "node infra/docker/stack.mts up",
+    "stack:down": "node infra/docker/stack.mts down",
+    "stack:env": "node infra/docker/stack.mts env",
+    "test:e2e:standalone": "E2E_STACK=standalone pnpm test:e2e",
+    "test:e2e:base-path": "COPYPASTE_BASE_PATH=/paste pnpm test:e2e",
+    "test:e2e:published": "E2E_HOST=published pnpm --filter host-next test:e2e",
+    "test:combinations": "pnpm --filter @copypaste/e2e combinations",
+    "cli": "pnpm --filter @lynstack/copypaste-cli start",
+    "selfhost:init": "node infra/docker/selfhost.mts init",
+    "selfhost:up": "node infra/docker/selfhost.mts up",
+    "selfhost:down": "node infra/docker/selfhost.mts down"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "knip": "^6.48.0",
+    "prettier": "^3.10.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "turbo": "2.11.13"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

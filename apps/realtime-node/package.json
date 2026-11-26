@@ -1,0 +1,49 @@
+{
+  "name": "realtime-node",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "apps/realtime-node"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.mts",
+    "build": "tsdown",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "dependencies": {
+    "@copypaste/config": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@opentelemetry/api": "catalog:",
+    "jose": "catalog:",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@copypaste/client": "workspace:*",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/realtime": "workspace:*",
+    "@copypaste/realtime-conformance": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/ws": "8.18.2",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "tsdown": "0.23.7",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

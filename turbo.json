@@ -1,0 +1,117 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "globalDependencies": [".nvmrc"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "env": ["NEXT_PUBLIC_*", "SITE_URL", "NEXT_DEPLOYMENT_ID", "VERCEL_*"],
+      "outputs": [".next/**", "!.next/cache/**", "!.next/standalone/**/.env*", "dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"]
+    },
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "lint:fsd": {},
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
+    "test": {
+      "dependsOn": ["^test"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/packages/*/*.md",
+        "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",
+        "$TURBO_ROOT$/tooling/*/*.md",
+        "$TURBO_ROOT$/infra/docker/*.md",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.github/actions/**",
+        "$TURBO_ROOT$/infra/docker/*.yml",
+        "$TURBO_ROOT$/infra/docker/*.mts",
+        "$TURBO_ROOT$/infra/docker/selfhost/**",
+        "$TURBO_ROOT$/infra/docker/supabase/**",
+        "$TURBO_ROOT$/apps/host-next/copypaste.config.ts",
+        "$TURBO_ROOT$/packages/create-copypaste/templates/framework/next/copypaste.config.ts",
+        "$TURBO_ROOT$/apps/host-next/.env.example",
+        "$TURBO_ROOT$/apps/realtime-node/realtime.config.ts",
+        "$TURBO_ROOT$/apps/realtime-node/Dockerfile",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/tooling/*/package.json",
+        "$TURBO_ROOT$/infra/docker/package.json",
+        "$TURBO_ROOT$/packages/copypaste/src/**"
+      ]
+    },
+    "test:coverage": {
+      "dependsOn": ["^test:coverage"],
+      "outputs": ["coverage/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/packages/*/*.md",
+        "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",
+        "$TURBO_ROOT$/tooling/*/*.md",
+        "$TURBO_ROOT$/infra/docker/*.md",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.github/actions/**",
+        "$TURBO_ROOT$/infra/docker/*.yml",
+        "$TURBO_ROOT$/infra/docker/*.mts",
+        "$TURBO_ROOT$/infra/docker/selfhost/**",
+        "$TURBO_ROOT$/infra/docker/supabase/**",
+        "$TURBO_ROOT$/apps/host-next/copypaste.config.ts",
+        "$TURBO_ROOT$/packages/create-copypaste/templates/framework/next/copypaste.config.ts",
+        "$TURBO_ROOT$/apps/host-next/.env.example",
+        "$TURBO_ROOT$/apps/realtime-node/realtime.config.ts",
+        "$TURBO_ROOT$/apps/realtime-node/Dockerfile",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/tooling/*/package.json",
+        "$TURBO_ROOT$/infra/docker/package.json",
+        "$TURBO_ROOT$/packages/copypaste/src/**"
+      ]
+    },
+    "check": {
+      "dependsOn": ["^check"],
+      "outputs": ["coverage/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/**",
+        "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/apps/*/*.md",
+        "$TURBO_ROOT$/packages/*/*.md",
+        "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",
+        "$TURBO_ROOT$/tooling/*/*.md",
+        "$TURBO_ROOT$/infra/docker/*.md",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/.dockerignore",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/.github/actions/**",
+        "$TURBO_ROOT$/infra/docker/*.yml",
+        "$TURBO_ROOT$/infra/docker/*.mts",
+        "$TURBO_ROOT$/infra/docker/selfhost/**",
+        "$TURBO_ROOT$/infra/docker/supabase/**",
+        "$TURBO_ROOT$/apps/host-next/copypaste.config.ts",
+        "$TURBO_ROOT$/packages/create-copypaste/templates/framework/next/copypaste.config.ts",
+        "$TURBO_ROOT$/apps/host-next/.env.example",
+        "$TURBO_ROOT$/apps/realtime-node/realtime.config.ts",
+        "$TURBO_ROOT$/apps/realtime-node/Dockerfile",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/tooling/*/package.json",
+        "$TURBO_ROOT$/infra/docker/package.json",
+        "$TURBO_ROOT$/packages/copypaste/src/**"
+      ]
+    }
+  }
+}

@@ -1,0 +1,59 @@
+# The one way into the self-hosted app (../selfhost.yml), a host name each. Caddy gets and renews
+# their certificates; on `localhost` names it signs them with a local authority of its own.
+
+# A path typed by hand can hold a clip's name, a file link's query is its signature, and the
+# headers carry the site's unlock cookie: no log line names them (AGENTS.md, "The clip name is
+# the secret").
+{
+	log default {
+		format filter {
+			request>uri delete
+			request>headers delete
+		}
+	}
+}
+
+# One access line per request, for diagnosing a failed save: its method, status, timing and
+# address, but neither its path and query nor any header, its own or the response's.
+(access_log) {
+	log {
+		format filter {
+			request>uri delete
+			request>headers delete
+			resp_headers delete
+		}
+	}
+}
+
+# Browsers come back over https only, so a later http:// visit never sends a clip's name in plain
+# text before the redirect. Not on localhost names, where it would hold every local dev server.
+(hsts) {
+	@public not host localhost *.localhost
+	header @public Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}
+
+{$SITE_HOST} {
+	import hsts
+	import access_log
+	reverse_proxy app:27100
+}
+
+# Websockets pass as they are. The app's server announces on the inside, at REALTIME_INTERNAL_URL,
+# so its endpoint (BROADCAST_PATH) is never reached from outside.
+{$REALTIME_HOST} {
+	import hsts
+	import access_log
+	respond /broadcast 404
+	reverse_proxy realtime:27101
+}
+
+# Links are signed for the store's own host, which its signature covers: it is sent as that, and
+# without the forwarded host, which SeaweedFS would check the signature against instead.
+{$FILES_HOST} {
+	import hsts
+	import access_log
+	reverse_proxy s3:8333 {
+		header_up Host s3:8333
+		header_up -X-Forwarded-Host
+	}
+}

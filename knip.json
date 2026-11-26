@@ -1,0 +1,31 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "apps/host-next": {
+      "entry": ["e2e/**/*.spec.ts", "e2e/*.mts", "playwright.config.ts", "scripts/*.mts"],
+      "playwright": false
+    },
+    "packages/db": {
+      "ignore": ["src/database.types.ts"]
+    },
+    "packages/react": {
+      "entry": ["steiger.config.mts"]
+    },
+    "packages/next": {
+      "ignoreDependencies": ["@babel/core"]
+    },
+    "packages/cli": {
+      "entry": ["e2e/**/*.spec.ts", "playwright.config.ts"],
+      "playwright": false
+    },
+    "packages/copypaste": {
+      "ignoreDependencies": [".*"]
+    },
+    "tooling/eslint-config": {
+      "ignore": ["lint-fixtures/**"]
+    },
+    "packages/create-copypaste": {
+      "ignore": ["templates/**"]
+    }
+  }
+}

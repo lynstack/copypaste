@@ -1,0 +1,34 @@
+import { shellConfig } from "@copypaste/host/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createHomeMetadata } from "./home-metadata";
+
+const language = vi.hoisted(() => ({ current: "en" }));
+vi.mock("next/root-params", () => ({ lang: async () => language.current }));
+
+afterEach(() => {
+  language.current = "en";
+});
+
+const generateMetadata = createHomeMetadata(shellConfig());
+
+describe("home page metadata", () => {
+  it("gives each language its own address and names every other one", async () => {
+    const languages = { en: "/", vi: "/?lang=vi", "x-default": "/" };
+    expect((await generateMetadata()).alternates).toEqual({ canonical: "/", languages });
+    language.current = "vi";
+    expect((await generateMetadata()).alternates).toEqual({ canonical: "/?lang=vi", languages });
+  });
+
+  it("names the home page below the path the app is mounted under", async () => {
+    const mounted = createHomeMetadata(shellConfig({ client: { basePath: "/paste" } }));
+    language.current = "vi";
+    expect((await mounted()).alternates).toEqual({
+      canonical: "/paste?lang=vi",
+      languages: { en: "/paste", vi: "/paste?lang=vi", "x-default": "/paste" },
+    });
+  });
+
+  it("leaves the title to the page, which follows a switch of language", async () => {
+    expect((await generateMetadata()).title).toBeNull();
+  });
+});

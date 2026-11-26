@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+/* The components' classes, for a host whose Tailwind builds this stylesheet. */
+@source "./src";
+
+/* `dark:` follows the theme the page shows, which the theme switch can set apart from the system. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tokens in shadcn/ui's structure (ui.shadcn.com/docs/theming), with tokens of our own added. */
+:root {
+  color-scheme: light;
+  --radius: 0.5rem;
+  --background: oklch(0.982 0.006 280);
+  --foreground: oklch(0.21 0.04 282);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.04 282);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.04 282);
+  --primary: oklch(0.46 0.2 282);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.952 0.012 280);
+  --secondary-foreground: oklch(0.21 0.04 282);
+  /* Also behind inline code and code blocks in formatted text. */
+  --muted: oklch(0.952 0.012 280);
+  --muted-foreground: oklch(0.51 0.035 282);
+  --accent: oklch(0.952 0.012 280);
+  --accent-foreground: oklch(0.21 0.04 282);
+  --destructive: oklch(0.52 0.2 25);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.91 0.014 280);
+  /* Borders that mark a control (inputs, buttons): at least 3:1 against surfaces (WCAG 1.4.11). */
+  --input: oklch(0.6 0.035 282);
+  --ring: oklch(0.46 0.2 282);
+  /* Colors telling people apart (an avatar's ring, a caret): 3:1 against background and card. */
+  --identity-1: oklch(0.55 0.17 262);
+  --identity-2: oklch(0.55 0.2 305);
+  --identity-3: oklch(0.6 0.15 55);
+  --identity-4: oklch(0.56 0.14 150);
+  --identity-5: oklch(0.57 0.2 355);
+}
+
+/* Set on the document by the host, from the reader's choice or the system. */
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.165 0.03 282);
+  --foreground: oklch(0.965 0.008 280);
+  --card: oklch(0.21 0.035 282);
+  --card-foreground: oklch(0.965 0.008 280);
+  --popover: oklch(0.21 0.035 282);
+  --popover-foreground: oklch(0.965 0.008 280);
+  --primary: oklch(0.75 0.13 285);
+  --primary-foreground: oklch(0.22 0.08 285);
+  --secondary: oklch(0.27 0.035 282);
+  --secondary-foreground: oklch(0.965 0.008 280);
+  --muted: oklch(0.27 0.035 282);
+  --muted-foreground: oklch(0.73 0.03 282);
+  --accent: oklch(0.27 0.035 282);
+  --accent-foreground: oklch(0.965 0.008 280);
+  --destructive: oklch(0.71 0.17 22);
+  --destructive-foreground: oklch(0.26 0.09 26);
+  --border: oklch(0.3 0.035 282);
+  --input: oklch(0.53 0.04 282);
+  --ring: oklch(0.75 0.13 285);
+  --identity-1: oklch(0.72 0.14 262);
+  --identity-2: oklch(0.73 0.16 305);
+  --identity-3: oklch(0.78 0.14 65);
+  --identity-4: oklch(0.75 0.15 150);
+  --identity-5: oklch(0.73 0.17 355);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-identity-1: var(--identity-1);
+  --color-identity-2: var(--identity-2);
+  --color-identity-3: var(--identity-3);
+  --color-identity-4: var(--identity-4);
+  --color-identity-5: var(--identity-5);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  /* The host's typefaces, as it sets them on the document, else the system's. */
+  --font-sans: var(--ui-font-sans, ui-sans-serif, system-ui, sans-serif);
+  --font-mono: var(--ui-font-mono, ui-monospace, monospace);
+}
+
+@theme {
+  /* The widest a page's content and the site header run (`max-w-page`). */
+  --container-page: 72rem;
+}
+
+/* A page's column: centered at `--container-page`, the header's too, so their edges line up. */
+@utility page-width {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--container-page);
+  padding-inline: calc(var(--spacing) * 4);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* Visible keyboard focus for controls. Text fields show focus through their border instead. */
+:where(button, a, select, summary, [type="checkbox"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    /* Else an endless animation (a pulse) restarts every 0.01 ms and flickers. */
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

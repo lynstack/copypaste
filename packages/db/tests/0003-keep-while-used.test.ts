@@ -1,0 +1,211 @@
+import { keptWhileUsedRenewBelowMinutes, SITE_LIMIT_BOUNDS } from "@copypaste/core/limits";
+import { KEPT_WHILE_USED_CASES, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { describe, expect, it } from "vitest";
+import { addFile, confirmUpload, createClip, db, one, setupMigratedDb } from "./test-db.ts";
+
+setupMigratedDb();
+
+/** A clip's expiry, as how far past the test's `now()` it lies, and whether it is kept so. */
+const lifeOf = (clipId: string) =>
+  one<{ left: string; kept: boolean; version: number }>(
+    `select (expires_at - now())::text as left, kept_while_used as kept, version
+     from clips where id = $1`,
+    [clipId],
+  );
+
+const KEPT_DAYS = TEST_SITE_LIMITS.keptWhileUsedDays;
+const WINDOW = `${KEPT_DAYS} days`;
+/** The test site's renewal threshold: 2 days of its 3-day window. */
+const RENEW_BELOW_DAYS = keptWhileUsedRenewBelowMinutes(KEPT_DAYS) / (24 * 60);
+
+/** A clip kept while in use, its expiry moved to `left` from now without a write. */
+async function keptClip(left = "1 day") {
+  const clipId = await createClip(null);
+  await db.query(`update clips set expires_at = now() + $2::interval where id = $1`, [
+    clipId,
+    left,
+  ]);
+  return clipId;
+}
+
+const load = (slug: string, held?: { createdAt: string; version: number }) =>
+  db.query(
+    held
+      ? "select copypaste.find_and_renew_clip($1, $2, $3)"
+      : "select copypaste.find_and_renew_clip($1)",
+    held ? [slug, held.createdAt, held.version] : [slug],
+  );
+
+const slugOf = (clipId: string) =>
+  one<{ slug: string; created_at: string; version: number }>(
+    "select slug, created_at::text, version from clips where id = $1",
+    [clipId],
+  );
+
+it.each([1, 2, 3, 7, 30, 365])(
+  "renews a clip kept %i days on an open as often as the page says",
+  async (days) => {
+    const { renew } = await one<{ renew: boolean }>(
+      `select copypaste.kept_while_used_renew_below($1)
+         = make_interval(mins => $2) as renew`,
+      [days, keptWhileUsedRenewBelowMinutes(days)],
+    );
+    expect(renew).toBe(true);
+  },
+);
+
+describe("a clip asked to keep", () => {
+  it("is kept while in use for the days it is given when made without an expiry", async () => {
+    const clipId = await createClip(null);
+    expect(await lifeOf(clipId)).toMatchObject({ left: WINDOW, kept: true });
+    const thirty = await createClip(null, 30);
+    expect(await lifeOf(thirty)).toMatchObject({ left: "30 days", kept: true });
+  });
+
+  it("is refused without the days to keep it", async () => {
+    await expect(
+      db.query("insert into clips (slug, owner_token_hash, expires_at) values ('k', 'h', null)"),
+    ).rejects.toThrow(/needs its kept_days/);
+  });
+
+  it("is refused with days out of the site's bounds", async () => {
+    const { min, max } = SITE_LIMIT_BOUNDS.keptWhileUsedDays;
+    await createClip(null, min);
+    await createClip(null, max);
+    await expect(createClip(null, min - 1)).rejects.toThrow(/clips_kept_days_check/);
+    await expect(createClip(null, max + 1)).rejects.toThrow(/clips_kept_days_check/);
+  });
+
+  it("keeps the expiry it was made with otherwise", async () => {
+    const clipId = await createClip("now() + interval '15 minutes'");
+    expect(await lifeOf(clipId)).toMatchObject({ left: "00:15:00", kept: false });
+  });
+});
+
+describe("a write", () => {
+  // A clip kept while in use starts a day from its end, a fixed one an hour: either tells apart
+  // an expiry kept from one renewed or set.
+  const BEFORE = { kept: "1 day", fixed: "01:00:00" };
+  const SET = "02:00:00";
+
+  it.each(KEPT_WHILE_USED_CASES)("$when", async ({ kept, sets, after }) => {
+    const clipId = kept
+      ? await keptClip(BEFORE.kept)
+      : await createClip("now() + interval '1 hour'");
+    await db.query(
+      `select copypaste.update_clip_at_version($1, 1, jsonb_build_object('content', 'words') ||
+         case $2
+           when 'none' then jsonb_build_object('expires_at', null, 'kept_days', $4::int)
+           when 'another' then jsonb_build_object('expires_at', now() + $3::interval)
+           else '{}'::jsonb
+         end, null)`,
+      [clipId, sets, SET, KEPT_DAYS],
+    );
+    const before = kept ? BEFORE.kept : BEFORE.fixed;
+    const left = { window: WINDOW, "as before": before, "as set": SET }[after.expires];
+    expect(await lifeOf(clipId)).toEqual({ left, kept: after.kept, version: 2 });
+    const { days } = await one<{ days: number | null }>(
+      "select kept_days as days from clips where id = $1",
+      [clipId],
+    );
+    expect(days).toBe(after.kept ? KEPT_DAYS : null);
+  });
+
+  it("keeps a clip kept already by its own days, whatever the site's are now", async () => {
+    const clipId = await createClip(null, 30);
+    await db.query("update clips set expires_at = now() + interval '1 day' where id = $1", [
+      clipId,
+    ]);
+    await db.query(
+      `select copypaste.update_clip_at_version($1, 1, '{"content": "words"}'::jsonb, null)`,
+      [clipId],
+    );
+    expect(await lifeOf(clipId)).toEqual({ left: "30 days", kept: true, version: 2 });
+  });
+
+  it("renews a clip kept while in use whatever the write, confirming a file too", async () => {
+    const clipId = await keptClip();
+    const file = await addFile(clipId, { uploaded: false });
+    expect((await confirmUpload(clipId, file.id)).status).toBe("ok");
+    expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 2 });
+  });
+});
+
+describe("an open (find_and_renew_clip)", () => {
+  it.each([
+    { when: "it has a day left", left: "1 day", after: WINDOW },
+    {
+      when: "it has just under the renewal's threshold left",
+      left: `${RENEW_BELOW_DAYS} days - 1 second`,
+      after: WINDOW,
+    },
+    {
+      when: "it has the renewal's threshold left",
+      left: `${RENEW_BELOW_DAYS} days`,
+      after: `${RENEW_BELOW_DAYS} days`,
+    },
+    { when: "it has expired", left: "-1 second", after: "-00:00:01" },
+  ])("renews a clip kept while in use when $when, to $after", async ({ left, after }) => {
+    const clipId = await keptClip(left);
+    await load((await slugOf(clipId)).slug);
+    expect(await lifeOf(clipId)).toEqual({ left: after, kept: true, version: 1 });
+  });
+
+  it("renews a clip by its own days, past a day under them", async () => {
+    const clipId = await createClip(null, 30);
+    await db.query("update clips set expires_at = now() + interval '29 days' where id = $1", [
+      clipId,
+    ]);
+    await load((await slugOf(clipId)).slug);
+    expect(await lifeOf(clipId)).toEqual({ left: "29 days", kept: true, version: 1 });
+    await db.query("update clips set expires_at = now() + interval '28 days' where id = $1", [
+      clipId,
+    ]);
+    await load((await slugOf(clipId)).slug);
+    expect(await lifeOf(clipId)).toEqual({ left: "30 days", kept: true, version: 1 });
+  });
+
+  it("renews one a device holds as it is, answered without its text", async () => {
+    const clipId = await keptClip();
+    const { slug, created_at, version } = await slugOf(clipId);
+    await load(slug, { createdAt: created_at, version });
+    expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 1 });
+  });
+
+  it("renews a burn-after-read clip too: a stranger shown it sealed has opened its link", async () => {
+    const clipId = await keptClip();
+    await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
+    await load((await slugOf(clipId)).slug);
+    expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 1 });
+  });
+
+  it("leaves a fixed expiry as it is", async () => {
+    const clipId = await createClip("now() + interval '1 day'");
+    await load((await slugOf(clipId)).slug);
+    expect(await lifeOf(clipId)).toEqual({ left: "1 day", kept: false, version: 1 });
+  });
+
+  it("answers whether the clip is kept so, held by the device or whole", async () => {
+    const clipId = await keptClip();
+    const { slug, created_at, version } = await slugOf(clipId);
+    const kept = (sql: string, params: unknown[]) =>
+      one<{ kept: boolean }>(
+        `select (${sql} -> 'clip' ->> 'kept_while_used')::boolean as kept`,
+        params,
+      );
+    expect(await kept("copypaste.find_and_renew_clip($1)", [slug])).toEqual({ kept: true });
+    expect(
+      await kept("copypaste.find_and_renew_clip($1, $2, $3)", [slug, created_at, version]),
+    ).toEqual({
+      kept: true,
+    });
+  });
+});
+
+it("is deleted by the cleanup once unused past its window", async () => {
+  const clipId = await keptClip("-1 second");
+  expect(await one("select copypaste.reclaim_expired() as n")).toEqual({ n: 1 });
+  expect(await db.query("select 1 from clips where id = $1", [clipId])).toMatchObject({
+    rows: [],
+  });
+});

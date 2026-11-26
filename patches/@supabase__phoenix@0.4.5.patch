@@ -1,0 +1,94 @@
+diff --git a/priv/static/phoenix.cjs.js b/priv/static/phoenix.cjs.js
+index 2b5f90176476c09806b872b23ee661366b5e8d6f..25ec8bdbb9fe3dbedacb1c99cb941547d0479b7e 100644
+--- a/priv/static/phoenix.cjs.js
++++ b/priv/static/phoenix.cjs.js
+@@ -1513,10 +1513,19 @@ var Socket = class {
+     this.conn = new this.transport(this.endPointURL(), protocols);
+     this.conn.binaryType = this.binaryType;
+     this.conn.timeout = this.longpollerTimeout;
+-    this.conn.onopen = () => this.onConnOpen();
++    const conn = this.conn;
++    this.conn.onopen = () => {
++      conn.phxOpened = true;
++      this.onConnOpen();
++    };
+     this.conn.onerror = (error) => this.onConnError(error);
+     this.conn.onmessage = (event) => this.onConnMessage(event);
+-    this.conn.onclose = (event) => this.onConnClose(event);
++    this.conn.onclose = (event) => {
++      conn.phxCloseHeard = true;
++      // Its teardown errored its channels already, and a newer conn may have taken its place.
++      if (conn.phxTornDown) return;
++      this.onConnClose(event);
++    };
+   }
+   getSession(key) {
+     return this.sessionStore && this.sessionStore.getItem(key);
+@@ -1619,12 +1628,20 @@ var Socket = class {
+       return callback && callback();
+     }
+     const connToClose = this.conn;
++    // Its close event, which would clear them, is ignored once torn down: a heartbeat timeout
++    // left running would reconnect a socket closed on purpose.
++    this.clearHeartbeats();
+     this.waitForBufferDone(connToClose, () => {
++      // Adapted from phoenix 1.8.17: a frozen tab's close event can arrive after a newer conn
++      // replaced this one, so the channels joined over it are errored here, not on that event.
++      const closeUnheard = connToClose.phxOpened && !connToClose.phxCloseHeard;
++      connToClose.phxTornDown = true;
+       if (code) {
+         connToClose.close(code, reason || "");
+       } else {
+         connToClose.close();
+       }
++      if (closeUnheard) this.triggerChanError(new Error("connection closed"));
+       this.waitForSocketClosed(connToClose, () => {
+         if (this.conn === connToClose) {
+           this.conn.onopen = function() {
+diff --git a/priv/static/phoenix.mjs b/priv/static/phoenix.mjs
+index 5c3c11f1226320067c428279d3ae3449a29bf83f..0bb9dcd6e46426705b3db88ff386f40c688a67cb 100644
+--- a/priv/static/phoenix.mjs
++++ b/priv/static/phoenix.mjs
+@@ -1481,10 +1481,19 @@ var Socket = class {
+     this.conn = new this.transport(this.endPointURL(), protocols);
+     this.conn.binaryType = this.binaryType;
+     this.conn.timeout = this.longpollerTimeout;
+-    this.conn.onopen = () => this.onConnOpen();
++    const conn = this.conn;
++    this.conn.onopen = () => {
++      conn.phxOpened = true;
++      this.onConnOpen();
++    };
+     this.conn.onerror = (error) => this.onConnError(error);
+     this.conn.onmessage = (event) => this.onConnMessage(event);
+-    this.conn.onclose = (event) => this.onConnClose(event);
++    this.conn.onclose = (event) => {
++      conn.phxCloseHeard = true;
++      // Its teardown errored its channels already, and a newer conn may have taken its place.
++      if (conn.phxTornDown) return;
++      this.onConnClose(event);
++    };
+   }
+   getSession(key) {
+     return this.sessionStore && this.sessionStore.getItem(key);
+@@ -1587,12 +1596,20 @@ var Socket = class {
+       return callback && callback();
+     }
+     const connToClose = this.conn;
++    // Its close event, which would clear them, is ignored once torn down: a heartbeat timeout
++    // left running would reconnect a socket closed on purpose.
++    this.clearHeartbeats();
+     this.waitForBufferDone(connToClose, () => {
++      // Adapted from phoenix 1.8.17: a frozen tab's close event can arrive after a newer conn
++      // replaced this one, so the channels joined over it are errored here, not on that event.
++      const closeUnheard = connToClose.phxOpened && !connToClose.phxCloseHeard;
++      connToClose.phxTornDown = true;
+       if (code) {
+         connToClose.close(code, reason || "");
+       } else {
+         connToClose.close();
+       }
++      if (closeUnheard) this.triggerChanError(new Error("connection closed"));
+       this.waitForSocketClosed(connToClose, () => {
+         if (this.conn === connToClose) {
+           this.conn.onopen = function() {

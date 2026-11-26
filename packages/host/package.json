@@ -1,0 +1,86 @@
+{
+  "name": "@copypaste/host",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/host"
+  },
+  "type": "module",
+  "exports": {
+    "./api": "./src/api/index.ts",
+    "./app-files": "./src/app-files/index.ts",
+    "./config": "./src/config.ts",
+    "./instrumentation": "./src/instrumentation/index.ts",
+    "./log": "./src/log/index.ts",
+    "./privacy": "./src/privacy/index.ts",
+    "./proxy": "./src/proxy/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./tracing": "./src/tracing/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "peerDependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.1",
+    "@opentelemetry/core": "^3.1.1",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-trace": "^3.1.1"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/context-async-hooks": {
+      "optional": true
+    },
+    "@opentelemetry/core": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-proto": {
+      "optional": true
+    },
+    "@opentelemetry/resources": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@copypaste/client": "workspace:*",
+    "@copypaste/config": "workspace:*",
+    "@copypaste/core": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/react": "workspace:*",
+    "@copypaste/server": "workspace:*",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/ui": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-trace": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

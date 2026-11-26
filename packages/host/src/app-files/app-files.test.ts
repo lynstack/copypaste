@@ -1,0 +1,79 @@
+import { APP_PATHS } from "@copypaste/core/paths";
+import { SITE_NAME } from "@copypaste/react/shared/config";
+import { describe, expect, it } from "vitest";
+import {
+  APP_FILES,
+  appIconBytes,
+  MANIFEST_PATH,
+  serveAppFile,
+  type AppIconName,
+} from "./app-files";
+import { pngSize } from "../testing/png-size";
+import { shellConfig } from "../testing/shell-config";
+
+type Manifest = {
+  name: string;
+  short_name: string;
+  start_url: string;
+  icons: { src: string; sizes: string; type: string; purpose?: string }[];
+};
+
+const serveFile = async (file: string, basePath = "") =>
+  serveAppFile(shellConfig({ client: { basePath } }), file);
+
+const manifestOf = async (basePath: string) =>
+  (await (await serveFile("manifest.webmanifest", basePath)).json()) as Manifest;
+
+describe("the app's files", () => {
+  it("are each a path the app serves below its base path", () => {
+    const files = [...APP_FILES];
+    expect(files).toEqual([
+      "manifest.webmanifest",
+      "icon-192.png",
+      "icon-512.png",
+      "icon-maskable-512.png",
+    ]);
+    expect(APP_PATHS.filter((path) => !path.endsWith("/"))).toEqual(files);
+    expect(MANIFEST_PATH).toBe(`/${files[0]}`);
+  });
+
+  it("answer 404 for a name that is none of them", async () => {
+    expect((await serveFile("robots.txt")).status).toBe(404);
+    expect((await serveFile("toString")).status).toBe(404);
+  });
+});
+
+describe("the web app manifest", () => {
+  it("is served as a manifest, naming the installed app after the site, opening at its home", async () => {
+    const response = await serveFile("manifest.webmanifest");
+    expect(response.headers.get("content-type")).toBe("application/manifest+json");
+    expect(await manifestOf("")).toMatchObject({
+      name: SITE_NAME,
+      short_name: SITE_NAME,
+      start_url: "/",
+    });
+    expect((await manifestOf("/paste")).start_url).toBe("/paste");
+  });
+
+  it("lists icons below the app's base path that exist at the size they claim", async () => {
+    const { icons } = await manifestOf("/paste");
+    expect(icons.map((icon) => [icon.src, icon.purpose])).toEqual([
+      ["/paste/icon-192.png", undefined],
+      ["/paste/icon-512.png", undefined],
+      ["/paste/icon-maskable-512.png", "maskable"],
+    ]);
+    for (const icon of icons) {
+      const name = icon.src.slice("/paste/".length) as AppIconName;
+      expect(icon.type).toBe("image/png");
+      expect(pngSize(appIconBytes(name)), name).toBe(icon.sizes);
+    }
+  });
+});
+
+describe("an app icon", () => {
+  it("is served as its PNG", async () => {
+    const response = await serveFile("icon-192.png");
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(appIconBytes("icon-192.png"));
+  });
+});

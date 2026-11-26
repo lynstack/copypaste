@@ -1,0 +1,129 @@
+import {
+  DEFAULT_FILE_STORAGE_LIMIT_BYTES,
+  DEFAULT_SITE_LIMITS,
+  type SiteLimits,
+} from "@copypaste/core/limits";
+import { LoggableError } from "@copypaste/logger/exception";
+import { describe, expect, it, vi } from "vitest";
+import { defineCopypasteConfig } from "./copypaste-config.ts";
+import { fixed } from "./source.ts";
+import { HOST_SOURCES } from "../test/host-sources.ts";
+
+const appConfig = defineCopypasteConfig(HOST_SOURCES);
+const DAY = 24 * 60;
+
+describe("the site's limits", () => {
+  it("takes the defaults with none set", () => {
+    expect(appConfig.siteLimits()).toEqual(DEFAULT_SITE_LIMITS);
+    expect(appConfig.databaseSizeLimitBytes()).toBe(500_000_000);
+    expect(appConfig.fileStorageLimitBytes()).toBe(DEFAULT_FILE_STORAGE_LIMIT_BYTES);
+  });
+
+  it.each<[string, Record<string, string>, Partial<SiteLimits>]>([
+    ["text in KB", { CLIP_MAX_TEXT_KB: "600" }, { maxTextBytes: 600 * 1024 }],
+    ["a file in MB", { CLIP_MAX_FILE_MB: "25" }, { maxFileBytes: 25 * 1024 * 1024 }],
+    ["files", { CLIP_MAX_FILES: "3" }, { maxFiles: 3 }],
+    ["days kept", { CLIP_KEPT_WHILE_USED_DAYS: "30" }, { keptWhileUsedDays: 30 }],
+    ["days a file lasts", { CLIP_FILE_LIFETIME_DAYS: "2" }, { fileLifetimeDays: 2 }],
+    ["devices", { LIVE_SYNC_MAX_DEVICES: "50" }, { maxLiveDevices: 50 }],
+    [
+      "lifetimes in their order, spaces aside",
+      { CLIP_LIFETIMES: "1h, 30m ,in-use,2d" },
+      { lifetimes: [60, 30, null, 2 * DAY], defaultLifetime: 30 },
+    ],
+    ["the default named", { CLIP_DEFAULT_LIFETIME: "1d" }, { defaultLifetime: DAY }],
+    ["keeping in use by default", { CLIP_DEFAULT_LIFETIME: "in-use" }, { defaultLifetime: null }],
+    [
+      "the default's 15m, offered, with lifetimes set and no default",
+      { CLIP_LIFETIMES: "1h,15m" },
+      { lifetimes: [60, 15], defaultLifetime: 15 },
+    ],
+    [
+      "the shortest offered, with lifetimes set without 15m and no default",
+      { CLIP_LIFETIMES: "in-use,1d,2h" },
+      { lifetimes: [null, DAY, 120], defaultLifetime: 120 },
+    ],
+  ])("reads %s", (_, variables, read) => {
+    for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+    expect(appConfig.siteLimits()).toEqual({ ...DEFAULT_SITE_LIMITS, ...read });
+  });
+
+  it.each<[Record<string, string>, string]>([
+    [{ CLIP_MAX_TEXT_KB: "0" }, "CLIP_MAX_TEXT_KB must be a whole number from 1 to 640"],
+    [{ CLIP_MAX_TEXT_KB: "641" }, "CLIP_MAX_TEXT_KB must be a whole number from 1 to 640"],
+    [{ CLIP_MAX_TEXT_KB: "1.5" }, "CLIP_MAX_TEXT_KB must be a whole number from 1 to 640"],
+    [{ CLIP_MAX_FILE_MB: "4097" }, "CLIP_MAX_FILE_MB must be a whole number from 1 to 4096"],
+    [{ CLIP_MAX_FILES: "ten" }, "CLIP_MAX_FILES must be a whole number from 1 to 100"],
+    [
+      { CLIP_KEPT_WHILE_USED_DAYS: "-1" },
+      "CLIP_KEPT_WHILE_USED_DAYS must be a whole number from 1 to 365",
+    ],
+    [
+      { CLIP_FILE_LIFETIME_DAYS: "0" },
+      "CLIP_FILE_LIFETIME_DAYS must be a whole number from 1 to 365",
+    ],
+    [
+      { LIVE_SYNC_MAX_DEVICES: "101" },
+      "LIVE_SYNC_MAX_DEVICES must be a whole number from 1 to 100",
+    ],
+    [
+      { CLIP_LIFETIMES: "15m,1w" },
+      "CLIP_LIFETIMES must list lifetimes such as 15m, 1h, 7d or in-use, comma-separated",
+    ],
+    [{ CLIP_LIFETIMES: "15m,366d" }, "CLIP_LIFETIMES must each be 1 minute to 365 days"],
+    [{ CLIP_LIFETIMES: "in-use" }, "CLIP_LIFETIMES must hold at least one that expires"],
+    [{ CLIP_LIFETIMES: "1h,60m" }, "CLIP_LIFETIMES must not repeat"],
+    [
+      { CLIP_DEFAULT_LIFETIME: "soon" },
+      "CLIP_DEFAULT_LIFETIME must be a lifetime such as 15m, 1h, 7d or in-use",
+    ],
+    [{ CLIP_DEFAULT_LIFETIME: "2h" }, "CLIP_DEFAULT_LIFETIME must be one of CLIP_LIFETIMES"],
+    [
+      { CLIP_LIFETIMES: "15m,1h", CLIP_DEFAULT_LIFETIME: "in-use" },
+      "CLIP_DEFAULT_LIFETIME must be one of CLIP_LIFETIMES",
+    ],
+  ])("refuses %j", (variables, problem) => {
+    for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value);
+    expect(() => appConfig.siteLimits()).toThrow(problem);
+  });
+
+  it("names every malformed limit at once", () => {
+    vi.stubEnv("CLIP_MAX_FILES", "0");
+    vi.stubEnv("LIVE_SYNC_MAX_DEVICES", "0");
+    expect(() => appConfig.siteLimits()).toThrow(
+      /^CLIP_MAX_FILES must .*; LIVE_SYNC_MAX_DEVICES must /,
+    );
+  });
+
+  it("names a default the config file sets itself by its key", () => {
+    const sources = {
+      ...HOST_SOURCES,
+      limits: { ...HOST_SOURCES.limits, lifetimes: fixed("1h"), defaultLifetime: fixed("1d") },
+    };
+    const read = () => defineCopypasteConfig(sources).siteLimits();
+    expect(read).toThrow(/^defaultLifetime must be one of lifetimes$/);
+    expect(read).toThrow(LoggableError);
+  });
+
+  it("reads what the site's files may hold together in MB as stores count them", () => {
+    vi.stubEnv("FILE_STORAGE_LIMIT_MB", "1000");
+    expect(appConfig.fileStorageLimitBytes()).toBe(1_000_000_000);
+    for (const malformed of ["0", "1.5", "8GB"]) {
+      vi.stubEnv("FILE_STORAGE_LIMIT_MB", malformed);
+      expect(() => appConfig.fileStorageLimitBytes()).toThrow(
+        /^FILE_STORAGE_LIMIT_MB must be a whole number of MB, 1 or more$/,
+      );
+    }
+  });
+
+  it("reads the database's size limit in MB as hosts count them", () => {
+    vi.stubEnv("DATABASE_SIZE_LIMIT_MB", "8000");
+    expect(appConfig.databaseSizeLimitBytes()).toBe(8_000_000_000);
+    for (const malformed of ["0", "1.5", "8GB"]) {
+      vi.stubEnv("DATABASE_SIZE_LIMIT_MB", malformed);
+      expect(() => appConfig.databaseSizeLimitBytes()).toThrow(
+        /^DATABASE_SIZE_LIMIT_MB must be a whole number of MB, 1 or more$/,
+      );
+    }
+  });
+});

@@ -1,0 +1,122 @@
+# @copypaste/next
+
+CopyPaste inside a Next.js app: the root layout, error pages, each route's metadata, the proxy
+(site password, security headers, request ID) and the API's routes. Each part is made from one
+config that your app builds from its own settings. What any framework's host shares (the proxy's
+decisions, the config's types, the version and live-sync routes, the app's files, the log's
+events, tracing, a URL without the clip name) is [`@copypaste/host`](../host)'s, which these
+adapters carry out.
+
+> Private to this repository: a host installs it as
+> [`@lynstack/copypaste`](../copypaste)'s `/next/*` subpaths (all but `testing`; the stylesheet is
+> `/styles.css`). [`apps/host-next`](../../apps/host-next) is the reference host.
+
+## Usage
+
+Each Next.js special file calls one factory with your config. The app's routes sit in one folder of
+your `app/`, `app/copypaste-app` (`APP_ROUTES` in `@copypaste/core/paths`), so your own routes,
+dynamic segments and `app/api` included, sit beside them:
+
+```tsx
+// app/copypaste-app/[lang]/layout.tsx
+import "./globals.css"; // @import "@copypaste/next/styles.css"; (your Tailwind builds it)
+import { createRootLayout } from "@copypaste/next/layout";
+import { configuredSite } from "@/server/configured-site"; // your SiteConfig
+import { RealtimeClients } from "@/ui/realtime-clients"; // your transports, below
+
+const { RootLayout, generateMetadata, generateStaticParams } = createRootLayout(configuredSite, {
+  documentClassName: fonts, // your next/font classes
+  realtimeClients: RealtimeClients,
+});
+export { RootLayout as default, generateMetadata, generateStaticParams };
+```
+
+`realtimeClients` gives the pages the live-sync transports you install, by the name
+`NEXT_PUBLIC_REALTIME_DRIVER` gives each. Make it in a `"use client"` file, each entry an
+`import()` of its subpath, so the browser downloads only the one chosen:
+
+```tsx
+// ui/realtime-clients.tsx
+"use client";
+import { createRealtimeClients } from "@copypaste/react/realtime-clients";
+
+export const RealtimeClients = createRealtimeClients({
+  copypaste: async () =>
+    (await import("@copypaste/realtime/copypaste/client")).copypasteRealtimeClient,
+});
+```
+
+| File                                              | Export                                                                            |
+| ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `app/copypaste-app/[lang]/layout.tsx`             | `createRootLayout` (`/layout`)                                                    |
+| `app/copypaste-app/[lang]/page.tsx`               | `HomePage` from `@copypaste/react/pages/home`, `createHomeMetadata` (`/routes`)   |
+| `app/copypaste-app/[lang]/clip/page.tsx`          | `ClipPage` from `@copypaste/react/pages/clip`, `generateClipMetadata` (`/routes`) |
+| `app/copypaste-app/[lang]/[...rest]/page.tsx`     | `UnknownPage` (`/routes`)                                                         |
+| `app/copypaste-app/[lang]/not-found.tsx`          | `NotFoundPage` from `@copypaste/react/pages/not-found`                            |
+| `app/copypaste-app/[lang]/error.tsx`              | `ErrorPage` (`/error`)                                                            |
+| `app/global-error.tsx`                            | `GlobalErrorPage` (`/error`); pass it `basePath`                                  |
+| `app/copypaste-app/api/[...path]/route.ts`        | `createNextApi` (`/api`), exported as every HTTP method                           |
+| `app/copypaste-app/api/version/route.ts`          | `createAppVersion` (`@copypaste/host/api`)                                        |
+| `app/copypaste-app/api/live-sync/route.ts`        | `createLiveSync` (`@copypaste/host/api`), given the log                           |
+| `app/copypaste-app/api/app-files/[file]/route.ts` | `createAppFiles` (`/app-files`): the manifest and icons                           |
+| `proxy.ts`                                        | `createProxy` (`/proxy`)                                                          |
+| `instrumentation.ts`                              | `createOnRequestError` (`/instrumentation`)                                       |
+
+And `next.config.ts` adds the rewrites:
+
+```ts
+import { localeRewrites, mountRewrites } from "@copypaste/next/locale-rewrites";
+
+rewrites: async () => ({
+  beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath)],
+  afterFiles: [],
+  fallback: [],
+}),
+```
+
+## Mounting below a path
+
+To serve CopyPaste at `/paste` beside your own pages:
+
+1. Set the config's base path to `/paste` (`COPYPASTE_BASE_PATH` in the reference host) and pass
+   the same path to the rewrites (`config.basePath()`). The routes stay in `app/copypaste-app`;
+   the rewrites serve them at `/paste`, `/paste/clip` (a clip's link, `/paste/clip#my-clip`) and
+   `/paste/api`.
+2. CopyPaste's root layout is a root of its own, so put your pages in a route group with their
+   own layout (`app/(host)/layout.tsx`).
+3. Run the proxy on every path (no `matcher`). It leaves your paths alone, `/_next/`, `/en/…` and
+   `/api/…` included, and locks and sets headers only below the base path. It answers 404 to
+   direct requests for `app/copypaste-app`'s routes, however they are encoded. Your own routes
+   can use any other path.
+4. The daily cleanup stays at `/api/cron/cleanup`, whatever the base path.
+
+Note: Next.js's `/_next/` is your app's, so the site password does not cover the app's scripts
+and styles (never a clip nor a setting but the base path). A Next.js app that serves CopyPaste
+alone sets `assetPrefix: basePath` to move them below the base path, under the password
+([Embedding](../../docs/embedding.md#below-a-path)).
+
+## Exports
+
+| Import                            | Contents                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/next/layout`          | `createRootLayout`                                                                                            |
+| `@copypaste/next/routes`          | `createHomeMetadata`, `generateClipMetadata`, `UnknownPage`                                                   |
+| `@copypaste/next/error`           | `ErrorPage`, `GlobalErrorPage`; `setClientErrorReporter`, `reportUncaughtErrors` for a host's error tracker   |
+| `@copypaste/next/api`             | `createNextApi`                                                                                               |
+| `@copypaste/next/app-files`       | `createAppFiles`: the manifest's and icons' route; `APP_FILES_ROUTE`, the route the rewrites use              |
+| `@copypaste/next/proxy`           | `createProxy`, with a host's own proxy for its paths                                                          |
+| `@copypaste/next/locale-rewrites` | `localeRewrites`, `mountRewrites`                                                                             |
+| `@copypaste/next/instrumentation` | `createOnRequestError`                                                                                        |
+| `@copypaste/next/analytics`       | `useReportedPage`: the page shown as a tracker may report it, its path and URL without the clip name          |
+| `@copypaste/next/styles.css`      | The stylesheet, built by your Tailwind                                                                        |
+| `@copypaste/next/testing`         | `serve`: run a request through the rewrites in tests; `pngSize`, and `THEME_COLORS`, the browser bar's colors |
+
+## Notes
+
+- Reads no environment except `NODE_ENV`.
+- Your app and this package must resolve the same copy of `next`.
+
+## See also
+
+- [Embedding CopyPaste in a Next.js app](../../docs/embedding.md)
+- [Security](../../docs/architecture/security.md) (headers and the site password)

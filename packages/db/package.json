@@ -1,0 +1,70 @@
+{
+  "name": "@copypaste/db",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/db"
+  },
+  "type": "module",
+  "exports": {
+    "./driver": "./src/driver.ts",
+    "./migrations": "./src/migrate.ts",
+    "./postgres": "./src/postgres.ts",
+    "./postgrest": "./src/postgrest-driver.ts",
+    "./queries": "./src/queries.ts",
+    "./rows": "./src/clip-rows.ts",
+    "./settings": "./src/settings.ts",
+    "./test-db": "./tests/test-db.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:db": "vitest run --config vitest.integration.config.mts",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage",
+    "check:release": "node src/check-release.mts"
+  },
+  "dependencies": {
+    "@copypaste/logger": "workspace:*",
+    "dbmate": "catalog:",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@copypaste/core": "workspace:*",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/local-stack": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@electric-sql/pglite": "^0.6.0",
+    "@opentelemetry/api": "catalog:",
+    "@supabase/postgrest-js": "catalog:",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "postgres": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@supabase/postgrest-js": "^2.119.2",
+    "postgres": "^4.1.1"
+  },
+  "peerDependenciesMeta": {
+    "@supabase/postgrest-js": {
+      "optional": true
+    },
+    "postgres": {
+      "optional": true
+    }
+  }
+}

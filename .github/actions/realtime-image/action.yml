@@ -1,0 +1,54 @@
+name: Realtime image
+description: >-
+  Builds the realtime server's image as copypaste-realtime-node, starts it on new secrets, and
+  runs the copypaste protocol's conformance suite against it from outside, as any server's in any
+  language is run. Needs the repository checked out.
+inputs:
+  version:
+    description: The version the image is labeled with, when it is to be published
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # The image self-hosting runs (infra/docker/selfhost.yml) and a host deploys.
+    - name: Build the image
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        docker build --tag copypaste-realtime-node \
+          --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" \
+          ${VERSION:+--label "org.opencontainers.image.version=$VERSION"} \
+          --file apps/realtime-node/Dockerfile .
+
+    - name: Start it on new secrets
+      shell: bash
+      run: |
+        pnpm --silent --filter @copypaste/realtime-conformance secrets > "$RUNNER_TEMP/realtime.env"
+        # The server gets the public key alone: the signing key is the suite's.
+        grep -v '^REALTIME_SIGNING_KEY=' "$RUNNER_TEMP/realtime.env" > "$RUNNER_TEMP/server.env"
+        docker run --detach --name realtime --env-file "$RUNNER_TEMP/server.env" \
+          --publish 127.0.0.1:27101:27101 copypaste-realtime-node
+        curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:27101/health
+
+    # From outside, over its websocket and HTTP alone, as any server's in any language is run.
+    - name: Conformance suite
+      shell: bash
+      run: |
+        while IFS= read -r setting; do export "$setting"; done < "$RUNNER_TEMP/realtime.env"
+        REALTIME_URL=ws://127.0.0.1:27101 pnpm test:realtime-conformance
+
+    - name: Logs
+      if: always()
+      shell: bash
+      run: docker logs realtime

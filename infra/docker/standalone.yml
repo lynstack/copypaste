@@ -1,0 +1,65 @@
+# The standalone setup's services, with nothing of Supabase: plain Postgres and an S3 store
+# (SeaweedFS). Live sync goes through our realtime server. `pnpm stack:up standalone` starts it
+# with the secrets in .local/standalone.env, migrates it (`pnpm db:migrate`) and makes the
+# app's login and the files bucket; ports are in local-stack.mts.
+name: copypaste-standalone
+
+services:
+  db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: copypaste
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "copypaste"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - 127.0.0.1:27120:5432
+
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    environment:
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+    # The app's identity, written as root before the image's entrypoint drops to its own user, so
+    # no file on the host need be readable by that user. The keys are base64url: no quoting.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+        "$$S3_ACCESS_KEY_ID" "$$S3_SECRET_ACCESS_KEY" > /etc/seaweedfs-s3.json
+        && chmod 644 /etc/seaweedfs-s3.json && exec /entrypoint.sh "$$@"
+      - seaweedfs
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs-s3.json
+      - -master.volumeSizeLimitMB=64
+    volumes:
+      - s3-data:/data
+    # Ready once its S3 gateway answers and its master assigns a place to write: a restarted
+    # store answers the gateway seconds before it can write, and every upload hangs till then.
+    # Each check reserves a file id, which costs nothing but a number.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O- http://127.0.0.1:9333/dir/assign | grep -q '"fid"' &&
+          wget --no-verbose --tries=1 --spider http://127.0.0.1:8333/healthz
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+    ports:
+      - 127.0.0.1:27121:8333
+
+volumes:
+  db-data:
+  s3-data:

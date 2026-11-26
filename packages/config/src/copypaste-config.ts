@@ -1,0 +1,209 @@
+import type { ClientConfig } from "@copypaste/client/client-config";
+import { type SiteLimits } from "@copypaste/core/limits";
+import { isReservedBasePath } from "@copypaste/core/paths";
+import type { LogSettings } from "@copypaste/logger/settings";
+import { CronSecret } from "@copypaste/protocol/settings";
+import * as v from "valibot";
+import { atBuild, type BuildDefines, writtenAtBuild } from "./at-build.ts";
+import {
+  DB_DRIVER_KEY,
+  type DbSettings,
+  type DbSources,
+  readDb,
+  readPostgresUrl,
+} from "./db-settings.ts";
+import {
+  readDatabaseSizeLimit,
+  readFileStorageLimit,
+  readSiteLimits,
+  type LimitSources,
+} from "./limit-settings.ts";
+import {
+  liveSyncSettings,
+  REALTIME_DRIVER_KEY,
+  type LiveSyncConfig,
+  type LiveSyncSources,
+} from "./live-sync-settings.ts";
+import { logDefaults, type LogSources, readLog } from "./log-settings.ts";
+import { optional, readSettings, required, settingName, TEXT } from "./read-settings.ts";
+import { UNSET, type Source } from "./source.ts";
+import {
+  readStorage,
+  STORAGE_DRIVER_KEY,
+  type StorageSettings,
+  type StorageSources,
+} from "./storage-settings.ts";
+import { readSupabase, type SupabaseSources } from "./supabase-settings.ts";
+import { readTracing, type TracingSettings, type TracingSources } from "./tracing-settings.ts";
+
+/** The log's settings when it has none, or a malformed one. */
+export const DEFAULT_LOG_SETTINGS: LogSettings = logDefaults("copypaste");
+
+/** The path the app is mounted under: "/paste", "/tools/paste"; never one the root serves. */
+const BasePath = v.pipe(
+  v.string(),
+  v.regex(/^(\/[A-Za-z0-9._~-]+)+$/, "must be a path such as /paste: a slash first, none last"),
+  v.check(
+    (path) => !isReservedBasePath(path),
+    "can't start with a path the site's root serves (/api, /copypaste-app, /_next, …)",
+  ),
+);
+
+const Email = v.pipe(v.string(), v.email("must be an email address such as abuse@example.com"));
+
+const SiteUrl = v.pipe(
+  v.string(),
+  v.url("must be a URL, e.g. https://example.com"),
+  v.transform((value) => new URL(value)),
+);
+
+/**
+ * Where each setting of the app comes from (`env("NAME")`, `fixed(…)`, `firstSet(…)`). A driver's
+ * own settings may be left out when another driver is used; asked for, they fail, saying so.
+ */
+export type CopypasteSources = {
+  /** Read at build. The path the app is mounted under; unset, the root. */
+  basePath: Source;
+  site: {
+    /** Read at build. The address pages name themselves by in their metadata. */
+    url: Source;
+    /** Read at build. The deployment this build is; unset, none. */
+    deploymentId: Source;
+    /** Read at build. Where to report abuse or ask for a takedown, on every page; unset, none. */
+    abuseEmail?: Source;
+  };
+  /** A password every visitor gives before the site shows anything; unset, the site is open. */
+  password: Source;
+  /**
+   * The Bearer token the cleanup's scheduler sends, at least 32 characters; unset, every call is
+   * refused.
+   */
+  cronSecret: Source;
+  log: LogSources;
+  /** Where the server's spans are sent and which are kept; unset, the server makes none. */
+  tracing?: TracingSources;
+  /** What clips may hold and how long they last; each unset takes its default. */
+  limits: LimitSources;
+  supabase?: SupabaseSources;
+  db: DbSources;
+  storage: StorageSources;
+  liveSync: LiveSyncSources;
+};
+
+/**
+ * The app's config, as `defineCopypasteConfig` makes it from a host's config file: each setting
+ * read when asked (never when made), checked by its rule; throws when not.
+ */
+export type CopypasteConfig = {
+  basePath: () => string;
+  site: { url: () => URL; deploymentId: () => string | null };
+  /** What the pages are given, as set, each unset left out: they check each where they use it. */
+  clientConfig: () => ClientConfig;
+  password: () => string | null;
+  cronSecret: () => string | null;
+  log: () => LogSettings;
+  /** How the server's traces are kept; null when it makes none (`readTracing`). */
+  tracing: () => TracingSettings | null;
+  /** The limits the server holds clips to and tells its clients. */
+  siteLimits: () => SiteLimits;
+  /** The database's size, in bytes, the daily cleanup warns near. */
+  databaseSizeLimitBytes: () => number;
+  /** What the site's files may hold together, in bytes: past it, uploads are refused. */
+  fileStorageLimitBytes: () => number;
+  db: () => DbSettings;
+  /** The plain Postgres's URL, whichever driver the app runs on: what its migrations go to. */
+  postgresUrl: () => string;
+  storage: () => StorageSettings;
+  liveSync: LiveSyncConfig;
+  /**
+   * What an error names each driver's setting by: the variable a host reads it from, whatever
+   * its name, else its key here when the config file sets it.
+   */
+  driverSettings: () => { db: string; storage: string; realtime: string };
+  /**
+   * What a bundler writes in at build: the settings read at build into the server's code, and of
+   * those only the base path (`PUBLIC_AT_BUILD`) into the browser's.
+   */
+  writtenAtBuild: () => BuildDefines;
+};
+
+/**
+ * The settings read at build that the browser's code reads: the global error page's base path,
+ * which every URL of the app shows anyway. The rest reach a page in its HTML, which the site
+ * password covers, never in a script file, which below a host's path it may not.
+ */
+const PUBLIC_AT_BUILD = ["basePath"] as const;
+
+/** The settings `sources` give, read when asked, each checked by its rule. */
+export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfig {
+  const build = {
+    basePath: sources.basePath,
+    "site.url": sources.site.url,
+    "site.deploymentId": sources.site.deploymentId,
+    "site.abuseEmail": sources.site.abuseEmail ?? UNSET,
+    "supabase.url": sources.supabase?.url ?? UNSET,
+    "supabase.publishableKey": sources.supabase?.publishableKey ?? UNSET,
+    [REALTIME_DRIVER_KEY]: sources.liveSync.driver,
+    "liveSync.copypaste.url": sources.liveSync.copypaste?.url ?? UNSET,
+  };
+  const at = (key: keyof typeof build) => atBuild(key, build[key]);
+
+  const basePath = () =>
+    readSettings({ basePath: optional(at("basePath"), BasePath) }).basePath ?? "";
+  // What the page is given as set: it checks each where it uses it, live sync being an enhancement.
+  const raw = (key: keyof typeof build) => at(key).read().value || undefined;
+  const supabase = () => readSupabase(sources.supabase, at("supabase.url"));
+  const abuseEmail = () => readSettings({ email: optional(at("site.abuseEmail"), Email) }).email;
+
+  return {
+    basePath,
+    site: {
+      url: () => readSettings({ url: required(at("site.url"), SiteUrl) }).url,
+      deploymentId: () => readSettings({ id: optional(at("site.deploymentId"), TEXT) }).id,
+    },
+    clientConfig: () => {
+      const [realtimeDriver, supabaseUrl, supabasePublishableKey, realtimeUrl] = [
+        raw(REALTIME_DRIVER_KEY),
+        raw("supabase.url"),
+        raw("supabase.publishableKey"),
+        raw("liveSync.copypaste.url"),
+      ];
+      const email = abuseEmail();
+      return {
+        basePath: basePath(),
+        ...(email ? { abuseEmail: email } : {}),
+        ...(realtimeDriver ? { realtimeDriver } : {}),
+        ...(supabaseUrl ? { supabaseUrl } : {}),
+        ...(supabasePublishableKey ? { supabasePublishableKey } : {}),
+        ...(realtimeUrl ? { realtimeUrl } : {}),
+      };
+    },
+    password: () => readSettings({ password: optional(sources.password, TEXT) }).password,
+    cronSecret: () => readSettings({ secret: optional(sources.cronSecret, CronSecret) }).secret,
+    log: () => readLog(sources.log, DEFAULT_LOG_SETTINGS.serviceName),
+    tracing: () => (sources.tracing ? readTracing(sources.tracing) : null),
+    siteLimits: () => readSiteLimits(sources.limits),
+    databaseSizeLimitBytes: () => readDatabaseSizeLimit(sources.limits.databaseSizeMb),
+    fileStorageLimitBytes: () => readFileStorageLimit(sources.limits.fileStorageMb),
+    db: () => readDb(sources.db, { project: supabase, url: at("supabase.url") }),
+    postgresUrl: () => readPostgresUrl(sources.db),
+    storage: () => readStorage(sources.storage),
+    liveSync: liveSyncSettings(
+      sources.liveSync,
+      { driver: at(REALTIME_DRIVER_KEY), copypasteUrl: at("liveSync.copypaste.url") },
+      supabase,
+    ),
+    driverSettings: () => ({
+      db: settingName(sources.db.driver.read(), DB_DRIVER_KEY),
+      storage: settingName(sources.storage.driver.read(), STORAGE_DRIVER_KEY),
+      realtime: settingName(at(REALTIME_DRIVER_KEY).read(), REALTIME_DRIVER_KEY),
+    }),
+    writtenAtBuild: () => {
+      // Checked first, so a build with a malformed one fails there.
+      basePath();
+      abuseEmail();
+      readSettings({ url: required(build["site.url"], SiteUrl) });
+      return writtenAtBuild(build, PUBLIC_AT_BUILD);
+    },
+  };
+}

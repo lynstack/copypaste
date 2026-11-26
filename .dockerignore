@@ -1,0 +1,17 @@
+# Secrets stay out of the image: `next build` copies any .env it finds into the standalone server.
+**/.env*
+!**/.env.example
+**/.vercel
+**/*.pem
+.git
+**/.next
+**/node_modules
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/reports
+**/.stryker-tmp
+**/infra/docker/.local
+.claude
+**/*.tsbuildinfo

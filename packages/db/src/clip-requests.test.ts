@@ -1,0 +1,31 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { findAppliedRequest } from "./clip-requests.ts";
+import { conflict, fake, fakeDb, resetFake } from "./test/fake-db.ts";
+
+beforeEach(resetFake);
+
+describe("findAppliedRequest", () => {
+  const KEY = "66666666-6666-4666-8666-666666666666";
+
+  it("reads the record the key names, while it lasts", async () => {
+    fake.answer = { data: { clip_id: "c1", version: 4, answer: { file_id: "f" } }, error: null };
+    expect(await findAppliedRequest(fakeDb, KEY)).toEqual({
+      clipId: "c1",
+      version: 4,
+      answer: { file_id: "f" },
+    });
+    expect(fake.rpcCalls).toEqual([["find_applied_request", { p_key: KEY }]]);
+  });
+
+  it("finds none when no request named the key, or its record expired", async () => {
+    expect(await findAppliedRequest(fakeDb, KEY)).toBeNull();
+  });
+
+  it("throws the database's error", async () => {
+    fake.answer = conflict("XX000", "boom");
+    await expect(findAppliedRequest(fakeDb, KEY)).rejects.toMatchObject({
+      code: "XX000",
+      message: "boom",
+    });
+  });
+});

@@ -1,0 +1,80 @@
+import { env, type CopypasteSources } from "../src/index.ts";
+
+/**
+ * Each setting from the variable the host names it by (its copypaste.config.ts, less Vercel's
+ * fallbacks), so a test reads as that app's environment, stubbed with `vi.stubEnv`.
+ */
+export const HOST_SOURCES: CopypasteSources = {
+  basePath: env("COPYPASTE_BASE_PATH"),
+  site: {
+    url: env("SITE_URL"),
+    deploymentId: env("NEXT_DEPLOYMENT_ID"),
+    abuseEmail: env("ABUSE_CONTACT_EMAIL"),
+  },
+  password: env("SITE_PASSWORD"),
+  cronSecret: env("CRON_SECRET"),
+  log: {
+    level: env("LOG_LEVEL"),
+    format: env("LOG_FORMAT"),
+    serviceName: env("OTEL_SERVICE_NAME"),
+  },
+  tracing: {
+    endpoint: env("OTEL_EXPORTER_OTLP_ENDPOINT"),
+    tracesEndpoint: env("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
+    disabled: env("OTEL_SDK_DISABLED"),
+    sampler: env("OTEL_TRACES_SAMPLER"),
+    samplerRatio: env("OTEL_TRACES_SAMPLER_ARG"),
+  },
+  limits: {
+    maxTextKb: env("CLIP_MAX_TEXT_KB"),
+    maxFileMb: env("CLIP_MAX_FILE_MB"),
+    maxFiles: env("CLIP_MAX_FILES"),
+    lifetimes: env("CLIP_LIFETIMES"),
+    defaultLifetime: env("CLIP_DEFAULT_LIFETIME"),
+    keptWhileUsedDays: env("CLIP_KEPT_WHILE_USED_DAYS"),
+    fileLifetimeDays: env("CLIP_FILE_LIFETIME_DAYS"),
+    maxLiveDevices: env("LIVE_SYNC_MAX_DEVICES"),
+    databaseSizeMb: env("DATABASE_SIZE_LIMIT_MB"),
+    fileStorageMb: env("FILE_STORAGE_LIMIT_MB"),
+  },
+  supabase: {
+    url: env("NEXT_PUBLIC_SUPABASE_URL"),
+    publishableKey: env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+    secretKey: env("SUPABASE_SECRET_KEY"),
+  },
+  db: {
+    driver: env("DB_DRIVER"),
+    postgrest: {
+      url: env("POSTGREST_URL"),
+      token: env("POSTGREST_TOKEN"),
+      apiKey: env("POSTGREST_API_KEY"),
+    },
+    postgres: {
+      url: env("DATABASE_URL"),
+      poolMax: env("DATABASE_POOL_MAX"),
+      pooler: env("DATABASE_POOLER"),
+    },
+  },
+  storage: {
+    driver: env("STORAGE_DRIVER"),
+    s3: {
+      endpoint: env("S3_ENDPOINT"),
+      region: env("S3_REGION"),
+      bucket: env("S3_BUCKET"),
+      accessKeyId: env("S3_ACCESS_KEY_ID"),
+      secretAccessKey: env("S3_SECRET_ACCESS_KEY"),
+      forcePathStyle: env("S3_FORCE_PATH_STYLE"),
+      publicOrigin: env("S3_PUBLIC_URL"),
+    },
+  },
+  liveSync: {
+    driver: env("NEXT_PUBLIC_REALTIME_DRIVER"),
+    signingKey: env("REALTIME_SIGNING_KEY"),
+    topicSecret: env("REALTIME_TOPIC_SECRET"),
+    copypaste: {
+      url: env("NEXT_PUBLIC_REALTIME_URL"),
+      serverSecret: env("REALTIME_SERVER_SECRET"),
+      internalUrl: env("REALTIME_INTERNAL_URL"),
+    },
+  },
+};

@@ -1,0 +1,63 @@
+import { docOneLine } from "@copypaste/vitest-config";
+import { describe, expect, it } from "vitest";
+import {
+  BURN_FILE_GRACE_MINUTES,
+  ENCRYPTION_OVERHEAD_BYTES,
+  KDF_ITERATIONS,
+  FOLD_AFTER_BYTES,
+  FOLD_AFTER_UPDATES,
+  MAX_CRDT_STATE_BYTES,
+  MAX_LOG_UPDATES,
+  MAX_SNAPSHOT_BYTES,
+  BROADCAST_MAX_BYTES,
+  REMEMBERED_KEY_DAYS,
+  IDEMPOTENCY_KEY_TTL_HOURS,
+  DEFAULT_SITE_LIMITS,
+  longestLifetime,
+} from "./index.ts";
+
+const SITE = DEFAULT_SITE_LIMITS;
+
+const count = (n: number) => n.toLocaleString("en-US");
+
+const OVERVIEW = "docs/architecture/overview.md";
+const SECURITY = "docs/architecture/security.md";
+const CONCURRENCY = "docs/architecture/concurrency.md";
+const LIVE_SYNC = "docs/architecture/live-sync.md";
+const SAVING = "docs/architecture/saving.md";
+const FILE_STORAGE = "docs/file-storage.md";
+const README = "README.md";
+
+describe("the docs' limits", () => {
+  it.each([
+    [LIVE_SYNC, `Up to ${SITE.maxLiveDevices} devices`],
+    [OVERVIEW, `${SITE.defaultLifetime} minutes by default`],
+    [README, `A clip lasts ${SITE.defaultLifetime} minutes by default`],
+    [OVERVIEW, `up to ${longestLifetime(SITE) / 1440} days`],
+    [SECURITY, `${count(KDF_ITERATIONS)} iterations`],
+    [OVERVIEW, `up to ${SITE.maxTextBytes / 1024} KB`],
+    [CONCURRENCY, `the state's ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB cap`],
+    [SAVING, `once the state passes ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB`],
+    [OVERVIEW, `${SITE.maxFiles} files × ${SITE.maxFileBytes / 1024 / 1024} MB`],
+    [README, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after it is attached`],
+    [OVERVIEW, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after its upload`],
+    [SECURITY, `downloadable for ${BURN_FILE_GRACE_MINUTES} minutes`],
+    [SECURITY, `without the passphrase for ${REMEMBERED_KEY_DAYS} days`],
+    [
+      FILE_STORAGE,
+      `allow ${SITE.maxFileBytes / 1024 / 1024} MB plus ${ENCRYPTION_OVERHEAD_BYTES} bytes`,
+    ],
+    [CONCURRENCY, `pile up (${FOLD_AFTER_UPDATES}, or ${FOLD_AFTER_BYTES / 1024} KB)`],
+    [CONCURRENCY, `an append past ${MAX_LOG_UPDATES} updates`],
+    [CONCURRENCY, `(\`crdt_snapshot\`, up to ${MAX_SNAPSHOT_BYTES / 1024} KB)`],
+    [LIVE_SYNC, `each left out past ${BROADCAST_MAX_BYTES / 1024} KB`],
+    [LIVE_SYNC, `a change over ${BROADCAST_MAX_BYTES / 1024} KB`],
+    [CONCURRENCY, `(\`clip_requests\`, for ${IDEMPOTENCY_KEY_TTL_HOURS} hours`],
+    [
+      CONCURRENCY,
+      `for ${IDEMPOTENCY_KEY_TTL_HOURS - 1} hours (a reveal for ${BURN_FILE_GRACE_MINUTES - 1} minutes)`,
+    ],
+  ])("%s states %j as the code has it", (file, fact) => {
+    expect(docOneLine(file)).toContain(fact);
+  });
+});

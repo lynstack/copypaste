@@ -1,0 +1,49 @@
+{
+  "name": "@copypaste/client",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/client"
+  },
+  "type": "module",
+  "exports": {
+    "./api": "./src/api/index.ts",
+    "./client-config": "./src/client-config.ts",
+    "./http": "./src/http/index.ts",
+    "./live-sync-settings": "./src/realtime/live-sync-settings.ts",
+    "./outbox": "./src/outbox/index.ts",
+    "./realtime": "./src/realtime/index.ts",
+    "./sealing": "./src/sealing/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "dependencies": {
+    "@copypaste/core": "workspace:*",
+    "@copypaste/crypto": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

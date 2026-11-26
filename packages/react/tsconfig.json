@@ -1,0 +1,24 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  // Bundled by its host (Next.js, Vite) and by Vitest, never run by Node as it is: so its
+  // classes may take parameter properties, which Node's type stripping can't, assigned before
+  // the fields that read them initialize, as they were in the app.
+  "compilerOptions": {
+    "erasableSyntaxOnly": false,
+    "useDefineForClassFields": false,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"],
+    // The same as package.json's "imports", which TypeScript and bundlers follow: Steiger reads
+    // only these.
+    "paths": {
+      "#/shared/*": ["./src/shared/*/index.ts"],
+      "#/entities/*": ["./src/entities/*/index.ts"],
+      "#/pages/*": ["./src/pages/*/index.ts"],
+      "#/app/*": ["./src/app/*/index.ts"]
+    }
+  },
+  "include": ["src", "test", "*.mts", "*.mjs"]
+}

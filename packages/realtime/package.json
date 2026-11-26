@@ -1,0 +1,46 @@
+{
+  "name": "@copypaste/realtime",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/realtime"
+  },
+  "type": "module",
+  "exports": {
+    "./live-sync": "./src/live-sync.ts",
+    "./supabase/client": "./src/supabase/client.ts",
+    "./supabase/server": "./src/supabase/server.ts",
+    "./copypaste/client": "./src/copypaste/client.ts",
+    "./copypaste/server": "./src/copypaste/server.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "dependencies": {
+    "@copypaste/client": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/server": "workspace:*",
+    "@supabase/realtime-js": "catalog:"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

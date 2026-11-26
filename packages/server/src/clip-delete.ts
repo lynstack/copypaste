@@ -1,0 +1,36 @@
+import { deleteClipAsAuthorized } from "@copypaste/db/queries";
+import { announce } from "./announce.ts";
+import { changeFreshClip } from "./fresh-clip.ts";
+import { handle, json, refused } from "./http.ts";
+import { once } from "./idempotency.ts";
+import { deleteQueuedObjects } from "./queued-objects.ts";
+import { parseClipRef } from "./request-parsing.ts";
+import type { ServerDeps } from "./server-deps.ts";
+
+/**
+ * Deletes the clip; a delete sent again under the `Idempotency-Key` it was carried out under is
+ * answered ok. The objects of the files it was read with are deleted once the response is sent
+ * (`deleteQueuedObjects`), so their room is free at once; the cleanup deletes the rest. Their
+ * uploads stay queued and counted until their tombstones fall due, as a link may write one again.
+ */
+export const removeClip = handle(async (deps: ServerDeps, req: Request) => {
+  const ref = parseClipRef(req);
+  return once(
+    deps,
+    req,
+    async (key) => {
+      const { outcome, clip } = await changeFreshClip(deps, req, ref, "delete", (clip) =>
+        deleteClipAsAuthorized(deps.db(), clip, key),
+      );
+      if (outcome === "gone") throw refused("notFound");
+      // A pending upload's stays queued, as an upload begun with its link may still land.
+      const stored = clip.clip_files.filter((f) => f.uploaded).map((f) => f.storage_path);
+      if (stored.length > 0) deps.after(() => deleteQueuedObjects(deps, stored).then());
+      announce(deps, ref.slug, clip, { event: "deleted", payload: {} });
+      return json({ ok: true });
+    },
+    // A delete's record names no version, as no clip is left to have one.
+    async (applied) =>
+      applied.version === null && applied.answer === null ? json({ ok: true }) : null,
+  );
+});

@@ -1,0 +1,85 @@
+# @copypaste/react
+
+CopyPaste's screens for React: the home page, the clip page with its editor, live sync and
+encryption, the shell around them (header, footer, theme, error pages), and their words in
+English and Vietnamese. They run in any React host;
+[`@copypaste/next`](../next) wires them into Next.js.
+
+> Internal to the CopyPaste monorepo: `private`, not published on its own:
+> `@lynstack/copypaste` builds it in.
+
+## Usage
+
+Import the stylesheet from your own CSS, which your Tailwind builds:
+
+```css
+@import "@copypaste/react/styles.css";
+```
+
+Make the live-sync transports you install, in a `"use client"` file, each entry an `import()` of
+its subpath, keyed by the realtime driver's name, so the browser downloads only the one chosen:
+
+```tsx
+// realtime-clients.tsx
+"use client";
+import { createRealtimeClients } from "@copypaste/react/realtime-clients";
+
+export const RealtimeClients = createRealtimeClients({
+  copypaste: async () =>
+    (await import("@copypaste/realtime/copypaste/client")).copypasteRealtimeClient,
+});
+```
+
+Then render a page inside the host's config, with `RealtimeClients` before it:
+
+```tsx
+import { ClipPage } from "@copypaste/react/pages/clip";
+import { ClientConfigProvider } from "@copypaste/react/shared/ui";
+import { NavigationProvider } from "@copypaste/react/shared/navigation";
+import { RealtimeClients } from "./realtime-clients";
+
+<ClientConfigProvider
+  config={{ basePath: "", realtimeDriver: "copypaste", realtimeUrl: "wss://…" }}
+>
+  <RealtimeClients />
+  <NavigationProvider navigation={{ useRouter, Link }}>
+    <ClipPage />
+  </NavigationProvider>
+</ClientConfigProvider>;
+```
+
+- **`basePath`** is the path the host mounts the app under (`""` at the root). Pages live below it
+  (under `"/paste"`: `/paste`, a clip's link `/paste/clip#my-clip`), the API
+  (`@copypaste/server`) at `basePath + /api`, and cookies are scoped to it.
+- **Without a `NavigationProvider`**, it uses the browser's own links and page loads.
+- **Without `RealtimeClients`**, or without a transport for `realtimeDriver`, live sync fails
+  with `LiveSyncSetupError`, which the page reports; it still saves and loads.
+
+## Exports
+
+| Import                              | Contents                                                                                                                                     |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/react/pages/<page>`     | `HomePage` (`home`), `ClipPage` (`clip`), `NotFoundPage` (`not-found`), `ErrorPage` (`error`)                                                |
+| `@copypaste/react/app/layout`       | The shell around every page: `SiteHeader`, `SiteFooter`, `NewVersionNotice`, and `GlobalErrorPage`, the document shown when the layout fails |
+| `@copypaste/react/app/theme`        | `DocumentTheme`, which a host renders in `<head>`, `ThemeSwitch`, and `THEME_COLORS`                                                         |
+| `@copypaste/react/shared/<segment>` | `api`, `config`, `crypto`, `i18n`, `lib`, `navigation`, `telemetry`, `ui`                                                                    |
+| `@copypaste/react/locales`          | The supported languages                                                                                                                      |
+| `@copypaste/react/realtime-clients` | `createRealtimeClients`: the live-sync transports a host gives the pages                                                                     |
+| `@copypaste/react/styles.css`       | The stylesheet                                                                                                                               |
+
+The other segments (`auth`, `crdt`, `editor`, `realtime`) and `entities/clip` are internal to the
+package: its pages import them, a host doesn't.
+
+## Notes
+
+- Built with [Feature-Sliced Design](https://fsd.how) v2.1: a layer imports only from layers below
+  it, and other slices only through their `index.ts`. ESLint and Steiger enforce this.
+- The editor and the CRDT are separate segments, so pages without an editor never load them.
+- Every word comes from the catalogs in `src/shared/i18n/messages` (`en/`, `vi/`).
+- The rules a change follows: [AGENTS.md](AGENTS.md) (words, the UI and UX checklist), and the
+  clip page's model's own, [src/pages/clip/AGENTS.md](src/pages/clip/AGENTS.md).
+
+## See also
+
+- [Architecture overview](../../docs/architecture/overview.md)
+- [Saving](../../docs/architecture/saving.md) · [Editor](../../docs/architecture/editor.md) · [Live sync](../../docs/architecture/live-sync.md)

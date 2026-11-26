@@ -1,0 +1,167 @@
+# The whole app on one host, with nothing of Supabase's: docs/deploy/self-hosting.md. Caddy is the
+# only way in, on 80 and 443, serving the site, our realtime server and the files on a host name
+# each, with certificates of its own; everything else talks inside the project's network.
+# Settings and secrets come from .local/selfhost.env, which `pnpm selfhost:init` makes;
+# `pnpm selfhost:up` builds the images and starts it. Postgres and the S3 store are the local
+# standalone stack's.
+name: copypaste
+
+x-files: &files
+  S3_BUCKET: clip-files
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?run pnpm selfhost:init}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?run pnpm selfhost:init}
+
+# Optional settings, from .local/selfhost.env when set there (docs/configuration.md).
+x-logs: &logs
+  LOG_LEVEL: ${LOG_LEVEL:-}
+  LOG_FORMAT: ${LOG_FORMAT:-}
+
+x-options: &options
+  <<: *logs
+  SITE_PASSWORD: ${SITE_PASSWORD:-}
+  CLIP_MAX_TEXT_KB: ${CLIP_MAX_TEXT_KB:-}
+  CLIP_MAX_FILE_MB: ${CLIP_MAX_FILE_MB:-}
+  CLIP_MAX_FILES: ${CLIP_MAX_FILES:-}
+  CLIP_LIFETIMES: ${CLIP_LIFETIMES:-}
+  CLIP_DEFAULT_LIFETIME: ${CLIP_DEFAULT_LIFETIME:-}
+  CLIP_KEPT_WHILE_USED_DAYS: ${CLIP_KEPT_WHILE_USED_DAYS:-}
+  CLIP_FILE_LIFETIME_DAYS: ${CLIP_FILE_LIFETIME_DAYS:-}
+  LIVE_SYNC_MAX_DEVICES: ${LIVE_SYNC_MAX_DEVICES:-}
+  DATABASE_SIZE_LIMIT_MB: ${DATABASE_SIZE_LIMIT_MB:-}
+  FILE_STORAGE_LIMIT_MB: ${FILE_STORAGE_LIMIT_MB:-}
+
+services:
+  db:
+    extends: { file: standalone.yml, service: db }
+    ports: !reset []
+    restart: unless-stopped
+
+  s3:
+    extends: { file: standalone.yml, service: s3 }
+    ports: !reset []
+    restart: unless-stopped
+
+  # Brings the database to the migrations, as the superuser, then makes the app's own login.
+  migrate:
+    build: { context: ../.., dockerfile: apps/host-next/Dockerfile, target: migrate }
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/copypaste
+    depends_on:
+      db: { condition: service_healthy }
+
+  db-login:
+    extends: { file: standalone.yml, service: db }
+    ports: !reset []
+    volumes: !override
+      - ./app-login.sql:/app-login.sql:ro
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run pnpm selfhost:init}
+    healthcheck: { disable: true }
+    command:
+      - sh
+      - -c
+      - psql -h db -U postgres -d copypaste -q -v app_password="$$APP_DB_PASSWORD" -f /app-login.sql
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  files-bucket:
+    extends: { file: standalone.yml, service: s3 }
+    ports: !reset []
+    volumes: !override
+      - ./files-bucket.sh:/files-bucket.sh:ro
+    environment: *files
+    healthcheck: { disable: true }
+    entrypoint: ["sh", "/files-bucket.sh", "s3:9333", "clip-files"]
+    command: !reset []
+    depends_on:
+      s3: { condition: service_healthy }
+
+  realtime:
+    build: { context: ../.., dockerfile: apps/realtime-node/Dockerfile }
+    environment:
+      REALTIME_PUBLIC_KEY: ${REALTIME_PUBLIC_KEY:?derived by pnpm selfhost:up}
+      <<: *logs
+      REALTIME_SERVER_SECRET: ${REALTIME_SERVER_SECRET:?run pnpm selfhost:init}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:27101/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ../..
+      dockerfile: apps/host-next/Dockerfile
+      args:
+        NEXT_PUBLIC_REALTIME_DRIVER: copypaste
+        NEXT_PUBLIC_REALTIME_URL: wss://${REALTIME_HOST:?run pnpm selfhost:init}
+        SITE_URL: https://${SITE_HOST:?run pnpm selfhost:init}
+        COPYPASTE_BASE_PATH: ${COPYPASTE_BASE_PATH:-}
+        NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
+        ABUSE_CONTACT_EMAIL: ${ABUSE_CONTACT_EMAIL:-}
+    environment:
+      <<: [*files, *options]
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://app:${APP_DB_PASSWORD}@db:5432/copypaste
+      STORAGE_DRIVER: s3
+      S3_ENDPOINT: http://s3:8333
+      S3_REGION: local
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_URL: https://${FILES_HOST:?run pnpm selfhost:init}
+      REALTIME_SIGNING_KEY: ${REALTIME_SIGNING_KEY:?run pnpm selfhost:init}
+      REALTIME_TOPIC_SECRET: ${REALTIME_TOPIC_SECRET:?run pnpm selfhost:init}
+      REALTIME_SERVER_SECRET: ${REALTIME_SERVER_SECRET}
+      REALTIME_INTERNAL_URL: http://realtime:27101
+      CRON_SECRET: ${CRON_SECRET:?run pnpm selfhost:init}
+    # At the host's root and open even with a site password (API_HEALTH_PATH): healthy once it
+    # reaches its database and file store. Every 2 s while it starts, then every 30 s.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:27100/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    depends_on:
+      db-login: { condition: service_completed_successfully }
+      files-bucket: { condition: service_completed_successfully }
+      realtime: { condition: service_healthy }
+    restart: unless-stopped
+    # Lets requests in flight and their after() callbacks finish.
+    stop_grace_period: 30s
+
+  # The API's cleanup, every five minutes: pg_cron's job, which plain Postgres doesn't run, and
+  # file storage's daily one in one (docs/database.md).
+  cleanup:
+    extends: { file: cleanup.yml, service: cleanup }
+    environment:
+      CRON_SECRET: ${CRON_SECRET}
+      CLEANUP_SCHEDULE: "*/5 * * * *"
+    depends_on:
+      app: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      SITE_HOST: ${SITE_HOST}
+      REALTIME_HOST: ${REALTIME_HOST}
+      FILES_HOST: ${FILES_HOST}
+    volumes:
+      - ./selfhost/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    depends_on:
+      app: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  s3-data:
+  caddy-data:
+  caddy-config:

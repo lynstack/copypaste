@@ -1,0 +1,2 @@
+# Migrations are hashed as released (RELEASED_MIGRATIONS): a checkout must not change their bytes.
+*.sql text eol=lf

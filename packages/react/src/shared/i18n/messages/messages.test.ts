@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { LOCALES } from "../locale";
+import { MESSAGES } from "./index";
+
+/** What each entry that takes arguments is called with here, by its path in the catalog. */
+const SAMPLES: Record<string, unknown[]> = {
+  "theme.button": ["Dark"],
+  "home.create.remove": ["a.txt"],
+  "home.create.after": ["15 minutes"],
+  "home.create.expiresAfter": ["15 minutes"],
+  "home.create.hint": [10, "50 MB"],
+  "time.daysHours": [2, 3],
+  "time.hoursMinutes": [1, 30],
+  "time.span": [90],
+  "time.added": [15],
+  "files.skippedEmpty": [["a.txt", "b.txt"]],
+  "files.skippedTooBig": [["a.txt"], 10 * 1024 * 1024],
+  "files.skippedOverLimit": [2, 10],
+  "clip.editor.endedTextKept": ["Gone."],
+  "clip.expiry.expiresAt": ["14:32"],
+  "clip.expiry.keptWhileUsedHint": [7],
+  "home.create.unused": [7],
+  "clip.devices.count": [3],
+  "clip.devices.joined": ["just now"],
+  "clip.devices.othersTyping": [["Chrome · Android", "Safari · iPhone"]],
+  "clip.devices.arrived": ["Chrome · Android"],
+  "clip.devices.departed": ["Chrome · Android"],
+  "clip.text.characters": ["1,234", 1234],
+  "clip.text.openLink": ["docs.a.test"],
+  "clipCommon.sizeOf": ["300 KB", "512 KB"],
+  "clipCommon.sizeOver": ["600 KB", "512 KB"],
+  "clip.files.empty": [10, "50 MB"],
+  "clip.files.uploadFailed": ["Offline"],
+  "clip.files.uploading": ["a.txt"],
+  "clip.files.truncated": ["64 KB"],
+  "clip.files.deletedAfter": [7],
+  "clip.unsaved.refused": ["Refused."],
+  "clipCommon.pastedAsFile": ["text.json", 512 * 1024],
+  "clip.notice.fileExpired": [7],
+  "home.create.tooLarge": [512 * 1024],
+  "clip.text.tooLarge": [512 * 1024],
+  "clip.unsaved.tooLarge": [512 * 1024],
+  "clip.status.liveSyncFullHint": [10],
+  "clip.notice.attachedKeptEdits": ["text.json"],
+  "clipCommon.movedToFile": ["text.json"],
+  "clip.notice.removedUnstorable": [2],
+  "api.failed": [400],
+  "api.storageRefused": [503],
+};
+
+/** Every entry of a catalog with its path, as words: entries that take arguments are called. */
+function entries(node: unknown, path: string[] = []): [string, string][] {
+  const at = path.join(".");
+  if (typeof node === "string") return [[at, node]];
+  if (typeof node === "function") {
+    const args = SAMPLES[at];
+    if (!args) throw new Error(`No sample arguments for ${at}`);
+    return [[at, (node as (...a: unknown[]) => unknown)(...args) as string]];
+  }
+  if (Array.isArray(node)) return node.flatMap((item, i) => entries(item, [...path, String(i)]));
+  return Object.entries(node as object).flatMap(([key, value]) => entries(value, [...path, key]));
+}
+
+describe("catalogs", () => {
+  const english = new Map(entries(MESSAGES.en));
+
+  it.each(LOCALES)("%s has words for every entry", (locale) => {
+    const words = entries(MESSAGES[locale]);
+    expect(words.map(([at]) => at)).toEqual([...english.keys()]);
+    for (const [at, text] of words) expect(text.trim(), at).not.toBe("");
+  });
+
+  it("puts what each entry is given into its words, in every language", () => {
+    for (const locale of LOCALES) {
+      for (const [at, text] of entries(MESSAGES[locale])) {
+        for (const arg of SAMPLES[at]?.filter((a) => typeof a === "string") ?? []) {
+          expect(text, `${locale} ${at}`).toContain(arg);
+        }
+      }
+    }
+  });
+
+  it("keeps every {placeholder} the page fills with an element, in every language", () => {
+    const placeholders = (text = "") => (text.match(/\{\w+\}/g) ?? []).sort();
+    for (const locale of LOCALES) {
+      for (const [at, text] of entries(MESSAGES[locale])) {
+        expect(placeholders(text), `${locale} ${at}`).toEqual(placeholders(english.get(at)));
+      }
+    }
+  });
+
+  it("translates the words, not just the keys", () => {
+    const same = entries(MESSAGES.vi).filter(([at, text]) => english.get(at) === text);
+    expect(same.map(([at]) => at)).toEqual([]);
+  });
+});
+
+describe("English words for a site's counts", () => {
+  const { en } = MESSAGES;
+  it.each<[string, (n: number) => string, string, string]>([
+    ["days kept", en.clip.expiry.keptWhileUsedHint, "after 1 day without", "after 3 days without"],
+    ["days unused", en.home.create.unused, "after 1 day unused", "after 3 days unused"],
+    ["days a file lasted", en.clip.files.deletedAfter, "after 1 day", "after 3 days"],
+    ["days a file lasted, told", en.clip.notice.fileExpired, "1 day after", "3 days after"],
+    [
+      "devices syncing",
+      en.clip.status.liveSyncFullHint,
+      "1 device is already",
+      "3 devices are already",
+    ],
+    ["files", (n) => en.clip.files.empty(n, "1 MB"), "Up to 1 file,", "Up to 3 files,"],
+  ])("say one of %s in the singular", (_, words, one, many) => {
+    expect(words(1)).toContain(one);
+    expect(words(3)).toContain(many);
+  });
+});

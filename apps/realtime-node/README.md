@@ -1,0 +1,43 @@
+# realtime-node
+
+CopyPaste's own live-sync server: one small Node process built on `ws`. Use it to run CopyPaste
+without Supabase Realtime, by setting `NEXT_PUBLIC_REALTIME_DRIVER=copypaste` in the app.
+
+> Internal to the CopyPaste monorepo: `private`, not published to npm. It ships as a Docker
+> image, `ghcr.io/lynstack/copypaste-realtime-node`, built from `apps/realtime-node/Dockerfile`
+> ([Development](../../docs/development.md#ci) says how it is published).
+
+## Usage
+
+```sh
+# The app's server secret and its signing key's public half, for the standalone stack:
+pnpm --silent stack:env standalone --realtime > apps/realtime-node/.env
+pnpm realtime                                      # from the repository root
+```
+
+It listens on `PORT` (default 27101).
+
+## Settings
+
+Every setting and the variable it comes from is in `realtime.config.ts`.
+
+| Variable                                       | Required | Value                                                               |
+| ---------------------------------------------- | -------- | ------------------------------------------------------------------- |
+| `REALTIME_PUBLIC_KEY`                          | Yes      | The public half of the app's signing key: its JWK without `d`.      |
+| `REALTIME_SERVER_SECRET`                       | Yes      | The app's secret for posting announcements (32+ random characters). |
+| `PORT`                                         | No       | Port to listen on. Default 27101.                                   |
+| `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME` | No       | As the app's. Service name defaults to `copypaste-realtime-node`.   |
+
+## Notes
+
+- Channels and presence live in memory, so it runs as **one instance**.
+- It speaks the wire protocol in [`@copypaste/protocol`](../../packages/protocol) and admits
+  tokens on the same rules as Supabase's Realtime policies.
+- It caps each frame's size (`MAX_FRAME_BYTES`) and drops a connection that stops reading. Put
+  it behind a reverse proxy that limits connections and request rates per client, as the app's
+  ([Operations](../../docs/operations.md#rate-limiting)).
+
+## See also
+
+- [Live sync](../../docs/architecture/live-sync.md)
+- [Self-hosting](../../docs/deploy/self-hosting.md)

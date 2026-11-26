@@ -1,0 +1,16 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  // Bundled by each framework and by Vitest, never run by Node as it is; it checks
+  // @copypaste/react's sources too, whose classes take parameter properties (as that package's
+  // tsconfig says). DOM's types for the Fetch API's `Request` and `Response`.
+  "compilerOptions": {
+    "erasableSyntaxOnly": false,
+    "useDefineForClassFields": false,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"]
+  },
+  "include": ["src", "*.mts", "*.mjs"]
+}

@@ -1,0 +1,54 @@
+import type { AppConfig } from "@copypaste/host/config";
+import { MESSAGES } from "@copypaste/react/shared/i18n";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { createRootLayout } from "./root-layout";
+
+const language = vi.hoisted(() => ({ current: "vi" }));
+vi.mock("next/root-params", () => ({ lang: async () => language.current }));
+
+const config = {
+  site: { url: () => new URL("https://copy.example"), deploymentId: () => null },
+  client: () => ({}),
+} as unknown as AppConfig;
+
+/** The host's transports, which the layout renders above the app. */
+const HostRealtime = () => null;
+const OPTIONS = { documentClassName: "", realtimeClients: HostRealtime };
+
+describe("the root layout on its config", () => {
+  it("names the site by the config's address, in the page's language", async () => {
+    const metadata = await createRootLayout(config, OPTIONS).generateMetadata();
+    expect(String(metadata.metadataBase)).toBe("https://copy.example/");
+    expect(metadata.title).toBe(MESSAGES.vi.site.title);
+  });
+
+  it("prerenders a copy for each language", () => {
+    expect(createRootLayout(config, OPTIONS).generateStaticParams()).toEqual([
+      { lang: "en" },
+      { lang: "vi" },
+    ]);
+  });
+
+  it("puts the host's classes on the document, its transports above the app, and what it adds at the end of the body", async () => {
+    const added = "the host's analytics";
+    const { RootLayout } = createRootLayout(config, {
+      documentClassName: "host-fonts",
+      realtimeClients: HostRealtime,
+      bodyEnd: () => added,
+    });
+    const html = await RootLayout({ children: null });
+    const props = (element: ReactNode) =>
+      (isValidElement(element) ? element : expect.unreachable()) as ReactElement<{
+        className: string;
+        children: ReactNode[];
+      }>;
+    expect(props(html).props.className).toBe("host-fonts");
+    const body = props(props(html).props.children[1]);
+    expect(body.type).toBe("body");
+    expect(body.props.children.at(-1)).toBe(added);
+    // First inside the client's config, so it is set before any page below renders.
+    const app = props(body.props.children[0]);
+    expect(props(app.props.children[0]).type).toBe(HostRealtime);
+  });
+});

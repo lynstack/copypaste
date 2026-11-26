@@ -1,0 +1,47 @@
+{
+  "name": "@copypaste/core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "exports": {
+    "./access": "./src/clip/access.ts",
+    "./clip-link": "./src/clip/clip-link.ts",
+    "./expiry": "./src/clip/expiry.ts",
+    "./files": "./src/clip/files.ts",
+    "./limits": "./src/limits/index.ts",
+    "./live-file-cases": "./src/clip/live-file-cases.ts",
+    "./locales": "./src/locale/locales.ts",
+    "./origin": "./src/origin/bare-origin.ts",
+    "./paths": "./src/paths/paths.ts",
+    "./refusals": "./src/clip/refusal.ts",
+    "./slug": "./src/clip/slug.ts",
+    "./text-size": "./src/clip/text-size.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

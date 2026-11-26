@@ -1,0 +1,59 @@
+import type * as DbModule from "@copypaste/db/queries";
+import { IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError, json } from "./http.ts";
+import { once } from "./idempotency.ts";
+import { clipRow } from "./test/clip-fixtures.ts";
+import { resetWorld, world } from "./test/clip-route-world.ts";
+import { testDeps } from "./test/test-deps.ts";
+
+vi.mock("@copypaste/db/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof DbModule>()),
+  ...(await import("./test/clip-route-world.ts")).dbDoubles,
+}));
+
+const deps = testDeps();
+const KEY = "66666666-6666-4666-8666-666666666666";
+const req = () => new Request("http://x/api", { headers: { [IDEMPOTENCY_KEY_HEADER]: KEY } });
+const landed = { clipId: clipRow().id, version: 2, answer: null };
+const replayed = () => json({ replayed: true });
+
+beforeEach(resetWorld);
+
+describe("once", () => {
+  it("carries out a write naming no key, looking up no record", async () => {
+    world.appliedLookups = [landed];
+    const carriedOut = vi.fn(async (key: string | null) => json({ key }));
+    const res = await once(deps, new Request("http://x/api"), carriedOut, async () => replayed());
+    expect(await res.json()).toEqual({ key: null });
+    expect(world.appliedLookups).toEqual([landed]);
+  });
+});
+
+describe("once, when carrying the write out fails", () => {
+  it.each([
+    ["a refusal", new HttpError(409, "Changed", "stale"), "replays"],
+    ["an error of the server's", new HttpError(500, "Broken"), "throws"],
+    ["a refusal to retry", new HttpError(503, "Busy", "busy"), "throws"],
+    ["an error no route made", new Error("database down"), "throws"],
+  ])("checked against a record landed meanwhile, %s %s", async (_case, error, outcome) => {
+    // Not carried out when first looked up; carried out by the time the failure is checked.
+    world.appliedLookups = [null, landed];
+    const answer = once(
+      deps,
+      req(),
+      async () => {
+        throw error;
+      },
+      async () => replayed(),
+    );
+    if (outcome === "throws") {
+      await expect(answer).rejects.toBe(error);
+      // A failure of the server's is not checked against the record again.
+      expect(world.appliedLookups).toEqual([landed]);
+      return;
+    }
+    expect(await (await answer).json()).toEqual({ replayed: true });
+    expect(world.appliedLookups).toEqual([]);
+  });
+});

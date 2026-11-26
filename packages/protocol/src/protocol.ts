@@ -1,0 +1,141 @@
+import * as v from "valibot";
+
+// The `copypaste` wire protocol, between the browser's transport (`@copypaste/client`) and
+// CopyPaste's realtime server (`apps/realtime-node`): one JSON message per websocket frame.
+
+/**
+ * The devices on a channel, by presence key: each key's tracked payloads, one per connection
+ * that tracked under it, each with `presence_ref`, the server's id for that tracking, new each
+ * time a connection tracks again.
+ */
+export type PresenceState = Record<string, unknown[]>;
+
+/**
+ * What changed in a channel's presence: the payloads tracked since (`joins`) and those gone
+ * (`leaves`: a connection that left, or tracked again under a new `presence_ref`), by key.
+ */
+export type PresenceDiff = { joins: PresenceState; leaves: PresenceState };
+
+const presenceRef = (meta: unknown): unknown =>
+  typeof meta === "object" && meta !== null && "presence_ref" in meta ? meta.presence_ref : null;
+
+/** `metas` but those whose `presence_ref` is one of `gone`'s; one with none is never matched. */
+const without = (metas: unknown[], gone: unknown[]) => {
+  const refs = new Set(gone.map(presenceRef));
+  return metas.filter((meta) => {
+    const ref = presenceRef(meta);
+    return ref === null || !refs.has(ref);
+  });
+};
+
+/**
+ * `state` with `diff` applied, as Phoenix Presence syncs a diff: each payload in `leaves` dropped
+ * by its `presence_ref`, each in `joins` added last (one it holds already moved there); a key
+ * left with none goes. `state` is unchanged.
+ */
+export function applyPresenceDiff(state: PresenceState, { joins, leaves }: PresenceDiff) {
+  const next: PresenceState = { ...state };
+  for (const [key, metas] of Object.entries(joins)) {
+    next[key] = [...without(next[key] ?? [], metas), ...metas];
+  }
+  for (const [key, metas] of Object.entries(leaves)) {
+    const kept = without(next[key] ?? [], metas);
+    if (kept.length > 0) next[key] = kept;
+    else delete next[key];
+  }
+  return next;
+}
+
+/** The largest frame either side takes, as Supabase Free caps a Realtime message. */
+export const MAX_FRAME_BYTES = 256 * 1024;
+
+/** How often the browser sends a heartbeat, and asks for the token again, as realtime-js does. */
+export const HEARTBEAT_MS = 25_000;
+
+/** How long a server keeps a connection open that has sent no valid token. */
+export const AUTH_WAIT_MS = 10_000;
+
+/** The port our realtime server listens on when none is set. */
+export const DEFAULT_REALTIME_PORT = 27101;
+
+/** The path the app's server posts its announcements to, with `REALTIME_SERVER_SECRET`. */
+export const BROADCAST_PATH = "/broadcast";
+/** The path that answers 200 while the realtime server runs. */
+export const HEALTH_PATH = "/health";
+
+/**
+ * Where our realtime server at the ws(s) origin `wsOrigin` takes HTTP (`BROADCAST_PATH`,
+ * `HEALTH_PATH`) when a host names no other: the same origin, over http(s).
+ */
+export const realtimeHttpOrigin = (wsOrigin: string): string => wsOrigin.replace(/^ws/, "http");
+
+/**
+ * Close codes the realtime server ends a connection with, for good: the browser connects again
+ * only with a new grant (`use-recovery-while-not-live`). Any other close it reconnects after.
+ */
+export const CLOSE_CODES = {
+  /** The token was missing, invalid or expired. */
+  tokenRefused: 4001,
+  /** A frame that isn't a message of this protocol: a binary one, whatever it holds, included. */
+  badMessage: 4002,
+} as const;
+
+// What a server owes the order of what it sends, which clients and the conformance suite rely on:
+// - it handles one connection's frames one at a time, in order, each one's fan-out sent before
+//   the next is handled, so the answer to a heartbeat follows all a connection sent before it;
+// - an announcement (`BROADCAST_PATH`) reaches each member after what was sent it before.
+
+const Topic = v.pipe(v.string(), v.nonEmpty(), v.maxLength(200));
+const Payload = v.record(v.string(), v.unknown());
+const Ref = v.pipe(v.number(), v.integer());
+const PresenceStateSchema = v.record(v.string(), v.array(v.unknown()));
+
+/** A frame the browser sends: one JSON message per websocket frame. */
+export const ClientFrame = v.variant("type", [
+  /** First on each connection, and again with each new token. */
+  v.object({ type: v.literal("auth"), token: v.string() }),
+  /** With `presenceKey`, this connection can appear in the channel's presence under it. */
+  v.object({ type: v.literal("join"), topic: Topic, presenceKey: v.optional(Topic) }),
+  v.object({ type: v.literal("leave"), topic: Topic }),
+  /** Publishes this connection's presence; answered by `tracked` with the same `ref`. */
+  v.object({ type: v.literal("track"), topic: Topic, ref: Ref, payload: Payload }),
+  /** To the others on a joined channel, never back to this connection. */
+  v.object({ type: v.literal("broadcast"), topic: Topic, event: Topic, payload: Payload }),
+  /** Answered by a heartbeat with the same `ref`. */
+  v.object({ type: v.literal("heartbeat"), ref: Ref }),
+]);
+export type ClientFrame = v.InferOutput<typeof ClientFrame>;
+
+/** A frame the realtime server sends: one JSON message per websocket frame. */
+export const ServerFrame = v.variant("type", [
+  v.object({ type: v.literal("joined"), topic: Topic }),
+  /** The channel is refused or left by the server, for good on this connection. */
+  v.object({ type: v.literal("ended"), topic: Topic }),
+  v.object({ type: v.literal("tracked"), ref: Ref, ok: v.boolean() }),
+  v.object({ type: v.literal("broadcast"), topic: Topic, event: Topic, payload: Payload }),
+  /** The channel's whole presence state, sent to a connection as it joins. */
+  v.object({ type: v.literal("presence"), topic: Topic, state: PresenceStateSchema }),
+  /** What changed in the presence since, sent to every member on each change. */
+  v.object({
+    type: v.literal("presence-diff"),
+    topic: Topic,
+    joins: PresenceStateSchema,
+    leaves: PresenceStateSchema,
+  }),
+  v.object({ type: v.literal("heartbeat"), ref: Ref }),
+]);
+export type ServerFrame = v.InferOutput<typeof ServerFrame>;
+
+/** What the app's server posts to `BROADCAST_PATH`: a message for every device on `topic`. */
+export const ServerBroadcast = v.object({ topic: Topic, event: Topic, payload: Payload });
+export type ServerBroadcast = v.InferOutput<typeof ServerBroadcast>;
+
+/** `raw` parsed as JSON and checked against `schema`; null for anything else. */
+export function parseFrame<T>(schema: v.GenericSchema<unknown, T>, raw: string): T | null {
+  try {
+    const result = v.safeParse(schema, JSON.parse(raw));
+    return result.success ? result.output : null;
+  } catch {
+    return null;
+  }
+}

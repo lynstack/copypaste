@@ -1,0 +1,77 @@
+{
+  "name": "@lynstack/copypaste-cli",
+  "version": "0.1.0",
+  "description": "Read and write CopyPaste clips from a terminal: text, files, encryption and live watch.",
+  "keywords": [
+    "clipboard",
+    "pastebin",
+    "cli",
+    "terminal",
+    "end-to-end-encryption",
+    "burn-after-read",
+    "copypaste"
+  ],
+  "homepage": "https://github.com/lynstack/copypaste/tree/main/packages/cli#readme",
+  "bugs": "https://github.com/lynstack/copypaste/issues",
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/cli"
+  },
+  "type": "module",
+  "bin": {
+    "copypaste": "dist/copypaste.mjs",
+    "cpst": "dist/copypaste.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "start": "node src/main.mts",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "tsdown && playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "dependencies": {
+    "commander": "15.1.0",
+    "uqr": "0.1.3",
+    "valibot": "catalog:",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@copypaste/client": "workspace:*",
+    "@copypaste/core": "workspace:*",
+    "@copypaste/crdt": "workspace:*",
+    "@copypaste/crypto": "workspace:*",
+    "@copypaste/e2e": "workspace:*",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/realtime": "workspace:*",
+    "@copypaste/server": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/tsdown-config": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "tsdown": "0.23.7",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

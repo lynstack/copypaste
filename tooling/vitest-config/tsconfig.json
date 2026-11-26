@@ -1,0 +1,5 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["*.ts", "*.mjs"]
+}

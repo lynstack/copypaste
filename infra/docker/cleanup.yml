@@ -1,0 +1,16 @@
+# The API's cleanup on a schedule, for selfhost.yml, which extends it with its own CRON_SECRET and
+# CLEANUP_SCHEDULE (a crontab's five fields). It calls the app's service, `app`, inside the
+# project's network.
+services:
+  cleanup:
+    image: alpine:3.23
+    # crond gives jobs no environment, so the secret waits in a file the job reads when it runs:
+    # never in the crontab, which crond can log. The job's output goes to the container's log.
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 && printf %s "$$CRON_SECRET" > /run/cron-secret &&
+        echo "$$CLEANUP_SCHEDULE"' wget -q -O - --header "Authorization: Bearer $(cat /run/cron-secret)"
+        http://app:27100/api/cron/cleanup > /proc/1/fd/1 2>&1' | crontab - && exec crond -f
+    restart: unless-stopped

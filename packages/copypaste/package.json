@@ -1,0 +1,214 @@
+{
+  "name": "@lynstack/copypaste",
+  "version": "0.1.0",
+  "description": "A temporary online clipboard to mount in a Next.js app: live sync, expiry, burn after read and end-to-end encryption.",
+  "keywords": [
+    "clipboard",
+    "pastebin",
+    "nextjs",
+    "react",
+    "realtime",
+    "live-sync",
+    "end-to-end-encryption",
+    "burn-after-read",
+    "self-hosted"
+  ],
+  "homepage": "https://github.com/lynstack/copypaste/tree/main/packages/copypaste#readme",
+  "bugs": "https://github.com/lynstack/copypaste/issues",
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/copypaste"
+  },
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "prepublishOnly": "pnpm --filter @copypaste/db check:release"
+  },
+  "dependencies": {
+    "@codemirror/commands": "catalog:",
+    "@codemirror/language": "catalog:",
+    "@lezer/markdown": "catalog:",
+    "@lynstack/class-recipe": "catalog:",
+    "dbmate": "catalog:",
+    "diff": "catalog:",
+    "jose": "catalog:",
+    "valibot": "catalog:",
+    "y-codemirror.next": "catalog:"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.13",
+    "@copypaste/config": "workspace:*",
+    "@copypaste/db": "workspace:*",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/host": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/next": "workspace:*",
+    "@copypaste/react": "workspace:*",
+    "@copypaste/realtime": "workspace:*",
+    "@copypaste/storage": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/tsdown-config": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-trace": "catalog:",
+    "@rolldown/plugin-babel": "0.3.2",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "eslint": "catalog:",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsdown": "0.23.7",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@ark-ui/react": "^5.40.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.1",
+    "@opentelemetry/core": "^3.1.1",
+    "@opentelemetry/exporter-trace-otlp-proto": "^0.301.2",
+    "@opentelemetry/resources": "^3.1.1",
+    "@opentelemetry/sdk-trace": "^3.1.1",
+    "@supabase/postgrest-js": "^2.119.2",
+    "next": "^16.4.6",
+    "postgres": "^4.1.1",
+    "react": "^19.2",
+    "react-dom": "^19.2",
+    "tailwindcss": "^4.3.5",
+    "yjs": "^13.6.33"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/context-async-hooks": {
+      "optional": true
+    },
+    "@opentelemetry/core": {
+      "optional": true
+    },
+    "@opentelemetry/exporter-trace-otlp-proto": {
+      "optional": true
+    },
+    "@opentelemetry/resources": {
+      "optional": true
+    },
+    "@opentelemetry/sdk-trace": {
+      "optional": true
+    },
+    "@supabase/postgrest-js": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "postgres": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./config/define": "./dist/config/define.mjs",
+      "./config/drivers": "./dist/config/drivers.mjs",
+      "./db/migrations": "./dist/db/migrations.mjs",
+      "./db/postgres": "./dist/db/postgres.mjs",
+      "./db/postgrest": "./dist/db/postgrest.mjs",
+      "./host/api": "./dist/host/api.mjs",
+      "./host/app-files": "./dist/host/app-files.mjs",
+      "./host/config": "./dist/host/config.mjs",
+      "./host/instrumentation": "./dist/host/instrumentation.mjs",
+      "./host/log": "./dist/host/log.mjs",
+      "./host/privacy": "./dist/host/privacy.mjs",
+      "./host/proxy": "./dist/host/proxy.mjs",
+      "./host/tracing": "./dist/host/tracing.mjs",
+      "./logger/logger": "./dist/logger/logger.mjs",
+      "./next/analytics": "./dist/next/analytics.mjs",
+      "./next/api": "./dist/next/api.mjs",
+      "./next/app-files": "./dist/next/app-files.mjs",
+      "./next/error": "./dist/next/error.mjs",
+      "./next/instrumentation": "./dist/next/instrumentation.mjs",
+      "./next/layout": "./dist/next/layout.mjs",
+      "./next/locale-rewrites": "./dist/next/locale-rewrites.mjs",
+      "./next/proxy": "./dist/next/proxy.mjs",
+      "./next/routes": "./dist/next/routes.mjs",
+      "./react/pages/clip": "./dist/react/pages/clip.mjs",
+      "./react/pages/home": "./dist/react/pages/home.mjs",
+      "./react/pages/not-found": "./dist/react/pages/not-found.mjs",
+      "./react/realtime-clients": "./dist/react/realtime-clients.mjs",
+      "./realtime/copypaste/client": "./dist/realtime/copypaste/client.mjs",
+      "./realtime/copypaste/server": "./dist/realtime/copypaste/server.mjs",
+      "./realtime/supabase/client": "./dist/realtime/supabase/client.mjs",
+      "./realtime/supabase/server": "./dist/realtime/supabase/server.mjs",
+      "./storage/s3": "./dist/storage/s3.mjs",
+      "./package.json": "./package.json",
+      "./styles.css": "./dist/styles.css"
+    }
+  },
+  "exports": {
+    "./config/define": "./src/config/define.ts",
+    "./config/drivers": "./src/config/drivers.ts",
+    "./db/migrations": "./src/db/migrations.ts",
+    "./db/postgres": "./src/db/postgres.ts",
+    "./db/postgrest": "./src/db/postgrest.ts",
+    "./host/api": "./src/host/api.ts",
+    "./host/app-files": "./src/host/app-files.ts",
+    "./host/config": "./src/host/config.ts",
+    "./host/instrumentation": "./src/host/instrumentation.ts",
+    "./host/log": "./src/host/log.ts",
+    "./host/privacy": "./src/host/privacy.ts",
+    "./host/proxy": "./src/host/proxy.ts",
+    "./host/tracing": "./src/host/tracing.ts",
+    "./logger/logger": "./src/logger/logger.ts",
+    "./next/analytics": "./src/next/analytics.ts",
+    "./next/api": "./src/next/api.ts",
+    "./next/app-files": "./src/next/app-files.ts",
+    "./next/error": "./src/next/error.ts",
+    "./next/instrumentation": "./src/next/instrumentation.ts",
+    "./next/layout": "./src/next/layout.ts",
+    "./next/locale-rewrites": "./src/next/locale-rewrites.ts",
+    "./next/proxy": "./src/next/proxy.ts",
+    "./next/routes": "./src/next/routes.ts",
+    "./react/pages/clip": "./src/react/pages/clip.ts",
+    "./react/pages/home": "./src/react/pages/home.ts",
+    "./react/pages/not-found": "./src/react/pages/not-found.ts",
+    "./react/realtime-clients": "./src/react/realtime-clients.ts",
+    "./realtime/copypaste/client": "./src/realtime/copypaste/client.ts",
+    "./realtime/copypaste/server": "./src/realtime/copypaste/server.ts",
+    "./realtime/supabase/client": "./src/realtime/supabase/client.ts",
+    "./realtime/supabase/server": "./src/realtime/supabase/server.ts",
+    "./storage/s3": "./src/storage/s3.ts",
+    "./package.json": "./package.json",
+    "./styles.css": "./styles/workspace.css"
+  },
+  "inlinedDependencies": {
+    "@supabase/phoenix": "0.4.5",
+    "@supabase/realtime-js": "2.119.2"
+  }
+}

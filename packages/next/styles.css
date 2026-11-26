@@ -1,0 +1,4 @@
+/* @copypaste/react's styles, and the classes of this package's root layout, for a host whose
+   Tailwind builds this stylesheet. */
+@import "@copypaste/react/styles.css";
+@source "./src";

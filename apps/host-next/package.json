@@ -1,0 +1,82 @@
+{
+  "name": "host-next",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "apps/host-next"
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 27100",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/db-migrate.mts",
+    "start": "node scripts/start-standalone.mts",
+    "lint": "eslint --max-warnings=0",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "test:storage": "vitest run --config vitest.storage.config.mts",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "dependencies": {
+    "@ark-ui/react": "5.40.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.0",
+    "@lynstack/copypaste": "workspace:*",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-trace": "catalog:",
+    "@supabase/postgrest-js": "catalog:",
+    "@vercel/analytics": "2.0.1",
+    "next": "16.4.6",
+    "postgres": "catalog:",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@copypaste/core": "workspace:*",
+    "@copypaste/e2e": "workspace:*",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/logger": "workspace:*",
+    "@copypaste/next": "workspace:*",
+    "@copypaste/react": "workspace:*",
+    "@copypaste/server": "workspace:*",
+    "@copypaste/ui": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@lynstack/create-copypaste": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/turbopack": "4.3.5",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "catalog:",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "eslint": "catalog:",
+    "eslint-config-next": "16.4.6",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

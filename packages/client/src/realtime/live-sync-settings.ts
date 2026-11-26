@@ -1,0 +1,121 @@
+// Which realtime server a host's settings name, what a client needs to reach it and where it
+// connects: read by the page, the CSP and `GET /api/live-sync` alike, with no transport loaded.
+import { isBareOrigin, isRealtimeOrigin } from "@copypaste/core/origin";
+import { LoggableError } from "@copypaste/logger/exception";
+import type { LiveSyncSettings } from "@copypaste/protocol/api";
+import {
+  DEFAULT_REALTIME_DRIVER,
+  RealtimeDriver,
+  type RealtimeDriverName,
+} from "@copypaste/protocol/realtime-drivers";
+import * as v from "valibot";
+
+/** How a host names its live sync to its page, as its settings say it; each may be unset. */
+export type HostLiveSync = {
+  /** The realtime server's name (`REALTIME_DRIVERS`); unset for the default. */
+  realtimeDriver?: string | undefined;
+  /** Supabase's project URL and publishable key, for its Realtime. */
+  supabaseUrl?: string | undefined;
+  supabasePublishableKey?: string | undefined;
+  /** CopyPaste's own realtime server's (`apps/realtime-node`) `ws://` or `wss://` origin. */
+  realtimeUrl?: string | undefined;
+};
+
+/**
+ * A host's live sync set up wrong: a realtime server it names with no driver, without its
+ * settings or with a URL of the wrong form, or none it installs. Joining again can't help,
+ * unlike a connection that fails. Its message names what is wrong, never a value, and is logged.
+ */
+export class LiveSyncSetupError extends LoggableError {
+  override name = "LiveSyncSetupError";
+}
+
+/**
+ * The realtime server `host` names, the default when unset; throws `LiveSyncSetupError` for a
+ * name with none.
+ */
+export function realtimeDriverOf(host: HostLiveSync): RealtimeDriverName {
+  const parsed = v.safeParse(RealtimeDriver, host.realtimeDriver || DEFAULT_REALTIME_DRIVER);
+  if (!parsed.success) {
+    throw new LiveSyncSetupError(`The realtime driver ${parsed.issues[0].message}`);
+  }
+  return parsed.output;
+}
+
+/**
+ * `url`, a Supabase project's, if it is an http(s) URL on a bare origin (`isBareOrigin`), which
+ * the CSP can name; throws `LiveSyncSetupError` for anything else.
+ */
+export function checkedSupabaseUrl(url: string): string {
+  if (URL.canParse(url) && isBareOrigin(new URL(url).origin)) return url;
+  throw new LiveSyncSetupError("The Supabase URL must be an http:// or https:// URL");
+}
+
+/**
+ * `url`, CopyPaste's own realtime server's, if it is a bare ws:// or wss:// origin; throws
+ * `LiveSyncSetupError` naming what is wrong, for it unset too.
+ */
+export function checkedRealtimeUrl(url: string | undefined): string {
+  if (!url) throw new LiveSyncSetupError("Missing the realtime server's URL");
+  if (isRealtimeOrigin(url)) return url;
+  throw new LiveSyncSetupError("The realtime server's URL must be a ws:// or wss:// origin");
+}
+
+/** What a client needs of `host`'s settings to reach each realtime server. */
+const SETTINGS_FROM: { [D in RealtimeDriverName]: (host: HostLiveSync) => LiveSyncSettings } = {
+  supabase: ({ supabaseUrl: url, supabasePublishableKey: publishableKey }) => {
+    if (!url || !publishableKey)
+      throw new LiveSyncSetupError("Missing the Supabase URL or publishable key");
+    return { driver: "supabase", url: checkedSupabaseUrl(url), publishableKey };
+  },
+  copypaste: ({ realtimeUrl }) => ({ driver: "copypaste", url: checkedRealtimeUrl(realtimeUrl) }),
+};
+
+/**
+ * How a client reaches the live sync `host` sets up; throws `LiveSyncSetupError`, naming what is
+ * missing or wrong.
+ */
+export function liveSyncSettings(host: HostLiveSync): LiveSyncSettings {
+  return SETTINGS_FROM[realtimeDriverOf(host)](host);
+}
+
+/** Supabase Realtime's websocket URL, of the project at `url` (`checkedSupabaseUrl`). */
+export const supabaseRealtimeSocketUrl = (url: string): string =>
+  `${url.replace(/^http/, "ws")}/realtime/v1`;
+
+/** The origins a browser's live sync connects to on each realtime server, from `host`'s URL. */
+const CONNECT_ORIGINS: { [D in RealtimeDriverName]: (host: HostLiveSync) => string[] } = {
+  // realtime-js: a websocket on the project's origin, and HTTP for a message sent before a join.
+  supabase: ({ supabaseUrl }) => {
+    if (!supabaseUrl) return [];
+    const { origin } = new URL(checkedSupabaseUrl(supabaseUrl));
+    return [origin, new URL(supabaseRealtimeSocketUrl(origin)).origin];
+  },
+  copypaste: ({ realtimeUrl }) => [checkedRealtimeUrl(realtimeUrl)],
+};
+
+/**
+ * The bare origins the browser's live sync connects to, which the CSP allows: none for an unset
+ * Supabase project URL, the default driver a site without live sync leaves unset. Throws
+ * `LiveSyncSetupError` for a URL of the wrong form, or a driver with none.
+ */
+export function connectOrigins(host: HostLiveSync): string[] {
+  return CONNECT_ORIGINS[realtimeDriverOf(host)](host);
+}
+
+/** The http(s) origin of each realtime server's websocket, from `host`'s URL. */
+const PRECONNECT_ORIGIN: { [D in RealtimeDriverName]: (host: HostLiveSync) => string | null } = {
+  supabase: ({ supabaseUrl }) =>
+    supabaseUrl ? new URL(checkedSupabaseUrl(supabaseUrl)).origin : null,
+  // A websocket's handshake is an HTTP request to the same host and port (RFC 6455).
+  copypaste: ({ realtimeUrl }) => checkedRealtimeUrl(realtimeUrl).replace(/^ws/, "http"),
+};
+
+/**
+ * The http(s) origin the browser's live sync opens its websocket to, for a page to start its
+ * handshake early (`<link rel="preconnect">` takes no ws:// URL); null for an unset Supabase
+ * project URL. Throws `LiveSyncSetupError` as `connectOrigins` does.
+ */
+export function preconnectOrigin(host: HostLiveSync): string | null {
+  return PRECONNECT_ORIGIN[realtimeDriverOf(host)](host);
+}

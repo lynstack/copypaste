@@ -1,0 +1,10 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  // DOM's types for `Response.json()` and `Request`, which the routes and their tests use as the
+  // Fetch API's; the server itself runs on Node.
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src", "test-site", "*.mts", "*.mjs"]
+}

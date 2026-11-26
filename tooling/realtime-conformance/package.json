@@ -1,0 +1,43 @@
+{
+  "name": "@copypaste/realtime-conformance",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "tooling/realtime-conformance"
+  },
+  "type": "module",
+  "exports": {
+    "./suite": "./src/index.ts"
+  },
+  "scripts": {
+    "secrets": "node src/new-secrets.mts",
+    "test:external": "vitest run",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck"
+  },
+  "dependencies": {
+    "@copypaste/protocol": "workspace:*",
+    "@copypaste/realtime": "workspace:*",
+    "jose": "catalog:"
+  },
+  "peerDependencies": {
+    "vitest": "^5.1.1"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

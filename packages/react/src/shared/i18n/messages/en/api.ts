@@ -1,0 +1,51 @@
+export const api = {
+  offline: "Can't reach the server. Check your connection.",
+  timedOut: "The server took too long to answer. Try again.",
+  serverError: "Something went wrong on the server. Try again.",
+  failed: (status: number) =>
+    `Something went wrong (error ${status}). Try again, or reload the page.`,
+  unreadable: "The server sent an answer this page can't read. Reload the page.",
+  uploadLinkExpired: "The upload link expired or the file changed. Attach it again.",
+  storageRefused: (status: number) =>
+    `Storage didn't accept the file (error ${status}). Try again.`,
+  refusals: {
+    notFound: "Clip not found or expired",
+    alreadyOpened: "Clip was already opened",
+    fileNotFound: "File not found",
+    nameTaken: "That clip name is already taken",
+    busy: "This clip is being changed by someone else. Try again.",
+    stale: "This clip changed since these words were typed",
+    replaced: "This clip was deleted and created again elsewhere, so nothing was changed.",
+    encryption: "Clip encryption changed on another device",
+    settingChanged:
+      "This setting was changed on another device, so yours wasn't applied. It now shows as the clip has it.",
+    logFull: "This clip has many changes waiting to be combined. Saving again.",
+    filesBlockEncryption: "Remove attached files before changing encryption",
+    lifetimeNotOffered: "This site no longer offers that lifetime. Pick another.",
+    neverExpires: "This clip is kept while in use, so it needs no more time",
+    fileEncryptionChanged: "This clip's encryption changed. Attach the file again.",
+    filesFull: "This clip already holds as many files as this site allows",
+    storageFull:
+      "This site has no room for more files right now. Try again once older files expire.",
+    tooLarge: "The text is longer than this site allows. Shorten it, or move it into a file.",
+    fileTooLarge: "The file is larger than this site allows",
+    emptyFile: "Empty files can't be attached",
+    unstorableText:
+      "The text holds a character that can't be saved (a null character, or half of an emoji). Remove it and try again.",
+    uploadMissing: "The upload didn't reach storage. Attach the file again.",
+    uploadExpired: "This upload took too long. Attach the file again.",
+    deniedEdit: "Burn-after-read clips can only be edited by their creator",
+    deniedExtend: "Only the creator can extend a burn-after-read clip",
+    deniedDelete: "Only the creator can delete a burn-after-read clip",
+    deniedAttachFiles: "Only the creator can attach files to a burn-after-read clip",
+    deniedReadFiles: "This clip must be revealed first",
+    deniedLiveSync: "Live sync is only available to the creator of this clip",
+    liveSyncUnavailable: "Live sync isn't set up on this server",
+    deniedChangeBurn: "Only the creator can change burn after read",
+    deniedChangeEncryption: "Only the creator can change encryption",
+    deniedChangeLifetime: "Only the creator can change whether a clip expires",
+    siteLocked:
+      "The site asks for its password again. Copy any unsaved text, then reload the page and enter it.",
+    sitePasswordWrong: "Wrong site password. Check it and try again.",
+  },
+};

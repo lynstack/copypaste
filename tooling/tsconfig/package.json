@@ -1,0 +1,18 @@
+{
+  "name": "@copypaste/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "tooling/tsconfig"
+  },
+  "files": [
+    "base.json"
+  ]
+}

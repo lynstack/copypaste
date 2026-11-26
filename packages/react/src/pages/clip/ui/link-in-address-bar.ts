@@ -1,0 +1,46 @@
+"use client";
+
+import { useEffect } from "react";
+import { clipInLocation, clipLinkPath } from "#/entities/clip";
+import { pagePath } from "#/shared/config";
+import { replaceLocation } from "#/shared/navigation";
+
+/**
+ * Writes the clip link `link` (`pagePath(clipLinkPath(…))`) in the address bar in place of the
+ * path and fragment there, unless it holds them already. Keeps the query, which the page reads on
+ * its own (`?lang=`).
+ */
+function showLinkInAddressBar(link: string) {
+  const shown = new URL(link, window.location.href);
+  shown.search = window.location.search;
+  const holdsLink = window.location.href === shown.href;
+  if (!holdsLink) replaceLocation(shown.pathname + shown.search + shown.hash);
+}
+
+/**
+ * Writes the link the address bar names, with its own secret, as the app writes it: in place of
+ * a fragment, page segment or base path in capitals, or an escaped fragment, so it is copied and
+ * bookmarked as one. Does nothing where the location names no clip. `rerunOnHref` only reruns it:
+ * it reads the location when it runs, as a page the router shows again runs it with a stale one.
+ */
+export function useLocationLinkAsWritten(rerunOnHref: string | null) {
+  useEffect(() => {
+    const shown = clipInLocation(window.location.pathname, window.location.hash);
+    if (shown.form === "invalid") return;
+    showLinkInAddressBar(pagePath(clipLinkPath(shown.name, shown.secret)));
+  }, [rerunOnHref]);
+}
+
+/**
+ * Writes `link`, the clip `slug`'s link with the secret the session holds, as Copy link gives
+ * it, in the address bar: once a secret link is turned on, or off, the address bar holds the link
+ * that opens the clip. Leaves another clip's link alone, reading the location when it runs: a
+ * page the router shows again runs it with a stale one.
+ */
+export function useSessionLinkInAddressBar(slug: string, link: string) {
+  useEffect(() => {
+    const shown = clipInLocation(window.location.pathname, window.location.hash);
+    const namesThisClip = shown.form === "link" && shown.name === slug;
+    if (namesThisClip) showLinkInAddressBar(link);
+  }, [slug, link]);
+}

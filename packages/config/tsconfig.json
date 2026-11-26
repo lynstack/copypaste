@@ -1,0 +1,9 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  // The server package's types: DOM's for its Fetch API (`Request`, `JsonWebKey`), and Node's.
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src", "test", "*.mts", "*.mjs"]
+}

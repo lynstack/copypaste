@@ -1,0 +1,121 @@
+import type * as DbModule from "@copypaste/db/queries";
+import {
+  CATCH_UP_CASES,
+  type CatchUpCaseClip,
+  SAVE_CASE,
+  SAVE_CASES,
+  type SaveCase,
+  type SaveCaseClip,
+  type SaveCaseOutcome,
+} from "@copypaste/protocol/cases";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ActiveClipModule from "./active-clip.ts";
+import type * as OwnerTokenModule from "./owner-token.ts";
+import { clipRow, pendingFileRow, UNDER_PASSPHRASE } from "./test/clip-fixtures.ts";
+import { resetWorld, world } from "./test/clip-route-world.ts";
+import { putClip } from "./test/clip-saves.ts";
+
+vi.mock("./active-clip.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof ActiveClipModule>()),
+  ...(await import("./test/clip-route-world.ts")).activeClipDoubles,
+}));
+vi.mock("./owner-token.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof OwnerTokenModule>()),
+  ...(await import("./test/clip-route-world.ts")).ownerTokenDoubles,
+}));
+vi.mock("@copypaste/db/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof DbModule>()),
+  ...(await import("./test/clip-route-world.ts")).dbDoubles,
+}));
+vi.mock("./announce.ts", async () => (await import("./test/clip-route-world.ts")).announceDoubles);
+
+beforeEach(resetWorld);
+
+/** The clip row a case finds under the name; its files still uploading, which count the same. */
+function rowOf(clip: SaveCaseClip) {
+  return clipRow({
+    version: clip.version,
+    created_at: SAVE_CASE.createdAt,
+    burn_after_read: clip.burnAfterRead ?? false,
+    burn_version: clip.burnVersion ?? 0,
+    ...(clip.encrypted ? UNDER_PASSPHRASE : {}),
+    clip_files: Array.from({ length: clip.files ?? 0 }, () => pendingFileRow()),
+  });
+}
+
+/** What the route answered, as the cases name it. */
+async function outcomeOf(res: Response): Promise<SaveCaseOutcome> {
+  if (res.ok) return "saved";
+  const { code } = (await res.json()) as { code?: SaveCaseOutcome };
+  if (code) return code;
+  expect(res.status).toBe(400);
+  return "invalid";
+}
+
+/** Asserts the save landed once, over the version it found, and was announced on its channel. */
+function expectSaved(clip: SaveCaseClip, body: SaveCase["body"]) {
+  const row = rowOf(clip);
+  expect(world.updateFilters).toEqual([{ id: row.id, version: clip.version }]);
+  expect(world.current).toMatchObject({
+    version: clip.version + 1,
+    ...(body.content === undefined ? {} : { content: body.content }),
+    ...(body.burnAfterRead === undefined
+      ? {}
+      : { burn_after_read: body.burnAfterRead, burn_version: row.burn_version + 1 }),
+    ...(body.encrypted === undefined
+      ? {}
+      : { encrypted: body.encrypted, salt: body.encrypted ? body.salt : null }),
+  });
+  const changesSetting = body.burnAfterRead !== undefined || body.encrypted !== undefined;
+  expect(world.announced).toEqual([
+    changesSetting
+      ? { event: "changed", payload: {} }
+      : { event: "saved", payload: expect.objectContaining({ version: clip.version + 1 }) },
+  ]);
+  const channel = { id: row.id, burn: row.burn_after_read };
+  expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: channel }]);
+}
+
+describe("PUT /api/clip by the save cases", () => {
+  it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, outcome }) => {
+    const found = clip && rowOf(clip);
+    world.current = found;
+    world.owner = clip?.owner ?? false;
+    const res = await putClip(body);
+    expect(await outcomeOf(res)).toBe(outcome);
+    if (outcome === "saved" && clip) return expectSaved(clip, body);
+    // Refused before any write: the clip is as it was, and no device hears of it.
+    expect(world.updates).toEqual([]);
+    expect(world.inserts).toEqual([]);
+    expect(world.current).toEqual(found);
+    expect(world.announced).toEqual([]);
+  });
+});
+
+describe("PUT /api/clip by the catch-up cases", () => {
+  /** The clip row a case finds: its text saved whole at version 2, then appended to. */
+  function caughtUpRow({ stored, appendsSince }: CatchUpCaseClip) {
+    const withState = stored === "with state";
+    return clipRow({
+      version: 2 + appendsSince,
+      created_at: SAVE_CASE.createdAt,
+      crdt_state: withState ? "U1RBVEU=" : null,
+      crdt_snapshot: withState ? "U05BUA==" : null,
+      clip_updates: Array.from({ length: appendsSince }, (_, i) => ({
+        clip_id: "11111111-1111-4111-8111-111111111111",
+        seq: 3 + i,
+        crdt_update: "VVBE",
+      })),
+    });
+  }
+
+  it.each(CATCH_UP_CASES)("answers $when", async ({ clip, body, outcome }) => {
+    world.current = caughtUpRow(clip);
+    world.owner = true;
+    const baseVersion = world.current.version - 1;
+    const res = await putClip({ ...body, baseVersion });
+    const answer = (await res.json()) as { code?: string; catchUp?: { updates: string[] } };
+    expect(answer.code).toBe("stale");
+    expect(answer.catchUp ? { updates: answer.catchUp.updates.length } : null).toEqual(outcome);
+  });
+});

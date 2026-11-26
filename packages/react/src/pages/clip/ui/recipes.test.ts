@@ -1,0 +1,23 @@
+import { recipeConflicts } from "@copypaste/ui/testing";
+import { describe, expect, it } from "vitest";
+import { editorText } from "./clip-text-field";
+import { fileName } from "./files/file-row";
+import { workspace } from "./layout";
+import { remainingTime } from "./panel/countdown";
+import { passphraseForm } from "./panel/encryption-control";
+import { optionGrid } from "./panel/expiry";
+
+describe("clip page recipes", () => {
+  it.each(
+    Object.entries({
+      editorText,
+      fileName,
+      optionGrid,
+      passphraseForm,
+      remainingTime,
+      workspace,
+    }),
+  )("%s sets each property in one place", async (_, recipe) => {
+    expect(await recipeConflicts(recipe)).toEqual([]);
+  });
+});

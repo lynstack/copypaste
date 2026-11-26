@@ -1,0 +1,147 @@
+import type * as DbModule from "@copypaste/db/queries";
+import { randomOwnerToken } from "@copypaste/protocol/api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as ActiveClipModule from "./active-clip.ts";
+import type * as OwnerTokenModule from "./owner-token.ts";
+import {
+  clipRow,
+  expectRefusal,
+  fileRow,
+  pendingFileRow,
+  SHOWN_FILE,
+  TO_CLIP_ROW,
+} from "./test/clip-fixtures.ts";
+import { resetWorld, world } from "./test/clip-route-world.ts";
+import { putClip } from "./test/clip-saves.ts";
+
+vi.mock("./active-clip.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof ActiveClipModule>()),
+  ...(await import("./test/clip-route-world.ts")).activeClipDoubles,
+}));
+vi.mock("./owner-token.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof OwnerTokenModule>()),
+  ...(await import("./test/clip-route-world.ts")).ownerTokenDoubles,
+}));
+vi.mock("@copypaste/db/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof DbModule>()),
+  ...(await import("./test/clip-route-world.ts")).dbDoubles,
+}));
+vi.mock("./announce.ts", async () => (await import("./test/clip-route-world.ts")).announceDoubles);
+
+beforeEach(resetWorld);
+
+describe("PUT /api/clip sent again under its Idempotency-Key", () => {
+  const KEY = "66666666-6666-4666-8666-666666666666";
+  const token = randomOwnerToken();
+  const putOnce = (body: object, key = KEY) =>
+    putClip(body, { ownerToken: token, headers: { "idempotency-key": key } });
+  const landed = (over: Partial<{ clipId: string; version: number }> = {}) => ({
+    clipId: clipRow().id,
+    version: 1,
+    answer: null,
+    ...over,
+  });
+  beforeEach(() => {
+    world.owner = true;
+  });
+
+  it("keeps the key with the clip it creates", async () => {
+    world.current = null;
+    expect((await putOnce({ content: "hello", createOnly: true })).status).toBe(201);
+    expect(world.applied.get(KEY)).toEqual(landed());
+  });
+
+  it("keeps the key with the change it makes", async () => {
+    await putOnce({
+      burnAfterRead: true,
+      baseCreatedAt: clipRow().created_at,
+      mustExist: true,
+      baseBurnVersion: 0,
+    });
+    expect(world.updates).toHaveLength(1);
+    expect(world.applied.get(KEY)).toEqual(landed({ version: 2 }));
+  });
+
+  /** The clip's files as a load shows them: only those uploaded. */
+  const files = [fileRow(), pendingFileRow({ id: "pending" })];
+  const shownFiles = [SHOWN_FILE];
+
+  it("answers a create carried out before as it did, with the clip as it is now", async () => {
+    world.current = clipRow({ version: 3, content: "edited since", clip_files: files });
+    world.applied.set(KEY, landed());
+    const res = await putOnce({ content: "hello", createOnly: true });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toMatchObject({ created: true, ownerToken: token });
+    expect(body.clip).toMatchObject({
+      content: "edited since",
+      version: 3,
+      isOwner: true,
+      files: shownFiles,
+    });
+    expect(world.inserts).toHaveLength(0);
+    expect(world.updates).toHaveLength(0);
+  });
+
+  it.each([
+    ["to anyone but its creator", () => (world.owner = false)],
+    ["once the name holds another clip", () => world.applied.set(KEY, landed({ clipId: "other" }))],
+    ["under a key it was not carried out under", () => world.applied.clear()],
+  ])("says the name is taken to a create sent again %s", async (_case, arrange) => {
+    world.applied.set(KEY, landed());
+    arrange();
+    await expectRefusal(putOnce({ content: "hello", createOnly: true }), 409, "nameTaken");
+  });
+
+  it("answers a change carried out before with the clip as it is now, changing nothing", async () => {
+    world.current = clipRow({
+      burn_after_read: true,
+      burn_version: 2,
+      version: 4,
+      clip_files: files,
+    });
+    world.applied.set(KEY, landed({ version: 2 }));
+    const res = await putOnce({
+      burnAfterRead: true,
+      baseCreatedAt: world.current.created_at,
+      mustExist: true,
+      baseBurnVersion: 0,
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      created: false,
+      replayed: true,
+      clip: { version: 4, burnVersion: 2, burnAfterRead: true, isOwner: true, files: shownFiles },
+    });
+    expect(world.updates).toHaveLength(0);
+    expect(world.announced).toHaveLength(0);
+  });
+
+  it("answers it again when the first copy landed while this one was checked", async () => {
+    world.current = clipRow({ burn_after_read: true, burn_version: 1 });
+    // Not carried out when first looked up; carried out by the time the refusal is checked.
+    world.appliedLookups = [null, landed({ version: 2 })];
+    const res = await putOnce({
+      burnAfterRead: true,
+      baseCreatedAt: world.current.created_at,
+      mustExist: true,
+      baseBurnVersion: 0,
+    });
+    expect(await res.json()).toMatchObject({ replayed: true });
+  });
+
+  it("refuses a change sent again on a clip made since under the name", async () => {
+    world.applied.set(KEY, landed({ clipId: "other" }));
+    const res = putOnce({
+      burnAfterRead: true,
+      mustExist: true,
+      baseBurnVersion: 0,
+      baseCreatedAt: "2025-01-01T00:00:00.000Z",
+    });
+    await expectRefusal(res, 409, "replaced");
+  });
+
+  it("refuses a key that isn't a UUID", async () => {
+    expect((await putOnce({ content: "x", ...TO_CLIP_ROW }, "not-a-key")).status).toBe(400);
+  });
+});

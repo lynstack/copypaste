@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { pathOwner, type PathOwner } from "./app-paths";
+
+describe("pathOwner", () => {
+  it.each<[string, string, PathOwner]>([
+    ["/api/cron/cleanup", "", { owner: "endpoint" }],
+    ["/api/cron/cleanup", "/paste", { owner: "endpoint" }],
+    ["/clip", "", { owner: "app", below: "/clip" }],
+    ["/en/clip", "", { owner: "app", below: "/en/clip" }],
+    ["/_next/static/app.js", "", { owner: "app", below: "/_next/static/app.js" }],
+    ["/paste", "/paste", { owner: "app", below: "" }],
+    ["/PASTE/clip", "/paste", { owner: "app", below: "/clip" }],
+    ["/paste/api/cron/cleanup", "/paste", { owner: "app", below: "/api/cron/cleanup" }],
+    ["/copypaste-app/en/clip", "", { owner: "route" }],
+    ["/copypaste-app/api/clip", "", { owner: "route" }],
+    ["/copypaste-app", "/paste", { owner: "route" }],
+    ["/copypaste-app/vi/clip", "/paste", { owner: "route" }],
+    ["/CopyPaste-App/vi", "/paste", { owner: "route" }],
+    ["/copypaste-app/api/version", "/paste", { owner: "route" }],
+    ["/copypaste-app/api/app-files/icon-192.png", "/paste", { owner: "route" }],
+    ["/%63opypaste-app/en", "/paste", { owner: "route" }],
+    ["/copypaste-app.rsc", "/paste", { owner: "route" }],
+    ["/copypaste-app.segments/x", "/paste", { owner: "route" }],
+    ["/copypaste-app%2fen", "/paste", { owner: "route" }],
+    ["/copypaste-app%2Fapi%2Fversion", "/paste", { owner: "route" }],
+    ["/copypaste-app%2Fapi%2Fversion", "", { owner: "route" }],
+    ["/copypaste-app/en/%E0%A4%A", "/paste", { owner: "route" }],
+    ["/copypaste-apps/x", "", { owner: "app", below: "/copypaste-apps/x" }],
+    ["/copypaste-app.json", "/paste", { owner: "host" }],
+    ["/%E0%A4%A", "", { owner: "app", below: "/%E0%A4%A" }],
+    ["/%E0%A4%A", "/paste", { owner: "host" }],
+    ["/en", "/paste", { owner: "host" }],
+    ["/vi/clip", "/paste", { owner: "host" }],
+    ["/en.rsc", "/paste", { owner: "host" }],
+    ["/api/clip", "/paste", { owner: "host" }],
+    ["/api/live-sync", "/paste", { owner: "host" }],
+    ["/api/app-files/icon-192.png", "/paste", { owner: "host" }],
+    ["/", "/paste", { owner: "host" }],
+    ["", "/paste", { owner: "host" }],
+    ["/about", "/paste", { owner: "host" }],
+    ["/pasted/clip", "/paste", { owner: "host" }],
+    ["/english", "/paste", { owner: "host" }],
+    ["/api/auth/session", "/paste", { owner: "host" }],
+    ["/en.json", "/paste", { owner: "host" }],
+    ["/api/versions", "/paste", { owner: "host" }],
+    ["/%61bout", "/paste", { owner: "host" }],
+    ["/_next/static/app.js", "/paste", { owner: "host" }],
+  ])("finds %j, with the app under %j, to be %j", (pathname, basePath, owner) => {
+    expect(pathOwner(pathname, basePath)).toEqual(owner);
+  });
+});

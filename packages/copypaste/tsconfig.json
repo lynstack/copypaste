@@ -1,0 +1,15 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  // Built by tsdown, never run by Node as it is; it checks @copypaste/react's sources too, whose
+  // classes take parameter properties (as that package's tsconfig says).
+  "compilerOptions": {
+    "erasableSyntaxOnly": false,
+    "useDefineForClassFields": false,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"]
+  },
+  "include": ["src", "test", "*.ts", "*.mts", "*.mjs"]
+}

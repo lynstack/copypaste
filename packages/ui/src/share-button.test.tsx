@@ -1,0 +1,23 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { ShareButton } from "./share-button.tsx";
+
+const props = { url: "https://copy.example/a", title: "a", label: "Share" };
+
+describe("ShareButton", () => {
+  it("renders nothing where the browser has no share sheet", () => {
+    vi.stubGlobal("navigator", { ...navigator, share: undefined });
+    const { container } = render(<ShareButton {...props} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("opens the share sheet with the link and title, and lets a dismissal pass", async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException("Share canceled", "AbortError"));
+    vi.stubGlobal("navigator", { ...navigator, share });
+    render(<ShareButton {...props} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Share" }));
+    expect(share).toHaveBeenCalledExactlyOnceWith({ url: props.url, title: props.title });
+  });
+});

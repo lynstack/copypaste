@@ -1,0 +1,18 @@
+// Client only: the clip's live-sync channel, with presence and devices, over a transport.
+export {
+  connectClipChannel,
+  preloadRealtime,
+  realtimeToPreconnect,
+  isNotLive,
+  type ChannelStatus,
+  type NotLiveStatus,
+  type ClipChannel,
+} from "./realtime";
+export type { ChannelDevice } from "./device-tracker";
+export { LiveSyncSetupError } from "@copypaste/client/live-sync-settings";
+/**
+ * The clip messages devices send each other, beside the device tracker's own events (owner
+ * proofs, typing); every other clip message only the server sends.
+ * @public The fake channels read it from the real module, which knip can't follow.
+ */
+export { PEER_EVENTS } from "#/shared/api";

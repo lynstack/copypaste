@@ -1,0 +1,85 @@
+{
+  "name": "@copypaste/next",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/next"
+  },
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./analytics": "./src/analytics/index.ts",
+    "./api": "./src/api/index.ts",
+    "./app-files": "./src/app-files/index.ts",
+    "./error": "./src/error/index.ts",
+    "./instrumentation": "./src/instrumentation/index.ts",
+    "./layout": "./src/layout/index.ts",
+    "./locale-rewrites": "./src/routes/locale-rewrites.ts",
+    "./proxy": "./src/proxy/index.ts",
+    "./routes": "./src/routes/index.ts",
+    "./styles.css": "./styles.css",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+  },
+  "peerDependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/sdk-trace": "^3.1.1",
+    "next": "^16.4.6",
+    "react": "^19.2",
+    "react-dom": "^19.2"
+  },
+  "peerDependenciesMeta": {
+    "@opentelemetry/sdk-trace": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@copypaste/core": "workspace:*",
+    "@copypaste/host": "workspace:*",
+    "@copypaste/react": "workspace:*",
+    "@copypaste/server": "workspace:*",
+    "@copypaste/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.13",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/sdk-trace": "catalog:",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "catalog:",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

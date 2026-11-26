@@ -1,0 +1,4 @@
+{
+  "extends": "@copypaste/tsconfig/base.json",
+  "include": ["src", "*.mts", "*.mjs"]
+}

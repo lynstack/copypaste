@@ -1,0 +1,44 @@
+{
+  "name": "@copypaste/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "tooling/e2e"
+  },
+  "type": "module",
+  "exports": {
+    "./clip-page": "./src/clip-page.ts",
+    "./servers": "./src/servers.ts"
+  },
+  "scripts": {
+    "published-host": "node src/published-host.mts",
+    "combinations": "node src/combinations.mts",
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "check": "pnpm lint && pnpm typecheck"
+  },
+  "dependencies": {
+    "@copypaste/core": "workspace:*",
+    "@copypaste/local-stack": "workspace:*",
+    "@copypaste/protocol": "workspace:*"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.65.1"
+  },
+  "devDependencies": {
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@lynstack/create-copypaste": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

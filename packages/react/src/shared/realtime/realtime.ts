@@ -1,0 +1,257 @@
+"use client";
+
+import {
+  liveSyncSettings,
+  LiveSyncSetupError,
+  preconnectOrigin,
+  realtimeDriverOf,
+} from "@copypaste/client/live-sync-settings";
+import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
+import {
+  PEER_EVENTS,
+  SERVER_EVENTS,
+  parseClipMessage,
+  type ClipMessage,
+  type DeviceKey,
+  type RealtimeGrant,
+} from "#/shared/api";
+import { clientConfig } from "#/shared/config";
+import { generateDeviceKey } from "./device-key";
+import { isPastDeviceLimit } from "./device-limit";
+import { createDeviceTracker, DEVICE_EVENTS, type ChannelDevice } from "./device-tracker";
+import type { PresenceInfo } from "./presence";
+import { connectRealtimeClient, preloadRealtimeClient } from "./realtime-clients";
+
+/**
+ * Connection state, for the live-sync indicator. "live" only once this device is among the
+ * devices allowed to sync and hears the events channel too; "full": too many devices are, so this
+ * one left; "offline": either channel dropped or never joined; "unavailable": the server has no
+ * live sync, so joining is never tried again. `connectClipChannel` reports each but
+ * "unavailable", which its caller sets when the connect is refused for that reason.
+ */
+export type ChannelStatus = "connecting" | "live" | "full" | "offline" | "unavailable";
+/** The statuses in which the channel delivers changes, or soon may. */
+const MAY_DELIVER = ["connecting", "live"] as const satisfies readonly ChannelStatus[];
+/** A status in which the channel can't deliver changes, so the page must catch up itself. */
+export type NotLiveStatus = Exclude<ChannelStatus, (typeof MAY_DELIVER)[number]>;
+
+export function isNotLive(status: ChannelStatus): status is NotLiveStatus {
+  return !MAY_DELIVER.some((delivering) => delivering === status);
+}
+
+/** A joined (or joining) clip channel; `close` also disconnects the socket. */
+export type ClipChannel = {
+  /** The clip whose channels these are, as the grant joined with names it (null: a free name). */
+  forClip: RealtimeGrant["forClip"];
+  /**
+   * Returns false, without sending, until this device is let in: the channel joined and its
+   * presence listed within `maxDevices`, again after every rejoin.
+   */
+  send: (message: ClipMessage) => boolean;
+  /** Called on each keystroke, so the other devices show this one as typing. */
+  noteTyping: () => void;
+  /** Fetches a grant with an owner badge, e.g. after this device created the clip. */
+  ensureOwnerBadge: () => Promise<void>;
+  close: () => void;
+};
+
+/** After the server refuses this device's presence, publish it again this much later. */
+export const TRACK_RETRY_MS = 2_000;
+
+export { TOKEN_REFRESH_MARGIN_SECONDS } from "@copypaste/client/realtime";
+
+/**
+ * Starts downloading the transport the host installs for its realtime server early, e.g. while
+ * the clip itself loads, resolving once it has; never rejects.
+ */
+export async function preloadRealtime(): Promise<void> {
+  try {
+    await preloadRealtimeClient(realtimeDriverOf(clientConfig()));
+  } catch {
+    // A driver name with no transport fails where the channel connects, and is reported there.
+  }
+}
+
+/**
+ * The origin the live sync's websocket goes to (`preconnectOrigin`), for a page to start its
+ * handshake early; null when the host names no realtime server, or one `preconnectOrigin`
+ * refuses. A host that names one but sets up the rest wrong is preconnected all the same.
+ */
+export function realtimeToPreconnect(): string | null {
+  try {
+    return preconnectOrigin(clientConfig());
+  } catch (err) {
+    // A setup that is wrong fails where the channel connects, and is reported there.
+    if (err instanceof LiveSyncSetupError) return null;
+    throw err;
+  }
+}
+
+/**
+ * Rejects if the transport's settings are missing, the host installs no transport for them, or
+ * the first `grant` fails.
+ */
+export async function connectClipChannel(options: {
+  /** Asks the API for a grant; the creator's device gets a badge naming `deviceKey`. */
+  grant: (deviceKey: DeviceKey) => Promise<RealtimeGrant>;
+  presenceKey: string;
+  /** This device's name, shown to the others. */
+  device: string;
+  /** The devices that may sync live; the newest past it leaves, with status "full". */
+  maxDevices: number;
+  /** Each message the other devices send on the clip's channel, or the server on its events one. */
+  onMessage: (message: ClipMessage) => void;
+  /** The events channel joined, again too: what the server announced before it went unheard. */
+  onEventsJoined: () => void;
+  onDevices: (devices: ChannelDevice[]) => void;
+  onStatus: (status: ChannelStatus) => void;
+}): Promise<ClipChannel> {
+  const connect = await connectRealtimeClient(liveSyncSettings(clientConfig()));
+
+  const deviceKey = await generateDeviceKey();
+  const requestGrant = () => options.grant(deviceKey.publicKey);
+  const first = await requestGrant();
+  let grant = first;
+  // `channel` is used only once joined, which is after it is created below.
+  let joined = false;
+  /** Whether this device is within the device limit at the latest presence sync. */
+  let admitted = false;
+  /** After close or "full", the channel's own status changes no longer matter. */
+  let ended = false;
+  /** Whether the events channel is joined: only then can this device hear every save. */
+  let eventsJoined = false;
+  /** Whether "live" was reported since the channels last joined. */
+  let shownLive = false;
+  /** Reports "live" once this device is let in on the clip's channel and hears the events one. */
+  const showLiveOnceJoined = () => {
+    if (!admitted || !eventsJoined || shownLive) return;
+    shownLive = true;
+    options.onStatus("live");
+  };
+  const self: PresenceInfo = {
+    joinedAt: first.issuedAt,
+    device: options.device,
+    deviceKey: deviceKey.publicKey,
+    ownerBadge: first.ownerBadge,
+  };
+  /** Publishes this device's presence, again after a refusal: until it's listed, it can't join. */
+  const track = () => {
+    if (!joined) return;
+    devices.setTracked(false);
+    void channel.track(self).then((tracked) => {
+      devices.setTracked(tracked);
+      if (!tracked) setTimeout(track, TRACK_RETRY_MS);
+    });
+  };
+  const broadcast = (event: string, payload: Record<string, unknown>) => {
+    // Unjoined, a transport may send it some other way: realtime-js, one HTTP request a message.
+    if (joined) channel.send(event, payload);
+    return joined;
+  };
+  const devices = createDeviceTracker({
+    topic: first.topic,
+    selfKey: options.presenceKey,
+    privateKey: deviceKey.privateKey,
+    hasOwnerBadge: () => grant.ownerBadge !== null,
+    send: broadcast,
+    onDevices: (list) => {
+      const past = isPastDeviceLimit(list, options.presenceKey, options.maxDevices);
+      if (past === null) return; // undecided until its own presence is listed
+      if (past) return leaveAsFull();
+      if (!admitted) {
+        admitted = true;
+        showLiveOnceJoined();
+      }
+      options.onDevices(list);
+    },
+  });
+  devices.setServerKey(first.ownerKey);
+
+  /** Takes a new grant; a changed owner badge is published at once. */
+  const adoptGrant = (next: RealtimeGrant) => {
+    grant = next;
+    devices.setServerKey(next.ownerKey);
+    if (next.ownerBadge?.sig === self.ownerBadge?.sig) return;
+    self.ownerBadge = next.ownerBadge;
+    track();
+  };
+
+  // Asked for on connect and on every heartbeat; only fetch a new token when this one runs low.
+  const connection = await connect(async () => {
+    if (grantRunsLow(grant)) {
+      adoptGrant(await requestGrant());
+    }
+    return grant.token;
+  });
+
+  const channel = connection.channel(grant.topic, { presenceKey: options.presenceKey });
+
+  // Only the server sends on the events channel: what devices could forge is heard nowhere else.
+  const events = connection.channel(grant.eventsTopic);
+  const hear = (on: typeof channel, kinds: readonly ClipMessage["event"][]) => {
+    for (const event of kinds) {
+      on.onBroadcast(event, (payload) => {
+        const message = parseClipMessage(event, payload);
+        if (message) options.onMessage(message);
+      });
+    }
+  };
+  hear(channel, PEER_EVENTS);
+  hear(events, SERVER_EVENTS);
+  for (const event of DEVICE_EVENTS) {
+    channel.onBroadcast(event, (payload) => devices.receive(event, payload));
+  }
+  // Returns the check, so a test can await the sync it started.
+  channel.onPresenceSync((state) => devices.sync(state));
+
+  function close() {
+    ended = true;
+    joined = false;
+    devices.dispose();
+    connection.close();
+  }
+
+  function leaveAsFull() {
+    close();
+    options.onStatus("full");
+  }
+
+  options.onStatus("connecting");
+  events.join((status: JoinStatus) => {
+    if (ended) return;
+    eventsJoined = status === "joined";
+    if (eventsJoined) {
+      options.onEventsJoined();
+      showLiveOnceJoined();
+      return;
+    }
+    shownLive = false;
+    // Saves go unheard while it is down: the channels join again, and catch up.
+    options.onStatus("offline");
+  });
+  channel.join((status: JoinStatus) => {
+    if (ended) return;
+    joined = status === "joined";
+    admitted = false;
+    shownLive = false;
+    if (joined) {
+      track(); // "live" once the presence that lists it shows it within the limit
+      return;
+    }
+    // Devices listed before a disconnect may have left.
+    devices.clear();
+    options.onDevices([]);
+    options.onStatus("offline");
+  });
+
+  return {
+    forClip: first.forClip,
+    // Clip messages wait until this device is let in, so one past the limit never sends text.
+    send: (message) => admitted && broadcast(message.event, message.payload),
+    noteTyping: () => devices.noteTyping(),
+    async ensureOwnerBadge() {
+      if (!ended && !grant.ownerBadge) adoptGrant(await requestGrant());
+    },
+    close,
+  };
+}

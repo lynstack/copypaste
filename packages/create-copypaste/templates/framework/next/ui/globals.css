@@ -1,0 +1,8 @@
+/* The app's styles: its shell and screens, on its design tokens. */
+@import "@lynstack/copypaste/styles.css";
+
+/* The library's typefaces, which next/font sets on the document (fonts.ts). */
+:root {
+  --ui-font-sans: var(--font-inter);
+  --ui-font-mono: var(--font-geist-mono);
+}

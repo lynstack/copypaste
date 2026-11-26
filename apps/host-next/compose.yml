@@ -1,0 +1,51 @@
+# The app and its daily cleanup, as Vercel runs them: `docker compose up --build --detach`,
+# on the settings in .env, which Compose also reads for the build's arguments.
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: apps/host-next/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:-}
+        SITE_URL: ${SITE_URL:-}
+        COPYPASTE_BASE_PATH: ${COPYPASTE_BASE_PATH:-}
+        ABUSE_CONTACT_EMAIL: ${ABUSE_CONTACT_EMAIL:-}
+        NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
+        NEXT_PUBLIC_REALTIME_DRIVER: ${NEXT_PUBLIC_REALTIME_DRIVER:-}
+        NEXT_PUBLIC_REALTIME_URL: ${NEXT_PUBLIC_REALTIME_URL:-}
+    env_file: .env
+    # Loopback only: Docker's published ports bypass the host's firewall, so a proxy on this
+    # machine is the only way in.
+    ports:
+      - "127.0.0.1:27100:27100"
+    restart: unless-stopped
+    # Lets requests in flight and their after() callbacks finish.
+    stop_grace_period: 30s
+
+  cleanup:
+    image: alpine:3.23
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 && printf %s "$$CRON_SECRET" > /run/cron-secret &&
+        echo "$$CLEANUP_SCHEDULE"' wget -q -O - --header "Authorization: Bearer $(cat /run/cron-secret)"
+        http://app:27100/api/cron/cleanup > /proc/1/fd/1 2>&1' | crontab - && exec crond -f
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set it in .env}
+      CLEANUP_SCHEDULE: 0 3 * * *
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # Applies the migrations not yet applied: `docker compose run --rm migrate`, with DATABASE_URL
+  # set to a user that may make the schema (.env.example says which).
+  migrate:
+    build:
+      context: ../..
+      dockerfile: apps/host-next/Dockerfile
+      target: migrate
+    env_file: .env
+    profiles:
+      - migrate

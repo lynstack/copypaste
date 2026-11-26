@@ -1,0 +1,4 @@
+/* @copypaste/ui's tokens, Tailwind and base styles, and the classes of this package's screens,
+   for a host whose Tailwind builds this stylesheet. */
+@import "@copypaste/ui/styles.css";
+@source "./src";
