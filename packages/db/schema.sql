@@ -21,16 +21,150 @@ SET row_security = off;
 CREATE SCHEMA copypaste;
 
 --
--- Name: append_clip_update_as_authorized(uuid, boolean, text, integer, text, integer, integer, uuid, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: add_clip_link_as_authorized(uuid, boolean, text, jsonb, integer, uuid, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_salt text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid DEFAULT NULL::uuid, p_beside uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION copypaste.add_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link jsonb, p_max_links integer, p_replaces uuid DEFAULT NULL::uuid, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
-  clip_salt text;
+  clip_key_id text;
+  kept int;
+  made uuid;
+  moved int;
+  before jsonb;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn or burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  -- A copy of this request that waited for the lock while its first gave the link.
+  select answer ->> 'link_id' into made from copypaste.clip_requests
+    where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now();
+  if found then
+    return jsonb_build_object(
+      'status', 'replayed', 'link_id', made, 'links', copypaste.clip_links_of(p_clip_id)
+    );
+  end if;
+  -- The link's id, which the device chose, as another request gave a link of it.
+  if exists (
+    select from copypaste.clip_links
+    where clip_id = p_clip_id and link_id = (p_link ->> 'link_id')::uuid
+  ) then
+    return jsonb_build_object('status', 'taken');
+  end if;
+  if p_replaces is not null and not exists (
+    select from copypaste.clip_links
+    where link_id = p_replaces and clip_id = p_clip_id and kind = p_link ->> 'kind'
+  ) then
+    return jsonb_build_object('status', 'missing');
+  end if;
+  select count(*) into kept from copypaste.clip_links
+    where clip_id = p_clip_id and kind = p_link ->> 'kind';
+  if p_replaces is null and kept >= least(p_max_links, 8) then
+    return jsonb_build_object('status', 'full');
+  end if;
+
+  before := copypaste.channel_subject_of(p_clip_id);
+  if p_replaces is null then
+    insert into copypaste.clip_links (
+      clip_id, link_id, kind, token_hash, secret, key_id, read_slot, entry_key_mac
+    ) values (
+      p_clip_id, (p_link ->> 'link_id')::uuid, p_link ->> 'kind', p_link ->> 'token_hash',
+      p_link ->> 'secret', clip_key_id, p_link ->> 'read_slot', p_link ->> 'entry_key_mac'
+    )
+    returning link_id into made;
+  else
+    -- In the replaced link's row, which keeps its place in the order given.
+    update copypaste.clip_links set
+      link_id = (p_link ->> 'link_id')::uuid, token_hash = p_link ->> 'token_hash',
+      secret = p_link ->> 'secret', key_id = clip_key_id, read_slot = p_link ->> 'read_slot',
+      entry_key_mac = p_link ->> 'entry_key_mac', created_at = now()
+    where clip_id = p_clip_id and link_id = p_replaces
+    returning link_id into made;
+  end if;
+  update copypaste.clips set version = version + 1, updated_at = now()
+    where id = p_clip_id
+    returning version into moved;
+  perform copypaste.record_clip_request(
+    p_idempotency_key, p_clip_id, moved, jsonb_build_object('link_id', made)
+  );
+  return jsonb_build_object(
+    'status', 'ok', 'link_id', made, 'links', copypaste.clip_links_of(p_clip_id),
+    'announce_on', before
+  );
+end;
+$$;
+
+--
+-- Name: add_key_slot_as_authorized(uuid, boolean, text, jsonb, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
+  moved int;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  -- A copy of this request that waited for the lock while its first added the slot.
+  if exists (
+    select from copypaste.clip_requests
+    where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now()
+  ) then
+    return jsonb_build_object('status', 'replayed');
+  end if;
+  if clip_key_id is null or clip_key_id is distinct from p_expect_key_id then
+    return jsonb_build_object('status', 'encryption');
+  end if;
+  if exists (
+    select from copypaste.clip_key_slots
+    where clip_id = p_clip_id and slot_id::text = p_slot ->> 'slot_id'
+  ) then
+    return jsonb_build_object('status', 'slotTaken');
+  end if;
+  if (
+    select count(*) filter (where kind = 'passphrase') > 0 and p_slot ->> 'kind' = 'passphrase'
+      or count(*) filter (where kind = 'link') >= 8 and p_slot ->> 'kind' = 'link'
+    from copypaste.clip_key_slots where clip_id = p_clip_id
+  ) then
+    return jsonb_build_object('status', 'full');
+  end if;
+
+  perform copypaste.insert_key_slots(p_clip_id, clip_key_id, jsonb_build_array(p_slot));
+  update copypaste.clips set version = version + 1, updated_at = now()
+    where id = p_clip_id
+    returning version into moved;
+  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, moved);
+  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_without_text(p_clip_id));
+end;
+$$;
+
+--
+-- Name: append_clip_update_as_authorized(uuid, boolean, text, integer, text, integer, integer, uuid, uuid, bigint, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid DEFAULT NULL::uuid, p_beside uuid DEFAULT NULL::uuid, p_entries_through bigint DEFAULT NULL::bigint, p_entries_count integer DEFAULT NULL::integer) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
   last_save uuid;
   has_state boolean;
   at_version int;
@@ -43,13 +177,13 @@ begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return jsonb_build_object('status', 'gone');
   end if;
-  select burn_after_read, salt, last_save_id, crdt_state is not null, version, snapshot_version
-    into burn, clip_salt, last_save, has_state, at_version, folded_at
+  select burn_after_read, key_id, last_save_id, crdt_state is not null, version, snapshot_version
+    into burn, clip_key_id, last_save, has_state, at_version, folded_at
     from copypaste.clips where id = p_clip_id;
   if burn <> p_burn_after_read then
     return jsonb_build_object('status', 'changed');
   end if;
-  if clip_salt is distinct from p_salt then
+  if clip_key_id is distinct from p_key_id then
     return jsonb_build_object('status', 'encryption');
   end if;
   if p_beside is not null and last_save = p_beside and at_version = p_after + 1 and has_state then
@@ -63,6 +197,11 @@ begin
     from copypaste.clip_updates where clip_id = p_clip_id;
   if log_updates + 1 > p_max_updates or log_bytes + octet_length(p_update) > p_max_bytes then
     return jsonb_build_object('status', 'full');
+  end if;
+  if p_entries_through is not null
+    and not copypaste.take_clip_entries(p_clip_id, p_entries_through, p_entries_count)
+  then
+    return jsonb_build_object('status', 'entriesChanged');
   end if;
 
   update copypaste.clips set version = version + 1, updated_at = now(), last_save_id = p_save_id
@@ -80,7 +219,7 @@ begin
     where clip_id = p_clip_id and seq > after and seq < at_version;
   return jsonb_build_object(
     'status', 'ok',
-    -- Its files as of the version it answers with: the append isn't conditional on one.
+    -- Its files as of the version it returns: the append isn't conditional on one.
     'clip', copypaste.clip_without_text(p_clip_id) || jsonb_build_object(
       'clip_files', copypaste.clip_files_of(p_clip_id)
     ),
@@ -94,22 +233,23 @@ end;
 $$;
 
 --
--- Name: begin_clip_file_copy_as_authorized(uuid, boolean, uuid, text, interval); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: begin_clip_file_copy_as_authorized(uuid, boolean, text, uuid, text, interval); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_copy_path text, p_copy_window interval) RETURNS text
+CREATE FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval) RETURNS text
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
+  clip_key_id text;
   pending copypaste.clip_files;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return 'gone';
   end if;
-  select burn_after_read into burn from copypaste.clips where id = p_clip_id;
-  if burn <> p_burn_after_read then
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
     return 'changed';
   end if;
   select * into pending from copypaste.clip_files
@@ -139,7 +279,7 @@ $$;
 -- Name: burn_clip(uuid, text, timestamp with time zone, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_salt text, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
@@ -155,25 +295,53 @@ begin
     return null;
   end if;
   select * into clip from copypaste.clips where id = p_clip_id;
-  burned := to_jsonb(clip) - 'owner_token_hash' - 'last_save_id' - 'crdt_snapshot'
+  burned := to_jsonb(clip) - 'owner_token_hash' - 'write_proof_hash' - 'last_save_id'
+    - 'crdt_snapshot' - 'entry_private_key'
     || jsonb_build_object(
       'clip_files', copypaste.clip_files_of(p_clip_id),
-      'clip_updates', copypaste.clip_updates_of(p_clip_id)
+      'clip_key_slots', copypaste.clip_key_slots_of(p_clip_id),
+      'clip_links', copypaste.clip_links_of(p_clip_id),
+      'clip_updates', copypaste.clip_updates_of(p_clip_id),
+      'pending_entries', (select count(*) from copypaste.clip_entries where clip_id = p_clip_id)
     );
   if not clip.burn_after_read then
     return burned;
   end if;
-  if clip.salt is distinct from p_expect_salt then
+  if clip.key_id is distinct from p_expect_key_id then
     raise exception 'The clip''s key changed since the reader checked its passphrase'
       using errcode = 'PT409', hint = 'encryption';
   end if;
-  -- Kept with the answer, so a reader's request sent again gets links that end with the files.
+  -- Kept with the result, so a retry of the reader's request gets links that end with the files.
   burned := burned || jsonb_build_object('files_deleted_after', p_delete_after);
   perform copypaste.delete_clip(p_clip_id, p_delete_after);
-  -- Its reader's request sent again is answered with the clip, while its files can be fetched.
+  -- A retry of its reader's request gets the clip back, while its files can be fetched.
   perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, null, burned, p_delete_after);
   return burned;
 end;
+$$;
+
+--
+-- Name: channel_subject_of(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.channel_subject_of(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object(
+    'id', c.id,
+    'burn_after_read', c.burn_after_read,
+    'encrypted', c.encrypted,
+    'key_id', c.key_id,
+    'clip_links', coalesce(
+      (
+        select jsonb_agg(jsonb_build_object('link_id', l.link_id, 'kind', l.kind) order by l.seq)
+        from copypaste.clip_links l where l.clip_id = c.id
+      ),
+      '[]'::jsonb
+    )
+  )
+  from copypaste.clips c where c.id = p_clip_id
 $$;
 
 --
@@ -210,8 +378,7 @@ CREATE FUNCTION copypaste.clip_change_columns() RETURNS text[]
     AS $$
   select array[
     'content', 'crdt_state', 'crdt_snapshot', 'last_save_id', 'snapshot_version',
-    'burn_after_read', 'burn_version', 'encrypted', 'salt', 'key_check', 'key_kind',
-    'kdf_iterations', 'expires_at', 'expiry_version', 'kept_days'
+    'burn_after_read', 'burn_version', 'expires_at', 'expiry_version', 'kept_days'
   ]
 $$;
 
@@ -237,7 +404,7 @@ CREATE FUNCTION copypaste.clip_files_of(p_clip_id uuid) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  select coalesce(jsonb_agg(to_jsonb(f) order by f.created_at), '[]'::jsonb)
+  select coalesce(jsonb_agg(to_jsonb(f) order by f.seq), '[]'::jsonb)
   from copypaste.clip_files f
   where f.clip_id = p_clip_id
     and (not f.uploaded or copypaste.clip_file_is_live(f.uploaded, f.confirm_by, f.expires_at))
@@ -252,6 +419,39 @@ CREATE FUNCTION copypaste.clip_is_live(p_expires_at timestamp with time zone) RE
     SET search_path TO ''
     AS $$
   select p_expires_at > clock_timestamp()
+$$;
+
+--
+-- Name: clip_key_slots_of(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.clip_key_slots_of(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select coalesce(
+    jsonb_agg(to_jsonb(s) - 'clip_id' order by s.seq),
+    '[]'::jsonb
+  )
+  from copypaste.clip_key_slots s where s.clip_id = p_clip_id
+$$;
+
+--
+-- Name: clip_links_of(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.clip_links_of(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object('link_id', link_id, 'kind', kind, 'secret', secret, 'key_id', key_id)
+      order by seq
+    ),
+    '[]'::jsonb
+  )
+  from copypaste.clip_links where clip_id = p_clip_id;
 $$;
 
 --
@@ -270,6 +470,22 @@ CREATE FUNCTION copypaste.clip_updates_of(p_clip_id uuid) RETURNS jsonb
 $$;
 
 --
+-- Name: clip_with_files(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.clip_with_files(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select copypaste.clip_without_text(c.id) || jsonb_build_object(
+    'last_save_id', c.last_save_id,
+    'has_crdt_state', c.crdt_state is not null,
+    'clip_files', copypaste.clip_files_of(c.id)
+  )
+  from copypaste.clips c where c.id = p_clip_id
+$$;
+
+--
 -- Name: clip_without_text(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
@@ -277,24 +493,30 @@ CREATE FUNCTION copypaste.clip_without_text(p_clip_id uuid) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  select to_jsonb(r) from (
-    select id, slug, encrypted, salt, key_check, key_kind, kdf_iterations, burn_after_read,
-           owner_token_hash, version, snapshot_version, burn_version, expiry_version, created_at, updated_at,
-           expires_at, kept_while_used, kept_days
+  select to_jsonb(r) || jsonb_build_object(
+    'clip_key_slots', copypaste.clip_key_slots_of(r.id),
+    'clip_links', copypaste.clip_links_of(r.id),
+    'pending_entries', (select count(*) from copypaste.clip_entries e where e.clip_id = r.id)
+  )
+  from (
+    select id, slug, encrypted, key_id, write_proof_hash, burn_after_read, owner_token_hash,
+           version, snapshot_version, burn_version, expiry_version, created_at, updated_at,
+           expires_at, kept_while_used, kept_days, entry_public_key
     from copypaste.clips where id = p_clip_id
   ) r
 $$;
 
 --
--- Name: confirm_clip_file_as_authorized(uuid, boolean, uuid, text, bigint, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: confirm_clip_file_as_authorized(uuid, boolean, text, uuid, text, bigint, integer); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) RETURNS jsonb
+CREATE FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
+  clip_key_id text;
   confirmed copypaste.clip_files;
   claimed timestamptz;
   moved int;
@@ -306,8 +528,8 @@ begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return jsonb_build_object('status', 'gone');
   end if;
-  select burn_after_read into burn from copypaste.clips where id = p_clip_id;
-  if burn <> p_burn_after_read then
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
     return jsonb_build_object('status', 'changed');
   end if;
   -- Locked, as the cleanup drops abandoned uploads without the clip's lock.
@@ -317,10 +539,14 @@ begin
   if not found then
     return jsonb_build_object('status', 'gone');
   end if;
-  -- Confirmed already, by this request sent before: answered again, the version left as it is.
+  -- Confirmed already, by a retry of this confirm or one racing it: returned as stored, the
+  -- clip's version unchanged.
   if confirmed.uploaded then
     select version into moved from copypaste.clips where id = p_clip_id;
-    return jsonb_build_object('status', 'ok', 'file', to_jsonb(confirmed), 'version', moved);
+    return jsonb_build_object(
+      'status', 'ok', 'file', to_jsonb(confirmed), 'version', moved,
+      'announce_on', copypaste.channel_subject_of(p_clip_id)
+    );
   end if;
   if not copypaste.clip_file_is_live(
     confirmed.uploaded, confirmed.confirm_by, confirmed.expires_at
@@ -350,7 +576,10 @@ begin
   update copypaste.clips set version = version + 1, updated_at = now()
     where id = p_clip_id
     returning version into moved;
-  return jsonb_build_object('status', 'ok', 'file', to_jsonb(confirmed), 'version', moved);
+  return jsonb_build_object(
+    'status', 'ok', 'file', to_jsonb(confirmed), 'version', moved,
+    'announce_on', copypaste.channel_subject_of(p_clip_id)
+  );
 end;
 $$;
 
@@ -366,31 +595,37 @@ CREATE FUNCTION copypaste.count_due_storage_objects() RETURNS integer
 $$;
 
 --
--- Name: create_clip(text, text, text, text, uuid, boolean, text, text, text, integer, boolean, text, timestamp with time zone, uuid, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: create_clip(text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamp with time zone, uuid, integer, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_salt text, p_key_check text, p_key_kind text, p_kdf_iterations integer, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid, p_kept_days integer DEFAULT NULL::integer) RETURNS jsonb
+CREATE FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid, p_kept_days integer DEFAULT NULL::integer, p_entry_key jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   made copypaste.clips;
 begin
+  if p_write_proof_hash is null and p_key_slots is not null then
+    raise exception 'Only an encrypted clip, with a write proof, has slots' using errcode = '22023';
+  end if;
   insert into copypaste.clips (
-    slug, content, crdt_state, crdt_snapshot, last_save_id, encrypted, salt, key_check,
-    key_kind, kdf_iterations, burn_after_read, owner_token_hash, expires_at, kept_days
+    slug, content, crdt_state, crdt_snapshot, last_save_id, encrypted, key_id, write_proof_hash,
+    burn_after_read, owner_token_hash, expires_at, kept_days, entry_public_key, entry_private_key
   ) values (
-    p_slug, p_content, p_crdt_state, p_crdt_snapshot, p_last_save_id, p_encrypted, p_salt,
-    p_key_check, p_key_kind, p_kdf_iterations, p_burn_after_read, p_owner_token_hash,
-    p_expires_at, p_kept_days
+    p_slug, p_content, p_crdt_state, p_crdt_snapshot, p_last_save_id, p_encrypted, p_key_id,
+    p_write_proof_hash, p_burn_after_read, p_owner_token_hash, p_expires_at, p_kept_days,
+    p_entry_key ->> 'public_key', p_entry_key ->> 'private_key'
   )
   on conflict (slug) do nothing
   returning * into made;
   if not found then
     return null;
   end if;
+  if p_write_proof_hash is not null then
+    perform copypaste.insert_key_slots(made.id, made.key_id, p_key_slots);
+  end if;
   perform copypaste.record_clip_request(p_idempotency_key, made.id, made.version);
-  return to_jsonb(made);
+  return to_jsonb(made) - 'entry_private_key';
 end;
 $$;
 
@@ -433,26 +668,29 @@ end;
 $$;
 
 --
--- Name: delete_clip_as_authorized(uuid, boolean, timestamp with time zone, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: delete_clip_as_authorized(uuid, boolean, text, timestamp with time zone, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS text
+CREATE FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
+  clip_key_id text;
+  deleted jsonb;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
-    return 'gone';
+    return jsonb_build_object('status', 'gone');
   end if;
-  select burn_after_read into burn from copypaste.clips where id = p_clip_id;
-  if burn <> p_burn_after_read then
-    return 'changed';
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
+    return jsonb_build_object('status', 'changed');
   end if;
+  deleted := copypaste.channel_subject_of(p_clip_id);
   perform copypaste.delete_clip(p_clip_id, p_delete_after);
   perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, null);
-  return 'ok';
+  return jsonb_build_object('status', 'ok', 'announce_on', deleted);
 end;
 $$;
 
@@ -472,6 +710,50 @@ begin
     return false;
   end if;
   return copypaste.delete_clip(p_clip_id);
+end;
+$$;
+
+--
+-- Name: drop_clip_entries_as_authorized(uuid, boolean, text, bigint, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.drop_clip_entries_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_through bigint, p_count integer) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  if not copypaste.take_clip_entries(p_clip_id, p_through, p_count) then
+    return jsonb_build_object('status', 'entriesChanged');
+  end if;
+  return jsonb_build_object(
+    'status', 'ok',
+    'pending_entries', (select count(*) from copypaste.clip_entries where clip_id = p_clip_id),
+    'announce_on', copypaste.channel_subject_of(p_clip_id)
+  );
+end;
+$$;
+
+--
+-- Name: drop_clip_links(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.drop_clip_links() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  delete from copypaste.clip_links where clip_id = new.id;
+  return new;
 end;
 $$;
 
@@ -502,34 +784,68 @@ CREATE FUNCTION copypaste.file_storage_bytes() RETURNS bigint
 $$;
 
 --
--- Name: find_and_renew_clip(text, timestamp with time zone, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_and_renew_clip(text, text[], timestamp with time zone, integer); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_and_renew_clip(p_slug text, p_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_version integer DEFAULT NULL::integer) RETURNS jsonb
+CREATE FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_version integer DEFAULT NULL::integer) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 begin
-  -- Passing over a row a write holds: that write renews it.
-  update copypaste.clips set expires_at = now() + make_interval(days => kept_days)
-    where id = (
-      select id from copypaste.clips
-      where slug = p_slug and kept_while_used and expires_at > now()
-        and expires_at < now() + copypaste.kept_while_used_renew_below(kept_days)
-      for update skip locked
-    );
+  perform copypaste.renew_kept_while_used(c.id) from copypaste.clips c
+    where c.slug = p_slug
+      and (c.write_proof_hash is null or c.write_proof_hash = any(p_write_proof_hashes));
   -- One statement, on one snapshot (its helpers are stable, so read on it too): a clip deleted
   -- or made again meanwhile is read whole or not at all, never half from each.
   return (
     select case
       when c.created_at = p_created_at and c.version = p_version
         then jsonb_build_object('held', true, 'clip', copypaste.clip_without_text(c.id))
-      else jsonb_build_object('held', false, 'clip', to_jsonb(c) || jsonb_build_object(
-        'clip_files', copypaste.clip_files_of(c.id),
-        'clip_updates', copypaste.clip_updates_of(c.id)
-      ))
+      else jsonb_build_object('held', false, 'clip', copypaste.whole_clip(c.id))
     end
     from copypaste.clips c where c.slug = p_slug
+  );
+end;
+$$;
+
+--
+-- Name: find_and_renew_clip_by_link(text, text[], boolean); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  found_link copypaste.clip_links;
+begin
+  select l.* into found_link
+    from copypaste.clip_links l
+    join copypaste.clips c on c.id = l.clip_id
+    where l.token_hash = p_token_hash and c.expires_at > now();
+  if not found then
+    return null;
+  end if;
+  if found_link.kind = any(p_renewing_kinds) then
+    perform copypaste.renew_kept_while_used(found_link.clip_id);
+  end if;
+  -- One statement, on one snapshot: the clip read holds the link, or nothing is read.
+  return (
+    select jsonb_build_object(
+      'link', jsonb_build_object(
+        'link_id', found_link.link_id, 'kind', found_link.kind,
+        'read_slot', found_link.read_slot, 'entry_key_mac', found_link.entry_key_mac
+      ),
+      'clip', case when p_with_text then copypaste.whole_clip(c.id)
+        else copypaste.clip_with_files(c.id)
+      end
+    )
+    from copypaste.clips c
+    where c.id = found_link.clip_id
+      and exists (
+        select from copypaste.clip_links l
+        where l.clip_id = found_link.clip_id and l.link_id = found_link.link_id
+      )
   );
 end;
 $$;
@@ -563,6 +879,34 @@ CREATE FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) RETURNS jsonb
 $$;
 
 --
+-- Name: find_clip_entries(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.find_clip_entries(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select jsonb_build_object(
+    'entry_key', case when c.key_id is not null then jsonb_build_object(
+      'key_id', c.key_id,
+      'public_key', c.entry_public_key,
+      'private_key', c.entry_private_key
+    ) end,
+    'entries', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object('seq', e.seq, 'key_id', e.key_id, 'entry', e.entry) order by e.seq
+        )
+        from copypaste.clip_entries e where e.clip_id = c.id
+      ),
+      '[]'::jsonb
+    ),
+    'links', copypaste.clip_links_of(c.id)
+  )
+  from copypaste.clips c where c.id = p_clip_id
+$$;
+
+--
 -- Name: find_clip_without_text(text); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
@@ -570,12 +914,7 @@ CREATE FUNCTION copypaste.find_clip_without_text(p_slug text) RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
-  select copypaste.clip_without_text(c.id) || jsonb_build_object(
-    'last_save_id', c.last_save_id,
-    'has_crdt_state', c.crdt_state is not null,
-    'clip_files', copypaste.clip_files_of(c.id)
-  )
-  from copypaste.clips c where c.slug = p_slug
+  select copypaste.clip_with_files(c.id) from copypaste.clips c where c.slug = p_slug
 $$;
 
 --
@@ -611,6 +950,36 @@ CREATE FUNCTION copypaste.forget_storage_objects(p_paths text[]) RETURNS integer
     returning 1
   )
   select count(*)::int from forgotten
+$$;
+
+--
+-- Name: insert_key_slots(uuid, text, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.insert_key_slots(p_clip_id uuid, p_key_id text, p_slots jsonb) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if coalesce(jsonb_typeof(p_slots), '') <> 'array' or jsonb_array_length(p_slots) = 0
+    or (select count(*) from jsonb_array_elements(p_slots) e where e ->> 'kind' = 'passphrase') > 1
+    or (select count(*) from jsonb_array_elements(p_slots) e where e ->> 'kind' = 'link') > 8
+  then
+    raise exception 'An encrypted clip has a slot, one passphrase slot and 8 link slots at most'
+      using errcode = '22023';
+  end if;
+  insert into copypaste.clip_key_slots
+      (clip_id, key_id, slot_id, kind, salt, kdf_iterations, wrapped_root, sealed_secret)
+    select p_clip_id, p_key_id, s.slot_id, s.kind, s.salt, s.kdf_iterations, s.wrapped_root,
+        s.sealed_secret
+      from jsonb_array_elements(p_slots) with ordinality as e(slot, n),
+        jsonb_to_record(e.slot) as s(
+          slot_id uuid, kind text, salt text, kdf_iterations int, wrapped_root text,
+          sealed_secret text
+        )
+      -- In the order given, which the slots' seq keeps.
+      order by e.n;
+end;
 $$;
 
 --
@@ -798,21 +1167,34 @@ end;
 $$;
 
 --
--- Name: register_clip_file_as_authorized(uuid, boolean, uuid, text, text, text, text, bigint, integer, interval, timestamp with time zone, interval, text, bigint, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: refuse_write_proof_without_new_key(); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_salt text, p_max_stored_bytes bigint, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS text
+CREATE FUNCTION copypaste.refuse_write_proof_without_new_key() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  raise exception 'A new write proof takes a new key id' using errcode = '22023';
+end;
+$$;
+
+--
+-- Name: register_clip_file_as_authorized(uuid, boolean, uuid, text, text, text, text, bigint, integer, interval, timestamp with time zone, interval, text, text, bigint, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS text
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
-  clip_salt text;
+  clip_key_id text;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return 'gone';
   end if;
-  select burn_after_read, salt into burn, clip_salt from copypaste.clips where id = p_clip_id;
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
   if burn <> p_burn_after_read then
     return 'changed';
   end if;
@@ -825,7 +1207,7 @@ begin
   ) then
     return 'replayed';
   end if;
-  if clip_salt is distinct from p_salt then
+  if clip_key_id is distinct from p_key_id or (clip_key_id is null) <> (p_wrapped_key is null) then
     return 'encryption';
   end if;
   if (
@@ -846,8 +1228,11 @@ begin
   on conflict (storage_path) do update
     set delete_after = excluded.delete_after, size = excluded.size;
   insert into copypaste.clip_files
-      (id, clip_id, storage_path, name, mime, size, uploaded, confirm_by)
-    values (p_file_id, p_clip_id, p_storage_path, p_name, p_mime, p_size, false, p_confirm_by);
+      (id, clip_id, storage_path, name, mime, size, uploaded, confirm_by, key_id, wrapped_key)
+    values (
+      p_file_id, p_clip_id, p_storage_path, p_name, p_mime, p_size, false, p_confirm_by,
+      clip_key_id, p_wrapped_key
+    );
   perform copypaste.record_clip_request(
     p_idempotency_key, p_clip_id, null, jsonb_build_object('file_id', p_file_id)
   );
@@ -856,23 +1241,134 @@ end;
 $$;
 
 --
--- Name: remove_clip_file_as_authorized(uuid, boolean, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: rekey_clip_as_authorized(uuid, boolean, integer, text, uuid[], jsonb, text, text, jsonb, jsonb, jsonb, uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) RETURNS jsonb
+CREATE FUNCTION copypaste.rekey_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_version integer, p_expect_key_id text, p_expect_slot_ids uuid[], p_change jsonb, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_file_keys jsonb, p_links jsonb, p_idempotency_key uuid DEFAULT NULL::uuid, p_entry_key jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
+  clip_key_id text;
+  at_version int;
+  live uuid[];
+begin
+  if (select count(*) from jsonb_object_keys(p_change)) <> 4
+    or not p_change ?& array['content', 'crdt_state', 'crdt_snapshot', 'last_save_id']
+    or (p_key_id is null) <> (p_write_proof_hash is null)
+    or (p_key_id is null
+      and (p_key_slots is not null or p_file_keys is not null or p_entry_key is not null))
+    or p_expect_slot_ids is null
+    or jsonb_typeof(p_links) is distinct from 'array'
+  then
+    raise exception
+      'A rekey takes the whole text, the slots and links it replaces, and slots, file keys and an entry key only with a key'
+      using errcode = '22023';
+  end if;
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id, version into burn, clip_key_id, at_version
+    from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  if clip_key_id is distinct from p_expect_key_id then
+    return jsonb_build_object('status', 'encryption');
+  end if;
+  -- A slot added or revoked since: the device decided what to keep from others: first, as
+  -- it moved the version too, and the device decides again from the clip it loads for it.
+  if (
+    select coalesce(array_agg(s.slot_id order by s.slot_id), '{}')
+    from copypaste.clip_key_slots s where s.clip_id = p_clip_id
+  ) is distinct from (
+    select coalesce(array_agg(x order by x), '{}') from unnest(p_expect_slot_ids) x
+  ) then
+    return jsonb_build_object('status', 'slotsChanged');
+  end if;
+  if at_version <> p_version then
+    return jsonb_build_object('status', 'stale');
+  end if;
+  -- At its version, the clip holds the links the device saw: other kinds are another device's
+  -- doing, which the device loads and replaces again.
+  if (
+    select coalesce(array_agg(l.kind order by l.kind), '{}')
+    from copypaste.clip_links l where l.clip_id = p_clip_id
+  ) is distinct from (
+    select coalesce(array_agg(e ->> 'kind' order by e ->> 'kind'), '{}')
+    from jsonb_array_elements(p_links) e
+  ) then
+    return jsonb_build_object('status', 'linksChanged');
+  end if;
+  -- Read once: a file that stops being live after is still wrapped again, never left behind.
+  select coalesce(array_agg(f.id order by f.id), '{}') into live
+    from copypaste.clip_files f
+    where f.clip_id = p_clip_id
+      and copypaste.clip_file_is_live(f.uploaded, f.confirm_by, f.expires_at);
+  if p_key_id is not null and live is distinct from (
+    select coalesce(array_agg(k::uuid order by k::uuid), '{}')
+    from jsonb_object_keys(coalesce(p_file_keys, '{}')) k
+  ) then
+    return jsonb_build_object('status', 'filesChanged');
+  end if;
+  if exists (select from copypaste.clip_entries where clip_id = p_clip_id) then
+    return jsonb_build_object('status', 'entriesPending');
+  end if;
+
+  delete from copypaste.clip_files where clip_id = p_clip_id and id <> all (live);
+  delete from copypaste.clip_key_slots where clip_id = p_clip_id;
+  perform copypaste.update_clip_at_version(
+    p_clip_id,
+    p_version,
+    p_change || jsonb_build_object('snapshot_version', p_version + 1),
+    p_idempotency_key
+  );
+  -- The key changes here alone, beside its slots and its files' keys (clip_change_columns).
+  update copypaste.clips set
+    encrypted = p_key_id is not null, key_id = p_key_id, write_proof_hash = p_write_proof_hash,
+    entry_public_key = p_entry_key ->> 'public_key',
+    entry_private_key = p_entry_key ->> 'private_key'
+  where id = p_clip_id;
+  if p_key_id is not null then
+    update copypaste.clip_files f
+      set key_id = p_key_id, wrapped_key = p_file_keys ->> f.id::text
+      where f.clip_id = p_clip_id;
+    perform copypaste.insert_key_slots(p_clip_id, p_key_id, p_key_slots);
+  end if;
+  -- Each of its links replaced, in the order given: dropped here, not left to clips_drop_links,
+  -- which a rekey that keeps the clip unencrypted (its key_id null before and after) never fires.
+  delete from copypaste.clip_links where clip_id = p_clip_id;
+  insert into copypaste.clip_links (
+    clip_id, link_id, kind, token_hash, secret, key_id, read_slot, entry_key_mac
+  )
+    select p_clip_id, (e ->> 'link_id')::uuid, e ->> 'kind', e ->> 'token_hash', e ->> 'secret',
+      p_key_id, e ->> 'read_slot', e ->> 'entry_key_mac'
+    from jsonb_array_elements(p_links) with ordinality as l(e, n)
+    order by n;
+  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_without_text(p_clip_id));
+end;
+$$;
+
+--
+-- Name: remove_clip_file_as_authorized(uuid, boolean, text, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
   shown boolean;
   moved int;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return jsonb_build_object('status', 'gone');
   end if;
-  select burn_after_read into burn from copypaste.clips where id = p_clip_id;
-  if burn <> p_burn_after_read then
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
     return jsonb_build_object('status', 'changed');
   end if;
   delete from copypaste.clip_files where id = p_file_id and clip_id = p_clip_id
@@ -884,27 +1380,64 @@ begin
       updated_at = case when shown then now() else updated_at end
     where id = p_clip_id
     returning version into moved;
-  return jsonb_build_object('status', 'ok', 'version', moved);
+  return jsonb_build_object(
+    'status', 'ok', 'version', moved, 'announce_on', copypaste.channel_subject_of(p_clip_id)
+  );
 end;
 $$;
 
 --
--- Name: remove_pending_clip_file_as_authorized(uuid, boolean, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: remove_clip_link_as_authorized(uuid, boolean, text, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) RETURNS text
+CREATE FUNCTION copypaste.remove_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     AS $$
 declare
   burn boolean;
+  clip_key_id text;
+  taken boolean;
+  before jsonb;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  before := copypaste.channel_subject_of(p_clip_id);
+  delete from copypaste.clip_links where link_id = p_link_id and clip_id = p_clip_id;
+  taken := found;
+  if taken then
+    update copypaste.clips set version = version + 1, updated_at = now() where id = p_clip_id;
+  end if;
+  return jsonb_build_object(
+    'status', 'ok', 'taken', taken, 'links', copypaste.clip_links_of(p_clip_id),
+    'announce_on', before
+  );
+end;
+$$;
+
+--
+-- Name: remove_pending_clip_file_as_authorized(uuid, boolean, text, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) RETURNS text
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
   stored boolean;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return 'gone';
   end if;
-  select burn_after_read into burn from copypaste.clips where id = p_clip_id;
-  if burn <> p_burn_after_read then
+  select burn_after_read, key_id into burn, clip_key_id from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or clip_key_id is distinct from p_key_id then
     return 'changed';
   end if;
   -- Locked, as the cleanup drops abandoned uploads without the clip's lock.
@@ -919,6 +1452,101 @@ begin
   end if;
   delete from copypaste.clip_files where id = p_file_id;
   return 'ok';
+end;
+$$;
+
+--
+-- Name: renew_kept_while_used(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.renew_kept_while_used(p_clip_id uuid) RETURNS void
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$
+  update copypaste.clips set expires_at = now() + make_interval(days => kept_days)
+    where id = (
+      select id from copypaste.clips
+      where id = p_clip_id and kept_while_used and expires_at > now()
+        and expires_at < now() + copypaste.kept_while_used_renew_below(kept_days)
+      for update skip locked
+    );
+$$;
+
+--
+-- Name: send_clip_entry_as_authorized(uuid, boolean, text, uuid, text, integer, integer, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid, p_entry text, p_max_entries integer, p_max_bytes integer, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+declare
+  burn boolean;
+  clip_key_id text;
+  clip_slug text;
+  at_version int;
+  held int;
+  held_bytes bigint;
+  made bigint;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    return jsonb_build_object('status', 'gone');
+  end if;
+  select burn_after_read, key_id, slug, version into burn, clip_key_id, clip_slug, at_version
+    from copypaste.clips where id = p_clip_id;
+  if burn <> p_burn_after_read or not exists (
+    select from copypaste.clip_links
+    where clip_id = p_clip_id and link_id = p_link_id and kind = 'write'
+  ) then
+    return jsonb_build_object('status', 'changed');
+  end if;
+  if clip_key_id is distinct from p_key_id then
+    return jsonb_build_object('status', 'encryption');
+  end if;
+  -- A copy of this request that waited for the lock while its first sent the entry: the record
+  -- of an entry sent, never another write's under the same key.
+  if exists (
+    select from copypaste.clip_requests
+    where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now()
+      and answer ? 'entry'
+  ) then
+    return jsonb_build_object('status', 'replayed');
+  end if;
+  select count(*), coalesce(sum(octet_length(entry)), 0) into held, held_bytes
+    from copypaste.clip_entries where clip_id = p_clip_id;
+  if held + 1 > p_max_entries or held_bytes + octet_length(p_entry) > p_max_bytes then
+    return jsonb_build_object('status', 'full');
+  end if;
+
+  insert into copypaste.clip_entries (clip_id, key_id, entry)
+    values (p_clip_id, clip_key_id, p_entry)
+    returning seq into made;
+  perform copypaste.record_clip_request(
+    p_idempotency_key, p_clip_id, at_version, jsonb_build_object('entry', made)
+  );
+  return jsonb_build_object(
+    'status', 'ok', 'seq', made, 'slug', clip_slug,
+    'announce_on', copypaste.channel_subject_of(p_clip_id)
+  );
+end;
+$$;
+
+--
+-- Name: take_clip_entries(uuid, bigint, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.take_clip_entries(p_clip_id uuid, p_through bigint, p_count integer) RETURNS boolean
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    AS $$
+begin
+  if p_count is null or p_count < 1 or (
+    select count(*) from copypaste.clip_entries where clip_id = p_clip_id and seq <= p_through
+  ) <> p_count then
+    return false;
+  end if;
+  delete from copypaste.clip_entries where clip_id = p_clip_id and seq <= p_through;
+  return true;
 end;
 $$;
 
@@ -957,13 +1585,6 @@ begin
       then (p_change ->> 'burn_after_read')::boolean else c.burn_after_read end,
     burn_version = case when p_change ? 'burn_version'
       then (p_change ->> 'burn_version')::int else c.burn_version end,
-    encrypted = case when p_change ? 'encrypted'
-      then (p_change ->> 'encrypted')::boolean else c.encrypted end,
-    salt = case when p_change ? 'salt' then p_change ->> 'salt' else c.salt end,
-    key_check = case when p_change ? 'key_check' then p_change ->> 'key_check' else c.key_check end,
-    key_kind = case when p_change ? 'key_kind' then p_change ->> 'key_kind' else c.key_kind end,
-    kdf_iterations = case when p_change ? 'kdf_iterations'
-      then (p_change ->> 'kdf_iterations')::int else c.kdf_iterations end,
     expires_at = case when p_change ? 'expires_at'
       then (p_change ->> 'expires_at')::timestamptz else c.expires_at end,
     expiry_version = case when p_change ? 'expiry_version'
@@ -982,9 +1603,52 @@ begin
 end;
 $$;
 
+--
+-- Name: whole_clip(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.whole_clip(p_clip_id uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  select to_jsonb(c) - 'entry_private_key' || jsonb_build_object(
+    'clip_files', copypaste.clip_files_of(c.id),
+    'clip_key_slots', copypaste.clip_key_slots_of(c.id),
+    'clip_links', copypaste.clip_links_of(c.id),
+    'clip_updates', copypaste.clip_updates_of(c.id),
+    'pending_entries', (select count(*) from copypaste.clip_entries e where e.clip_id = c.id)
+  )
+  from copypaste.clips c where c.id = p_clip_id
+$$;
+
 SET default_tablespace = '';
 
 SET default_table_access_method = heap;
+
+--
+-- Name: clip_entries; Type: TABLE; Schema: copypaste; Owner: -
+--
+
+CREATE TABLE copypaste.clip_entries (
+    clip_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    key_id text,
+    entry text NOT NULL,
+    CONSTRAINT clip_entries_size CHECK (((octet_length(entry) >= 1) AND (octet_length(entry) <= 87508)))
+);
+
+--
+-- Name: clip_entries_seq_seq; Type: SEQUENCE; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_entries ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME copypaste.clip_entries_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 --
 -- Name: clip_files; Type: TABLE; Schema: copypaste; Owner: -
@@ -993,6 +1657,7 @@ SET default_table_access_method = heap;
 CREATE TABLE copypaste.clip_files (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     clip_id uuid NOT NULL,
+    seq bigint NOT NULL,
     storage_path text NOT NULL,
     name text NOT NULL,
     mime text NOT NULL,
@@ -1001,10 +1666,105 @@ CREATE TABLE copypaste.clip_files (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     confirm_by timestamp with time zone NOT NULL,
     expires_at timestamp with time zone,
+    key_id text,
+    wrapped_key text,
     CONSTRAINT clip_files_expires_iff_uploaded CHECK ((uploaded = (expires_at IS NOT NULL))),
     CONSTRAINT clip_files_mime_length CHECK ((char_length(mime) <= 200)),
     CONSTRAINT clip_files_name_length CHECK (((char_length(name) >= 1) AND (char_length(name) <= 2048))),
-    CONSTRAINT clip_files_size CHECK (((size > 0) AND (size <= '4294967324'::bigint)))
+    CONSTRAINT clip_files_size CHECK (((size > 0) AND (size <= '4294967324'::bigint))),
+    CONSTRAINT clip_files_wrapped_key_check CHECK (((wrapped_key ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(wrapped_key) = 80))),
+    CONSTRAINT clip_files_wrapped_key_iff_key_id CHECK (((key_id IS NULL) = (wrapped_key IS NULL)))
+);
+
+--
+-- Name: clip_files_seq_seq; Type: SEQUENCE; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_files ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME copypaste.clip_files_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: clip_key_slots; Type: TABLE; Schema: copypaste; Owner: -
+--
+
+CREATE TABLE copypaste.clip_key_slots (
+    clip_id uuid NOT NULL,
+    key_id text NOT NULL,
+    slot_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    kind text NOT NULL,
+    salt text NOT NULL,
+    kdf_iterations integer,
+    wrapped_root text NOT NULL,
+    sealed_secret text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT clip_key_slots_kdf_iterations_check CHECK ((kdf_iterations = 600000)),
+    CONSTRAINT clip_key_slots_kdf_iterations_iff_passphrase CHECK (((kind = 'passphrase'::text) = (kdf_iterations IS NOT NULL))),
+    CONSTRAINT clip_key_slots_kind_check CHECK ((kind = ANY (ARRAY['passphrase'::text, 'link'::text]))),
+    CONSTRAINT clip_key_slots_salt_check CHECK ((salt ~ '^[A-Za-z0-9+/]{22}==$'::text)),
+    CONSTRAINT clip_key_slots_sealed_secret_check CHECK (((sealed_secret ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(sealed_secret) = 68))),
+    CONSTRAINT clip_key_slots_sealed_secret_iff_link CHECK (((kind = 'link'::text) = (sealed_secret IS NOT NULL))),
+    CONSTRAINT clip_key_slots_wrapped_root_check CHECK (((wrapped_root ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(wrapped_root) = 80)))
+);
+
+--
+-- Name: clip_key_slots_seq_seq; Type: SEQUENCE; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_key_slots ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME copypaste.clip_key_slots_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+--
+-- Name: clip_links; Type: TABLE; Schema: copypaste; Owner: -
+--
+
+CREATE TABLE copypaste.clip_links (
+    link_id uuid NOT NULL,
+    clip_id uuid NOT NULL,
+    seq bigint NOT NULL,
+    kind text NOT NULL,
+    token_hash text NOT NULL,
+    secret text NOT NULL,
+    key_id text,
+    read_slot text,
+    entry_key_mac text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT clip_links_entry_key_mac_check CHECK (((entry_key_mac ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(entry_key_mac) = 44))),
+    CONSTRAINT clip_links_entry_key_mac_iff_encrypted_write CHECK ((((kind = 'write'::text) AND (key_id IS NOT NULL)) = (entry_key_mac IS NOT NULL))),
+    CONSTRAINT clip_links_kind_check CHECK ((kind = ANY (ARRAY['read'::text, 'write'::text]))),
+    CONSTRAINT clip_links_read_slot_check CHECK (((read_slot ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(read_slot) = 80))),
+    CONSTRAINT clip_links_read_slot_iff_encrypted_read CHECK ((((kind = 'read'::text) AND (key_id IS NOT NULL)) = (read_slot IS NOT NULL))),
+    CONSTRAINT clip_links_secret_check CHECK (
+CASE
+    WHEN (key_id IS NULL) THEN (secret ~ '^[A-Za-z0-9_-]{22}$'::text)
+    ELSE ((secret ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(secret) = 68))
+END),
+    CONSTRAINT clip_links_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
+);
+
+--
+-- Name: clip_links_seq_seq; Type: SEQUENCE; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_links ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME copypaste.clip_links_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 --
@@ -1040,10 +1800,8 @@ CREATE TABLE copypaste.clips (
     slug text NOT NULL,
     content text DEFAULT ''::text NOT NULL,
     encrypted boolean DEFAULT false NOT NULL,
-    salt text,
-    key_check text,
-    key_kind text,
-    kdf_iterations integer,
+    key_id text,
+    write_proof_hash text,
     burn_after_read boolean DEFAULT false NOT NULL,
     owner_token_hash text NOT NULL,
     version integer DEFAULT 1 NOT NULL,
@@ -1058,22 +1816,25 @@ CREATE TABLE copypaste.clips (
     last_save_id uuid,
     burn_version integer DEFAULT 0 NOT NULL,
     expiry_version integer DEFAULT 0 NOT NULL,
+    entry_public_key text,
+    entry_private_key text,
     CONSTRAINT clips_burn_version_check CHECK ((burn_version >= 0)),
     CONSTRAINT clips_content_size CHECK ((octet_length(content) <= 873852)),
     CONSTRAINT clips_crdt_snapshot_size CHECK ((octet_length(crdt_snapshot) <= 65536)),
     CONSTRAINT clips_crdt_state_size CHECK ((octet_length(crdt_state) <= 2796240)),
+    CONSTRAINT clips_entry_key_iff_encrypted CHECK ((encrypted = (entry_public_key IS NOT NULL))),
+    CONSTRAINT clips_entry_keys_together CHECK (((entry_public_key IS NULL) = (entry_private_key IS NULL))),
+    CONSTRAINT clips_entry_private_key_check CHECK (((entry_private_key ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(entry_private_key) = 80))),
+    CONSTRAINT clips_entry_public_key_check CHECK (((entry_public_key ~ '^[A-Za-z0-9+/]*={0,2}$'::text) AND (char_length(entry_public_key) = 88))),
     CONSTRAINT clips_expiry_version_check CHECK ((expiry_version >= 0)),
-    CONSTRAINT clips_kdf_iterations_check CHECK ((kdf_iterations = 600000)),
-    CONSTRAINT clips_kdf_iterations_iff_passphrase CHECK ((COALESCE((key_kind = 'passphrase'::text), false) = (kdf_iterations IS NOT NULL))),
     CONSTRAINT clips_kept_days_check CHECK (((kept_days >= 1) AND (kept_days <= 365))),
     CONSTRAINT clips_kept_days_iff_kept CHECK ((kept_while_used = (kept_days IS NOT NULL))),
-    CONSTRAINT clips_key_check_iff_encrypted CHECK ((encrypted = (key_check IS NOT NULL))),
-    CONSTRAINT clips_key_kind_check CHECK ((key_kind = ANY (ARRAY['passphrase'::text, 'link'::text]))),
-    CONSTRAINT clips_key_kind_iff_encrypted CHECK ((encrypted = (key_kind IS NOT NULL))),
-    CONSTRAINT clips_salt_iff_encrypted CHECK ((encrypted = (salt IS NOT NULL))),
+    CONSTRAINT clips_key_id_iff_encrypted CHECK ((encrypted = (key_id IS NOT NULL))),
     CONSTRAINT clips_slug_check CHECK ((slug ~ '^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$'::text)),
     CONSTRAINT clips_snapshot_version_check CHECK (((snapshot_version >= 0) AND (snapshot_version <= version))),
-    CONSTRAINT clips_version_check CHECK ((version >= 1))
+    CONSTRAINT clips_version_check CHECK ((version >= 1)),
+    CONSTRAINT clips_write_proof_hash_check CHECK ((write_proof_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT clips_write_proof_iff_encrypted CHECK ((encrypted = (write_proof_hash IS NOT NULL)))
 );
 
 --
@@ -1087,6 +1848,13 @@ CREATE TABLE copypaste.storage_gc (
     size bigint DEFAULT 0 NOT NULL,
     CONSTRAINT storage_gc_size_check CHECK ((size >= 0))
 );
+
+--
+-- Name: clip_entries clip_entries_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_entries
+    ADD CONSTRAINT clip_entries_pkey PRIMARY KEY (clip_id, seq);
 
 --
 -- Name: clip_files clip_files_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
@@ -1103,6 +1871,27 @@ ALTER TABLE ONLY copypaste.clip_files
     ADD CONSTRAINT clip_files_storage_path_key UNIQUE (storage_path);
 
 --
+-- Name: clip_key_slots clip_key_slots_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_key_slots
+    ADD CONSTRAINT clip_key_slots_pkey PRIMARY KEY (clip_id, slot_id);
+
+--
+-- Name: clip_links clip_links_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_links
+    ADD CONSTRAINT clip_links_pkey PRIMARY KEY (clip_id, link_id);
+
+--
+-- Name: clip_links clip_links_token_hash_key; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_links
+    ADD CONSTRAINT clip_links_token_hash_key UNIQUE (token_hash);
+
+--
 -- Name: clip_requests clip_requests_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
 --
 
@@ -1115,6 +1904,13 @@ ALTER TABLE ONLY copypaste.clip_requests
 
 ALTER TABLE ONLY copypaste.clip_updates
     ADD CONSTRAINT clip_updates_pkey PRIMARY KEY (clip_id, seq);
+
+--
+-- Name: clips clips_id_key_id_key; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clips
+    ADD CONSTRAINT clips_id_key_id_key UNIQUE (id, key_id);
 
 --
 -- Name: clips clips_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
@@ -1156,6 +1952,12 @@ CREATE INDEX clip_files_expires_idx ON copypaste.clip_files USING btree (expires
 CREATE INDEX clip_files_pending_idx ON copypaste.clip_files USING btree (confirm_by) WHERE (NOT uploaded);
 
 --
+-- Name: clip_key_slots_one_passphrase_idx; Type: INDEX; Schema: copypaste; Owner: -
+--
+
+CREATE UNIQUE INDEX clip_key_slots_one_passphrase_idx ON copypaste.clip_key_slots USING btree (clip_id) WHERE (kind = 'passphrase'::text);
+
+--
 -- Name: clip_requests_expires_at_idx; Type: INDEX; Schema: copypaste; Owner: -
 --
 
@@ -1186,10 +1988,16 @@ CREATE TRIGGER clip_files_queue_removed_object AFTER DELETE ON copypaste.clip_fi
 CREATE TRIGGER clips_drop_folded_updates AFTER UPDATE OF snapshot_version ON copypaste.clips FOR EACH ROW WHEN ((new.snapshot_version > old.snapshot_version)) EXECUTE FUNCTION copypaste.drop_folded_updates();
 
 --
+-- Name: clips clips_drop_links; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clips_drop_links AFTER UPDATE OF burn_after_read, key_id ON copypaste.clips FOR EACH ROW WHEN (((old.key_id IS DISTINCT FROM new.key_id) OR (new.burn_after_read AND (NOT old.burn_after_read)))) EXECUTE FUNCTION copypaste.drop_clip_links();
+
+--
 -- Name: clips clips_encryption_changes_without_files; Type: TRIGGER; Schema: copypaste; Owner: -
 --
 
-CREATE TRIGGER clips_encryption_changes_without_files BEFORE UPDATE OF encrypted, salt, key_kind, kdf_iterations ON copypaste.clips FOR EACH ROW WHEN (((old.encrypted IS DISTINCT FROM new.encrypted) OR (old.salt IS DISTINCT FROM new.salt) OR (old.key_kind IS DISTINCT FROM new.key_kind) OR (old.kdf_iterations IS DISTINCT FROM new.kdf_iterations))) EXECUTE FUNCTION copypaste.refuse_encryption_change_with_files();
+CREATE TRIGGER clips_encryption_changes_without_files BEFORE UPDATE OF encrypted ON copypaste.clips FOR EACH ROW WHEN ((old.encrypted IS DISTINCT FROM new.encrypted)) EXECUTE FUNCTION copypaste.refuse_encryption_change_with_files();
 
 --
 -- Name: clips clips_forget_last_save; Type: TRIGGER; Schema: copypaste; Owner: -
@@ -1204,11 +2012,52 @@ CREATE TRIGGER clips_forget_last_save BEFORE UPDATE OF version ON copypaste.clip
 CREATE TRIGGER clips_keep_while_used BEFORE INSERT OR UPDATE ON copypaste.clips FOR EACH ROW EXECUTE FUNCTION copypaste.keep_while_used();
 
 --
+-- Name: clips clips_write_proof_moves_with_key; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clips_write_proof_moves_with_key BEFORE UPDATE OF write_proof_hash ON copypaste.clips FOR EACH ROW WHEN (((old.write_proof_hash IS DISTINCT FROM new.write_proof_hash) AND (NOT (old.key_id IS DISTINCT FROM new.key_id)))) EXECUTE FUNCTION copypaste.refuse_write_proof_without_new_key();
+
+--
+-- Name: clip_entries clip_entries_clip_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_entries
+    ADD CONSTRAINT clip_entries_clip_id_fkey FOREIGN KEY (clip_id) REFERENCES copypaste.clips(id) ON DELETE CASCADE;
+
+--
+-- Name: clip_entries clip_entries_clip_id_key_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_entries
+    ADD CONSTRAINT clip_entries_clip_id_key_id_fkey FOREIGN KEY (clip_id, key_id) REFERENCES copypaste.clips(id, key_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+--
 -- Name: clip_files clip_files_clip_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
 --
 
 ALTER TABLE ONLY copypaste.clip_files
     ADD CONSTRAINT clip_files_clip_id_fkey FOREIGN KEY (clip_id) REFERENCES copypaste.clips(id) ON DELETE CASCADE;
+
+--
+-- Name: clip_files clip_files_clip_id_key_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_files
+    ADD CONSTRAINT clip_files_clip_id_key_id_fkey FOREIGN KEY (clip_id, key_id) REFERENCES copypaste.clips(id, key_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+--
+-- Name: clip_key_slots clip_key_slots_clip_id_key_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_key_slots
+    ADD CONSTRAINT clip_key_slots_clip_id_key_id_fkey FOREIGN KEY (clip_id, key_id) REFERENCES copypaste.clips(id, key_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED;
+
+--
+-- Name: clip_links clip_links_clip_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.clip_links
+    ADD CONSTRAINT clip_links_clip_id_fkey FOREIGN KEY (clip_id) REFERENCES copypaste.clips(id) ON DELETE CASCADE;
 
 --
 -- Name: clip_updates clip_updates_clip_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
@@ -1218,10 +2067,28 @@ ALTER TABLE ONLY copypaste.clip_updates
     ADD CONSTRAINT clip_updates_clip_id_fkey FOREIGN KEY (clip_id) REFERENCES copypaste.clips(id) ON DELETE CASCADE;
 
 --
+-- Name: clip_entries; Type: ROW SECURITY; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_entries ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: clip_files; Type: ROW SECURITY; Schema: copypaste; Owner: -
 --
 
 ALTER TABLE copypaste.clip_files ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: clip_key_slots; Type: ROW SECURITY; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_key_slots ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: clip_links; Type: ROW SECURITY; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.clip_links ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: clip_requests; Type: ROW SECURITY; Schema: copypaste; Owner: -
@@ -1254,25 +2121,46 @@ ALTER TABLE copypaste.storage_gc ENABLE ROW LEVEL SECURITY;
 GRANT USAGE ON SCHEMA copypaste TO service_role;
 
 --
--- Name: FUNCTION append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_salt text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION add_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link jsonb, p_max_links integer, p_replaces uuid, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_salt text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_salt text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.add_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link jsonb, p_max_links integer, p_replaces uuid, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.add_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link jsonb, p_max_links integer, p_replaces uuid, p_idempotency_key uuid) TO service_role;
 
 --
--- Name: FUNCTION begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_copy_path text, p_copy_window interval); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_copy_path text, p_copy_window interval) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_copy_path text, p_copy_window interval) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid) TO service_role;
 
 --
--- Name: FUNCTION burn_clip(p_clip_id uuid, p_expect_salt text, p_delete_after timestamp with time zone, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_salt text, p_delete_after timestamp with time zone, p_idempotency_key uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_salt text, p_delete_after timestamp with time zone, p_idempotency_key uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer) TO service_role;
+
+--
+-- Name: FUNCTION begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval) TO service_role;
+
+--
+-- Name: FUNCTION burn_clip(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.burn_clip(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) TO service_role;
+
+--
+-- Name: FUNCTION channel_subject_of(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.channel_subject_of(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.channel_subject_of(p_clip_id uuid) TO service_role;
 
 --
 -- Name: FUNCTION claim_due_storage_objects(p_limit integer); Type: ACL; Schema: copypaste; Owner: -
@@ -1310,11 +2198,32 @@ REVOKE ALL ON FUNCTION copypaste.clip_is_live(p_expires_at timestamp with time z
 GRANT ALL ON FUNCTION copypaste.clip_is_live(p_expires_at timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION clip_key_slots_of(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.clip_key_slots_of(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.clip_key_slots_of(p_clip_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION clip_links_of(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.clip_links_of(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.clip_links_of(p_clip_id uuid) TO service_role;
+
+--
 -- Name: FUNCTION clip_updates_of(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
 --
 
 REVOKE ALL ON FUNCTION copypaste.clip_updates_of(p_clip_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.clip_updates_of(p_clip_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION clip_with_files(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.clip_with_files(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.clip_with_files(p_clip_id uuid) TO service_role;
 
 --
 -- Name: FUNCTION clip_without_text(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
@@ -1324,11 +2233,11 @@ REVOKE ALL ON FUNCTION copypaste.clip_without_text(p_clip_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.clip_without_text(p_clip_id uuid) TO service_role;
 
 --
--- Name: FUNCTION confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) TO service_role;
 
 --
 -- Name: FUNCTION count_due_storage_objects(); Type: ACL; Schema: copypaste; Owner: -
@@ -1338,11 +2247,11 @@ REVOKE ALL ON FUNCTION copypaste.count_due_storage_objects() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.count_due_storage_objects() TO service_role;
 
 --
--- Name: FUNCTION create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_salt text, p_key_check text, p_key_kind text, p_kdf_iterations integer, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer, p_entry_key jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_salt text, p_key_check text, p_key_kind text, p_kdf_iterations integer, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_salt text, p_key_check text, p_key_kind text, p_kdf_iterations integer, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer, p_entry_key jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer, p_entry_key jsonb) TO service_role;
 
 --
 -- Name: FUNCTION database_size_bytes(); Type: ACL; Schema: copypaste; Owner: -
@@ -1359,11 +2268,11 @@ REVOKE ALL ON FUNCTION copypaste.delete_clip(p_clip_id uuid, p_delete_after time
 GRANT ALL ON FUNCTION copypaste.delete_clip(p_clip_id uuid, p_delete_after timestamp with time zone) TO service_role;
 
 --
--- Name: FUNCTION delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_delete_after timestamp with time zone, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_delete_after timestamp with time zone, p_idempotency_key uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_delete_after timestamp with time zone, p_idempotency_key uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) TO service_role;
 
 --
 -- Name: FUNCTION delete_expired_clip(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
@@ -1371,6 +2280,20 @@ GRANT ALL ON FUNCTION copypaste.delete_clip_as_authorized(p_clip_id uuid, p_burn
 
 REVOKE ALL ON FUNCTION copypaste.delete_expired_clip(p_clip_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.delete_expired_clip(p_clip_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION drop_clip_entries_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_through bigint, p_count integer); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.drop_clip_entries_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_through bigint, p_count integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.drop_clip_entries_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_through bigint, p_count integer) TO service_role;
+
+--
+-- Name: FUNCTION drop_clip_links(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.drop_clip_links() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.drop_clip_links() TO service_role;
 
 --
 -- Name: FUNCTION drop_folded_updates(); Type: ACL; Schema: copypaste; Owner: -
@@ -1387,11 +2310,18 @@ REVOKE ALL ON FUNCTION copypaste.file_storage_bytes() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.file_storage_bytes() TO service_role;
 
 --
--- Name: FUNCTION find_and_renew_clip(p_slug text, p_created_at timestamp with time zone, p_version integer); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_created_at timestamp with time zone, p_version integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_created_at timestamp with time zone, p_version integer) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer) TO service_role;
+
+--
+-- Name: FUNCTION find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) TO service_role;
 
 --
 -- Name: FUNCTION find_applied_request(p_key uuid); Type: ACL; Schema: copypaste; Owner: -
@@ -1406,6 +2336,13 @@ GRANT ALL ON FUNCTION copypaste.find_applied_request(p_key uuid) TO service_role
 
 REVOKE ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION find_clip_entries(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid) TO service_role;
 
 --
 -- Name: FUNCTION find_clip_without_text(p_slug text); Type: ACL; Schema: copypaste; Owner: -
@@ -1427,6 +2364,13 @@ GRANT ALL ON FUNCTION copypaste.forget_last_save() TO service_role;
 
 REVOKE ALL ON FUNCTION copypaste.forget_storage_objects(p_paths text[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.forget_storage_objects(p_paths text[]) TO service_role;
+
+--
+-- Name: FUNCTION insert_key_slots(p_clip_id uuid, p_key_id text, p_slots jsonb); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.insert_key_slots(p_clip_id uuid, p_key_id text, p_slots jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.insert_key_slots(p_clip_id uuid, p_key_id text, p_slots jsonb) TO service_role;
 
 --
 -- Name: FUNCTION is_copy_path_of(p_copy_path text, p_storage_path text); Type: ACL; Schema: copypaste; Owner: -
@@ -1492,25 +2436,67 @@ REVOKE ALL ON FUNCTION copypaste.refuse_encryption_change_with_files() FROM PUBL
 GRANT ALL ON FUNCTION copypaste.refuse_encryption_change_with_files() TO service_role;
 
 --
--- Name: FUNCTION register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_salt text, p_max_stored_bytes bigint, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION refuse_write_proof_without_new_key(); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_salt text, p_max_stored_bytes bigint, p_idempotency_key uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_salt text, p_max_stored_bytes bigint, p_idempotency_key uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.refuse_write_proof_without_new_key() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.refuse_write_proof_without_new_key() TO service_role;
 
 --
--- Name: FUNCTION remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint, p_idempotency_key uuid) TO service_role;
 
 --
--- Name: FUNCTION remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION rekey_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_version integer, p_expect_key_id text, p_expect_slot_ids uuid[], p_change jsonb, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_file_keys jsonb, p_links jsonb, p_idempotency_key uuid, p_entry_key jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.rekey_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_version integer, p_expect_key_id text, p_expect_slot_ids uuid[], p_change jsonb, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_file_keys jsonb, p_links jsonb, p_idempotency_key uuid, p_entry_key jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.rekey_clip_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_version integer, p_expect_key_id text, p_expect_slot_ids uuid[], p_change jsonb, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_file_keys jsonb, p_links jsonb, p_idempotency_key uuid, p_entry_key jsonb) TO service_role;
+
+--
+-- Name: FUNCTION remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.remove_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION remove_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.remove_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.remove_clip_link_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.remove_pending_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION renew_kept_while_used(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.renew_kept_while_used(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.renew_kept_while_used(p_clip_id uuid) TO service_role;
+
+--
+-- Name: FUNCTION send_clip_entry_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid, p_entry text, p_max_entries integer, p_max_bytes integer, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid, p_entry text, p_max_entries integer, p_max_bytes integer, p_idempotency_key uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid, p_entry text, p_max_entries integer, p_max_bytes integer, p_idempotency_key uuid) TO service_role;
+
+--
+-- Name: FUNCTION take_clip_entries(p_clip_id uuid, p_through bigint, p_count integer); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.take_clip_entries(p_clip_id uuid, p_through bigint, p_count integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.take_clip_entries(p_clip_id uuid, p_through bigint, p_count integer) TO service_role;
 
 --
 -- Name: FUNCTION update_clip_at_version(p_clip_id uuid, p_version integer, p_change jsonb, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
@@ -1520,10 +2506,59 @@ REVOKE ALL ON FUNCTION copypaste.update_clip_at_version(p_clip_id uuid, p_versio
 GRANT ALL ON FUNCTION copypaste.update_clip_at_version(p_clip_id uuid, p_version integer, p_change jsonb, p_idempotency_key uuid) TO service_role;
 
 --
+-- Name: FUNCTION whole_clip(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.whole_clip(p_clip_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.whole_clip(p_clip_id uuid) TO service_role;
+
+--
+-- Name: TABLE clip_entries; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON TABLE copypaste.clip_entries TO service_role;
+
+--
+-- Name: SEQUENCE clip_entries_seq_seq; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON SEQUENCE copypaste.clip_entries_seq_seq TO service_role;
+
+--
 -- Name: TABLE clip_files; Type: ACL; Schema: copypaste; Owner: -
 --
 
 GRANT ALL ON TABLE copypaste.clip_files TO service_role;
+
+--
+-- Name: SEQUENCE clip_files_seq_seq; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON SEQUENCE copypaste.clip_files_seq_seq TO service_role;
+
+--
+-- Name: TABLE clip_key_slots; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON TABLE copypaste.clip_key_slots TO service_role;
+
+--
+-- Name: SEQUENCE clip_key_slots_seq_seq; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON SEQUENCE copypaste.clip_key_slots_seq_seq TO service_role;
+
+--
+-- Name: TABLE clip_links; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON TABLE copypaste.clip_links TO service_role;
+
+--
+-- Name: SEQUENCE clip_links_seq_seq; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON SEQUENCE copypaste.clip_links_seq_seq TO service_role;
 
 --
 -- Name: TABLE clip_requests; Type: ACL; Schema: copypaste; Owner: -

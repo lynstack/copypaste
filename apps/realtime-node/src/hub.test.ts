@@ -10,14 +10,19 @@ import { describe, expect, it, vi } from "vitest";
 import { createHub, type Grant } from "./hub.ts";
 
 const NOW_S = 1_800_000_000;
-const A = { topic: "clip-a", eventsTopic: "clip-events-a" };
-const B = { topic: "clip-b", eventsTopic: "clip-events-b" };
+const A = { topic: "clip-a", eventsTopic: "clip-events-a", watchTopic: null };
+const B = { topic: "clip-b", eventsTopic: "clip-events-b", watchTopic: null };
 
 /** Tokens the fake verifier knows: each names its grant; any other is refused. */
 const GRANTS: Record<string, Grant> = {
   "token-a": { topics: A, expiresAt: NOW_S + 3600 },
   "token-a-later": { topics: A, expiresAt: NOW_S + 7200 },
   "token-b": { topics: B, expiresAt: NOW_S + 3600 },
+  // A read-only link's: it watches clip-a's channel, unseen.
+  "token-a-watch": {
+    topics: { topic: null, eventsTopic: "clip-events-a", watchTopic: "clip-a" },
+    expiresAt: NOW_S + 7200,
+  },
 };
 
 function setup() {
@@ -69,6 +74,16 @@ async function joinedOn(
 // conformance.test.ts; these test what it can't reach: timers, queues, stats and fan-out.
 
 describe("presence", () => {
+  it("stops telling a member of the channel's presence once a new token lets it only watch", async () => {
+    const { connect } = setup();
+    const peer = await joinedOn(connect, "token-a", "clip-a");
+    await peer.say({ type: "auth", token: "token-a-watch" });
+    const other = await joinedOn(connect, "token-a", "clip-a", "other");
+    await other.say({ type: "track", topic: "clip-a", ref: 1, payload: { device: "o" } });
+    expect(peer.of("presence-diff")).toEqual([]);
+    expect(peer.of("ended")).toEqual([]);
+  });
+
   it.each([
     ["on the events channel, where it may not send", "clip-events-a", "k"],
     ["joined without a presence key", "clip-a", undefined],
@@ -273,7 +288,7 @@ describe("fanning out", () => {
       1,
       2,
     ],
-    // The `tracked` answer to the device, and the state each member gets.
+    // The `tracked` reply to the device, and the state each member gets.
     ["a change of presence", { type: "track", topic: "clip-a", ref: 1, payload: {} }, 2, 4],
   ] satisfies [string, ClientFrame, number, number][])(
     "encodes %s once, however many members it reaches",

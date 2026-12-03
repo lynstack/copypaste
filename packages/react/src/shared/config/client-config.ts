@@ -4,7 +4,7 @@ export type { ClientConfig };
 
 let current: ClientConfig | null = null;
 
-/** Sets what `clientConfig` answers: the host's, given once before the page uses it. */
+/** Sets what `clientConfig` returns: the host's, given once before the page uses it. */
 export function setClientConfig(config: ClientConfig): void {
   current = config;
 }

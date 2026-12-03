@@ -16,11 +16,9 @@ const sealed = (slug: string): ClipGetResponse => ({
     slug,
     sealed: true,
     encrypted: false,
-    salt: null,
-    keyKind: null,
-    kdfIterations: null,
-    keyCheck: null,
+    keyId: null,
     createdAt: "2026-01-01T00:00:00.000Z",
+    version: 1,
     expiresAt: null,
   },
 });

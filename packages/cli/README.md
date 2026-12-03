@@ -21,6 +21,7 @@ copypaste config set server https://copy.example   # your CopyPaste site, kept f
 echo "hello" | copypaste put                  # new clip under a random name; prints its link
 copypaste put my-notes notes.md               # put a file's text in the clip "my-notes"
 copypaste get https://copy.example/clip#my-notes   # a link names the site too
+copypaste get 'https://copy.example/clip#.r1<secret>'   # a read-only link: its text, never its name
 copypaste put --secret-link < notes.md        # encrypted; prints its link, which carries the key
 copypaste append my-notes - < more.txt        # add standard input at the end
 copypaste upload my-notes report.pdf          # attach files
@@ -42,6 +43,7 @@ so a page open on a clip shows what the CLI writes at once, and the CLI sees wha
 | `get <clip>`                 | Writes the clip's text to standard output (and saves a burn-after-read one's files).     |
 | `put [clip] [file]`          | Replaces the clip's text with a file, or standard input. No name: a new random one.      |
 | `append <clip> [file]`       | Adds text at the end of the clip.                                                        |
+| `send <link> [file]`         | Sends text into a clip by a write-only link of it, reading nothing of the clip.          |
 | `rm <clip>`                  | Deletes the clip for everyone. A burn-after-read clip only from the device that made it. |
 | `files <clip>`               | Lists its files: name, a tab, and size in bytes, one per line.                           |
 | `upload <clip> <files...>`   | Attaches files, as many and as large as the site allows.                                 |
@@ -54,7 +56,14 @@ so a page open on a clip shows what the CLI writes at once, and the CLI sees wha
 | `config set <key> <value>`   | Sets a setting. The one setting so far: `server`, the default site.                      |
 | `config unset <key>`         | Unsets a setting.                                                                        |
 
-`<clip>` is a clip's name (lowercase letters, digits and dashes) or its link.
+`<clip>` is a clip's name (lowercase letters, digits and dashes) or its link. `get` also takes a
+read-only link (`/clip#.r1<secret>`): it reads the clip through the link alone, never learning its
+name, and opens an encrypted one with the link's key, asking no passphrase. Every other command
+refuses one. `send` takes a write-only link (`/clip#.w1<secret>`): it sends the text into the clip
+through the link alone, sealed to an encrypted clip's entry key, and reads nothing of the clip,
+whose devices merge the text into it. Every other command refuses one. An encrypted clip's
+read-only or write-only link ends in `.e1`: by one, `get` writes nothing a site hands it as
+unencrypted, and `send` sends nothing unsealed.
 
 ### Options
 
@@ -66,7 +75,7 @@ so a page open on a clip shows what the CLI writes at once, and the CLI sees wha
 | `-V, --version`         |                           | Print the CLI's version.                                                         |
 | `--reveal`              | `get`, `download`         | Open a burn-after-read clip without asking. **This deletes it.**                 |
 | `-y, --yes`             | `rm`                      | Delete without asking.                                                           |
-| `-o, --output <folder>` | `get`, `download`         | Where to save files. Default: the current folder.                                |
+| `-o, --output <folder>` | `get`, `download`         | Where to save files, made when missing. Default: the current folder.             |
 | `-f, --force`           | `get`, `download`         | Overwrite files that already exist.                                              |
 | `--encrypt`             | `put`, `append`, `upload` | Encrypt a new clip with a passphrase.                                            |
 | `--secret-link`         | `put`, `append`, `upload` | Encrypt a new clip with a key its printed link carries, after `.k1`.             |
@@ -84,9 +93,16 @@ refused before anything is sent (exit 2, code `notText`): attach it with `upload
 `--burn` and `--expires` apply only then; they change nothing on a clip that already exists.
 
 A secret link (`https://copy.example/clip#my-notes.k1<key>`) carries the clip's key after its
-name: give the whole link to `get`, `put` and the others, and no passphrase is asked. The link
-without its key doesn't open the clip. The key is never sent to the site, but a shell's history
-keeps the link like any argument.
+name: give the whole link to `get`, `put` and the others, and no passphrase is asked. A link that
+carries a key opens the clip by that key alone; one without opens it by its passphrase, and
+doesn't open a clip made with a secret link and no passphrase. The key is never sent to the site,
+but a shell's history keeps the link like any argument.
+
+An encrypted clip is opened as the page opens it: the passphrase or the link's key unlocks the
+clip's own key, which never leaves the device. Every request about the clip then proves that key
+to the site, without revealing it. Without the proof, the site returns only the clip's slots, to
+open it with, refuses every change to the clip but its creator's delete, lifetime and
+burn-after-read, and gives out none of its files.
 
 ## Output and exit codes
 
@@ -105,9 +121,9 @@ With `--json`, each command writes one JSON object to standard output:
 | `config list`                | The settings that are set, such as `{ server }`                                          |
 | `config get`, `set`, `unset` | `{ key, value }`, `value` null when unset                                                |
 
-In `get`'s object, `files` lists `{ name, mime, size }` of each file, `burned` says whether
-showing the clip deleted it (burn-after-read), and `saved` lists the paths its files were saved
-to then (empty otherwise).
+In `get`'s object, `slug` is null for a clip read by a read-only link, `files` lists
+`{ name, mime, size }` of each file, `burned` says whether showing the clip deleted it
+(burn-after-read), and `saved` lists the paths its files were saved to then (empty otherwise).
 
 A failure writes `{"error":{"kind","code","message"}}` to standard error with `--json`, and
 `copypaste: <message>` without. `code` is more precise than `kind`: the site's refusal code when
@@ -201,26 +217,28 @@ no password until the pass expires. A wrong password exits 6 with code `sitePass
 - Revealing a burn-after-read clip deletes it and its files, so `get --reveal` and
   `download --reveal` both give out all of it: the text on standard output, and every file saved
   into `--output` (beside a file of the same name, as `name (1).txt`, unless `--force`). The folder
-  is checked before the reveal. A file that can't be saved is named on standard error, the rest are
-  still saved, and the command exits 1. With `--json`, the result says `burned` and lists `saved`.
-- A change the site doesn't answer, or fails or is too busy to, goes again, the same, for up to 2
-  minutes, saying why on standard error each time, such as "The site didn't answer. Trying
+  is made, and checked, before the reveal. A file that can't be saved is named on standard error,
+  the rest are still saved, and the command exits 1. With `--json`, the result says `burned` and
+  lists `saved`.
+- A change the site doesn't respond to, or fails or is too busy to take, is retried unchanged for
+  up to 2 minutes, saying why on standard error each time, such as "The site didn't answer. Trying
   again…"; the site carries it out once. Then
-  the command exits 7, and the change may still have landed: read the clip before running an
-  `append` again, which would add its words a second time. An `append` also exits 7 (code
-  `mayHaveLanded`) when a copy of it went unanswered and then nothing tells whether its words
-  landed: the clip was re-keyed or rebuilt since, or kept changing past its last try.
+  the command exits 7, and the change may still have committed: read the clip before running
+  an `append` again, which would add its text a second time. An `append` also exits 7 (code
+  `mayHaveLanded`) when a copy of it was retried and then nothing tells whether its text
+  committed: the clip was re-keyed or rebuilt since, or kept changing past its last try.
 - On a terminal, a clip's text shows each control character but line breaks and tabs as `?`, so
   no escape sequence in it reaches the terminal. Into a pipe or a file it is written as it is.
 - `--copy` runs once the result is written: a clipboard that fails ends the command with its exit
   code, the link or text already on standard output.
 - `files` and `watch` never reveal: on a burn-after-read clip each exits 6 (`sealed`), deleting
   nothing.
-- For an encrypted burn-after-read clip, the passphrase or the key its link carries is checked
-  first, so a wrong one reveals nothing (exit 4). If its creator changes its key meanwhile, the
-  reveal deletes nothing: the CLI loads the clip again and checks the key again, up to 3 times,
-  then exits 6 (`encryption`). If the name holds another clip by then, it exits 6 (`replaced`), revealing
-  nothing.
+- For an encrypted burn-after-read clip, the passphrase or the key its link carries unlocks the
+  clip's key first, so a wrong one reveals nothing (exit 4); only once unlocked does the site say
+  the clip burns after reading, and the CLI ask to reveal it. The reveal proves that key. If
+  its creator changes its key meanwhile, the reveal deletes nothing: the CLI loads the clip again
+  and unlocks its new key with the same passphrase, up to 3 times, then exits 6 (`keyRequired`).
+  If the name holds another clip by then, it exits 6 (`replaced`), revealing nothing.
 
 ## Limitations
 

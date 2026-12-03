@@ -1,7 +1,7 @@
 import { MAX_CRDT_STATE_BYTES, MAX_SNAPSHOT_BYTES } from "@copypaste/core/limits";
 import * as cipher from "@copypaste/crypto/cipher";
-import { importLinkKey } from "@copypaste/crypto/link-key";
-import { type ClipPayload, KEY_CHECK_RE, type SaveClipRequest } from "@copypaste/protocol/api";
+import { contentItemData, fileItemData } from "@copypaste/crypto/clip-keys";
+import type { ClipPayload, SaveClipRequest } from "@copypaste/protocol/api";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   type ChangesToAppend,
@@ -20,37 +20,61 @@ const {
   sealFileMeta,
   openFileMeta,
   sealFile,
+  openFileBytes,
   sealText,
   sealAppend,
   openText,
-  sealKeyCheck,
-  opensKeyCheck,
-} = createSealing({ ...cipher, importLinkKey });
+} = createSealing(cipher);
 
 const newKey = () =>
   crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+
+/** A clip's key as sealing takes it, named `keyId`. */
+const newSealKey = async (keyId = "keyid") => ({ key: await newKey(), keyId });
 
 describe("sealBytes and openBytes", () => {
   const bytes = Uint8Array.of(0, 1, 2, 250, 255);
 
   it("round-trip plain bytes as base64", async () => {
-    const sealed = await sealBytes(null, bytes);
+    const sealed = await sealBytes(null, "doc", bytes);
     expect(sealed).toBe("AAEC+v8=");
-    expect(await openBytes(null, sealed)).toEqual(bytes);
+    expect(await openBytes(null, "doc", sealed)).toEqual(bytes);
   });
 
   it("round-trip bytes encrypted under a key, and refuse another key", async () => {
-    const key = await newKey();
-    const sealed = await sealBytes(key, bytes);
+    const under = await newSealKey();
+    const sealed = await sealBytes(under, "doc", bytes);
     expect(sealed).not.toContain("AAEC+v8");
-    expect(await openBytes(key, sealed)).toEqual(bytes);
-    await expect(openBytes(await newKey(), sealed)).rejects.toMatchObject({
+    expect(await openBytes(under, "doc", sealed)).toEqual(bytes);
+    await expect(openBytes(await newSealKey(), "doc", sealed)).rejects.toMatchObject({
       name: "OperationError",
     });
   });
+
+  it("bind the bytes to their item and the key's id", async () => {
+    const under = await newSealKey();
+    const sealed = await sealBytes(under, "cursor", bytes);
+    const aad = contentItemData("cursor", "keyid");
+    expect(await cipher.decryptBytes(under.key, sealedBytes(sealed), aad)).toEqual(bytes.buffer);
+    for (const [other, item] of [
+      [under, "doc"],
+      [{ ...under, keyId: "another" }, "cursor"],
+    ] as const) {
+      await expect(openBytes(other, item, sealed)).rejects.toMatchObject({
+        name: "OperationError",
+      });
+    }
+  });
 });
 
+/** The bytes base64 `sealed` holds. */
+function sealedBytes(sealed: string) {
+  return Uint8Array.from(atob(sealed), (c) => c.charCodeAt(0));
+}
+
 describe("file metadata", () => {
+  const asMeta = fileItemData("fileMeta");
+
   it("opens what it sealed", async () => {
     const key = await newKey();
     const meta = { name: "notes.md", mime: "text/markdown" };
@@ -62,8 +86,15 @@ describe("file metadata", () => {
     expect(
       await openFileMeta(await newKey(), await sealFileMeta(key, { name: "a", mime: "b" })),
     ).toBeNull();
-    expect(await openFileMeta(key, await cipher.encryptText(key, '{"name":1}'))).toBeNull();
-    expect(await openFileMeta(key, await cipher.encryptText(key, "not json"))).toBeNull();
+    expect(await openFileMeta(key, await cipher.encryptText(key, '{"name":1}', asMeta))).toBeNull();
+    expect(await openFileMeta(key, await cipher.encryptText(key, "not json", asMeta))).toBeNull();
+  });
+
+  it("opens nothing sealed as another item", async () => {
+    const key = await newKey();
+    const meta = JSON.stringify({ name: "a", mime: "b" });
+    const asBytes = await cipher.encryptText(key, meta, fileItemData("fileBytes"));
+    expect(await openFileMeta(key, asBytes)).toBeNull();
   });
 });
 
@@ -71,20 +102,25 @@ describe("sealFile", () => {
   const bytes = new TextEncoder().encode("file bytes");
   const meta = { name: "notes.md", mime: "text/markdown" };
 
-  it("sends a plain clip's file as it is, under no salt", async () => {
+  it("sends a plain clip's file as it is, under no key id", async () => {
     const body = new Blob([bytes]);
-    const sealed = await sealFile(null, "ignored", meta, body);
-    expect(sealed).toEqual({ meta: { ...meta, salt: null }, body });
+    const sealed = await sealFile(null, meta, body);
+    expect(sealed).toEqual({ meta: { ...meta, keyId: null, wrappedKey: null }, body });
   });
 
-  it("seals an encrypted clip's file name, type and bytes, which only its key opens", async () => {
-    const key = await newKey();
-    const sealed = await sealFile(key, "the-salt", meta, new Blob([bytes]));
+  it("seals an encrypted clip's file name, type and bytes, which only its own key opens", async () => {
+    const under = { ...(await newSealKey("the-key-id")), wrapped: "wrapped key" };
+    const sealed = await sealFile(under, meta, new Blob([bytes]));
     expect(sealed.meta.mime).toBe("application/octet-stream");
-    expect(sealed.meta.salt).toBe("the-salt");
-    expect(await openFileMeta(key, sealed.meta.name)).toEqual(meta);
+    expect(sealed.meta).toMatchObject({ keyId: "the-key-id", wrappedKey: "wrapped key" });
+    expect(await openFileMeta(under.key, sealed.meta.name)).toEqual(meta);
     const stored = new Uint8Array(await sealed.body.arrayBuffer());
-    expect(new Uint8Array(await cipher.decryptBytes(key, stored))).toEqual(bytes);
+    expect(new Uint8Array(await openFileBytes(under.key, stored))).toEqual(bytes);
+    const asBytes = fileItemData("fileBytes");
+    expect(new Uint8Array(await cipher.decryptBytes(under.key, stored, asBytes))).toEqual(bytes);
+    await expect(cipher.decryptBytes(under.key, stored)).rejects.toMatchObject({
+      name: "OperationError",
+    });
   });
 });
 
@@ -97,10 +133,10 @@ describe("sealAppend", () => {
   };
 
   it("sends a plain update over the version and clip it was taken at", async () => {
-    expect(await sealAppend(null, null, sent)).toEqual({
+    expect(await sealAppend(null, sent)).toEqual({
       update: "AQID",
       snapshot: "BA==",
-      expectSalt: null,
+      expectKeyId: null,
       baseVersion: 7,
       baseCreatedAt: "2026-01-01T00:00:00.000Z",
       mustExist: true,
@@ -114,28 +150,24 @@ describe("sealAppend", () => {
     expectTypeOf<SealedAppend>().toExtend<SaveClipRequest>();
   });
 
-  it("seals the update and snapshot under the key, expecting its salt", async () => {
-    const key = await newKey();
-    const sealed = await sealAppend(key, "salt", sent);
-    expect(sealed.expectSalt).toBe("salt");
-    expect(await openBytes(key, sealed.update)).toEqual(sent.update);
-    expect(await openBytes(key, sealed.snapshot ?? "")).toEqual(sent.snapshot);
+  it("seals the update and snapshot under the key, expecting its key id", async () => {
+    const under = await newSealKey();
+    const sealed = await sealAppend(under, sent);
+    expect(sealed.expectKeyId).toBe("keyid");
+    expect(await openBytes(under, "doc", sealed.update)).toEqual(sent.update);
+    expect(await openBytes(under, "snapshot", sealed.snapshot ?? "")).toEqual(sent.snapshot);
   });
 
   it("appends an update up to its cap, and asks for a fold past it", async () => {
     const under = (maxUpdateBytes: number) =>
-      createSealing({ ...cipher, importLinkKey }, { ...SEAL_LIMITS, maxUpdateBytes }).sealAppend(
-        null,
-        null,
-        sent,
-      );
+      createSealing(cipher, { ...SEAL_LIMITS, maxUpdateBytes }).sealAppend(null, sent);
     expect(await under("AQID".length)).toMatchObject({ update: "AQID" });
     await expect(under("AQID".length - 1)).rejects.toBeInstanceOf(FoldNeeded);
   });
 
   it("leaves out a snapshot past its cap", async () => {
     const big = { ...sent, snapshot: new Uint8Array(MAX_SNAPSHOT_BYTES) };
-    expect(await sealAppend(null, null, big)).not.toHaveProperty("snapshot");
+    expect(await sealAppend(null, big)).not.toHaveProperty("snapshot");
   });
 });
 
@@ -159,36 +191,37 @@ describe("sealText", () => {
   };
 
   it("sends a plain clip's text with its state and snapshot, as base64", async () => {
-    expect(await sealText(null, null, sent)).toEqual({
+    expect(await sealText(null, sent)).toEqual({
       content: "hello",
       state: "AQID",
       snapshot: "BAU=",
-      expectSalt: null,
+      expectKeyId: null,
       encrypted: false,
     });
   });
 
-  it("seals all of it under the key, naming the salt the server must find", async () => {
-    const key = await newKey();
-    const sealed = await sealText(key, "salt", sent);
-    expect(sealed).toMatchObject({ expectSalt: "salt", encrypted: true });
-    expect(await cipher.decryptText(key, sealed.content)).toBe("hello");
-    expect(await openBytes(key, sealed.state ?? "")).toEqual(sent.state);
-    expect(await openBytes(key, sealed.snapshot ?? "")).toEqual(sent.snapshot);
+  it("seals all of it under the key, naming the key id the server must find", async () => {
+    const under = await newSealKey();
+    const sealed = await sealText(under, sent);
+    expect(sealed).toMatchObject({ expectKeyId: "keyid", encrypted: true });
+    const asText = contentItemData("text", "keyid");
+    expect(await cipher.decryptText(under.key, sealed.content, asText)).toBe("hello");
+    expect(await openBytes(under, "doc", sealed.state ?? "")).toEqual(sent.state);
+    expect(await openBytes(under, "snapshot", sealed.snapshot ?? "")).toEqual(sent.snapshot);
   });
 
   it("sends the text alone when its state is past the cap", async () => {
     const big = { ...sent, state: new Uint8Array(MAX_CRDT_STATE_BYTES + 1) };
-    expect(await sealText(null, null, big)).toEqual({
+    expect(await sealText(null, big)).toEqual({
       content: "hello",
-      expectSalt: null,
+      expectKeyId: null,
       encrypted: false,
     });
   });
 
   it("leaves out a snapshot past its cap, keeping the state", async () => {
     const big = { ...sent, snapshot: new Uint8Array(MAX_SNAPSHOT_BYTES) };
-    const sealed = await sealText(null, null, big);
+    const sealed = await sealText(null, big);
     expect(sealed.state).toBe("AQID");
     expect(sealed.snapshot).toBeUndefined();
   });
@@ -202,11 +235,7 @@ describe("sealText under the caps it is given", () => {
     createdAt: null,
   };
   const under = (limits: Partial<SealLimits>) =>
-    createSealing({ ...cipher, importLinkKey }, { ...SEAL_LIMITS, ...limits }).sealText(
-      null,
-      null,
-      sent,
-    );
+    createSealing(cipher, { ...SEAL_LIMITS, ...limits }).sealText(null, sent);
 
   it("keeps the state up to its cap, and leaves it out past it", async () => {
     expect(await under({ maxStateBytes: 2 })).toMatchObject({ state: "AQI=" });
@@ -229,13 +258,19 @@ describe("sealText under the caps it is given", () => {
     expect(await under({ maxRequestBodyBytes: bytes })).toEqual(whole);
     expect(await under({ maxRequestBodyBytes: bytes - 1 })).toEqual({
       content: "hi",
-      expectSalt: null,
+      expectKeyId: null,
       encrypted: false,
     });
   });
 });
 
 describe("openText", () => {
+  const emptyDoc = {
+    text: "",
+    state: new Uint8Array(),
+    snapshot: new Uint8Array(),
+    createdAt: null,
+  };
   const clip = (fields: Partial<ClipPayload>) =>
     ({ content: "hello", state: null, updates: [], ...fields }) as ClipPayload;
 
@@ -250,10 +285,10 @@ describe("openText", () => {
   });
 
   it("opens an encrypted clip under its key, keeping the ciphertext as what is stored", async () => {
-    const key = await newKey();
-    const content = await cipher.encryptText(key, "secret");
-    const state = await sealBytes(key, Uint8Array.of(7));
-    const opened = await openText(clip({ content, state }), key);
+    const under = await newSealKey();
+    const content = await cipher.encryptText(under.key, "secret", contentItemData("text", "keyid"));
+    const state = await sealBytes(under, "doc", Uint8Array.of(7));
+    const opened = await openText(clip({ content, state }), under);
     expect(opened).toEqual({
       text: "secret",
       state: Uint8Array.of(7),
@@ -262,50 +297,37 @@ describe("openText", () => {
     });
   });
 
-  it("drops a state or an update that doesn't open, which a later state brings", async () => {
-    const key = await newKey();
-    const content = await cipher.encryptText(key, "secret");
-    const other = await newKey();
-    const kept = await sealBytes(key, Uint8Array.of(1));
-    const opened = await openText(
-      clip({ content, state: await sealBytes(other, Uint8Array.of(9)), updates: ["!!", kept] }),
-      key,
-    );
-    expect(opened).toMatchObject({ state: null, updates: [Uint8Array.of(1)] });
+  it("opens an encrypted clip that has no state yet, seeding its doc from the text", async () => {
+    const under = await newSealKey();
+    const content = (await sealText(under, { ...emptyDoc, text: "secret" })).content;
+    expect(await openText(clip({ content }), under)).toMatchObject({ text: "secret", state: null });
   });
 
-  it("throws when the content doesn't decrypt under the key", async () => {
-    const content = await cipher.encryptText(await newKey(), "secret");
-    await expect(openText(clip({ content }), await newKey())).rejects.toMatchObject({
+  it("drops a state or an update that doesn't open, which a later state brings", async () => {
+    const under = await newSealKey();
+    const content = (await sealText(under, { ...emptyDoc, text: "secret" })).content;
+    const other = await newSealKey();
+    const kept = await sealBytes(under, "doc", Uint8Array.of(1));
+    const elsewhere = await sealBytes(other, "doc", Uint8Array.of(9));
+    const asSnapshot = await sealBytes(under, "snapshot", Uint8Array.of(8));
+    const opened = await openText(
+      clip({ content, state: elsewhere, updates: ["!!", kept, asSnapshot] }),
+      under,
+    );
+    expect(opened).toMatchObject({ text: "secret", state: null, updates: [Uint8Array.of(1)] });
+  });
+
+  it.each([
+    ["another key", { otherKey: true, keyId: "keyid", item: "text" }],
+    ["another key id", { otherKey: false, keyId: "another", item: "text" }],
+    ["another item", { otherKey: false, keyId: "keyid", item: "snapshot" }],
+  ] as const)("throws when the content is sealed under %s", async (_, sealedAs) => {
+    const under = await newSealKey();
+    const sealer = sealedAs.otherKey ? await newKey() : under.key;
+    const aad = contentItemData(sealedAs.item, sealedAs.keyId);
+    const content = await cipher.encryptText(sealer, "secret", aad);
+    await expect(openText(clip({ content }), under)).rejects.toMatchObject({
       name: "OperationError",
     });
-  });
-});
-
-describe("the key check", () => {
-  it("opens under the key that sealed it, and under no other", async () => {
-    const key = await newKey();
-    const check = await sealKeyCheck(key);
-    expect(check).toMatch(KEY_CHECK_RE);
-    expect(await opensKeyCheck(key, check)).toBe(true);
-    expect(await opensKeyCheck(await newKey(), check)).toBe(false);
-  });
-
-  it("opens nothing that isn't a key check", async () => {
-    const key = await newKey();
-    expect(await opensKeyCheck(key, await cipher.encryptText(key, "other text"))).toBe(false);
-    expect(await opensKeyCheck(key, "not base64!")).toBe(false);
-  });
-});
-
-describe("sealText's key check", () => {
-  const sent = { text: "t", state: Uint8Array.of(1), snapshot: Uint8Array.of(2), createdAt: null };
-
-  it("comes under the text's key when asked for, and never for a plain text", async () => {
-    const key = await newKey();
-    const sealed = await sealText(key, "salt", sent, { keyCheck: true });
-    expect(await opensKeyCheck(key, sealed.keyCheck ?? "")).toBe(true);
-    expect(await sealText(key, "salt", sent)).not.toHaveProperty("keyCheck");
-    expect(await sealText(null, null, sent, { keyCheck: true })).not.toHaveProperty("keyCheck");
   });
 });

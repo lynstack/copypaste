@@ -1,4 +1,5 @@
 import { sealedBase64Bytes, sealedFileBytes } from "./clip-limits.ts";
+import { MAX_CLIP_LINKS_OF_A_KIND } from "./key-slots.ts";
 
 /** A clip's lifetime in minutes; null keeps it while in use. */
 export type Lifetime = number | null;
@@ -28,6 +29,8 @@ export type SiteLimits = {
   fileLifetimeDays: number;
   /** Devices syncing one clip live; more still open and save it, without live sync. */
   maxLiveDevices: number;
+  /** Read-only links one clip holds, and as many write-only links. */
+  maxLinksPerKind: number;
 };
 
 const DAY_MINUTES = 24 * 60;
@@ -45,6 +48,7 @@ export const DEFAULT_SITE_LIMITS: SiteLimits = {
   keptWhileUsedDays: 7,
   fileLifetimeDays: 2,
   maxLiveDevices: 10,
+  maxLinksPerKind: 1,
 };
 
 /**
@@ -61,6 +65,7 @@ export const SITE_LIMIT_BOUNDS = {
   keptWhileUsedDays: { min: 1, max: 365 },
   fileLifetimeDays: { min: 1, max: 365 },
   maxLiveDevices: { min: 1, max: 100 },
+  maxLinksPerKind: { min: 1, max: MAX_CLIP_LINKS_OF_A_KIND },
 } as const satisfies Record<string, { min: number; max: number }>;
 
 type Bounded = keyof typeof SITE_LIMIT_BOUNDS;
@@ -110,6 +115,7 @@ const BOUNDED_FIELDS = [
   "keptWhileUsedDays",
   "fileLifetimeDays",
   "maxLiveDevices",
+  "maxLinksPerKind",
 ] as const satisfies readonly (keyof SiteLimits & Bounded)[];
 
 /** What is wrong with a list of lifetimes offered, each a phrase after its name ("must …"). */

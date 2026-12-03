@@ -5,10 +5,14 @@ import {
   clipName,
   editor,
   encryptClip,
+  encryptedShown,
+  expectDevices,
+  expiryShown,
   getClipApi,
   isClipApiCall,
   namesClipOutsideApi,
   openClipPanel,
+  openPanelRow,
   otherDevice,
   saved,
   typeAt,
@@ -46,6 +50,25 @@ test("creates another clip after going back to the home page", async ({ page }) 
   await page.getByLabel("Text to share").fill("second clip");
   await page.getByRole("button", { name: "Create clip" }).click();
   await expect(editor(page)).toHaveText("second clip");
+});
+
+test("opens a deleted clip's name afresh from the home page", async ({ page }) => {
+  const name = clipName();
+  await page.goto(clipLink(name));
+  await typeInEditor(page, "to delete");
+  await expect(saved(page)).toBeVisible();
+  await openClipPanel(page);
+  await page.getByRole("button", { name: "Delete clip" }).click();
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByText("You deleted this clip.")).toBeVisible();
+
+  // Next.js keeps the clip page, and shows it again for the same name.
+  await page.getByRole("link", { name: "Create a new clip" }).click();
+  await page.getByLabel("Open by name").fill(name);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${name}`);
+  await typeInEditor(page, "made again");
+  await expect(saved(page)).toBeVisible();
 });
 
 test("opens no clip at a typed /<name>, which isn't a page", async ({ page }) => {
@@ -105,7 +128,7 @@ test("syncs text between two devices, encrypted end to end", async ({ page, brow
 
   const other = await otherDevice(browser, url);
   await expect(editor(other)).toHaveText("first words");
-  await expect(page.getByRole("button", { name: /2 devices/ })).toBeVisible();
+  await expectDevices(page, 2);
 
   await typeInEditor(page, "typed on the first device");
   await expect(editor(other)).toHaveText("typed on the first device");
@@ -132,16 +155,22 @@ test("shares a clip by a secret link, whose key no request carries", async ({ pa
   await typeInEditor(page, "words for one link");
   await expect(saved(page)).toBeAttached();
 
-  await openClipPanel(page);
-  await page.getByRole("button", { name: "Secret link" }).click();
+  await openPanelRow(page, "Encryption");
+  // Its card's Turn on, then its confirm's.
   await page.getByRole("button", { name: "Turn on" }).click();
-  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(encryptedShown(page)).toBeVisible();
   await expect.poll(() => linkSecretIn(page.url(), name)).toMatch(LINK_SECRET_PATTERN);
   const link = page.url();
   // Matched just above: never the empty string, which every line would include.
   const secret = linkSecretIn(link, name) ?? "";
   const stored = (await (await getClipApi(page.request, name)).json()) as { clip: object };
-  expect(stored.clip).toMatchObject({ encrypted: true, keyKind: "link", kdfIterations: null });
+  // Locked to a request proving none of its key, opened by a link's slot alone, whose secret it
+  // keeps only sealed.
+  expect(stored.clip).toMatchObject({
+    locked: true,
+    keySlots: [expect.objectContaining({ kind: "link", kdfIterations: null })],
+  });
   expect(JSON.stringify(stored)).not.toContain("words for one link");
 
   const reader = await browser.newContext();
@@ -200,7 +229,7 @@ test("opens an encrypted clip after a reload when this device remembers its key"
   await other.reload();
   await expect(editor(other)).toHaveText("remembered words");
 
-  await openClipPanel(other);
+  await openPanelRow(other, "Devices");
   await expect(remember).toBeChecked();
   await rememberRow.click();
   await expect(remember).not.toBeChecked();
@@ -294,7 +323,7 @@ test("merges two devices' typing, deleting and undoing in an encrypted clip", as
   // A deletion inserts nothing, and is saved all the same.
   for (let i = 0; i < 3; i++) await other.keyboard.press("Backspace");
   await expect(editor(page)).toHaveText("A: hello world");
-  // Undo takes back only this device's words.
+  // Undo takes back only this device's text.
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor(page)).toHaveText("hello world");
   await expect(editor(other)).toHaveText("hello world");
@@ -351,7 +380,7 @@ test("catches up soon after a frozen tab's connection died unnoticed", async ({
   const other = await context.newPage();
   await other.goto(url);
   await expect(editor(other)).toHaveText("first words");
-  await expect(page.getByRole("button", { name: /2 devices/ })).toBeVisible();
+  await expectDevices(page, 2);
 
   const lifecycle = await context.newCDPSession(other);
   await lifecycle.send("Page.setWebLifecycleState", { state: "frozen" });
@@ -362,7 +391,7 @@ test("catches up soon after a frozen tab's connection died unnoticed", async ({
   // Waking by CDP fires no lifecycle event; coming back to a hidden tab fires this one.
   await other.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
-  // Realtime alone would notice only after unanswered heartbeats, 25-50 s later.
+  // Realtime alone would notice only after its heartbeats time out, 25-50 s later.
   await expect(editor(other)).toHaveText("changed while the other tab slept", { timeout: 15_000 });
   await typeInEditor(page, "typed after it woke");
   await expect(editor(other)).toHaveText("typed after it woke");
@@ -460,14 +489,14 @@ test("changes the expiry on one device, which another shows, and keeps saving af
   await expect(editor(other)).toHaveText("expiring");
 
   await openClipPanel(page);
-  const expiry = page.getByText(/^Expires at /);
-  const before = (await expiry.textContent()) ?? "";
+  const before = await expiryShown(page);
   await page.getByRole("button", { name: "+1d" }).click();
-  await expect(expiry).not.toHaveText(before);
-  const extended = (await expiry.textContent()) ?? "";
+  await expect.poll(() => expiryShown(page)).not.toBe(before);
+  const extended = await expiryShown(page);
   await openClipPanel(other);
-  await expect(other.getByText(/^Expires at /)).toHaveText(extended);
+  await expect.poll(() => expiryShown(other)).toBe(extended);
 
+  await page.getByRole("button", { name: "Change" }).click();
   await page.getByRole("button", { name: "Keep while in use" }).click();
   await expect(other.getByText("Kept while in use").first()).toBeVisible();
   // A phone's sheet is modal: the editor behind it is hidden until it closes.
@@ -481,16 +510,17 @@ test("changes the expiry on one device, which another shows, and keeps saving af
   await expect(other.getByText("Kept while in use").first()).toBeVisible();
 });
 
-test("shares the clip from a panel with its QR code, which a tap outside closes", async ({
-  page,
-}) => {
+test("shares the clip with its QR code, in a panel a tap outside closes", async ({ page }) => {
   await page.goto(clipLink(clipName()));
-  // In the top bar on a desktop, in the bar along the bottom on a phone: one set shows.
+  // In the link's card from `lg`, in the bar along the bottom below it: one set shows.
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(1);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Share this clip" });
+  // From `lg` the link's card opens the QR code by its own button; below it, Share's menu has it.
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  const opener = wide ? "Scan to open on another device" : "Share";
+  await page.getByRole("button", { name: opener, exact: true }).click();
+  const panel = page.getByRole("dialog", { name: wide ? opener : "Share this clip" });
   await expect(panel.getByRole("img", { name: "QR code for this clip" })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Copy link" })).toBeInViewport();
+  if (!wide) await expect(panel.getByRole("button", { name: "Copy link" })).toBeInViewport();
 
   await page.mouse.click(5, 5);
   await expect(panel).toBeHidden();
@@ -509,16 +539,15 @@ test("serves the reader's language, and switches it without losing an unlocked c
   const url = clipLink(clipName());
   await page.goto(url);
   await typeInEditor(page, "chữ bí mật", "Nội dung clip");
-  await openClipPanel(page, "Clip này");
-  await page.getByRole("button", { name: "Mã hoá bằng mật khẩu" }).click();
+  await openPanelRow(page, "Mã hoá", "Cài đặt clip");
   await page.getByRole("textbox", { name: "Mật khẩu" }).fill("correct horse");
   await page.getByRole("button", { name: "Mã hoá", exact: true }).click();
-  await expect(page.getByText("Đã mã hoá", { exact: true })).toBeVisible();
+  await expect(encryptedShown(page, "Đã mã hoá")).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The key lives in memory: switching must not reload the page.
   await page.getByRole("button", { name: "English" }).click();
-  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
+  await expect(encryptedShown(page)).toBeVisible();
   await expect(editor(page)).toHaveText("chữ bí mật");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
@@ -535,7 +564,7 @@ test("serves the reader's language, and switches it without losing an unlocked c
   await page.goBack();
   await page.goBack();
   // Back on the first clip in the picked language, still unlocked: the tab holds its key.
-  await expect(page.getByText("Đã mã hoá", { exact: true })).toBeVisible();
+  await expect(encryptedShown(page, "Đã mã hoá")).toBeVisible();
   await expect(viEditor).toHaveText("chữ bí mật");
   await expect(page.getByText("Clip này đã được mã hoá", { exact: true })).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
@@ -595,7 +624,7 @@ test("shows a kept dark theme before the app's scripts run, and keeps its browse
   const clipTitle = await page.title();
   await page.getByRole("link", { name: "New clip" }).click();
   await expect(page.getByLabel("Text to share")).toBeVisible();
-  // The new page's metadata has landed in <head> too, and left the bar color as the theme set it.
+  // The new page's metadata has reached <head> too, and left the bar color as the theme set it.
   await expect(page).not.toHaveTitle(clipTitle);
   expect(await isDark()).toBe(true);
   expect(await barColor()).toBe(THEME_COLORS.dark);

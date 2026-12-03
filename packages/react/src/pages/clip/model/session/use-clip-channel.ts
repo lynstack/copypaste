@@ -14,6 +14,7 @@ import {
 import { reportClientError } from "#/shared/telemetry";
 import { useOwnerBadge } from "./use-owner-badge";
 import { useRecoveryWhileNotLive } from "./use-recovery-while-not-live";
+import { type LoadedClip, useRejoinOnMove } from "./use-rejoin-on-move";
 
 /**
  * While live sync is off or full and the tab is shown, try to join again: the network may be
@@ -48,11 +49,24 @@ const failedJoinStatus = (error: unknown): ChannelStatus =>
 export function useClipChannel(options: {
   slug: string;
   /**
-   * The clip as the server last told the page, null on a free name. Each clip, and each
-   * burn-after-read setting of it, has channels of its own, so another one joins again, with a
-   * grant for it.
+   * The clip as the server last told the page, null on a free name. Each clip, each
+   * burn-after-read setting of it and each of its keys (`keyId`, null while unencrypted) has
+   * channels of its own, so another one joins again, with a grant for it. Its read links move them
+   * too, which `channel` names (`ClipMeta.channel`; null where the page knows the clip by its
+   * locked form alone): a device on channels the clip has left joins again (`useRejoinOnMove`).
    */
-  serverClip: { createdAt: string; burnAfterRead: boolean } | null;
+  serverClip: LoadedClip | null;
+  /**
+   * The id of the key the tab holds for the clip (null: none), whose proof the grant is asked
+   * with: what an encrypted clip's channel admits depends on it, so another key joins again.
+   */
+  provenKeyId: string | null;
+  /**
+   * The version of the unencrypted clip the page shows, null while it shows none (locked, or
+   * encrypted): a channel granted the clip's notices alone joins again, once for each such version,
+   * as the clip's encryption was turned off since (a key taken joins again by `provenKeyId`).
+   */
+  plainAt: number | null;
   enabled: boolean;
   /** Whether this device created the clip; once true, its presence carries an owner badge. */
   isOwner: boolean;
@@ -66,8 +80,10 @@ export function useClipChannel(options: {
 }) {
   const { slug, enabled, isOwner } = options;
   const maxDevices = useSiteLimits()?.maxLiveDevices ?? null;
-  const { serverClip } = options;
-  const channelOf = serverClip && `${serverClip.createdAt} ${serverClip.burnAfterRead}`;
+  const { serverClip, provenKeyId } = options;
+  const channelOf =
+    serverClip &&
+    [serverClip.createdAt, serverClip.burnAfterRead, serverClip.keyId, provenKeyId].join(" ");
   const [status, setStatus] = useState<ChannelStatus>("connecting");
   const [devices, setDevices] = useState<ChannelDevice[]>([]);
   const [presenceKey] = useState(() => crypto.randomUUID());
@@ -88,19 +104,25 @@ export function useClipChannel(options: {
     if (!joins) return;
     let canceled = false;
     let connected: ClipChannel | null = null;
+    // A join another replaced tells nothing: its channel is no longer the clip's as it is.
+    const whileCurrent =
+      <A extends unknown[]>(tell: (...args: A) => void) =>
+      (...args: A) => {
+        if (!canceled) tell(...args);
+      };
 
     connectClipChannel({
       grant: (deviceKey) => api.realtimeGrant(slug, { presenceKey, deviceKey }),
       presenceKey,
       device: deviceName(navigator.userAgent),
       maxDevices,
-      onMessage: (message) => onMessageRef.current(message),
-      onEventsJoined: () => onCatchUpRef.current(),
-      onDevices: setDevices,
-      onStatus: (next) => {
+      onMessage: whileCurrent((message) => onMessageRef.current(message)),
+      onEventsJoined: whileCurrent(() => onCatchUpRef.current()),
+      onDevices: whileCurrent(setDevices),
+      onStatus: whileCurrent((next) => {
         setStatus((current) => nextStatus(current, next));
         if (next === "live") rejoins.current = 0;
-      },
+      }),
     })
       .then((c) => {
         if (canceled) return c.close();
@@ -135,6 +157,19 @@ export function useClipChannel(options: {
     retryDelay: () => backoffDelay(rejoins.current, { baseMs: REJOIN_MS, maxMs: REJOIN_MAX_MS }),
   });
 
+  // Granted its notices alone while locked out, it joins again once the clip's encryption is turned
+  // off: once per unencrypted version shown, so a grant that still names the notices alone waits
+  // for a load.
+  const widenedAt = useRef<number | null>(null);
+  const widensAt = channel?.noticesAlone === true ? options.plainAt : null;
+  useEffect(() => {
+    if (widensAt === null || widensAt === widenedAt.current) return;
+    widenedAt.current = widensAt;
+    setJoinAttempt((n) => n + 1);
+  }, [widensAt]);
+
+  useRejoinOnMove(channel?.forClip ?? null, options.serverClip, () => setJoinAttempt((n) => n + 1));
+
   useOwnerBadge(channel, isOwner);
 
   const send = useCallback(
@@ -157,6 +192,8 @@ export function useClipChannel(options: {
     presenceKey,
     /** The clip whose channels this device joined (null: the free name's); undefined if none. */
     joinedFor: channel?.forClip,
+    /** Joins again now, as the person asked; a failure waits as long as the tries before it. */
+    rejoinNow: () => setJoinAttempt((n) => n + 1),
     send,
     noteTyping,
   };

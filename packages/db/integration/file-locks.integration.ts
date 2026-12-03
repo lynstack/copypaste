@@ -1,29 +1,58 @@
 import type postgres from "postgres";
 import { describe, expect, it } from "vitest";
 import { makeClip, session, sql, waitsOnLock, withoutWaiting, type Session } from "./live-db.ts";
+import { ENTRY_KEY, keySlot, PROOF_HASH, WRAPPED_KEY } from "../tests/test-db.ts";
 
 /**
- * The locks a file's writes take against each other, the cleanup's and a clip's change, as
- * ./row-locks.integration.ts checks them: a session holds the first transaction open, the test
- * sees the second wait on its lock, commits the first, and checks what the second decided.
+ * The locks a file's writes take against each other, the cleanup's and a clip's change or new
+ * key, as ./row-locks.integration.ts checks them: a session holds the first transaction open, the
+ * test sees the second wait on its lock, commits the first, and checks what the second decided.
  */
 
-/** Registers a file of 5 bytes, within `maxFiles` of the clip and `maxStoredBytes` of the site. */
+/**
+ * Registers a file of 5 bytes, within `maxFiles` of the clip and `maxStoredBytes` of the site,
+ * under the clip key `keyId` with its key wrapped (null: an unencrypted clip's file).
+ */
 const register = (
   run: Session["run"],
   clipId: string,
   maxFiles: number,
   maxStoredBytes = 1_000_000_000_000,
+  keyId: string | null = null,
 ) => {
   const fileId = crypto.randomUUID();
+  const wrappedKey = keyId === null ? null : WRAPPED_KEY;
   return run<{ result: string }[]>`
     select copypaste.register_clip_file_as_authorized(
       ${clipId}, false, ${fileId}, ${`${clipId}/${fileId}`}, ${`${clipId}/${fileId}.upload`},
       'n', 'text/plain', 5, ${maxFiles},
-      interval '15 minutes', now() + interval '30 minutes', interval '24 hours', null,
-      ${maxStoredBytes}, null
+      interval '15 minutes', now() + interval '30 minutes', interval '24 hours', ${keyId},
+      ${wrappedKey}, ${maxStoredBytes}, null
     ) as result`.then(([row]) => row?.result);
 };
+
+const TEXT = { content: "sealed", crdt_state: null, crdt_snapshot: null, last_save_id: null };
+
+/**
+ * Gives the clip at `version` under `from` (null: unencrypted) the key `to` with one slot and no
+ * file (rekey_clip_as_authorized): its status.
+ */
+const rekey = (
+  run: Session["run"] | typeof sql,
+  clipId: string,
+  version: number,
+  from: string | null,
+  to: string,
+) =>
+  run<{ r: { status: string } }[]>`
+    select copypaste.rekey_clip_as_authorized(
+      ${clipId}, false, ${version}, ${from},
+      (select coalesce(array_agg(slot_id), '{}') from copypaste.clip_key_slots
+        where clip_id = ${clipId}),
+      ${sql.json(TEXT)}, ${to},
+      ${PROOF_HASH}, ${sql.json([keySlot("link")])}, '{}'::jsonb, '[]'::jsonb, null,
+      ${sql.json(ENTRY_KEY)}
+    ) as r`.then(([row]) => row?.r.status);
 
 /**
  * A pending upload still within its deadline, and the copy a confirmation began of it (`path`),
@@ -49,7 +78,7 @@ const claim = (run: Session["run"] | postgres.TransactionSql) =>
 const confirmAs = (run: Session["run"], clipId: string, fileId: string, copyPath: string) =>
   run<{ r: { status: string } }[]>`
     select copypaste.confirm_clip_file_as_authorized(
-      ${clipId}, false, ${fileId}, ${copyPath}, 5, 7
+      ${clipId}, false, null, ${fileId}, ${copyPath}, 5, 7
     ) as r`.then(([row]) => row?.r.status);
 
 describe("a file's writes under their locks", () => {
@@ -87,18 +116,66 @@ describe("a file's writes under their locks", () => {
     expect(files?.n).toBe(0);
   });
 
-  it("an encryption change waits for a registration, then refuses the file it made", async () => {
+  it("an encryption change waits for a registration, then sees the file it made", async () => {
     const clipId = await makeClip();
     const first = await session();
     const second = await session();
     expect(await register(first.run, clipId, 10)).toBe("ok");
-    const change = { encrypted: true, salt: "s", key_check: "k", key_kind: "link", content: "x" };
-    const waiting = second.run`
-      select copypaste.update_clip_at_version(${clipId}, 1, ${sql.json(change)}, null)`;
+    // Naming no file, as the clip had none when it was asked.
+    const waiting = rekey(second.run, clipId, 1, null, "key-1");
     await waitsOnLock(second.pid, waiting);
     await first.commit();
-    await expect(waiting).rejects.toMatchObject({ code: "PT409", hint: "filesBlockEncryption" });
+    expect(await waiting).toBe("filesChanged");
     await second.rollback();
+  });
+
+  it("a registration waiting on a new key of an encrypted clip is refused its old key", async () => {
+    const clipId = await makeClip();
+    expect(await rekey(sql, clipId, 1, null, "key-1")).toBe("ok");
+    const first = await session();
+    const second = await session();
+    expect(await rekey(first.run, clipId, 2, "key-1", "key-2")).toBe("ok");
+    const waiting = register(second.run, clipId, 10, undefined, "key-1");
+    await waitsOnLock(second.pid, waiting);
+    await first.commit();
+    expect(await waiting).toBe("encryption");
+    await second.commit();
+    const [files] = await sql<{ n: number }[]>`
+      select count(*)::int as n from copypaste.clip_files where clip_id = ${clipId}`;
+    expect(files?.n).toBe(0);
+  });
+
+  it("a delete authorized under the old key, waiting on a new key, deletes nothing", async () => {
+    const clipId = await makeClip();
+    expect(await rekey(sql, clipId, 1, null, "key-1")).toBe("ok");
+    const first = await session();
+    const second = await session();
+    expect(await rekey(first.run, clipId, 2, "key-1", "key-2")).toBe("ok");
+    const waiting = second.run<{ r: { status: string } }[]>`
+      select copypaste.delete_clip_as_authorized(${clipId}, false, 'key-1', now()) as r`;
+    await waitsOnLock(second.pid, waiting);
+    await first.commit();
+    expect((await waiting)[0]?.r).toEqual({ status: "changed" });
+    await second.commit();
+    const [clip] = await sql<{ key_id: string }[]>`
+      select key_id from copypaste.clips where id = ${clipId}`;
+    expect(clip).toEqual({ key_id: "key-2" });
+  });
+
+  it("a new key waiting on a registration is refused for the file it left out", async () => {
+    const clipId = await makeClip();
+    expect(await rekey(sql, clipId, 1, null, "key-1")).toBe("ok");
+    const first = await session();
+    const second = await session();
+    expect(await register(first.run, clipId, 10, undefined, "key-1")).toBe("ok");
+    const waiting = rekey(second.run, clipId, 2, "key-1", "key-2");
+    await waitsOnLock(second.pid, waiting);
+    await first.commit();
+    expect(await waiting).toBe("filesChanged");
+    await second.commit();
+    const [clip] = await sql<{ key_id: string }[]>`
+      select key_id from copypaste.clips where id = ${clipId}`;
+    expect(clip).toEqual({ key_id: "key-1" });
   });
 
   it("a confirm waiting on the cleanup's claim of its tombstone refuses the upload", async () => {
@@ -129,7 +206,7 @@ describe("a file's writes under their locks", () => {
     const second = `${base}.${crypto.randomUUID()}`;
     for (const copy of [first, second]) {
       await sql`select copypaste.begin_clip_file_copy_as_authorized(
-        ${clipId}, false, ${fileId}, ${copy}, '1 hour')`;
+        ${clipId}, false, null, ${fileId}, ${copy}, '1 hour')`;
     }
     const winner = await session();
     expect(await confirmAs(winner.run, clipId, fileId, first)).toBe("ok");
@@ -154,12 +231,12 @@ describe("a file's writes under their locks", () => {
       values (${fileId}, ${clipId}, ${base}, 'f', 'text/plain', 5, now() + interval '30 minutes')`;
     const copy = `${base}.${crypto.randomUUID()}`;
     await sql`select copypaste.begin_clip_file_copy_as_authorized(
-      ${clipId}, false, ${fileId}, ${copy}, '1 hour')`;
+      ${clipId}, false, null, ${fileId}, ${copy}, '1 hour')`;
     const confirm = await session();
     expect(await confirmAs(confirm.run, clipId, fileId, copy)).toBe("ok");
     const removal = await session();
     const waiting = removal.run<{ r: string }[]>`
-      select copypaste.remove_pending_clip_file_as_authorized(${clipId}, false, ${fileId}) as r`;
+      select copypaste.remove_pending_clip_file_as_authorized(${clipId}, false, null, ${fileId}) as r`;
     await waitsOnLock(removal.pid, waiting);
     await confirm.commit();
     expect((await waiting)[0]?.r).toBe("confirmed");

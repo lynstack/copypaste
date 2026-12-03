@@ -10,7 +10,7 @@ be encrypted end to end in the browser.
   a memorable name. The name travels in the link's fragment, so no page request sends it.
 - **Live sync.** Every open device sees changes as they are typed, with each device's caret,
   who is typing, and which device created the clip. Edits made at the same time merge (a CRDT),
-  so no one's words are lost.
+  so no one's text is lost.
 - **Expiry.** A clip lasts 15 minutes by default. Anyone with the link can add time; its creator
   can pick a new lifetime, or keep it for as long as it is in use.
 - **Burn after read.** The clip is deleted the first time someone clicks "Reveal clip". Link
@@ -18,6 +18,19 @@ be encrypted end to end in the browser.
 - **End-to-end encryption.** AES-256-GCM in the browser, under a passphrase or as a secret link
   (`/clip#<name>.k1<key>`, the key never sent to the server). The server stores only ciphertext:
   text, file names and file contents.
+- **Read-only links.** A clip's creator gives a link (`/clip#.r1<secret>`) that opens the clip
+  read-only and live, never naming it; the creator can give a new one or turn it off, and give
+  several at once where the site allows (`CLIP_MAX_LINKS_PER_KIND`). On an encrypted clip the
+  link (`/clip#.r1<secret>.e1`) opens its text and files, never its key: its holder can't write,
+  and reads nothing a server hands it as unencrypted. A change of the clip's
+  encryption gives each link a new one, cutting off the old. The CLI's `get` reads a clip by its
+  read-only link too.
+- **Write-only links.** A clip's creator gives a link (`/clip#.w1<secret>`) that opens a page to
+  send text into the clip by, showing nothing of the clip and never naming it. What is sent
+  joins the clip's text, a paragraph of its own, on a device that opened the clip; into an
+  encrypted clip it is sealed so that only the clip's key opens it, and only as what one of its
+  links' holders sent, never the server; its link (`/clip#.w1<secret>.e1`) sends nothing
+  unsealed. `copypaste send <link>` sends by one too.
 - **Files.** Attach files by pasting, dropping or picking them; images, PDFs and text preview
   in the browser. Each file is deleted 48 hours after it is attached, even in a clip that lasts
   longer.

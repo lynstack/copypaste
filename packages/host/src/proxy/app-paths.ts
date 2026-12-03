@@ -1,14 +1,14 @@
 import { APP_ROUTES, CLEANUP_PATH, API_HEALTH_PATH, pathBelow } from "@copypaste/core/paths";
 
 /**
- * The endpoints the app answers at the host's root whatever the base path, each matched exactly,
+ * The endpoints the app serves at the host's root whatever the base path, each matched exactly,
  * which skip the site lock: their callers (a scheduler, a health check) can't hold the unlock
  * cookie, so each checks its own secret or reveals nothing.
  */
 export const UNLOCKED_ENDPOINTS: readonly string[] = [
   // The daily cleanup's scheduler; the route checks CRON_SECRET.
   CLEANUP_PATH,
-  // A health check's, inside a container or a load balancer: it answers a status, nothing else.
+  // A health check's, inside a container or a load balancer: it returns a status, nothing else.
   API_HEALTH_PATH,
 ];
 

@@ -43,12 +43,15 @@ export function describeAdmission(server: () => RunningServer) {
               ...(claims.eventsTopic === undefined
                 ? {}
                 : { eventsTopic: scoped(claims.eventsTopic, clip) }),
+              ...(claims.watchTopic === undefined
+                ? {}
+                : { watchTopic: scoped(claims.watchTopic, clip) }),
             };
       // Admitted to hear and send there, whatever the case's own token admits.
       const ownerOf = at.startsWith("clip-events-")
-        ? { topic: `clip-${at.slice("clip-events-".length)}`, eventsTopic: at }
-        : { topic: at, eventsTopic: `clip-events-${at.slice("clip-".length)}` };
-      const listener = await deviceOn(server(), ownerOf, [at]);
+        ? { topic: `clip-${at.slice("clip-events-".length)}`, eventsTopic: at, watchTopic: null }
+        : { topic: at, eventsTopic: `clip-events-${at.slice("clip-".length)}`, watchTopic: null };
+      const listener = await deviceOn(server(), ownerOf, [at], "listener");
 
       const device = await openSocket(server());
       device.send({ type: "auth", token: await tokenWithClaims(server(), asClaims) });
@@ -62,6 +65,22 @@ export function describeAdmission(server: () => RunningServer) {
       if (act === "receive") {
         expect(joined).toBe(admitted);
         if (!stillOpen) expect(answer.code).toBe(CLOSE_CODES.tokenRefused);
+        return;
+      }
+      if (act === "hearPresence") {
+        // Joined either way: what it hears of a member tracking there is the case.
+        expect(joined).toBe(true);
+        const heardFrom = device.received.length;
+        listener.send({ type: "track", topic: at, ref: 9, payload: { device: "listener" } });
+        await listener.next((m) => m.type === "tracked" && m.ref === 9);
+        await fenceBroadcast(server(), device, at);
+        const heard = device.received
+          .slice(heardFrom)
+          .some((m) => m.type === "presence-diff" && m.topic === at && "listener" in m.joins);
+        expect({
+          state: device.received.some((m) => m.type === "presence" && m.topic === at),
+          heard,
+        }).toEqual({ state: admitted, heard: admitted });
         return;
       }
 

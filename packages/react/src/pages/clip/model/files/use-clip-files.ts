@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import {
   admitFiles,
+  clipKeys,
   keyChangeBlockedByFiles,
   sealFile,
   shownFileLiveness,
@@ -56,8 +57,8 @@ export function useClipFiles(session: ClipSession, view: ClipSnapshot) {
   );
 
   /**
-   * The clip each queued file was dropped on (`ClipRef`): it waits its turn, and must not
-   * land on a clip made again under the name meanwhile. A retry goes to the clip shown then.
+   * The clip each queued file was dropped on (`ClipRef`): the file waits its turn, and must not
+   * be uploaded to a clip made again under the name meanwhile. A retry goes to the clip shown then.
    */
   const droppedOn = useRef(new Map<File, ClipRef>());
 
@@ -85,13 +86,16 @@ export function useClipFiles(session: ClipSession, view: ClipSnapshot) {
   const slots = fileSlots(held, uploads.active);
 
   async function upload(file: File, { onProgress, signal }: UploadOptions) {
-    const { key, salt } = state;
-    const kept = state.encryption.keptBack(key, salt);
+    // Read once: the key may change while the file is sealed.
+    const held = state.heldKey;
+    const kept = state.encryption.keptBack(held?.key ?? null, held?.keyId ?? null);
     if (kept) throw new ShownError(UPLOAD_KEPT_BACK[kept]);
     const mime = file.type || OPAQUE_MIME;
     const clip = droppedOn.current.get(file) ?? session.clipShown;
     if (!clip) throw new ShownError((m) => m.clip.notice.filesNoClip);
-    const sealed = await sealFile(key, salt, { name: file.name, mime }, file);
+    // Each file under a key of its own, wrapped under the clip's: a new clip key keeps the file.
+    const fileKey = held && (await clipKeys.newFileKey(held));
+    const sealed = await sealFile(fileKey, { name: file.name, mime }, file);
     // Progress counts the bytes sent, ciphertext when encrypted: show it against the file's size.
     const scaled = (sent: number) => onProgress(Math.round((sent / sealed.body.size) * file.size));
     const answer = await api.uploadFile(clip, sealed.meta, sealed.body, {

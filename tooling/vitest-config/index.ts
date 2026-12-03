@@ -28,6 +28,12 @@ export const TEST_DEFAULTS = {
 } as const;
 
 /**
+ * The timeout of a test whose CPU-bound work takes under a second alone but several under the
+ * full suite's parallel load, past vitest's 5 s default.
+ */
+export const HEAVY_TEST_TIMEOUT_MS = 30_000;
+
+/**
  * A coverage threshold's `autoUpdate`: once a run's coverage passes a threshold, the threshold
  * is written into the config just under it (a tenth of a point, rounded down), so coverage may
  * never fall back. Commit the config it changes.

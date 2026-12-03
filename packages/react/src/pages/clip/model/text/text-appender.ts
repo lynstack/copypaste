@@ -1,5 +1,5 @@
-import { openBytes, sealAppend, type SealedAppend } from "#/entities/clip";
-import { api, type ClipAppendResponse } from "#/shared/api";
+import { openBytes, sealAppend, type SealedAppend, type SealKey } from "#/entities/clip";
+import { api, type ClipAppendResponse, type TakenEntries } from "#/shared/api";
 import { FOLD_AFTER_BYTES, FOLD_AFTER_UPDATES } from "#/shared/config";
 import { eitherDeletesOthersWords } from "#/shared/crdt";
 import type { TextToAppend } from "./clip-text.types";
@@ -13,7 +13,7 @@ const isFoldDue = (log: { updates: number; bytes: number }) =>
   log.updates >= FOLD_AFTER_UPDATES || log.bytes >= FOLD_AFTER_BYTES;
 
 /** `sent` as an append sends it (`sealAppend`), and the key it is sealed under. */
-type Sealed = { body: SealedAppend; key: CryptoKey | null };
+type Sealed = { body: SealedAppend; under: SealKey | null };
 
 /**
  * Saves the text by appending what this device holds beyond the server's text, merging what
@@ -37,12 +37,35 @@ export class TextAppender {
       (saveId) => api.append(slug, { ...sealed.body, saveId }, { keepalive }),
       { keepsHistory: true },
     );
-    if (!(await this.recordAppended(sent, res, sealed.key))) return;
+    if (!(await this.recordAppended(sent, res, sealed.under))) return;
     if (isFoldDue(res.log)) await this.fold();
   }
   /**
+   * Appends the text of `entries`, each a paragraph after the text, with what this device holds
+   * beyond the server, taking the entries `taken` names from the clip in the same write: the page
+   * shows them only once the server stored them (`ClipText.applyMerged`). Does nothing without a
+   * clip. Throws as `append` does, and the API's "entriesChanged" once another device took any of
+   * them, the text then left as it was.
+   */
+  async appendMerging(entries: readonly string[], taken: TakenEntries) {
+    const { state, slug, saver } = this.session;
+    if (!state.clip) return;
+    const { sent, merged } = state.doc.toAppendMerging(entries);
+    const sealed = await this.seal(sent);
+    const res = await saver.sendAsFlight(
+      sent,
+      (saveId) => api.append(slug, { ...sealed.body, saveId, entries: taken }),
+      { keepsHistory: true },
+    );
+    // Stored, however late its response: the text takes them before the response is recorded.
+    state.doc.applyMerged(merged, sent.generation);
+    if (!(await this.recordAppended(sent, res, sealed.under))) return;
+    if (isFoldDue(res.log)) await this.fold();
+  }
+
+  /**
    * Appends `sent` at once with keepalive, outside the session's queue, beside the save named
-   * `besideSaveId` in flight (`TextSaver.saveAlongside`), recording the answer as `append` does
+   * `besideSaveId` in flight (`TextSaver.saveAlongside`), recording the response as `append` does
    * but leaving any fold due to the saves queued behind it.
    */
   async appendAlongside(
@@ -59,7 +82,7 @@ export class TextAppender {
       ...(besideSaveId !== undefined ? { besideSaveId } : {}),
     };
     const res = await api.append(slug, body, { keepalive: true });
-    await this.recordAppended(sent, res, sealed.key);
+    await this.recordAppended(sent, res, sealed.under);
   }
 
   /**
@@ -68,29 +91,31 @@ export class TextAppender {
    */
   private async seal(sent: TextToAppend): Promise<Sealed> {
     const { state } = this.session;
-    const { key, salt } = state;
+    const under = state.heldKey;
     // Shown on screen, and saved once an edit makes it fit.
     assertTextFits(sent.text);
-    assertMayLeave(state, key, salt);
+    assertMayLeave(state, under?.key ?? null, under?.keyId ?? null);
     const { createdAt } = clipTakenBase(sent);
-    return { body: await sealAppend(key, salt, { ...sent, createdAt }), key };
+    return { body: await sealAppend(under, { ...sent, createdAt }), under };
   }
 
   /**
-   * Records that the server appended `sent`, sealed under `key`, as `res` says, merging what it
-   * brought. Resolves false when a newer version overtook the answer, which then changes nothing
+   * Records that the server appended `sent`, sealed under `under`, as `res` says, merging what it
+   * brought. Resolves false when a newer version overtook the response, which then changes nothing
    * but the fold it may owe.
    */
-  private async recordAppended(sent: TextToAppend, res: ClipAppendResponse, key: CryptoKey | null) {
+  private async recordAppended(sent: TextToAppend, res: ClipAppendResponse, under: SealKey | null) {
     const { state, saver } = this.session;
     const { doc } = state;
     // One that doesn't open is left out, as on a load: a later state that holds it brings it.
-    const opened = await Promise.all(res.missed.map((u) => openBytes(key, u).catch(() => null)));
+    const opened = await Promise.all(
+      res.missed.map((u) => openBytes(under, "doc", u).catch(() => null)),
+    );
     const missed = opened.filter((u) => u !== null);
-    // Stored either way, however late the answer: words deleted mustn't stay readable in the
-    // update that inserted them.
+    // Stored either way, however late the response: deleted text mustn't stay readable in the
+    // update that inserted it.
     if (missed.some((u) => eitherDeletesOthersWords(sent.update, u))) saver.oweFold();
-    // An answer a newer version overtook (taken while it was on its way) changes nothing.
+    // A response a newer version overtook (taken while it was in flight) changes nothing.
     if (!state.applyWithoutText(res)) return false;
     doc.markAppended(sent, missed, res.clip);
     this.session.saveIfUnsaved();

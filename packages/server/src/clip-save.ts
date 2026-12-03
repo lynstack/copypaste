@@ -1,13 +1,11 @@
+import type { Requester } from "@copypaste/core/access";
 import { initialExpiry } from "@copypaste/core/expiry";
 import {
   fitsBroadcast,
   MAX_LOG_UPDATES,
   MAX_STORED_CRDT_STATE_BYTES,
   offersLifetime,
-  sealedBase64Bytes,
-  type SiteLimits,
 } from "@copypaste/core/limits";
-import { textFits } from "@copypaste/core/text-size";
 import {
   appendClipUpdateAsAuthorized,
   createClip,
@@ -16,29 +14,33 @@ import {
   type AppliedRequest,
 } from "@copypaste/db/queries";
 import { type ClipRow, type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
-import type { SaveClipBody } from "@copypaste/protocol/api";
+import { changesBurnAlone, type SaveClipBody } from "@copypaste/protocol/api";
 import {
   findAndRenewActiveClip,
   findActiveClipWithoutText,
   requireActiveClipWithoutText,
 } from "./active-clip.ts";
 import { announce } from "./announce.ts";
-import { canReadText } from "./clip-access.ts";
+import { canReadText, requesterAllowed, requesterOf } from "./clip-access.ts";
+import { ENTRIES_CHANGED } from "./clip-entries.ts";
 import { lifetimeChange } from "./clip-lifetime.ts";
 import { toFile, toMeta, toPayload } from "./clip-payloads.ts";
-import { changesKey, checkUpdate, refusedAsBehind } from "./clip-save-checks.ts";
+import { assertTextFits, checkUpdate, refusedAsBehind } from "./clip-save-checks.ts";
 import { CHANGED, changeUntilSettled } from "./fresh-clip.ts";
-import { handle, json, refused, refusedByDatabase } from "./http.ts";
+import { hashSecret } from "./hashed-secret.ts";
+import { handle, json, refused } from "./http.ts";
 import { once } from "./idempotency.ts";
+import { newKeySlot } from "./key-slots.ts";
+import type { ChannelSubject } from "./live-sync/channel-topics.ts";
 import { creatorToken, isOwner } from "./owner-token.ts";
-import { parseSaveBody, parseSlug, readJson } from "./request-parsing.ts";
+import { parseSaveBody, parseSlug, readJson, sentKeyProofHashes } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
 /**
  * Saves the clip, as `SaveClipRequest` describes: creates it (201, with the owner token), updates
- * it, or appends a CRDT update to its text (answering `missed` and `log`). A create that finds the
+ * it, or appends a CRDT update to its text (returning `missed` and `log`). A create that finds the
  * name taken meanwhile replaces only its text (`textSaveFromCreate`). A save naming an
- * `Idempotency-Key` it was carried out under is answered again (`replaySave`).
+ * `Idempotency-Key` it was carried out under is responded to from its record (`replaySave`).
  */
 export const saveClip = handle(async (deps: ServerDeps, req: Request) => {
   const slug = parseSlug(req);
@@ -52,9 +54,10 @@ export const saveClip = handle(async (deps: ServerDeps, req: Request) => {
 });
 
 /**
- * Answers a save carried out before, for its creator, while the name still holds the clip it
- * made or changed: a create as it was answered, with the clip as it is now; a change with the clip
- * now, `replayed`, which may have moved past the version the save wrote. Null otherwise.
+ * Responds again to a save carried out before, for its creator, while the name still holds the clip
+ * it made or changed: a create as the first time, with the clip as it is now; a change with the
+ * clip now, `replayed`, which may have moved past the version the save wrote, to a creator who may
+ * still make it (`requesterAllowed`, refused otherwise). Null otherwise.
  */
 async function replaySave(
   deps: ServerDeps,
@@ -63,9 +66,9 @@ async function replaySave(
   body: SaveClipBody,
   applied: AppliedRequest,
 ): Promise<Response | null> {
-  // A create is answered with the clip whole, as it was the first time.
+  // A create's response carries the clip whole, as it did the first time.
   if (body.createOnly) {
-    const clip = await findAndRenewActiveClip(deps, slug);
+    const clip = await findAndRenewActiveClip(deps, slug, { proofHashes: sentKeyProofHashes(req) });
     if (!clip || clip.id !== applied.clipId || !isOwner(clip, req)) return null;
     const files = uploadedFiles(clip).map((f) => toFile(f));
     const { token } = creatorToken(req);
@@ -73,6 +76,8 @@ async function replaySave(
   }
   const clip = await findActiveClipWithoutText(deps, slug);
   if (!clip || clip.id !== applied.clipId || !isOwner(clip, req)) return null;
+  // As `checkUpdate` asked it first, so its creator still proves the key it saved under.
+  requesterAllowed(clip, req, changesBurnAlone(body) ? "changeBurn" : "edit");
   const files = uploadedFiles(clip).map((f) => toFile(f));
   return json({ created: false, clip: toMeta(clip, files, true), replayed: true });
 }
@@ -96,6 +101,7 @@ async function carryOutSave(
     const lifetime = body.ttlMinutes === undefined ? limits.defaultLifetime : body.ttlMinutes;
     if (!offersLifetime(limits, lifetime)) throw refused("lifetimeNotOffered");
     const { token, hash } = creatorToken(req);
+    const slots = body.keySlots?.map(newKeySlot) ?? null;
     const created = await createClip(
       deps.db(),
       {
@@ -105,11 +111,16 @@ async function carryOutSave(
         crdt_snapshot: body.snapshot ?? null,
         last_save_id: body.saveId ?? null,
         encrypted: body.encrypted ?? false,
-        salt: body.encrypted ? (body.salt ?? null) : null,
-        key_check: body.encrypted ? body.keyCheck : null,
-        // The request's schema drops them from a plain clip's body.
-        key_kind: body.keyKind ?? null,
-        kdf_iterations: body.kdfIterations ?? null,
+        key_id: body.encrypted ? (body.keyId ?? null) : null,
+        // Sent only beside the slots, to create an encrypted clip (`SaveClipRequest`).
+        write_proof_hash: body.keyProof === undefined ? null : hashSecret(body.keyProof),
+        key_slots: slots,
+        entry_key: body.entryKey
+          ? {
+              public_key: body.entryKey.publicKey,
+              private_key: body.entryKey.wrappedPrivateKey,
+            }
+          : null,
         burn_after_read: body.burnAfterRead ?? false,
         owner_token_hash: hash,
         ...lifetimeChange(initialExpiry(lifetime), limits),
@@ -119,13 +130,16 @@ async function carryOutSave(
     if (created) {
       // Tabs already open on the unused name load the new clip, and join its own channel.
       announce(deps, slug, null, { event: "changed", payload: {} });
-      return json({ created: true, clip: toPayload(created, [], true), ownerToken: token }, 201);
+      // A clip just made holds no link, and no entry.
+      const made = { ...created, clip_key_slots: slots ?? [], clip_links: [], pending_entries: 0 };
+      const clip = toPayload(made, [], true);
+      return json({ created: true, clip, ownerToken: token }, 201);
     }
     // Someone created the same name concurrently: this becomes an update.
     existing = await requireActiveClipWithoutText(deps, slug);
   }
 
-  // The create that made this clip, sent again, is answered by `once`.
+  // The create that made this clip, retried, is replayed by `once`.
   if (body.createOnly) throw refused("nameTaken");
   const update = body.mustExist ? body : textSaveFromCreate(body);
 
@@ -133,16 +147,11 @@ async function carryOutSave(
   // owner included: the name may hold a clip made again since.
   const reread = () => requireActiveClipWithoutText(deps, slug);
   const saved = await changeUntilSettled(existing, reread, async (clip) => {
-    const owner = isOwner(clip, req);
-    if (checkUpdate(clip, update, owner) === "behind") {
-      throw refusedAsBehind(await findClipCatchUp(deps.db(), clip.id), update, owner);
+    const requester = requesterOf(clip, req);
+    if (checkUpdate(clip, update, requester) === "behind") {
+      throw refusedAsBehind(await findClipCatchUp(deps.db(), clip.id), update, requester);
     }
-    const encrypted = update.encrypted ?? clip.encrypted;
-    const keyChanged = changesKey(clip, update);
-    // Made with the key, so it changes with it, and only with it: a key check sent beside the
-    // same key (which anyone who may edit can send) would no longer be the content's.
-    const keyCheck = keyChanged ? update.keyCheck : clip.key_check;
-    assertTextFits(update.content, encrypted, limits);
+    assertTextFits(update.content, clip.encrypted, limits);
     const result = await updateClipAtVersion(
       deps.db(),
       clip,
@@ -160,33 +169,24 @@ async function carryOutSave(
         // merged them; without a state it starts from a seed of its own, which no update fits.
         ...(update.content !== undefined ? { snapshot_version: clip.version + 1 } : {}),
         // Every change of the setting counts, its value new or not, so an older one sent over the
-        // version before it can't land after it.
+        // version before it can't commit after it.
         ...(update.burnAfterRead !== undefined
           ? { burn_after_read: update.burnAfterRead, burn_version: clip.burn_version + 1 }
-          : {}),
-        encrypted,
-        salt: encrypted ? (update.salt ?? clip.salt) : null,
-        key_check: encrypted ? keyCheck : null,
-        // How the key is made goes with the key, as its check does.
-        ...(keyChanged
-          ? { key_kind: update.keyKind ?? null, kdf_iterations: update.kdfIterations ?? null }
           : {}),
       },
       key,
     );
-    // The database's own check on files, for a file registered after `checkUpdate` ran.
-    if (result.status === "refused") throw refusedByDatabase(result);
     if (result.status !== "ok") return CHANGED;
     announceSave(deps, slug, clip, update, result.clip);
     // The update doesn't touch files, so the rows loaded with the clip are still current.
     const files = uploadedFiles(clip).map((f) => toFile(f));
-    return json({ created: false, clip: toMeta(result.clip, files, owner) });
+    return json({ created: false, clip: toMeta(result.clip, files, requester.owner) });
   });
   return saved.outcome;
 }
 
 /**
- * Appends `body.update` to the clip's text over whatever others saved since its base, answering
+ * Appends `body.update` to the clip's text over whatever others saved since its base, returning
  * those for the device to merge; checked as any text save, again if burn-after-read changed.
  */
 async function appendToText(
@@ -198,26 +198,31 @@ async function appendToText(
 ) {
   const reread = () => requireActiveClipWithoutText(deps, slug);
   const appended = await changeUntilSettled(found, reread, async (clip) => {
-    const owner = isOwner(clip, req);
+    const requester = requesterOf(clip, req);
     // An append merges with whatever was saved since: it is never refused here as behind.
-    checkUpdate(clip, body, owner);
+    checkUpdate(clip, body, requester);
     const result = await appendClipUpdateAsAuthorized(deps.db(), clip, {
-      salt: body.expectSalt ?? null,
+      keyId: body.expectKeyId ?? null,
       after: body.baseVersion ?? clip.version,
       update: body.update,
       maxUpdates: MAX_LOG_UPDATES,
       maxBytes: MAX_STORED_CRDT_STATE_BYTES,
       saveId: body.saveId ?? null,
       beside: body.besideSaveId ?? null,
+      entries: body.entries ?? null,
     });
     switch (result.status) {
       case "ok": {
-        announceSave(deps, slug, clip, body, result.clip);
+        // On the channels of the clip it committed to: its read links may have moved them since
+        // `clip` was read, which an append isn't conditional on.
+        announceSave(deps, slug, result.clip, body, result.clip);
+        // The entries it merged are the clip's no more: its other devices read them again.
+        if (body.entries) announce(deps, slug, result.clip, ENTRIES_CHANGED);
         // Not `clip`'s: the append isn't conditional on its version, and files move it.
         const files = uploadedFiles(result.clip).map((f) => toFile(f));
         return json({
           created: false,
-          clip: toMeta(result.clip, files, owner),
+          clip: toMeta(result.clip, files, requester.owner),
           missed: result.missed.map((u) => u.crdt_update),
           log: result.log,
         });
@@ -230,25 +235,14 @@ async function appendToText(
         throw refused("encryption");
       // Nothing is stored behind the state: the device catches up and sends again.
       case "behind":
-        throw refusedAsBehind(result.clip, body, owner);
+        throw refusedAsBehind(result.clip, body, requester);
       case "full":
         throw refused("logFull");
+      case "entriesChanged":
+        throw refused("entriesChanged");
     }
   });
   return appended.outcome;
-}
-
-/**
- * The site's text limit is on the plaintext. The schema took content up to any site's most, so
- * it is held here to this site's, as the plaintext or as its ciphertext once the clip's
- * encryption is known.
- */
-function assertTextFits(content: string | undefined, encrypted: boolean, limits: SiteLimits) {
-  if (content === undefined) return;
-  const fits = encrypted
-    ? content.length <= sealedBase64Bytes(limits.maxTextBytes)
-    : textFits(content, limits.maxTextBytes);
-  if (!fits) throw refused("tooLarge");
 }
 
 /**
@@ -257,29 +251,39 @@ function assertTextFits(content: string | undefined, encrypted: boolean, limits:
  */
 function textSaveFromCreate(body: SaveClipBody): SaveClipBody {
   if (body.state !== undefined) throw refused("stale");
-  const expectSalt = body.encrypted ? (body.salt ?? null) : null;
-  return { content: body.content, expectSalt, saveId: body.saveId, keyCheck: null };
+  const expectKeyId = body.encrypted ? (body.keyId ?? null) : null;
+  return { content: body.content, expectKeyId, saveId: body.saveId };
 }
 
 /**
- * Tells the clip's devices, on the channel of the clip `before` the save, which they joined: a
- * setting change for them to fetch (and join the clip's channel again), or a text save with the
- * update or snapshot it stored, to merge without fetching when it fits one message.
+ * Any device on a clip's events channel, as `announceSave` takes it: granted on an encrypted clip
+ * only with its key's proof (one proving none hears its notices, `noticeOf`), and to anyone else
+ * on any other clip it lets sync.
+ */
+const ON_THE_CHANNEL: Requester = { owner: false, provesKey: true };
+
+/**
+ * Tells the clip's devices, on the channels of `joined`, which they joined: a change of
+ * burn-after-read for them to fetch (and join the clip's channel again), or a text save with the
+ * update or snapshot it stored, to merge without fetching when it fits one message. `joined` is
+ * the clip as the save found it, its read links included: for a save made at a version, the clip
+ * read before it, as every write of its links moves the version; for an append, which is not, the
+ * clip it committed to, its channels the same before and after.
  */
 function announceSave(
   deps: ServerDeps,
   slug: string,
-  before: Pick<ClipRow, "id" | "burn_after_read">,
+  joined: NonNullable<ChannelSubject["clip"]>,
   body: SaveClipBody,
   saved: Pick<ClipRow, "version" | "encrypted" | "burn_after_read" | "created_at">,
 ) {
-  if (body.burnAfterRead !== undefined || body.encrypted !== undefined) {
-    announce(deps, slug, before, { event: "changed", payload: {} });
+  if (body.burnAfterRead !== undefined) {
+    announce(deps, slug, joined, { event: "changed", payload: {} });
     return;
   }
   if (body.content === undefined && body.update === undefined) return;
   // A burn-after-read clip's tabs take no text from its channel: it hears only that it moved.
-  const readable = canReadText(saved, false);
+  const readable = canReadText(saved, ON_THE_CHANNEL);
   const update =
     readable && body.update !== undefined && fitsBroadcast(body.update) ? body.update : undefined;
   const snapshot = readable && body.content !== undefined ? body.snapshot : undefined;
@@ -290,5 +294,5 @@ function announceSave(
     ...(update !== undefined ? { update } : {}),
     ...(snapshot !== undefined ? { snapshot } : {}),
   };
-  announce(deps, slug, before, { event: "saved", payload });
+  announce(deps, slug, joined, { event: "saved", payload });
 }

@@ -1,7 +1,7 @@
 import { SITE_UNLOCK_PATH as UNLOCK_PATH } from "@copypaste/core/paths";
 import * as v from "valibot";
 
-/** `SITE_UNLOCK_PATH` of `@copypaste/core/limits`, beside the contract it answers with. */
+/** `SITE_UNLOCK_PATH` of `@copypaste/core/limits`, beside the contract it responds with. */
 export const SITE_UNLOCK_PATH = UNLOCK_PATH;
 
 /**

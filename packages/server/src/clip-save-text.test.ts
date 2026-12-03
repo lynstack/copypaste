@@ -8,7 +8,9 @@ import {
   clipRow,
   expectRefusal,
   fileRow,
+  IN_SLOTS,
   pendingFileRow,
+  proofHeaders,
   SHOWN_FILE,
   TO_CLIP_ROW,
 } from "./test/clip-fixtures.ts";
@@ -29,7 +31,7 @@ vi.mock("@copypaste/db/queries", async (importOriginal) => ({
 }));
 vi.mock("./announce.ts", async () => (await import("./test/clip-route-world.ts")).announceDoubles);
 
-const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
 const SAVE_ID = "33333333-3333-4333-8333-333333333333";
 const OTHER_SAVE_ID = "44444444-4444-4444-8444-444444444444";
 const NEW_SAVE_ID = "55555555-5555-4555-8555-555555555555";
@@ -62,7 +64,7 @@ describe("PUT /api/clip with the whole text", () => {
       crdt_snapshot: "c25hcA==",
       clip_updates: [{ seq: 5, crdt_update: "dHdv" }],
     });
-    const body = { content: "old", ...TO_CLIP_ROW, baseVersion: 4, expectSalt: null };
+    const body = { content: "old", ...TO_CLIP_ROW, baseVersion: 4, expectKeyId: null };
     const res = await putClip(body);
     expect(await res.json()).toMatchObject({
       code: "stale",
@@ -76,14 +78,14 @@ describe("PUT /api/clip with the whole text", () => {
     // Typed on another clip, or under another key: the device loads it.
     const otherClip = { ...body, baseCreatedAt: "2025-12-30T00:00:00.000Z" };
     expect(await (await putClip(otherClip)).json()).not.toHaveProperty("catchUp");
-    const otherKey = { ...body, expectSalt: SALT };
+    const otherKey = { ...body, expectKeyId: KEY_ID };
     expect(await (await putClip(otherKey)).json()).not.toHaveProperty("catchUp");
   });
 
   it("refuses stale words with nothing to catch up from once the clip is gone", async () => {
     world.current = clipRow({ version: 5, crdt_snapshot: "c25hcA==" });
     world.beforeCatchUp = () => (world.current = null);
-    const body = { content: "old", ...TO_CLIP_ROW, baseVersion: 4, expectSalt: null };
+    const body = { content: "old", ...TO_CLIP_ROW, baseVersion: 4, expectKeyId: null };
     const res = await putClip({ ...body, baseCreatedAt: clipRow().created_at });
     expect(res.status).toBe(409);
     const answer = await res.json();
@@ -136,7 +138,7 @@ describe("PUT /api/clip with the whole text", () => {
   it("refuses words as stale when the clip is made again while saving", async () => {
     world.current = clipRow({ version: 4 });
     world.beforeWrite = () => {
-      // Deleted and made again meanwhile, at the version the words were typed on.
+      // Deleted and made again meanwhile, at the version the text was typed on.
       world.current = clipRow({
         id: "made again",
         version: 4,
@@ -155,38 +157,40 @@ describe("PUT /api/clip with the whole text", () => {
   it("moves the clip past a version with conditions alone, changing nothing else", async () => {
     world.current = clipRow({ version: 5 });
     const at = world.current.created_at;
-    const fence = { mustExist: true, baseVersion: 5, baseCreatedAt: at, expectSalt: null };
+    const fence = { mustExist: true, baseVersion: 5, baseCreatedAt: at, expectKeyId: null };
     expect((await putClip(fence)).status).toBe(200);
     expect(world.updateFilters[0]).toMatchObject({ version: 5 });
-    expect(world.updates[0]).toEqual({ encrypted: false, salt: null, key_check: null, version: 6 });
+    expect(world.updates[0]).toEqual({ version: 6 });
 
     world.current = clipRow({ version: 5 });
     await expectRefusal(putClip({ ...fence, baseVersion: 4 }), 409, "stale");
-    await expectRefusal(putClip({ ...fence, expectSalt: SALT }), 409, "encryption");
+    await expectRefusal(putClip({ ...fence, expectKeyId: KEY_ID }), 409, "encryption");
     expect(world.updates).toHaveLength(1);
   });
 });
 
-describe("PUT /api/clip with a text save naming its key's salt", () => {
-  const SALT_A = "AAAAAAAAAAAAAAAAAAAAAA==";
-  const SALT_B = "BBBBBBBBBBBBBBBBBBBBBB==";
-  const save = (expectSalt: string | null) => putClip({ ...TO_CLIP_ROW, content: "x", expectSalt });
+describe("PUT /api/clip with a text save naming its key's id", () => {
+  const KEY_ID_A = "AAAAAAAAAAAAAAAAAAAAAA==";
+  const KEY_ID_B = "BBBBBBBBBBBBBBBBBBBBBB==";
+  // Sent proving the clip's key, which a save of its text needs.
+  const save = (expectKeyId: string | null) =>
+    putClip({ ...TO_CLIP_ROW, content: "x", expectKeyId }, { headers: proofHeaders(true) });
 
   it.each([
-    ["another key", clipRow({ encrypted: true, salt: SALT_B }), SALT_A],
-    ["no key, to an encrypted clip", clipRow({ encrypted: true, salt: SALT_A }), null],
-  ])("refuses words encrypted with %s", async (_case, clip, salt) => {
+    ["another key", clipRow({ ...IN_SLOTS, key_id: KEY_ID_B }), KEY_ID_A],
+    ["no key, to an encrypted clip", clipRow({ ...IN_SLOTS, key_id: KEY_ID_A }), null],
+  ])("refuses words encrypted with %s", async (_case, clip, keyId) => {
     world.current = clip;
-    const res = await save(salt);
+    const res = await save(keyId);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "encryption" });
     expect(world.updates).toEqual([]);
   });
 
-  it("checks the salt again when the clip changed while saving", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT_A, version: 4 });
-    world.beforeWrite = () => writeConcurrently({ salt: SALT_B }); // the passphrase changed
-    const res = await save(SALT_A);
+  it("checks the key id again when the clip changed while saving", async () => {
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID_A, version: 4 });
+    world.beforeWrite = () => writeConcurrently({ key_id: KEY_ID_B }); // the passphrase changed
+    const res = await save(KEY_ID_A);
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "encryption" });
     expect(world.updates).toHaveLength(1);

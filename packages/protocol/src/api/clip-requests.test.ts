@@ -1,74 +1,61 @@
 import { OPAQUE_MIME } from "@copypaste/core/files";
 import {
-  KDF_ITERATIONS,
+  ENTRY_PUBLIC_KEY_LENGTH,
   MAX_FILE_NAME_LENGTH,
   MAX_MIME_LENGTH,
   MAX_STORED_FILE_BYTES,
   MAX_STORED_TEXT_BYTES,
   SITE_LIMIT_BOUNDS,
+  WRAPPED_KEY_LENGTH,
 } from "@copypaste/core/limits";
 import { EMPTY_FILE, FILE_TOO_LARGE } from "@copypaste/core/refusals";
 import * as v from "valibot";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { refusalOfIssue } from "./clip-fields.ts";
 import {
+  changesBurnAlone,
   ChangeExpiryRequest,
   isFileId,
   NewFileRequest,
   RevealClipRequest,
   SaveClipRequest,
 } from "./clip-requests.ts";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "../../cases/index.ts";
 
-const SALT = "c2FsdHNhbHRzYWx0c2FsdA==";
+const KEY_ID = "c2FsdHNhbHRzYWx0c2FsdA==";
 
-/** A key check as `sealKeyCheck` makes one: 47 bytes, base64. */
-const KEY_CHECK = "A".repeat(64);
+/** The create of an encrypted clip, as a device sends it. */
+const ENCRYPTED = {
+  content: "c",
+  encrypted: true,
+  keyId: KEY_ID,
+  keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+  keyProof: SAVE_CASE.keyProof,
+  entryKey: SAVE_CASE.entryKey,
+  createOnly: true,
+};
 
-/** How a passphrase's key is made, as an encrypted save under one names it. */
-const PASSPHRASE = { keyKind: "passphrase", kdfIterations: KDF_ITERATIONS } as const;
-describe("SaveClipRequest's salt", () => {
-  it.each([
-    ["a passphrase's", { keyKind: "passphrase", kdfIterations: KDF_ITERATIONS }],
-    ["a link's", { keyKind: "link" }],
-  ])("keeps the salt and how %s key is made, of an encrypted save", (_case, key) => {
-    const sent = { content: "x", encrypted: true, salt: SALT, keyCheck: KEY_CHECK, ...key };
-    expect(v.parse(SaveClipRequest, sent)).toEqual(sent);
+describe("SaveClipRequest's key id", () => {
+  it("keeps the key id of an encrypted clip's create", () => {
+    expect(v.parse(SaveClipRequest, ENCRYPTED)).toEqual(ENCRYPTED);
   });
 
   it.each([
-    { burnAfterRead: true, salt: SALT },
-    { burnAfterRead: true, salt: null },
-    { content: "x", encrypted: false, salt: SALT, keyKind: "link" },
-    { content: "x", encrypted: false, keyKind: "passphrase", kdfIterations: KDF_ITERATIONS },
-  ])("drops a salt sent without encrypted: true, so it changes no key: %j", (sent) => {
-    const body = v.parse(SaveClipRequest, sent);
-    expect(body).not.toHaveProperty("salt");
-    expect(body).not.toHaveProperty("keyKind");
-    expect(body).not.toHaveProperty("kdfIterations");
+    { burnAfterRead: true, keyId: KEY_ID },
+    { burnAfterRead: true, keyId: null },
+    { content: "x", encrypted: false, keyId: KEY_ID },
+  ])("drops a key id sent without encrypted: true, so it names no key: %j", (sent) => {
+    expect(v.parse(SaveClipRequest, sent)).not.toHaveProperty("keyId");
   });
 });
 
 describe("SaveClipRequest naming its clip", () => {
   const AT = "2026-01-01T00:00:00.000Z";
-  const encrypt = {
-    encrypted: true,
-    salt: SALT,
-    keyCheck: KEY_CHECK,
-    keyKind: "passphrase",
-    kdfIterations: KDF_ITERATIONS,
-    content: "c",
-  };
 
   it.each([
     [
       "burn-after-read on a clip that exists, naming none",
       { burnAfterRead: true, mustExist: true },
-      false,
-    ],
-    ["encryption on a clip that exists, naming none", { ...encrypt, mustExist: true }, false],
-    [
-      "encryption off on a clip that exists, naming none",
-      { encrypted: false, content: "c", mustExist: true },
       false,
     ],
     [
@@ -81,7 +68,6 @@ describe("SaveClipRequest naming its clip", () => {
       { burnAfterRead: true, mustExist: true, baseCreatedAt: AT, baseBurnVersion: 0 },
       true,
     ],
-    ["encryption on the clip it names", { ...encrypt, mustExist: true, baseCreatedAt: AT }, true],
     ["burn-after-read on a clip it creates", { burnAfterRead: true, content: "c" }, true],
     ["text on a clip that exists, naming none", { content: "c", mustExist: true }, false],
     ["text on the clip it names", { content: "c", mustExist: true, baseCreatedAt: AT }, true],
@@ -93,11 +79,9 @@ describe("SaveClipRequest naming its clip", () => {
   it("types each rule of the table, so a body it refuses doesn't compile", () => {
     type At = { baseCreatedAt: string };
     expectTypeOf<{ burnAfterRead: true; mustExist: true }>().not.toExtend<SaveClipRequest>();
-    expectTypeOf<{
-      encrypted: false;
-      content: string;
-      mustExist: true;
-    }>().not.toExtend<SaveClipRequest>();
+    expectTypeOf<
+      { encrypted: false; content: string; mustExist: true } & At
+    >().not.toExtend<SaveClipRequest>();
     expectTypeOf<{ burnAfterRead: true; mustExist: true } & At>().not.toExtend<SaveClipRequest>();
     expectTypeOf<{ content: string; mustExist: true }>().not.toExtend<SaveClipRequest>();
     expectTypeOf<{ mustExist: true }>().not.toExtend<SaveClipRequest>();
@@ -121,85 +105,81 @@ describe("SaveClipRequest's rules between fields", () => {
     mustExist: true,
     baseVersion: 3,
     baseCreatedAt: AT,
-    expectSalt: null,
+    expectKeyId: null,
   };
 
   // [case, body, the first problem it names, or null when valid]
   const CASES: [string, Record<string, unknown>, string | null][] = [
     [
-      "encrypted with no salt",
-      { content: "c", encrypted: true },
-      "A valid salt is required for encrypted clips",
+      "encrypted with no key id",
+      { ...ENCRYPTED, keyId: undefined },
+      "A valid key id is required for encrypted clips",
     ],
     [
-      "encrypted with a malformed salt",
-      { content: "c", encrypted: true, salt: "short", ...PASSPHRASE },
-      "A valid salt is required for encrypted clips",
+      "encrypted with a malformed key id",
+      { ...ENCRYPTED, keyId: "short" },
+      "A valid key id is required for encrypted clips",
+    ],
+    ["plain", { content: "c", encrypted: false }, null],
+    ["the create of an encrypted clip", ENCRYPTED, null],
+    ["one opened by a link's slot alone", { ...ENCRYPTED, keySlots: [LINK_SLOT] }, null],
+    ["one that may find the name taken", { ...ENCRYPTED, createOnly: false }, null],
+    [
+      "slots without the key's proof",
+      { ...ENCRYPTED, keyProof: undefined },
+      "keySlots, keyProof and entryKey are sent together",
     ],
     [
-      "encrypted with no key kind",
-      { content: "c", encrypted: true, salt: SALT, kdfIterations: KDF_ITERATIONS },
-      "keyKind is required for encrypted clips",
+      "a key's proof without slots",
+      { ...ENCRYPTED, keySlots: undefined },
+      "keySlots, keyProof and entryKey are sent together",
     ],
     [
-      "a key kind not in KEY_KINDS",
-      { content: "c", encrypted: true, salt: SALT, keyKind: "pin" },
-      "keyKind must be one of passphrase, link",
+      "slots without the key's entry key pair",
+      { ...ENCRYPTED, entryKey: undefined },
+      "keySlots, keyProof and entryKey are sent together",
     ],
     [
-      "a passphrase's key with no iterations",
-      { content: "c", encrypted: true, salt: SALT, keyKind: "passphrase" },
-      "kdfIterations is sent with a passphrase's key, and only with it",
+      "an entry key pair that isn't one",
+      { ...ENCRYPTED, entryKey: { ...SAVE_CASE.entryKey, publicKey: "short" } },
+      `entryKey.publicKey must be ${ENTRY_PUBLIC_KEY_LENGTH} characters of base64`,
     ],
     [
-      "a link's key with iterations",
-      { content: "c", encrypted: true, salt: SALT, keyKind: "link", kdfIterations: KDF_ITERATIONS },
-      "kdfIterations is sent with a passphrase's key, and only with it",
+      "encrypted without slots",
+      { ...ENCRYPTED, keySlots: undefined, keyProof: undefined, entryKey: undefined },
+      "An encrypted clip is created with its keySlots, keyProof and entryKey",
     ],
     [
-      "iterations other than the format's",
-      {
-        ...PASSPHRASE,
-        content: "c",
-        encrypted: true,
-        salt: SALT,
-        kdfIterations: KDF_ITERATIONS + 1,
-      },
-      `kdfIterations must be ${KDF_ITERATIONS}`,
+      "slots to a plain clip",
+      { ...ENCRYPTED, encrypted: false },
+      "An encrypted clip is created with its keySlots, keyProof and entryKey",
     ],
     [
-      "encrypted with no key check",
-      { content: "c", encrypted: true, salt: SALT, ...PASSPHRASE },
-      "A key check is required for encrypted clips",
+      "slots to a clip that must exist",
+      { ...ENCRYPTED, createOnly: undefined, mustExist: true, baseCreatedAt: AT },
+      "encrypted is sent only to create a clip",
     ],
     [
-      "encrypted with a malformed key check",
-      { content: "c", encrypted: true, salt: SALT, keyCheck: "x", ...PASSPHRASE },
-      "keyCheck must be a key check",
+      "encryption turned off on a clip that exists",
+      { content: "c", encrypted: false, mustExist: true, baseCreatedAt: AT },
+      "encrypted is sent only to create a clip",
     ],
-    [
-      "encrypted under a link's key",
-      { content: "c", encrypted: true, salt: SALT, keyCheck: KEY_CHECK, keyKind: "link" },
-      null,
-    ],
-    ["plain, its key check null", { content: "c", encrypted: false, keyCheck: null }, null],
     ["state without content", { state: B64 }, "state is sent only with content"],
     ["state with content", { content: "c", state: B64 }, null],
     ["an update alone, naming all it needs", update, null],
     ...(
       [
         ["with content", { content: "c" }],
-        ["with encrypted", { encrypted: false }],
         ["with burnAfterRead", { burnAfterRead: false }],
         ["that may create", { mustExist: false }],
         ["with no baseVersion", { baseVersion: undefined }],
         ["with no baseCreatedAt", { baseCreatedAt: undefined }],
-        ["with no expectSalt", { expectSalt: undefined }],
+        ["with no expectKeyId", { expectKeyId: undefined }],
       ] as const
     ).map(([when, change]): [string, Record<string, unknown>, string] => [
       `an update ${when}`,
       { ...update, ...change },
-      "update is sent alone, to a clip that exists, with baseVersion, baseCreatedAt and expectSalt",
+      "update is sent alone, to a clip that exists, with baseVersion, baseCreatedAt and expectKeyId",
     ]),
     [
       "a snapshot alone",
@@ -253,6 +233,21 @@ describe("SaveClipRequest's rules between fields", () => {
   });
 });
 
+describe("changesBurnAlone", () => {
+  // [case, body, whether it changes burn-after-read alone]
+  it.each<[string, Parameters<typeof changesBurnAlone>[0], boolean]>([
+    ["burn-after-read alone", { burnAfterRead: true }, true],
+    ["burn-after-read with text", { burnAfterRead: true, content: "c" }, false],
+    ["burn-after-read with an update", { burnAfterRead: false, update: "AAAA" }, false],
+    ["burn-after-read with encryption", { burnAfterRead: true, encrypted: false }, false],
+    ["burn-after-read with a key id", { burnAfterRead: true, keyId: KEY_ID }, false],
+    ["text alone", { content: "c" }, false],
+    ["nothing", {}, false],
+  ])("%s: %s", (_, body, alone) => {
+    expect(changesBurnAlone(body)).toBe(alone);
+  });
+});
+
 describe("ChangeExpiryRequest", () => {
   it.each([
     [
@@ -300,13 +295,19 @@ describe("SaveClipRequest's refusals a person can meet", () => {
 });
 
 describe("NewFileRequest", () => {
-  const file = { name: "a.txt", mime: "text/plain", size: 10, salt: null };
+  const file = { name: "a.txt", mime: "text/plain", size: 10, keyId: null };
 
-  it("records a file of no type as opaque bytes", () => {
+  it("records a file of no type as opaque bytes, and with no wrapped key as with none", () => {
     expect(v.parse(NewFileRequest, { ...file, mime: "" })).toStrictEqual({
       ...file,
       mime: OPAQUE_MIME,
+      wrappedKey: null,
     });
+  });
+
+  it("takes a file's key wrapped under the clip's", () => {
+    const wrapped = { ...file, keyId: KEY_ID, wrappedKey: SAVE_CASE.wrappedKey };
+    expect(v.parse(NewFileRequest, wrapped)).toStrictEqual(wrapped);
   });
 
   // [case, change, the first problem it names, or null when valid, and the refusal it stands for]
@@ -325,7 +326,31 @@ describe("NewFileRequest", () => {
     ["a size that isn't a number", { size: "10" }, SIZE_INVALID, undefined],
     ["no name", { name: "" }, "Invalid file name", undefined],
     ["a name a clip can't store", { name: "a\0b" }, "Invalid file name", undefined],
-    ["a malformed salt", { salt: "short" }, "Invalid salt", undefined],
+    ["a malformed key id", { keyId: "short" }, "Invalid key id", undefined],
+    [
+      "a key id without a wrapped key",
+      { keyId: KEY_ID },
+      "wrappedKey is sent with a keyId, and only with one",
+      undefined,
+    ],
+    [
+      "a wrapped key without a key id",
+      { wrappedKey: SAVE_CASE.wrappedKey },
+      "wrappedKey is sent with a keyId, and only with one",
+      undefined,
+    ],
+    [
+      "a wrapped key cut short",
+      { wrappedKey: SAVE_CASE.wrappedKey.slice(1) },
+      `wrappedKey must be ${WRAPPED_KEY_LENGTH} characters of base64`,
+      undefined,
+    ],
+    [
+      "a wrapped key outside base64",
+      { wrappedKey: `${SAVE_CASE.wrappedKey.slice(1)}.` },
+      `wrappedKey must be ${WRAPPED_KEY_LENGTH} characters of base64`,
+      undefined,
+    ],
   ])("%s", (_, change, problem, refusal) => {
     const parsed = v.safeParse(NewFileRequest, { ...file, ...change }, { abortEarly: true });
     const issue = parsed.issues?.[0];
@@ -342,19 +367,19 @@ describe("NewFileRequest", () => {
 
 describe("RevealClipRequest", () => {
   it.each([
-    ["a salt", SALT],
+    ["a key id", KEY_ID],
     ["null, for a plain clip", null],
-  ])("takes the key the passphrase was checked against: %s", (_, expectSalt) => {
-    expect(v.parse(RevealClipRequest, { expectSalt })).toEqual({ expectSalt });
+  ])("takes the key the passphrase was checked against: %s", (_, expectKeyId) => {
+    expect(v.parse(RevealClipRequest, { expectKeyId })).toEqual({ expectKeyId });
   });
 
   it.each([
-    ["no body", null, "Send expectSalt."],
-    ["no expectSalt", {}, "Send expectSalt."],
+    ["no body", null, "Send expectKeyId."],
+    ["no expectKeyId", {}, "Send expectKeyId."],
     [
-      "one that is no salt",
-      { expectSalt: "not a salt" },
-      "expectSalt must be a valid salt or null",
+      "one that is no key id",
+      { expectKeyId: "not a key id" },
+      "expectKeyId must be a valid key id or null",
     ],
   ])("refuses %s, saying what to send", (_, body, message) => {
     expect(v.safeParse(RevealClipRequest, body).issues?.[0]?.message).toBe(message);
@@ -374,11 +399,11 @@ describe("each field's own problem, named for the person who sent it", () => {
     [SaveClipRequest, { content: "c", state: 1 }, "state must be base64"],
     [SaveClipRequest, { update: 1 }, "update must be base64"],
     [SaveClipRequest, { encrypted: "yes" }, "encrypted must be a boolean"],
-    [SaveClipRequest, { salt: 1 }, "salt must be a string or null"],
+    [SaveClipRequest, { keyId: 1 }, "keyId must be a string or null"],
     [SaveClipRequest, { burnAfterRead: "yes" }, "burnAfterRead must be a boolean"],
     [SaveClipRequest, { createOnly: "yes" }, "createOnly must be a boolean"],
     [SaveClipRequest, { mustExist: "yes" }, "mustExist must be a boolean"],
-    [SaveClipRequest, { expectSalt: "short" }, "expectSalt must be a valid salt or null"],
+    [SaveClipRequest, { expectKeyId: "short" }, "expectKeyId must be a valid key id or null"],
     [SaveClipRequest, { baseVersion: 0 }, "baseVersion must be a positive integer"],
     [SaveClipRequest, { baseCreatedAt: "today" }, "baseCreatedAt must be a timestamp"],
     [SaveClipRequest, { baseBurnVersion: -1 }, "baseBurnVersion must be a whole number, 0 or more"],
@@ -404,16 +429,16 @@ describe("each field's own problem, named for the person who sent it", () => {
       { ttlMinutes: null, baseExpiryVersion: -1 },
       "baseExpiryVersion must be a whole number, 0 or more",
     ],
-    [NewFileRequest, { name: 1, mime: "", size: 1, salt: null }, "Invalid file name"],
+    [NewFileRequest, { name: 1, mime: "", size: 1, keyId: null }, "Invalid file name"],
     [
       NewFileRequest,
-      { name: "a".repeat(MAX_FILE_NAME_LENGTH + 1), mime: "", size: 1, salt: null },
+      { name: "a".repeat(MAX_FILE_NAME_LENGTH + 1), mime: "", size: 1, keyId: null },
       "Invalid file name",
     ],
-    [NewFileRequest, { name: "a", mime: 1, size: 1, salt: null }, "Invalid mime type"],
+    [NewFileRequest, { name: "a", mime: 1, size: 1, keyId: null }, "Invalid mime type"],
     [
       NewFileRequest,
-      { name: "a", mime: "a".repeat(MAX_MIME_LENGTH + 1), size: 1, salt: null },
+      { name: "a", mime: "a".repeat(MAX_MIME_LENGTH + 1), size: 1, keyId: null },
       "Invalid mime type",
     ],
   ] as const)("%#: %j is refused with %j", (schema, body, problem) => {
@@ -425,7 +450,7 @@ describe("each field's own problem, named for the person who sent it", () => {
       name: "a".repeat(MAX_FILE_NAME_LENGTH),
       mime: "a".repeat(MAX_MIME_LENGTH),
       size: 1,
-      salt: null,
+      keyId: null,
     };
     expect(v.safeParse(NewFileRequest, body).success).toBe(true);
   });

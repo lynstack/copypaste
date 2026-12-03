@@ -1,13 +1,12 @@
 import { removeUnstorableText } from "@copypaste/core/text-size";
 import {
+  clipKeys,
   createUnderFreeName,
   extendedExpiry,
   generateMemorableSlug,
   initialExpiry,
-  keyFieldsOf,
-  keyLockOf,
   type NewClipAttempt,
-  sealKeyCheck,
+  newClipRequest,
 } from "#/entities/clip";
 import {
   api,
@@ -19,15 +18,8 @@ import {
 } from "#/shared/api";
 import { clearOwnerToken } from "#/shared/auth";
 import { type Lifetime, longestLifetime } from "#/shared/config";
-import {
-  deriveKey,
-  encryptText,
-  linkSecretOf,
-  lockOf,
-  passphraseSource,
-  tabKeys,
-} from "#/shared/crypto";
-import type { Message } from "#/shared/i18n";
+import { linkSecretOf, tabKeys } from "#/shared/crypto";
+import { type Message, ShownError } from "#/shared/i18n";
 import { errorMessage, serverNow } from "#/shared/lib";
 import { clipInTab } from "./clip-in-tab";
 import type { ClipSession } from "./clip-session";
@@ -36,7 +28,8 @@ import {
   encryptWithPassphrase,
   turnEncryptionOff,
 } from "./encryption-actions";
-import { type CheckedKey, revealSealed, revealUnderPassphrase } from "./reveal-sealed";
+import { keySlotActions } from "./key-slot-actions";
+import { revealSealed } from "./reveal-sealed";
 import type { BurnFound } from "./tab-burn";
 import type { ExpiryChange } from "./tab-write";
 
@@ -89,16 +82,22 @@ export class ClipActions {
   /** Turns encryption off (`turnEncryptionOff`). */
   disableEncryption = () => turnEncryptionOff(this.session, this.actInTab);
 
+  /** Adds, changes and removes the ways an encrypted clip opens (`keySlotActions`). */
+  get keySlots() {
+    return keySlotActions(this.session, this.actInTab, (clip) => this.takeSettingChanged(clip));
+  }
+
   /**
-   * Gives the clip burn-after-read `value` through the tab's outbox, shown by every page of the
-   * tab at once and until the server answers (`TabBurn`). It goes once the tab's earlier changes
-   * are answered, over the setting's version as the tab last heard it (`burnVersion`), so of two
-   * changes the older can't land after the newer, and text saved meanwhile never stands in its
-   * way; a newer change chosen while it waits its turn replaces it. Refused as another device
-   * changed it since, the clip is loaded, again while the load can't reach the server, the change
-   * shown on its way meanwhile: if it has `value`, or the tab chose a newer change since, the
-   * change is done; otherwise every page says another device changed it. With no clip yet, it is
-   * chosen for the one the tab creates (`TabBurn.chooseForNewClip`), and nothing is sent.
+   * Gives the clip burn-after-read `value` through the tab's outbox. Every page of the tab shows
+   * it at once, until the server responds (`TabBurn`). It is sent once the tab's earlier changes
+   * have their responses, over the setting's version as the tab last heard it (`burnVersion`), so
+   * of two changes the older can't commit after the newer, and text saved meanwhile never stands
+   * in its way; a newer change chosen while it waits its turn replaces it. When it is refused
+   * because another device changed the setting since, the clip is loaded (retried while the load
+   * can't reach the server), the change still shown as pending meanwhile: if the clip has
+   * `value`, or the tab chose a newer change since, the change is done; otherwise every page says
+   * another device changed it. With no clip yet, it is chosen for the one the tab creates
+   * (`TabBurn.chooseForNewClip`), and nothing is sent.
    */
   setBurn = (value: boolean) => {
     const { state, inTab } = this.session;
@@ -108,7 +107,7 @@ export class ClipActions {
         return;
       }
       // The clip shown now, not one a fetch queued ahead of this change may show by the time it
-      // goes.
+      // is sent.
       await this.changeBurn(value, state.clip);
     });
   };
@@ -132,7 +131,7 @@ export class ClipActions {
     const tag = { kind: "burn", value, createdAt } as const;
     const turn = inTab.burn.takeTurn();
     const build = () => {
-      // The page's clip may not show yet an answer another page of the tab was given.
+      // The page's clip may not show yet a response another page of the tab received.
       const known = inTab.burn.answeredVersion(createdAt) ?? 0;
       const shown = state.clip?.createdAt === createdAt ? state.clip : target;
       const baseBurnVersion = Math.max(shown.burnVersion, known);
@@ -141,7 +140,7 @@ export class ClipActions {
       return (idempotencyKey: IdempotencyKey) =>
         state.serialize(async () => {
           // Replaced by a newer change while it waited for the session's queue: never sent, it
-          // can't land, and the newer one decides. A copy sent once goes again all the same.
+          // can't commit, and the newer one decides. A request sent once is retried all the same.
           if (!sent && !inTab.burn.isLatest(turn)) return null;
           sent = true;
           const res = await api.save(slug, { ...body, baseBurnVersion }, { idempotencyKey });
@@ -149,7 +148,8 @@ export class ClipActions {
           return res;
         });
     };
-    // In the queue, so a save answered meanwhile is taken first; until a load answers.
+    // In the queue, so a save whose response arrived meanwhile is applied first; retried until the
+    // load gets a response.
     const load = () => () =>
       state.serialize(async () => {
         const failed = await loader.reloadHoldingQueue();
@@ -195,7 +195,7 @@ export class ClipActions {
    */
   extend = (minutes: number) => {
     const { state, clipShown } = this.session;
-    // Added to a change still on its way, so two taps add twice.
+    // Added to a change still in flight, so two taps add twice.
     const current = state.expiryShown;
     const limits = siteLimits.get();
     if (!clipShown || !current || !limits) return;
@@ -237,7 +237,7 @@ export class ClipActions {
             state.serialize(() => api.remove(clipShown, { idempotencyKey })),
         );
       } catch (err) {
-        // Not deleted: words typed meanwhile, or still unsaved, are saved after all.
+        // Not deleted: text typed meanwhile, or still unsaved, is saved after all.
         const gone = err instanceof ApiError && err.clipGone;
         if (!gone && !state.ended) autosave.resume(state.doc.unsaved);
         throw err;
@@ -249,82 +249,89 @@ export class ClipActions {
   };
 
   /** Reveals the sealed clip shown (`revealSealed`). */
-  reveal = (checked?: CheckedKey) => revealSealed(this.session, this.actInTab, checked);
-
-  /** Reveals the sealed, encrypted clip shown under `passphrase` (`revealUnderPassphrase`). */
-  revealWithPassphrase = (passphrase: string) =>
-    revealUnderPassphrase(this.session, passphrase, this.reveal);
+  reveal = () => revealSealed(this.session, this.actInTab);
 
   /**
-   * Resolves false when the passphrase doesn't open the clip's stored text (none stored under a
-   * salt counts), for the form to say so; true once opened, or when deriving the key failed,
-   * which a notice says. `remember`: keeps the key on this device too.
+   * Opens the clip the page is locked on with `passphrase`, through its passphrase slot: takes the
+   * key, then loads the clip again proving it, which shows it opened, sealed for its reveal, or
+   * locked on a key changed since, which a notice says. Resolves false when the passphrase opens
+   * no slot (a clip with none counts) or its text, for the form to say so; true otherwise, a failed
+   * load or deriving the slot's key failing said by a notice. `remember`: keeps the slot's key on
+   * this device once the clip opens.
    */
   unlock = async (passphrase: string, remember: boolean): Promise<boolean> => {
-    const { state } = this.session;
-    // Opened at its stored text's version and key: the clip's may have moved on while locked.
-    const c = state.storedClip();
-    const lock = c && keyLockOf(c);
-    if (!c || lock?.kind !== "passphrase") return false;
-    const { kdfIterations } = lock;
-    let key: CryptoKey;
+    const { state, slug, loader } = this.session;
+    const { phase } = state;
+    if (phase.kind !== "locked") return false;
+    const { on } = phase;
+    let opened;
     try {
-      key = await deriveKey(passphrase, lock.salt, kdfIterations);
+      opened = await clipKeys.openWithPassphrase(slug, on.keyId, on.slots, passphrase);
     } catch {
       // Web Crypto's own error names an algorithm, not what to do.
       state.notify((m) => m.clip.locked.cantDerive);
       return true;
     }
-    try {
-      await this.session.display.showText(c, key, { replace: true });
-    } catch {
-      return false;
+    if (!opened) return false;
+    const held = { ...opened.key, opener: opened.opener, slots: on.slots };
+    state.setKey(held);
+    // Through the loads' one flight, so no other load shows the clip meanwhile.
+    await loader.reload();
+    if (loader.reloadFailure) {
+      state.notify(errorMessage(loader.reloadFailure));
+      return true;
     }
-    state.setKey({ key, salt: lock.salt, source: passphraseSource(kdfIterations) });
-    state.setPhase({ kind: "ready" });
-    this.session.display.mergeLockedOut();
+    const after = state.phase;
+    if (after.kind === "locked") {
+      // Its text doesn't open under the key the slot opened: as a wrong passphrase.
+      if (after.on.keyId === held.keyId) return false;
+      state.notify((m) => m.api.refusals.encryption);
+      return true;
+    }
+    // Once loaded, so the key kept names the clip it opens.
     if (remember) void this.session.keys.setRemembered(true);
     return true;
   };
 
   /**
-   * Copies the text (encrypted the same way) into a brand-new clip and opens it; a copy whose
-   * answer was lost goes again unchanged (`createUnderFreeName`).
+   * Copies the text into a brand-new clip, encrypted the same way (a key of its own, opened by the
+   * same passphrase or link's secret), and opens it; a create whose response was lost is retried
+   * unchanged (`createUnderFreeName`). Throws, copying nothing, under a key whose slot this tab
+   * can't seal into (one remembered on the device), which a notice says.
    */
   saveAsNewClip = () => {
     const { state } = this.session;
     return this.act(async () => {
-      const held = state.sourcedKey;
-      const key = held?.key ?? null;
+      const opener = state.heldKey?.opener ?? null;
       // Without a NUL another device's append brought, which the new clip couldn't store.
       const text = removeUnstorableText(state.doc.text);
       const removed = state.doc.text.length - text.length;
-      const attempt: NewClipAttempt = {
-        slug: generateMemorableSlug(),
-        body: {
-          content: key ? await encryptText(key, text) : text,
-          encrypted: !!held,
-          salt: held?.salt ?? null,
-          keyCheck: key ? await sealKeyCheck(key) : null,
-          // The copy is under the same key, made from the same passphrase or secret.
-          ...(held ? keyFieldsOf(lockOf(held.salt, held.source)) : {}),
-        },
+      const inputs = {
+        text,
+        passphrase: null,
+        opener,
+        burnAfterRead: false,
+        ttlMinutes: undefined,
       };
+      const made = await newClipRequest(inputs).catch(() => {
+        throw new ShownError((m) => m.clip.notice.copyNeedsUnlock);
+      });
+      const attempt: NewClipAttempt = { slug: generateMemorableSlug(), bodyFor: made.bodyFor };
       const requestedAt = Date.now();
       const { slug, saved: res } = await createUnderFreeName(attempt);
       if (res.created) primeClip(slug, { clip: res.clip }, requestedAt);
-      if (held)
-        tabKeys().hold(slug, { ...held, createdAt: res.clip.createdAt, keptAt: Date.now() });
+      const { key } = made;
+      if (key) tabKeys().hold(slug, { ...key, createdAt: res.clip.createdAt, keptAt: Date.now() });
       if (removed > 0) {
         const news: Message = (m) => m.clip.notice.removedUnstorable(removed);
         clipInTab(slug).holdNewsFor(res.clip.createdAt, news);
       }
       // Under the same key: a secret link's copy opens only at a link carrying its secret too.
-      this.session.showClip(slug, linkSecretOf(held?.source ?? null));
+      this.session.showClip(slug, made.key && linkSecretOf(made.key));
     });
   };
 
-  /** The server answered a change of a setting with the clip at its new version; in the queue. */
+  /** The server responded to a setting's change with the clip at its new version; in the queue. */
   takeSettingChanged(clip: ClipMeta) {
     const { state } = this.session;
     state.advanceIfNextVersion(clip);
@@ -333,10 +340,10 @@ export class ClipActions {
 
   /**
    * Sends a change of the expiry of the clip made at `guess.createdAt` to `guess.expiresAt`
-   * through the tab's outbox, after the tab's earlier ones are answered, so the server applies
-   * them in the order chosen, over the expiry's version as the tab last heard it. Every page of
-   * the tab showing that clip shows the newest change's guess until it settles
-   * (`ClipInTab.expiry`); then the clip as the server last answered or, after a refusal, as a
+   * through the tab's outbox, after the tab's earlier ones have their responses, so the server
+   * applies them in the order chosen, over the expiry's version as the tab last heard it. Every
+   * page of the tab showing that clip shows the newest change's guess until it settles
+   * (`ClipInTab.expiry`); then the clip from the server's last response or, after a refusal, as a
    * fetch finds it.
    */
   private changeExpiry(
@@ -347,12 +354,12 @@ export class ClipActions {
     ) => Promise<{ clip: ClipMeta }>,
   ) {
     const { state, loader, inTab } = this.session;
-    // Should the page stop showing the clip before the change goes, it goes over this one.
+    // If the page stops showing the clip before the change is sent, it is sent over this version.
     const chosenAt = state.clip?.expiryVersion ?? 0;
     const build = () => {
       const { clip } = state;
       const shown = clip?.createdAt === guess.createdAt ? clip.expiryVersion : chosenAt;
-      // The page's clip may not show yet an answer another page of the tab was given.
+      // The page's clip may not show yet a response another page of the tab received.
       const known = inTab.expiry.answeredVersion(guess.createdAt);
       const base = Math.max(shown, known ?? 0);
       return (idempotencyKey: IdempotencyKey) =>

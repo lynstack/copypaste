@@ -1,7 +1,7 @@
 import { appStorageKey } from "./app-storage-key";
 
 /**
- * What this browser stores per clip: the owner token, a tab's unsaved words, the text view, and
+ * What this browser stores per clip: the owner token, a tab's unsaved text, the text view, and
  * the key of an encrypted clip it was asked to remember.
  */
 export type ClipStorageKind = "owner" | "unsaved" | "view" | "key";

@@ -1,20 +1,18 @@
 import { OPAQUE_MIME } from "@copypaste/core/files";
 import {
-  KDF_ITERATIONS,
-  KEY_KINDS,
   MAX_FILE_NAME_LENGTH,
   MAX_MIME_LENGTH,
   MAX_STORED_CRDT_STATE_BYTES,
   MAX_STORED_FILE_BYTES,
   MAX_STORED_TEXT_BYTES,
   SITE_LIMIT_BOUNDS,
+  WRAPPED_KEY_LENGTH,
 } from "@copypaste/core/limits";
 import { isStorableText, textBytes } from "@copypaste/core/text-size";
 import * as v from "valibot";
+import { TakenEntries } from "./clip-entries.ts";
 import {
-  KDF_ITERATIONS_INVALID,
-  KEY_CHECK_RE,
-  SALT_RE,
+  KEY_ID_RE,
   SavedSnapshot,
   UUID_RE,
   base64,
@@ -22,10 +20,14 @@ import {
   clipCreatedAt,
   positiveInteger,
   refusingUnless,
-  salt,
+  keyId,
+  keyProof,
   uuid,
   settingVersion,
+  fixedBase64,
 } from "./clip-fields.ts";
+import { EntryKey } from "./entry-key.ts";
+import { KeySlots } from "./key-slots.ts";
 
 const SIZE_INVALID = "size must be a whole number of bytes";
 
@@ -39,18 +41,20 @@ const TtlMinutes = v.nullable(
   ),
 );
 
+/**
+ * A clip's whole text, ciphertext when the clip is encrypted. Its limit here is any site's most,
+ * encrypted; the route holds it to its site's `maxTextBytes` once it knows whether the clip is
+ * encrypted.
+ */
+export const ClipContent = v.pipe(
+  v.string("content must be a string"),
+  refusingUnless("tooLarge", (text: string) => textBytes(text) <= MAX_STORED_TEXT_BYTES),
+  refusingUnless("unstorableText", isStorableText),
+);
+
 const SaveClipFields = v.object({
-  /**
-   * Ciphertext when the clip is encrypted. Its limit here is any site's most, encrypted; the route
-   * holds it to its site's `maxTextBytes` once it knows whether the clip is encrypted.
-   */
-  content: v.optional(
-    v.pipe(
-      v.string("content must be a string"),
-      refusingUnless("tooLarge", (text: string) => textBytes(text) <= MAX_STORED_TEXT_BYTES),
-      refusingUnless("unstorableText", isStorableText),
-    ),
-  ),
+  /** The clip's whole text (`ClipContent`). */
+  content: v.optional(ClipContent),
   /**
    * The text as a CRDT doc (`@copypaste/crdt`), base64, encrypted like `content`; sent with
    * `content` only. A save of `content` without it clears the stored state.
@@ -59,57 +63,53 @@ const SaveClipFields = v.object({
   /**
    * The changes a device's text holds beyond the version it merged (`baseVersion`), as one Yjs
    * update (V2), base64, encrypted like `content`: appended to the clip's text in place of
-   * `content`, whatever versions others saved since. The answer brings those.
+   * `content`, whatever versions others saved since. The response carries those.
    */
   update: v.optional(base64("update", MAX_STORED_CRDT_STATE_BYTES)),
+  /**
+   * The entries `update` merges into the text (`TakenEntries`), which the clip gives up as it
+   * stores the update; sent with `update` only. Refused with 409 and code "entriesChanged",
+   * storing nothing, once another device took any of them.
+   */
+  entries: v.optional(TakenEntries),
   /**
    * A Yjs snapshot (V2) of the doc `state` or `update` was taken from, its vector and deletes,
    * base64, encrypted like `content`: the server passes it on when it announces the save, so a
    * device that holds all of it needn't refetch.
    */
   snapshot: v.optional(SavedSnapshot),
+  /**
+   * With `true`, the create of an encrypted clip: sent with `keyId`, `keySlots`, `keyProof` and
+   * `entryKey`.
+   */
   encrypted: boolean("encrypted"),
-  /** The salt of the key, with `encrypted: true`; dropped otherwise. */
-  salt: v.optional(v.nullable(v.string("salt must be a string or null"))),
+  /** The new clip's key id (`ClipMeta`'s `keyId`), with `encrypted: true`; dropped otherwise. */
+  keyId: v.optional(v.nullable(v.string("keyId must be a string or null"))),
   /**
-   * A known text sealed under the key (`sealKeyCheck`), sent with `encrypted: true` and its salt:
-   * a device opens it to tell a passphrase is right before revealing a burn-after-read clip.
+   * The slots of a new encrypted clip, each wrapping its key's root secret
+   * (`@copypaste/crypto/clip-keys`): sent with `keyProof` to create it, never with `mustExist`. A
+   * create that finds the name taken without `createOnly` saves its text alone, under the new
+   * key's id, which the clip there is not under ("encryption").
    */
-  keyCheck: v.optional(
-    v.nullable(
-      v.pipe(
-        v.string("keyCheck must be a string or null"),
-        v.regex(KEY_CHECK_RE, "keyCheck must be a key check"),
-      ),
-    ),
-    null,
-  ),
-  /**
-   * How the key is made (`KEY_KINDS`): from a passphrase, or from the secret a link carries; sent
-   * with `encrypted: true` and its salt.
-   */
-  keyKind: v.optional(v.picklist(KEY_KINDS, `keyKind must be one of ${KEY_KINDS.join(", ")}`)),
-  /** PBKDF2 iterations a passphrase's key was derived with, sent with its `keyKind` alone. */
-  kdfIterations: v.optional(
-    v.pipe(
-      v.number(KDF_ITERATIONS_INVALID),
-      v.check((n) => n === KDF_ITERATIONS, KDF_ITERATIONS_INVALID),
-    ),
-  ),
+  keySlots: v.optional(KeySlots),
+  /** The new key's write proof (`writeProof`), sent with `keySlots`: the server keeps its hash. */
+  keyProof: v.optional(keyProof("keyProof")),
+  /** The new key's entry key pair (`EntryKey`), sent with `keySlots`. */
+  entryKey: v.optional(EntryKey),
   burnAfterRead: boolean("burnAfterRead"),
   /**
    * Fail with 409 instead of updating when the name is already taken, except to the creator
-   * sending the create that made the clip again under its `Idempotency-Key`: that is answered as
-   * it was, with the clip as it is now.
+   * retrying the create that made the clip under its `Idempotency-Key`: that gets the response
+   * it got first, with the clip as it is now.
    */
   createOnly: boolean("createOnly"),
   /** Fail with 404 instead of creating, so an editor never resurrects a burned or expired clip. */
   mustExist: boolean("mustExist"),
   /**
-   * Reject with 409 and code "encryption" unless the content is under the clip's key: the salt of
-   * the key it was encrypted with, or null when it is plain.
+   * Reject with 409 and code "encryption" unless the content is under the clip's key: the id of the
+   * key it was encrypted with, or null when it is unencrypted.
    */
-  expectSalt: v.optional(v.nullable(salt("expectSalt must be a valid salt or null"))),
+  expectKeyId: v.optional(v.nullable(keyId("expectKeyId must be a valid key id or null"))),
   /**
    * The version the content was typed on: refused with 409 and code "stale" once the clip is past
    * it. Without it, the content replaces whatever the clip holds (last write wins).
@@ -146,28 +146,30 @@ type SaveClipFields = v.InferOutput<typeof SaveClipFields>;
 
 /**
  * Body of `PUT /api/clip`: creates the clip if it doesn't exist, otherwise updates it.
- * Conditions alone (`mustExist`, `baseVersion`, `baseCreatedAt`, `expectSalt`) change no text
- * nor setting but move the clip past `baseVersion`, so no other change sent over it can land
+ * Conditions alone (`mustExist`, `baseVersion`, `baseCreatedAt`, `expectKeyId`) change no text
+ * nor setting but move the clip past `baseVersion`, so no other change sent over it can commit
  * after; unannounced, other devices learn of the new version on their next load or save.
  */
 export const SaveClipRequest = v.pipe(
   SaveClipFields,
   v.check(
-    (body) => !body.encrypted || (typeof body.salt === "string" && SALT_RE.test(body.salt)),
-    "A valid salt is required for encrypted clips",
-  ),
-  v.check(
-    (body) => !body.encrypted || body.keyKind !== undefined,
-    "keyKind is required for encrypted clips",
+    (body) => !body.encrypted || (typeof body.keyId === "string" && KEY_ID_RE.test(body.keyId)),
+    "A valid key id is required for encrypted clips",
   ),
   v.check(
     (body) =>
-      !body.encrypted || (body.keyKind === "passphrase") === (body.kdfIterations !== undefined),
-    "kdfIterations is sent with a passphrase's key, and only with it",
+      (body.keySlots === undefined) === (body.keyProof === undefined) &&
+      (body.keySlots === undefined) === (body.entryKey === undefined),
+    "keySlots, keyProof and entryKey are sent together",
   ),
   v.check(
-    (body) => !body.encrypted || typeof body.keyCheck === "string",
-    "A key check is required for encrypted clips",
+    (body) => (body.encrypted === true) === (body.keySlots !== undefined),
+    "An encrypted clip is created with its keySlots, keyProof and entryKey",
+  ),
+  // Its key changes through `RekeyClipRequest`, with its slots and its files' keys.
+  v.check(
+    (body) => body.encrypted === undefined || body.mustExist !== true,
+    "encrypted is sent only to create a clip",
   ),
   v.check(
     (body) => body.state === undefined || body.content !== undefined,
@@ -182,8 +184,12 @@ export const SaveClipRequest = v.pipe(
         body.mustExist === true &&
         body.baseVersion !== undefined &&
         body.baseCreatedAt !== undefined &&
-        body.expectSalt !== undefined),
-    "update is sent alone, to a clip that exists, with baseVersion, baseCreatedAt and expectSalt",
+        body.expectKeyId !== undefined),
+    "update is sent alone, to a clip that exists, with baseVersion, baseCreatedAt and expectKeyId",
+  ),
+  v.check(
+    (body) => body.entries === undefined || body.update !== undefined,
+    "entries is sent only with update",
   ),
   // Peers that have every update in the vector take the version as merged: it must be the save's.
   v.check(
@@ -207,7 +213,7 @@ export const SaveClipRequest = v.pipe(
     (body) => !body.mustExist || body.baseCreatedAt !== undefined,
     "A change to a clip that exists needs baseCreatedAt",
   ),
-  // So a copy sent again under its `Idempotency-Key` while the first lands can't apply twice.
+  // So a retry under its `Idempotency-Key` sent while the first copy commits can't apply twice.
   v.check(
     (body) =>
       !body.mustExist || body.burnAfterRead === undefined || body.baseBurnVersion !== undefined,
@@ -218,16 +224,25 @@ export const SaveClipRequest = v.pipe(
     (body) => body.state === undefined || !body.mustExist || body.baseVersion !== undefined,
     "An update with state needs baseVersion",
   ),
-  // A salt sent without `encrypted: true` would read as a change of key: it is dropped, with how
-  // the key is made (its kind and count).
-  v.transform(({ salt, keyKind, kdfIterations, ...body }): SaveClipFields =>
-    body.encrypted && salt ? { ...body, salt, keyKind, kdfIterations } : body,
+  // A key id sent without `encrypted: true` names no key: it is dropped.
+  v.transform(({ keyId, ...body }): SaveClipFields =>
+    body.encrypted && keyId ? { ...body, keyId } : body,
   ),
 );
 type SaveClipInput = v.InferInput<typeof SaveClipFields>;
 
-/** The fields a change to a clip that exists brings, as `SaveClipRequest`'s checks require. */
-type ToClipThatExists = { mustExist: true; baseCreatedAt: string } & (
+/**
+ * The fields a change to a clip that exists brings, as `SaveClipRequest`'s checks require: never
+ * a key, which a rekey changes.
+ */
+type ToClipThatExists = {
+  mustExist: true;
+  baseCreatedAt: string;
+  encrypted?: undefined;
+  keyId?: undefined;
+  keySlots?: undefined;
+  keyProof?: undefined;
+} & (
   | { burnAfterRead?: undefined; baseBurnVersion?: undefined }
   | { burnAfterRead: boolean; baseBurnVersion: number }
 );
@@ -235,7 +250,13 @@ type ToClipThatExists = { mustExist: true; baseCreatedAt: string } & (
 /** The fields of a save that may create the clip, none of which needs another. */
 type ToAnyClip = { mustExist?: false | undefined } & Pick<
   SaveClipInput,
-  "baseCreatedAt" | "burnAfterRead" | "baseBurnVersion"
+  | "baseCreatedAt"
+  | "burnAfterRead"
+  | "baseBurnVersion"
+  | "encrypted"
+  | "keyId"
+  | "keySlots"
+  | "keyProof"
 >;
 
 /**
@@ -245,6 +266,19 @@ type ToAnyClip = { mustExist?: false | undefined } & Pick<
  */
 export type SaveClipRequest = Omit<SaveClipInput, keyof ToAnyClip> & (ToClipThatExists | ToAnyClip);
 export type SaveClipBody = v.InferOutput<typeof SaveClipRequest>;
+
+/**
+ * Whether a save changes burn-after-read and nothing else: no text, no encryption, no key. Its
+ * conditions aside, it is a change of that setting alone (`changeBurn`), not an edit.
+ */
+export const changesBurnAlone = (
+  body: Pick<SaveClipBody, "burnAfterRead" | "content" | "update" | "encrypted" | "keyId">,
+): boolean =>
+  body.burnAfterRead !== undefined &&
+  body.content === undefined &&
+  body.update === undefined &&
+  body.encrypted === undefined &&
+  body.keyId === undefined;
 
 /**
  * Body of `POST /api/clip/extend`: add `minutes` to the expiry, or (creator only) give the
@@ -257,9 +291,9 @@ export const ChangeExpiryRequest = v.pipe(
     ttlMinutes: v.optional(TtlMinutes),
     /**
      * The clip's `expiryVersion` the change was chosen at: refused with 409 and code
-     * "settingChanged" once the expiry changed since. Required: a copy of a change sent again
-     * under its `Idempotency-Key` while the first lands is refused by it, then answered from the
-     * first's record, never applied twice.
+     * "settingChanged" once the expiry changed since. Required: a retry of a change under its
+     * `Idempotency-Key` sent while the first copy commits is refused by it, then given the
+     * response recorded for the first, never applied twice.
      */
     baseExpiryVersion: settingVersion("baseExpiryVersion"),
   }),
@@ -275,9 +309,11 @@ export type ChangeExpiryRequest = v.InferOutput<typeof ChangeExpiryRequest>;
 
 /**
  * Body of `POST /api/clip/files`: registers an upload. `size` is as stored: up to any
- * site's most here (`MAX_STORED_FILE_BYTES`), the route holds it to its site's. `salt`: the salt
- * of the key the name and bytes were encrypted with, null when they are plain; it must match the
- * clip's.
+ * site's most here (`MAX_STORED_FILE_BYTES`), the route holds it to its site's. `keyId`: the id of
+ * the key the name and bytes were encrypted with, null when they are unencrypted; it must match the
+ * clip's, refused with 409 and code "fileEncryptionChanged" otherwise. `wrappedKey`: the file's
+ * own key wrapped under the clip's content key (`wrapFileKey`), sent with a key id and only with
+ * one.
  */
 export const NewFileRequest = v.pipe(
   v.object(
@@ -299,22 +335,33 @@ export const NewFileRequest = v.pipe(
         v.minValue(1, SIZE_INVALID),
         refusingUnless("fileTooLarge", (size: number) => size <= MAX_STORED_FILE_BYTES),
       ),
-      salt: v.nullable(salt("Invalid salt")),
+      keyId: v.nullable(keyId("Invalid key id")),
+      wrappedKey: v.optional(v.nullable(fixedBase64("wrappedKey", WRAPPED_KEY_LENGTH)), null),
     },
     "Send the file's name, type and size.",
   ),
-  v.transform(({ name, mime, size, salt }) => ({ name, mime: mime || OPAQUE_MIME, size, salt })),
+  v.check(
+    ({ keyId, wrappedKey }) => (keyId === null) === (wrappedKey === null),
+    "wrappedKey is sent with a keyId, and only with one",
+  ),
+  v.transform(({ name, mime, size, keyId, wrappedKey }) => ({
+    name,
+    mime: mime || OPAQUE_MIME,
+    size,
+    keyId,
+    wrappedKey,
+  })),
 );
 export type NewFileRequest = v.InferOutput<typeof NewFileRequest>;
 
 /**
  * Body of `POST /api/clip/open`: the key the reader checked its passphrase against, by its
- * salt (null for a plain clip). A burn-after-read clip under another key since is refused with
- * 409 and code "encryption", deleting nothing, for the reader to load it and try again.
+ * key id (null for an unencrypted clip). A burn-after-read clip under another key since is refused
+ * with 409 and code "encryption", deleting nothing, for the reader to load it and try again.
  */
 export const RevealClipRequest = v.object(
-  { expectSalt: v.nullable(salt("expectSalt must be a valid salt or null")) },
-  "Send expectSalt.",
+  { expectKeyId: v.nullable(keyId("expectKeyId must be a valid key id or null")) },
+  "Send expectKeyId.",
 );
 export type RevealClipRequest = v.InferOutput<typeof RevealClipRequest>;
 

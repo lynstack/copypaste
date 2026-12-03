@@ -9,17 +9,15 @@ import { describe, expect, it } from "vitest";
 import {
   decryptBytes,
   decryptText,
-  deriveKey,
   encryptBytes,
   encryptText,
   newSalt,
 } from "./passphrase-cipher.ts";
 
-// PBKDF2 is slow by design: these tests derive with few iterations, as none is about their count.
-const ITERATIONS = 1_000;
-const salt = newSalt();
-const key = await deriveKey("correct horse battery staple", salt, ITERATIONS);
-const otherKey = await deriveKey("wrong passphrase", salt, ITERATIONS);
+const aesKey = () =>
+  crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+const key = await aesKey();
+const otherKey = await aesKey();
 
 describe("newSalt", () => {
   it("returns 16 random bytes as base64", () => {
@@ -67,26 +65,6 @@ describe("text encryption", () => {
     const tampered = btoa(String.fromCharCode(...bytes));
     await expect(decryptText(key, tampered)).rejects.toMatchObject({ name: "OperationError" });
   });
-
-  it("derives the same key from the same passphrase and salt", async () => {
-    const again = await deriveKey("correct horse battery staple", salt, ITERATIONS);
-    expect(await decryptText(again, await encryptText(key, "hi"))).toBe("hi");
-  });
-
-  // Kept in IndexedDB (`@copypaste/react`'s key-store.ts): its bytes must never be read there.
-  it("derives a key whose bytes can't be exported", async () => {
-    expect(key.extractable).toBe(false);
-    await expect(crypto.subtle.exportKey("raw", key)).rejects.toMatchObject({
-      name: "InvalidAccessError",
-    });
-  });
-
-  it("derives a different key with a different iteration count", async () => {
-    const other = await deriveKey("correct horse battery staple", salt, ITERATIONS / 2);
-    await expect(decryptText(other, await encryptText(key, "hi"))).rejects.toMatchObject({
-      name: "OperationError",
-    });
-  });
 });
 
 describe("byte encryption", () => {
@@ -95,5 +73,35 @@ describe("byte encryption", () => {
     const sealed = await encryptBytes(key, data);
     expect(sealed.length).toBe(sealedFileBytes(data.length));
     expect(new Uint8Array(await decryptBytes(key, sealed))).toEqual(data);
+  });
+});
+
+describe("associated data", () => {
+  const aad = new TextEncoder().encode("whose: clip A");
+  const data = new TextEncoder().encode("secret");
+
+  it("opens only with the data it was sealed with", async () => {
+    const sealed = await encryptBytes(key, data, aad);
+    expect(new Uint8Array(await decryptBytes(key, sealed, aad))).toEqual(data);
+    const elsewhere = new TextEncoder().encode("whose: clip B");
+    await expect(decryptBytes(key, sealed, elsewhere)).rejects.toMatchObject({
+      name: "OperationError",
+    });
+    await expect(decryptBytes(key, sealed)).rejects.toMatchObject({ name: "OperationError" });
+  });
+
+  it("never opens, given data, what was sealed without any", async () => {
+    const sealed = await encryptBytes(key, data);
+    await expect(decryptBytes(key, sealed, aad)).rejects.toMatchObject({ name: "OperationError" });
+  });
+});
+
+describe("text bound to associated data", () => {
+  const aad = new TextEncoder().encode("whose: clip A");
+
+  it("opens only with the data it was sealed with", async () => {
+    const sealed = await encryptText(key, "secret", aad);
+    expect(await decryptText(key, sealed, aad)).toBe("secret");
+    await expect(decryptText(key, sealed)).rejects.toMatchObject({ name: "OperationError" });
   });
 });

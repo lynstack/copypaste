@@ -6,7 +6,7 @@ export type LogAttributes = Readonly<Record<string, string | number | boolean | 
 
 /**
  * An error whose message the code wrote from what it holds itself (a setting's or a function's
- * name, a rule's words), never from a value it read or was given: the one kind of error whose
+ * name, a rule's message), never from a value it read or was given: the one kind of error whose
  * message a log line carries (`exceptionAttributes`). For a malformed setting or a database
  * that lacks what the code calls, which an operator fixes by its name.
  */

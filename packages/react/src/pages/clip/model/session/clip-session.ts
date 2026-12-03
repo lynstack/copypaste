@@ -1,5 +1,5 @@
+import { lockOfHeld } from "#/entities/clip";
 import type { ClipMessage, ClipRef, RealtimeGrant } from "#/shared/api";
-import { lockOf } from "#/shared/crypto";
 import type { Message } from "#/shared/i18n";
 import { guardLeaving } from "#/shared/lib";
 import { ClipActions } from "./clip-actions";
@@ -12,6 +12,7 @@ import { KeyMemory } from "./key-memory";
 import { takeRevealed } from "./reveal-sealed";
 import { Autosave } from "../text/autosave";
 import { DraftKeeper } from "../text/draft-keeper";
+import { EntryMerger } from "../text/entry-merger";
 import { LiveText } from "../text/live-text";
 import { handleSaveFailure } from "../text/save-failure";
 import { TextAppender } from "../text/text-appender";
@@ -53,6 +54,7 @@ export class ClipSession {
   readonly autosave: Autosave;
   readonly saver = new TextSaver(this);
   readonly appender = new TextAppender(this);
+  readonly entries = new EntryMerger(this);
   readonly live = new LiveText(this);
   readonly loader = new ClipLoader(this);
   readonly display = new ClipDisplay(this);
@@ -96,7 +98,7 @@ export class ClipSession {
   }
 
   open() {
-    // A change any page of the tab sends shows here, and its answer is taken.
+    // A change any page of the tab sends shows here, and its response is applied.
     const showTabWrites = () =>
       this.state.showTabWrites({
         burnGuess: this.inTab.burn.newest,
@@ -105,11 +107,11 @@ export class ClipSession {
         burnForNewClip: this.inTab.burn.forNewClip,
       });
     this.leaveTab ??= this.inTab.join({
-      // `DraftKeeper.listen` adopts it (`adoptTabEncryption`): it listens on past close while
-      // it holds words.
+      // `DraftKeeper.listen` adopts it (`adoptTabEncryption`): it keeps listening after close
+      // while it holds text.
       encryptedHere: () => {},
       changed: showTabWrites,
-      // Taken for the clip shown here; for another made under the name since, it loads.
+      // Applied to the clip shown here; for another made under the name since, it loads.
       settingAnswered: (clip) =>
         void this.state.serialize(async () => {
           if (this.state.clip?.createdAt === clip.createdAt) this.actions.takeSettingChanged(clip);
@@ -153,37 +155,38 @@ export class ClipSession {
   }
 
   /**
-   * Adopts `key`, under which a session of the tab, this one included, encrypted the clip, as
-   * `landed`: seals words given up here under it, then takes it or loads the clip, so words held
-   * here are saved and kept only under it from now on, a closed editor's too. `DraftKeeper` calls
-   * it while it listens to the tab: from open until closed and holding no words.
+   * Adopts `key`, under which a session in this tab, this one included, encrypted the clip, as
+   * `landed`: seals text rescued here under it, then takes it or loads the clip, so text held
+   * here is saved and kept only under it from then on, a closed editor's too. `DraftKeeper` calls
+   * it while it listens to the tab: from open until closed and holding no text.
    */
   adoptTabEncryption(key: CryptoKey, landed: LandedEncryption) {
     const { state } = this;
-    // At once, though the clip shown here may be another made under the name: words given up
-    // so far were typed under that name, which the user meant to encrypt.
-    this.words.sealEarlier(key, lockOf(landed.salt, landed.source));
-    // In the queue: a save on its way lands first, so the clip it made is the one checked. Until
-    // the key is taken, or a load shows the clip, nothing leaves in plain (`keptBack`).
+    // At once, though the clip shown here may be another made under the name: text rescued so
+    // far was typed under that name, which the user meant to encrypt.
+    this.words.sealEarlier(key, lockOfHeld(landed.held));
+    // In the queue: a save in flight commits first, so the clip it made is the one checked. Until
+    // the key is taken, or a load shows the clip, nothing leaves as plaintext (`keptBack`).
     void state.serialize(async () => {
       const { clip } = state;
       const sameClip = (clip?.createdAt ?? null) === landed.createdAt;
       const alreadyTaken = state.key === key;
-      // Saved over since it landed: this session has the clip as it is now.
+      // Saved over since it committed: this session has the clip as it is now.
       const movedPast = clip !== null && sameClip && clip.version > landed.version;
       if (alreadyTaken || movedPast) return;
       const takeNow = sameClip && this.inTab.lastEncryption?.key === key;
-      // Showing an older clip under the name, words held back from it until the key is taken.
+      // Showing an older clip under the name, text held back from it until the key is taken.
       const heldBack = state.encryption.untakenTabEncryption !== null;
-      if (takeNow) state.takeTabEncryption({ key, salt: landed.salt, source: landed.source });
+      if (takeNow) state.takeTabEncryption(landed.held);
       // The load shows the clip as it is now, opened with the key the tab holds if that opens it.
       if (takeNow || heldBack) void this.loader.reload();
     });
   }
 
   /**
-   * Schedules a save when the doc holds changes no save the server answered holds (`unsaved`):
-   * after a save or a load that may have left some, landed or not.
+   * Schedules a save when the doc holds changes that no save the server confirmed holds
+   * (`unsaved`): after a save or a load that may have left some, whether that save committed or
+   * not.
    */
   saveIfUnsaved() {
     if (this.state.doc.unsaved) this.autosave.markDirty();
@@ -206,7 +209,7 @@ export class ClipSession {
 
   /** The clip shown, by its identity, for a change asked for on it; null while none shows. */
   get clipShown(): ClipRef | null {
-    const { clip } = this.state;
+    const clip = this.state.clipAsShown;
     return clip && { slug: this.slug, createdAt: clip.createdAt };
   }
 
@@ -216,22 +219,26 @@ export class ClipSession {
 
   /**
    * The clip is gone (expired, deleted elsewhere): stop syncing but keep the text on screen. A
-   * sealed clip has no text shown to keep, so the page says only that it is gone.
+   * sealed or locked clip has no text shown to keep, so the page says only that it is gone.
    */
   end(reason: Message) {
     this.autosave.stop();
     this.live.cancelBroadcast();
     this.keys.forgetAllKeys();
     this.state.setEnded(reason);
-    if (this.state.phase.kind === "sealed") this.state.setPhase({ kind: "gone", reason });
+    // Nothing of the clip shows behind its seal or its lock: the screen says it is gone.
+    const { phase } = this.state;
+    const shownNothing =
+      phase.kind === "sealed" ? phase.clip : phase.kind === "locked" ? phase.on : null;
+    if (shownNothing) this.state.setPhase({ kind: "gone", reason, of: shownNothing.createdAt });
   }
 
   /**
    * Whether closing the tab loses text only this screen shows (`guardLeaving` asks first): unsaved
-   * edits, words offered to copy or waiting on a save to be, words kept under an earlier
-   * passphrase, or a read-only clip's text, which the server no longer has. Saves on their way and
-   * words handed to the next editor guard themselves (`Autosave`, `ClipInTab.handOverWords`);
-   * `DraftKeeper.holdsWordsToKeep` asks what a discarded tab keeps.
+   * edits, rescued text offered to copy or waiting on a save to be, text kept under an earlier
+   * passphrase, or a read-only clip's text, which the server no longer has. Saves in flight and
+   * rescued text handed to the next editor guard themselves (`Autosave`,
+   * `ClipInTab.handOverWords`); `DraftKeeper.holdsWordsToKeep` asks what a discarded tab keeps.
    */
   private readonly leavingLosesWords = () => {
     const { doc, rescued, readOnly } = this.state;

@@ -5,9 +5,9 @@
 const KEEPALIVE_MAX_BYTES = 60_000;
 
 /**
- * The keepalive bodies of one client still on their way. `take` counts `bytes` in and answers
- * true when they fit under the browsers' cap, else counts nothing and answers false; `release`
- * counts out what a `take` that answered true counted in, once its request ended.
+ * The keepalive bodies of one client still in flight. `take` counts `bytes` in and returns true
+ * when they fit under the browsers' cap, else counts nothing and returns false; `release` counts
+ * out what a `take` that returned true counted in, once its request ended.
  */
 export function keepaliveBudget() {
   let bytesInFlight = 0;

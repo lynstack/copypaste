@@ -8,6 +8,8 @@ import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
+  IN_SLOTS,
+  proofHeaders,
   TEST_ROUTE,
   clipRow,
   expectRefusal,
@@ -43,7 +45,7 @@ const CREATED = "2025-12-31T00:00:00.000Z";
 const MIN = 60_000;
 const EXPIRES = new Date(NOW + 10 * MIN).toISOString();
 /** The fixture clip's own channel, where every change to it is announced. */
-const CLIP_CHANNEL = { slug: "my-clip", clip: { id: clipRow().id, burn: false } };
+const CLIP_CHANNEL = { slug: "my-clip", clip: { id: clipRow().id, burn: false, encrypted: false } };
 
 /** The clip the name holds, expiring in ten minutes. */
 const shownClip = (over: Parameters<typeof clipRow>[0] = {}) =>
@@ -83,15 +85,6 @@ describe("POST /api/clip/extend", () => {
     world.current = shownClip({ clip_files: [fileRow(), pendingFileRow({ id: "x" })] });
     const { clip } = await (await call({ minutes: 15, baseExpiryVersion: 0 })).json();
     expect(clip.files).toEqual([SHOWN_FILE]);
-  });
-
-  it("refuses as the database does when it refuses the change", async () => {
-    world.updateRefusal = { reason: "Something else", code: null };
-    const res = await call({ minutes: 15, baseExpiryVersion: 0 });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "Something else" });
-    expect(world.current).toMatchObject({ expires_at: EXPIRES, expiry_version: 0 });
-    expect(world.announced).toEqual([]);
   });
 
   it("moves the clip's version on, so a read from before the change is told apart", async () => {
@@ -186,6 +179,28 @@ describe("POST /api/clip/extend", () => {
       expect(world.updateFilters).toEqual([{ id: clipRow().id, version: 1 }]);
     });
 
+    // [requester, the change, the status a retry gets]
+    it.each([
+      ["a stranger without the key's proof", false, { minutes: 15 }, 403],
+      ["a stranger proving the key", true, { minutes: 15 }, 200],
+      ["a stranger proving the key, for a new lifetime", true, { ttlMinutes: 30 }, 403],
+    ])(
+      "answers a copy to an encrypted clip by %s as its first",
+      async (_, proves, change, status) => {
+        world.current = shownClip({ ...IN_SLOTS, expiry_version: 4 });
+        world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+        const res = await call(
+          { ...change, baseExpiryVersion: 2 },
+          {
+            "idempotency-key": KEY,
+            ...proofHeaders(proves),
+          },
+        );
+        expect(res.status).toBe(status);
+        expect(world.updates).toEqual([]);
+      },
+    );
+
     it("refuses it on a clip made since under the name", async () => {
       world.applied.set(KEY, { clipId: "deleted since", version: 2, answer: null });
       world.current = shownClip({ expiry_version: 4 });
@@ -269,7 +284,7 @@ describe("POST /api/clip/extend", () => {
   it("validates the body before touching the clip", async () => {
     expect((await call({ minutes: 0, baseExpiryVersion: 0 })).status).toBe(400);
     expect((await call({ baseExpiryVersion: 0 })).status).toBe(400);
-    // Without it, a copy sent again while its first lands would add its time twice.
+    // Without it, a retry while its first copy commits would add its time twice.
     expect((await call({ minutes: 15 })).status).toBe(400);
     expect(world.updates).toEqual([]);
   });

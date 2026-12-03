@@ -1,5 +1,6 @@
 // What a live-sync client and its transports use, in a browser or in Node. A server reads
 // `live-sync-settings` alone, a subpath of its own, so it loads none of this.
+export { channelsAgainst, type ChannelsOf } from "./channel-move.ts";
 export {
   checkConnectionWhenShown,
   type CheckedSocket,

@@ -9,23 +9,25 @@ beforeEach(resetWorld);
 // (`key-store.test.ts`, "tells the other tabs"): the fake's tabs hear the same.
 describe("the fake key store", () => {
   const stored = (salt: string): SharedCrypto.StoredKey => ({
-    key: {} as CryptoKey,
-    salt,
+    slot: { kind: "passphrase", salt, unwrap: {} as CryptoKey },
     createdAt: null,
     keptAt: 0,
     until: Number.MAX_SAFE_INTEGER,
   });
 
   it.each([
-    ["keeping a key", (c: typeof SharedCrypto) => c.storeKey("my-clip", stored("salt"))],
-    ["forgetting it by its salt", (c: typeof SharedCrypto) => c.forgetStoredKey("my-clip", "salt")],
+    ["keeping a key", (c: typeof SharedCrypto) => c.storeKey("my-clip", stored("keyid"))],
+    [
+      "forgetting it by its slot's salt",
+      (c: typeof SharedCrypto) => c.forgetStoredKey("my-clip", "keyid"),
+    ],
     [
       "forgetting it by a test",
       (c: typeof SharedCrypto) => c.forgetStoredKeyIf("my-clip", () => true),
     ],
   ])("tells every tab on %s", async (_case, change) => {
     const crypto = fakeCrypto(SharedCrypto);
-    world.storedKeys.set("my-clip", stored("salt"));
+    world.storedKeys.set("my-clip", stored("keyid"));
     const heard = vi.fn();
     crypto.watchStoredKey("my-clip", heard);
     await change(crypto);
@@ -34,10 +36,10 @@ describe("the fake key store", () => {
 
   it("forgets the key its test drops, and keeps one it spares", async () => {
     const crypto = fakeCrypto(SharedCrypto);
-    world.storedKeys.set("my-clip", stored("salt"));
+    world.storedKeys.set("my-clip", stored("keyid"));
     await crypto.forgetStoredKeyIf("my-clip", () => false);
     expect(world.storedKeys.has("my-clip")).toBe(true);
-    await crypto.forgetStoredKeyIf("my-clip", (kept) => kept.salt === "salt");
+    await crypto.forgetStoredKeyIf("my-clip", (kept) => kept.slot.salt === "keyid");
     expect(world.storedKeys.has("my-clip")).toBe(false);
   });
 });

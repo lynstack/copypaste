@@ -3,6 +3,7 @@ import { SignJWT } from "jose";
 import {
   CLIP_EVENTS_TOPIC_CLAIM,
   CLIP_TOPIC_CLAIM,
+  CLIP_WATCH_TOPIC_CLAIM,
   LIVE_SYNC_ROLE,
   REALTIME_TOKEN_ISSUER,
   type TokenTopics,
@@ -19,10 +20,11 @@ export type SigningKey = { jwk: JsonWebKeyInput["key"] & { kid: string }; key: K
 
 /**
  * Supabase trusts the JWT because the key is one of the project's signing keys; our realtime
- * server, because it verifies it with the key's public half. `now`: seconds.
+ * server, because it verifies it with the key's public half. `now`: seconds. Each of `topic` and
+ * `watchTopic` null leaves its claim out: both, a token for the events channel alone.
  */
 export async function signRealtimeToken(
-  { topic, eventsTopic }: TokenTopics,
+  { topic, eventsTopic, watchTopic }: TokenTopics,
   signingKey: SigningKey,
   now = Math.floor(Date.now() / 1000),
 ): Promise<{ token: string; expiresAt: number }> {
@@ -31,13 +33,14 @@ export async function signRealtimeToken(
   // server must accept or ignore it and the audience.
   const claims = {
     role: LIVE_SYNC_ROLE,
-    [CLIP_TOPIC_CLAIM]: topic,
+    ...(topic === null ? {} : { [CLIP_TOPIC_CLAIM]: topic }),
     [CLIP_EVENTS_TOPIC_CLAIM]: eventsTopic,
+    ...(watchTopic === null ? {} : { [CLIP_WATCH_TOPIC_CLAIM]: watchTopic }),
   };
   const token = await new SignJWT(claims)
     .setProtectedHeader({ alg: "ES256", kid: signingKey.jwk.kid, typ: "JWT" })
     .setIssuer(REALTIME_TOKEN_ISSUER)
-    .setSubject(topic)
+    .setSubject(topic ?? watchTopic ?? eventsTopic)
     .setAudience(LIVE_SYNC_ROLE)
     .setIssuedAt(now)
     .setExpirationTime(expiresAt)

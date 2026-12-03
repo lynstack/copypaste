@@ -1,8 +1,18 @@
-import { SAVE_CASE } from "@copypaste/protocol/cases";
+import { uploadedFiles } from "@copypaste/db/rows";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
+import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
-import { toMeta, toPayload, toSealed } from "./clip-payloads.ts";
-import { clipRow, UNDER_LINK, UNDER_PASSPHRASE } from "./test/clip-fixtures.ts";
+import { toFile, toLocked, toMeta, toPayload, toSealed } from "./clip-payloads.ts";
+import { channelMark } from "./live-sync/channel-topics.ts";
+import { clipRow, fileRow, IN_SLOTS, SHOWN_FILE } from "./test/clip-fixtures.ts";
 import { withoutText } from "./test/clip-read-shapes.ts";
+
+const READ_LINK = {
+  link_id: "66666666-6666-4666-8666-000000000001",
+  kind: "read" as const,
+  secret: "AbC_-9xyzXYZ0123456789",
+  key_id: null,
+};
 
 describe("payloads", () => {
   it("maps a row to the public payload", () => {
@@ -14,6 +24,7 @@ describe("payloads", () => {
         { seq: 2, crdt_update: "b25l" },
         { seq: 3, crdt_update: "dHdv" },
       ],
+      clip_links: [READ_LINK],
     });
     expect(toPayload(row, [], true)).toEqual({
       slug: "my-clip",
@@ -21,9 +32,9 @@ describe("payloads", () => {
       state: "c3RhdGU=",
       updates: ["b25l", "dHdv"],
       encrypted: false,
-      salt: null,
-      keyKind: null,
-      kdfIterations: null,
+      keyId: null,
+      pendingEntries: 0,
+      keySlots: [],
       burnAfterRead: false,
       version: 1,
       burnVersion: 2,
@@ -34,7 +45,16 @@ describe("payloads", () => {
       keptDays: null,
       isOwner: true,
       files: [],
+      channel: channelMark(row),
+      links: [{ linkId: READ_LINK.link_id, kind: "read" }],
     });
+    expect(channelMark(row)).not.toBe(channelMark({ ...row, clip_links: [] }));
+  });
+
+  it("names the channels a clip without its text is on, its read links included", () => {
+    const row = clipRow({ clip_links: [READ_LINK] });
+    expect(toMeta(withoutText(row), [], false).channel).toBe(channelMark(row));
+    expect(channelMark(row)).not.toBe(channelMark({ ...row, clip_links: [] }));
   });
 
   it.each([
@@ -61,6 +81,29 @@ describe("payloads", () => {
     expect(kept(clipRow({ kept_while_used: false, kept_days: null }))).toBeNull();
   });
 
+  it.each([
+    ["the whole clip", (c: ReturnType<typeof clipRow>) => toPayload(c, [], true)],
+    [
+      "the clip without its text",
+      (c: ReturnType<typeof clipRow>) => toMeta(withoutText(c), [], true),
+    ],
+  ])("gives %s, encrypted, its slots, as a device sent them", (_c, shown) => {
+    expect(shown(clipRow(IN_SLOTS))).toMatchObject({
+      encrypted: true,
+      keyId: SAVE_CASE.keyId,
+      keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+    });
+  });
+
+  it("gives a file its key wrapped under the clip's, none for a file of another clip", () => {
+    const wrapped = fileRow({ key_id: SAVE_CASE.keyId, wrapped_key: SAVE_CASE.wrappedKey });
+    expect(toFile(defined(uploadedFiles({ clip_files: [wrapped] })[0]))).toEqual({
+      ...SHOWN_FILE,
+      wrappedKey: SAVE_CASE.wrappedKey,
+    });
+    expect(toFile(defined(uploadedFiles({ clip_files: [fileRow()] })[0]))).toEqual(SHOWN_FILE);
+  });
+
   it("keeps the text's state out of a sealed clip", () => {
     expect(toSealed(clipRow({ crdt_state: "c3RhdGU=" }))).not.toHaveProperty("state");
   });
@@ -71,6 +114,14 @@ describe("payloads", () => {
     expect(JSON.stringify(toSealed(c))).not.toContain(c.owner_token_hash);
   });
 
+  it("never exposes the hash of the key's write proof", () => {
+    const c = clipRow(IN_SLOTS);
+    expect(JSON.stringify(toPayload(c, [], false))).not.toContain(IN_SLOTS.write_proof_hash);
+    expect(JSON.stringify(toMeta(withoutText(c), [], false))).not.toContain(
+      IN_SLOTS.write_proof_hash,
+    );
+  });
+
   it("seals burn-after-read clips without their content", () => {
     const row = clipRow({ burn_after_read: true, content: "top secret" });
     expect(toSealed(row)).toEqual({
@@ -78,26 +129,10 @@ describe("payloads", () => {
       sealed: true,
       encrypted: false,
       createdAt: row.created_at,
+      version: row.version,
       expiresAt: row.expires_at,
-      salt: null,
-      keyKind: null,
-      kdfIterations: null,
-      keyCheck: null,
+      keyId: null,
     });
-  });
-
-  it.each([
-    ["the whole clip", (c: ReturnType<typeof clipRow>) => toPayload(c, [], true)],
-    ["the clip without its text", (c: ReturnType<typeof clipRow>) => toMeta(c, [], true)],
-  ])("tells %s how its key is made", (_c, shown) => {
-    expect(shown(clipRow(UNDER_PASSPHRASE))).toMatchObject({
-      encrypted: true,
-      salt: SAVE_CASE.salt,
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-    });
-    expect(shown(clipRow(UNDER_LINK))).toMatchObject({ keyKind: "link", kdfIterations: null });
-    expect(shown(clipRow())).toMatchObject({ keyKind: null, kdfIterations: null });
   });
 });
 
@@ -108,42 +143,49 @@ describe("toSealed", () => {
       sealed: true,
       encrypted: false,
       createdAt: clipRow().created_at,
+      version: clipRow().version,
       expiresAt: clipRow().expires_at,
-      salt: null,
-      keyCheck: null,
-      keyKind: null,
-      kdfIterations: null,
+      keyId: null,
     });
   });
 
-  it.each([
-    ["a passphrase's", UNDER_PASSPHRASE, { keyKind: "passphrase", kdfIterations: 600_000 }],
-    ["a link's", UNDER_LINK, { keyKind: "link", kdfIterations: null }],
-  ])("shows one under %s key with its salt, key check and kind, to try it on", (_c, key, kind) => {
-    const sealed = toSealed(withoutText(clipRow({ burn_after_read: true, ...key })));
+  it("shows an encrypted one with its key id and slots, which tell a key opens it", () => {
+    const sealed = toSealed(withoutText(clipRow({ burn_after_read: true, ...IN_SLOTS })));
     expect(sealed).toEqual({
       slug: "my-clip",
       sealed: true,
       encrypted: true,
       createdAt: clipRow().created_at,
+      version: clipRow().version,
       expiresAt: clipRow().expires_at,
-      salt: SAVE_CASE.salt,
-      keyCheck: SAVE_CASE.keyCheck,
-      ...kind,
+      keyId: SAVE_CASE.keyId,
+      keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
     });
+    expect(JSON.stringify(sealed)).not.toContain(IN_SLOTS.write_proof_hash);
   });
 
-  it.each([
-    ["no key check", { key_check: null }, "An encrypted clip has no salt, key check or key kind"],
-    ["no salt", { salt: null }, "An encrypted clip has no salt, key check or key kind"],
-    ["no key kind", { key_kind: null }, "An encrypted clip has no salt, key check or key kind"],
-    [
-      "a passphrase's key with no count",
-      { kdf_iterations: null },
-      "A passphrase's key has no iteration count",
-    ],
-  ])("refuses to show an encrypted clip as having %s", (_c, missing, error) => {
-    const row = clipRow({ ...UNDER_PASSPHRASE, ...missing });
-    expect(() => toSealed(withoutText(row))).toThrow(error);
+  it("refuses to show an encrypted clip as having no key id", () => {
+    const row = clipRow({ burn_after_read: true, ...IN_SLOTS, key_id: null });
+    expect(() => toSealed(withoutText(row))).toThrow("An encrypted clip has no key id");
   });
+});
+
+describe("toLocked", () => {
+  it.each([false, true])(
+    "shows its key id and slots, which clip at which version, and nothing of burning (%s)",
+    (burns) => {
+      const row = withoutText(clipRow({ ...IN_SLOTS, burn_after_read: burns }));
+      const locked = toLocked({ ...row, key_id: SAVE_CASE.keyId });
+      expect(locked).toEqual({
+        slug: "my-clip",
+        locked: true,
+        createdAt: clipRow().created_at,
+        version: clipRow().version,
+        expiresAt: clipRow().expires_at,
+        keyId: SAVE_CASE.keyId,
+        keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+      });
+      expect(JSON.stringify(locked)).not.toContain(IN_SLOTS.write_proof_hash);
+    },
+  );
 });

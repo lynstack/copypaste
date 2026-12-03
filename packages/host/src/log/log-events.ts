@@ -16,7 +16,7 @@ export type RequestHandler = "page" | "route" | "action" | "proxy";
  */
 export interface LogInputs extends ServerLogInputs {
   /**
-   * The framework caught an error no API route answered. `digest`: the ID React gives a server
+   * The framework caught an error no API route handled. `digest`: the ID React gives a server
    * error, which the page reports too (`react.error.digest`); unset without one.
    */
   request_error: Failure & { request: RequestContext; handler: RequestHandler; digest?: string };

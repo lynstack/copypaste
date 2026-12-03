@@ -1,6 +1,6 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
-import { fastestInTurn } from "@copypaste/vitest-config";
+import { fastestInTurn, HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import { parser } from "@lezer/markdown";
 import { describe, expect, it, vi } from "vitest";
 import { markdownSyntax } from "./markdown-syntax";
@@ -91,7 +91,7 @@ describe("a fence none closes", () => {
   // Twelve parses of long texts: under the full suite's load they take seconds.
   it(
     "parses thousands of them in about the time text without them takes",
-    { timeout: 30_000 },
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
     () => {
       const fences = "```a\n".repeat(10_000);
       const blocks = `\`\`\`js\n${"let a = 1;\n".repeat(20)}`.repeat(2000);

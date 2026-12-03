@@ -162,7 +162,7 @@ describe("ClipEditor carets", () => {
 
   it("asks where the other carets are once its text unlocks", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     world.handedOver = null;
@@ -173,6 +173,9 @@ describe("ClipEditor carets", () => {
 
     await b.unlock("s3cret");
     await eventually(() => expect(b.text()).toBe("hello"));
+    // Asked once it joins the clip's channel again with the key, after its text shows.
+    await eventually(() => expect(wanted()).toHaveLength(1));
+    await flushPending();
     expect(wanted()).toHaveLength(1);
   });
 
@@ -202,7 +205,7 @@ describe("ClipEditor carets", () => {
 
   it("seals the caret of an encrypted clip", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { a, b } = await openTwoTabs();
     a.focus();
     a.select(2, 2);

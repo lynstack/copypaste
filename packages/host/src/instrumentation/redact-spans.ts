@@ -11,7 +11,8 @@ const URL_ATTRIBUTES = ["http.target", "http.url", "url.full", "url.path", "url.
 
 /**
  * The prefix of the attributes an HTTP instrumentation set to record request headers writes, one
- * per header: a request names its clip (`x-clip-name`), its owner token and unlock cookie there.
+ * per header: a request names its clip there (`x-clip-name`, or a link's token in `x-clip-link`),
+ * with its owner token and unlock cookie.
  */
 const REQUEST_HEADER_PREFIX = "http.request.header.";
 

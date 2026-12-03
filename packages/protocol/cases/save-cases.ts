@@ -1,79 +1,45 @@
-import type { RefusalCode } from "@copypaste/core/refusals";
-import type * as v from "valibot";
-import type { SaveClipRequest } from "../src/api/index.ts";
+import {
+  PASSPHRASE_SLOT,
+  SAVE_CASE,
+  text,
+  turnBurnOn,
+  turnEncryptionOn,
+  type SaveCase,
+} from "./save-case-parts.ts";
+import { SAVE_SLOTS_CASES } from "./save-slots-cases.ts";
 
-/** The clip a save case finds under the name, and whether its requester created it. */
-export type SaveCaseClip = {
-  version: number;
-  owner: boolean;
-  burnAfterRead?: boolean;
-  burnVersion?: number;
-  /** Encrypted under `SAVE_CASE.salt`, a passphrase's key at `SAVE_CASE.kdfIterations`. */
-  encrypted?: boolean;
-  /** Files attached, pending ones included. */
-  files?: number;
-};
+export {
+  LINK_SLOT,
+  PASSPHRASE_SLOT,
+  SAVE_CASE,
+  SLOTS_REQUESTERS,
+  type SaveCase,
+  type SaveCaseClip,
+  type SaveCaseOutcome,
+  type SlotsRequester,
+} from "./save-case-parts.ts";
 
-/** The values a case's body names: the clip's own, and another clip's or key's. */
-export const SAVE_CASE = {
-  createdAt: "2026-01-01T00:00:00.000Z",
-  otherCreatedAt: "2025-12-30T00:00:00.000Z",
-  salt: "c2FsdHNhbHRzYWx0c2FsdA==",
-  newSalt: "bmV3c2FsdG5ld3NhbHRuZQ==",
-  saveId: "33333333-3333-4333-8333-333333333333",
-  keyKind: "passphrase",
-  kdfIterations: 600_000,
-  /** A key check as `sealKeyCheck` makes one: 47 bytes, base64. */
-  keyCheck: "a2V5Y2hlY2trZXljaGVja2tleWNoZWNra2V5Y2hlY2trZXljaGVja2tleWNoZWNr",
-} as const;
-
-/** What the server answers: the save taken, a refusal by its code, or a body it can't take. */
-export type SaveCaseOutcome = "saved" | "invalid" | RefusalCode;
-
-export type SaveCase = {
-  when: string;
-  clip: SaveCaseClip | null;
-  /** As the route reads it, before its checks between fields: some cases send one they refuse. */
-  body: v.InferInput<typeof SaveClipRequest>;
-  outcome: SaveCaseOutcome;
-};
-
-const { createdAt, otherCreatedAt, salt, newSalt, saveId, keyKind, kdfIterations, keyCheck } =
-  SAVE_CASE;
-/** A text save typed on the clip at version 3, under no key. */
-const text = {
-  content: "x",
-  baseVersion: 3,
-  baseCreatedAt: createdAt,
-  mustExist: true,
-  expectSalt: null,
-  saveId,
-} as const;
-const turnBurnOn = {
-  burnAfterRead: true,
-  mustExist: true,
-  baseCreatedAt: createdAt,
-  baseBurnVersion: 0,
-} as const;
-const turnEncryptionOn = {
-  content: "enc",
-  encrypted: true,
-  salt: newSalt,
-  keyCheck,
-  keyKind,
-  kdfIterations,
-  baseVersion: 3,
-  baseCreatedAt: createdAt,
-  mustExist: true,
-} as const;
+const { otherCreatedAt, keyId } = SAVE_CASE;
 const plain = { version: 3, owner: false } as const;
 const creators = { version: 3, owner: true } as const;
+/** The create of an encrypted clip, as a device sends it. */
+const createInSlots = {
+  content: "enc",
+  encrypted: true,
+  keyId,
+  keySlots: [PASSPHRASE_SLOT],
+  keyProof: SAVE_CASE.keyProof,
+  entryKey: SAVE_CASE.entryKey,
+  createOnly: true,
+} satisfies SaveCase["body"];
 
 /**
- * Whole saves (`PUT /api/clip` without an `update`) and what the server answers each, in
- * the order its checks run (`carryOutSave`, `checkUpdate`). The route's tests and the fake server
- * the clip page's tests use both run every case, so the fake can't drift from the route. Appends
- * and the beside-save rule have their own cases (`BESIDE_SAVE_CASES`, the SQL tests).
+ * Saves (`PUT /api/clip`) and what the server returns for each, in the order its checks run
+ * (`carryOutSave`, `checkUpdate`): whole saves, and of an encrypted clip (`SAVE_SLOTS_CASES`) its
+ * creates, whole saves and appends, for each requester. The route's tests and the fake server the
+ * clip page's tests use both run every case, so the fake can't drift from the route. Appends'
+ * versions, keys and logs, and the beside-save rule, have their own cases (`APPEND_CASES`,
+ * `BESIDE_SAVE_CASES`, the SQL tests).
  */
 export const SAVE_CASES: readonly SaveCase[] = [
   { when: "text over the clip's version", clip: plain, body: text, outcome: "saved" },
@@ -92,13 +58,13 @@ export const SAVE_CASES: readonly SaveCase[] = [
   {
     when: "text under a key the clip doesn't have",
     clip: plain,
-    body: { ...text, expectSalt: salt },
+    body: { ...text, expectKeyId: keyId },
     outcome: "encryption",
   },
   {
     when: "text under the clip's key",
-    clip: { ...plain, encrypted: true },
-    body: { ...text, expectSalt: salt },
+    clip: { ...plain, encrypted: true, provesKey: true },
+    body: { ...text, expectKeyId: keyId },
     outcome: "saved",
   },
   {
@@ -130,7 +96,7 @@ export const SAVE_CASES: readonly SaveCase[] = [
     // Who may edit is checked first, so a stranger learns nothing of the version or key.
     when: "a stranger's text on a burn-after-read clip, over an old version and key",
     clip: { ...plain, burnAfterRead: true, version: 4 },
-    body: { ...text, expectSalt: salt },
+    body: { ...text, expectKeyId: keyId },
     outcome: "deniedEdit",
   },
   {
@@ -158,7 +124,7 @@ export const SAVE_CASES: readonly SaveCase[] = [
     outcome: "invalid",
   },
   {
-    // A copy sent again while the first lands would apply twice.
+    // A retry sent while the first copy commits would apply twice.
     when: "burn-after-read changed on a clip that exists at no setting version",
     clip: creators,
     body: { ...turnBurnOn, baseBurnVersion: undefined },
@@ -189,59 +155,36 @@ export const SAVE_CASES: readonly SaveCase[] = [
     outcome: "saved",
   },
   {
-    when: "the creator turning encryption on",
+    // A key changes only with its slots and its files' keys, which a save doesn't carry.
+    when: "the creator turning encryption on by a save",
     clip: creators,
     body: turnEncryptionOn,
-    outcome: "saved",
-  },
-  {
-    when: "a stranger turning encryption on",
-    clip: plain,
-    body: turnEncryptionOn,
-    outcome: "deniedChangeEncryption",
-  },
-  {
-    when: "a stranger turning encryption off",
-    clip: { ...plain, encrypted: true },
-    body: { ...text, expectSalt: salt, content: "plain", encrypted: false },
-    outcome: "deniedChangeEncryption",
-  },
-  {
-    // Encryption only restated is no change: anyone with the link may save so.
-    when: "a stranger's text restating that the clip is plain",
-    clip: plain,
-    body: { ...text, encrypted: false },
-    outcome: "saved",
-  },
-  {
-    when: "a stranger's text restating the clip's key",
-    clip: { ...plain, encrypted: true },
-    body: { ...text, expectSalt: salt, encrypted: true, salt, keyCheck, keyKind, kdfIterations },
-    outcome: "saved",
-  },
-  {
-    when: "a stranger's text naming another way the clip's key is made, under its salt",
-    clip: { ...plain, encrypted: true },
-    body: { ...text, expectSalt: salt, encrypted: true, salt, keyCheck, keyKind: "link" },
-    outcome: "deniedChangeEncryption",
-  },
-  {
-    when: "the creator turning encryption on with a file attached",
-    clip: { ...creators, files: 1 },
-    body: turnEncryptionOn,
-    outcome: "filesBlockEncryption",
-  },
-  {
-    // A new key makes the stored text unreadable unless it is replaced with it.
-    when: "the creator turning encryption on without the text",
-    clip: creators,
-    body: { ...turnEncryptionOn, content: undefined },
     outcome: "invalid",
   },
   {
-    when: "the creator turning encryption on over a version the clip moved past",
-    clip: { ...creators, version: 4 },
-    body: turnEncryptionOn,
-    outcome: "stale",
+    when: "the creator turning encryption off by a save",
+    clip: { ...creators, encrypted: true, provesKey: true },
+    body: { ...text, expectKeyId: keyId, content: "plain", encrypted: false },
+    outcome: "invalid",
+  },
+  {
+    when: "a stranger's text restating that the clip is plain",
+    clip: plain,
+    body: { ...text, encrypted: false },
+    outcome: "invalid",
+  },
+  {
+    // A change of the setting alone, which a stranger may not make, whatever the clip's version.
+    when: "a stranger turning burn-after-read off a burn-after-read clip",
+    clip: { ...plain, burnAfterRead: true, burnVersion: 1 },
+    body: { ...turnBurnOn, burnAfterRead: false },
+    outcome: "deniedChangeBurn",
+  },
+  ...SAVE_SLOTS_CASES,
+  {
+    when: "the create of an encrypted clip under a name already taken",
+    clip: plain,
+    body: createInSlots,
+    outcome: "nameTaken",
   },
 ];

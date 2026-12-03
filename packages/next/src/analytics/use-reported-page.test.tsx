@@ -5,12 +5,12 @@ import { useReportedPage } from "./use-reported-page";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/paste/secret-clip" }));
 
-it("reports a clip page below the base path without its name, query or hash", () => {
+it("reports a path below the base path that may be a typed clip name as not found", () => {
   const { result } = renderHook(() => useReportedPage("/paste"));
-  expect(result.current.path).toBe("/paste/clip");
+  expect(result.current.path).toBe("/paste/not-found");
   const event = { type: "pageview", url: "https://copy.example/paste/secret-clip?x=1#k" } as const;
   expect(result.current.hideClipName(event)).toEqual({
     type: "pageview",
-    url: "https://copy.example/paste/clip",
+    url: "https://copy.example/paste/not-found",
   });
 });

@@ -1,17 +1,17 @@
 # Saving
 
-**The user's text is never lost.** A failed save keeps the words and retries. A clip that expires
+**The user's text is never lost.** A failed save keeps the text and retries. A clip that expires
 or is deleted while open stays readable on screen.
 
 ## Autosave
 
 - Typing saves after a short pause, one request at a time. The first save creates the clip.
 - When the tab is hidden or closed, the pending save is sent at once with `keepalive`, so it
-  survives the page going away. If a save is already on its way, the newest words go beside it
+  survives the page going away. If a save is already in flight, the newest text goes beside it
   (`besideSaveId`, see [Concurrency](concurrency.md#this-tabs-own-saves)).
 - `keepalive` requests in flight stay under the browsers' 64 KiB cap together; a save past it
   goes as a normal request.
-- While words are unsaved, closing the tab asks first.
+- While text is unsaved, closing the tab asks first.
 
 ## Retries
 
@@ -41,11 +41,11 @@ file name holding one as invalid (400, no code). The editor and the home form wr
 or pasted as U+FFFD (`replaceUnstorableText`). The CLI refuses, before it sends anything, input
 holding one or not UTF-8, as a binary file to upload instead (`textFrom`); a file name it reads from
 the command line can't hold one, as Node takes it. The rule holds for encrypted clips too, whose
-text is stored in plain once encryption is turned off.
+text is stored as plaintext once encryption is turned off.
 
 An append is a Yjs update the server stores as it came (sealed, for an encrypted clip), so a NUL
 from another client still reaches the text; Yjs's own encoding replaces half a pair. Before any
-whole save (a fold, deleting stored words, an encryption change), the page and the CLI remove each
+whole save (a fold, deleting stored text, an encryption change), the page and the CLI remove each
 such character from the doc (`removeUnstorable` in `@copypaste/crdt/text-state`), an edit of their
 own every device merges, sent with that save: the page's removal (`SAVE_REMOVED`) schedules no save
 of its own, and a save that fails leaves it to the next: autosave's retry, or `saveIfUnsaved` after
@@ -58,41 +58,47 @@ the page that shows the copy next says so (`ClipInTab.holdNewsFor`, for that cli
 ## Surviving a discarded tab
 
 A phone may discard a background tab without asking. So while the page is hidden, whatever the
-tab would lose (the document with its unsaved words, and words offered to copy) is also kept in
+tab would lose (the document with its unsaved text, and text offered to copy) is also kept in
 the tab's `sessionStorage`, and dropped once the page shows again (`DraftKeeper`).
 
-- On an encrypted clip, it is stored only sealed under the clip's key, never in plain.
-- Words typed while the clip was plain stay in plain, even once another device encrypts it, but
-  not once this tab does.
-- Only this tab can read it. So closing the tab (which asks first while words are unsaved), or a
-  browser that refuses storage, loses the unsaved words.
+- On an encrypted clip, it is stored only sealed under the clip's key, never as plaintext.
+- Text typed while the clip was unencrypted stays plaintext, even once another device encrypts it,
+  but not once this tab does.
+- Only this tab can read it. So closing the tab (which asks first while text is unsaved), or a
+  browser that refuses storage, loses the unsaved text.
+
+A write-only link's page keeps the text typed and not sent the same way (`useUnsentText`), for a
+link that says its clip isn't encrypted: its holder has no key to seal it under, so text meant for
+an encrypted clip stays in the tab's memory alone, and a discarded tab loses it.
 
 The tab's next load merges the kept document into the same clip (by its creation time) and saves
 it. Anywhere else (a clip deleted, burned or made again under the name since, or text that grew
-from another seed) it offers the kept words to copy instead. Words sealed under a key the clip no
-longer uses wait in a banner for that key's passphrase. Those under a secret link's key wait for
-that key: once the link's clip has ended (or was never created), the ended screen offers to copy
+from another seed) it offers the kept text to copy instead. A sealed draft keeps a copy of the
+slots of the key it was sealed under, so a key the clip no longer uses still opens it: through the
+slot the tab's key was opened through, when the clip's new key kept it (offered to copy at once),
+else in a banner asking for that key's passphrase. Those under a key only secret links open wait
+for one: once the link's clip has ended (or was never created), the ended screen offers to copy
 those the link's secret opens; others aren't offered again, as no passphrase opens them.
 
 ## Merging without a shared state
 
 Edits from several devices merge by their CRDT only while their texts grew from the same seed.
 Text saved without its CRDT state (once the state passes 2 MB) starts a new one, and empties the
-undo history. Words other devices had sent the saving device but not saved yet become its own, so
-a device that pastes back the copy it is offered doubles them. Words another device hadn't saved
-yet are merged as text instead, line by line and then word by word (`mergeText`):
+undo history. Text other devices had sent the saving device but not saved yet becomes its own, so
+a device that pastes back the copy it is offered doubles it. Text another device hadn't saved
+yet is merged by a three-way text merge instead, line by line and then word by word (`mergeText`):
 
-- where both devices changed the same part, the newer text's words stay, and the device's own
-  words there are offered to copy;
+- where both devices changed the same part, the newer text stays, and the device's own
+  text there is offered to copy;
 - a merge that can't finish within 200 ms (`MERGE_TIME_LIMIT_MS`) gives up and offers all of the
-  device's unsaved words.
+  device's unsaved text.
 
 ## What a person sees
 
-| Situation                           | What happens                                                 |
-| ----------------------------------- | ------------------------------------------------------------ |
-| Offline, or the server fails        | The status says so; the words stay and are retried           |
-| Words can't merge                   | They are offered to copy                                     |
-| Another device turned on encryption | Unsaved words are offered; the document merges once unlocked |
-| The clip turned burn-after-read     | It shows sealed, and the unsaved words are offered           |
-| The clip expired or was deleted     | Its text stays on screen                                     |
+| Situation                           | What happens                                               |
+| ----------------------------------- | ---------------------------------------------------------- |
+| Offline, or the server fails        | The status says so; the text stays and is retried          |
+| Text can't merge                    | It is offered to copy                                      |
+| Another device turned on encryption | Unsaved text is offered; the document merges once unlocked |
+| The clip turned burn-after-read     | It shows sealed, and the unsaved text is offered           |
+| The clip expired or was deleted     | Its text stays on screen                                   |

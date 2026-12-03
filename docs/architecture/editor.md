@@ -45,12 +45,12 @@ and code blocks are the editor's own.
 
 The editor edits the clip's Yjs text through `y-codemirror.next`.
 
-- A change from another device arrives as the ranges it changed, so the caret stays on the words
+- A change from another device arrives as the ranges it changed, so the caret stays on the text
   around it.
 - Undo (a `Y.UndoManager` per document) undoes only this device's edits, and does nothing while
   the text is read-only.
 - When the document is replaced (a new seed, a lock, a revert), the editor binds to the new one
-  at once, before React renders again, so no keystroke lands in the old one.
+  at once, before React renders again, so no keystroke is applied to the old one.
 - When a page is hidden and shown again (React's `<Activity>`, which Next.js hides pages in), the
   editor is rebuilt from the state it kept, keeping the selection and scroll position, and catches
   up with what changed meanwhile.

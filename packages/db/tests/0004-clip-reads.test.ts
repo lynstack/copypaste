@@ -1,5 +1,16 @@
+import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
-import { db, one, createClip, addFile, setupMigratedDb } from "./test-db.ts";
+import {
+  db,
+  one,
+  createClip,
+  addFile,
+  createClipInSlots,
+  keySlot,
+  keySlotsOf,
+  setupMigratedDb,
+  PROOF_HASH,
+} from "./test-db.ts";
 
 setupMigratedDb();
 
@@ -12,7 +23,7 @@ type Found = {
 } | null;
 
 const find = (slug: string, createdAt: string | null = null, version: number | null = null) =>
-  one<{ found: Found }>("select copypaste.find_and_renew_clip($1, $2, $3) as found", [
+  one<{ found: Found }>("select copypaste.find_and_renew_clip($1, '{}', $2, $3) as found", [
     slug,
     createdAt,
     version,
@@ -96,9 +107,93 @@ describe("find_and_renew_clip", () => {
   });
 });
 
-// A volatile function takes a snapshot of its own: find_and_renew_clip's answer would read two
+describe("clip_key_slots_of", () => {
+  it("reads the clip's slots in the order they were given, each without its clip's id", async () => {
+    // Ids out of order, given in one write and in a later one: the order they came in stands.
+    const [first, second, third] = ["3", "1", "2"].map((n) =>
+      keySlot("link", { slot_id: `00000000-0000-4000-8000-00000000000${n}` }),
+    );
+    const clipId = await createClipInSlots([defined(first), defined(second)]);
+    await db.query(
+      `insert into clip_key_slots
+         (clip_id, key_id, slot_id, kind, salt, kdf_iterations, wrapped_root, sealed_secret)
+       select $1, 'key-1', s.slot_id, s.kind, s.salt, s.kdf_iterations, s.wrapped_root,
+         s.sealed_secret
+       from jsonb_populate_recordset(null::clip_key_slots, $2::jsonb) s`,
+      [clipId, JSON.stringify([third])],
+    );
+    const slots = await keySlotsOf(clipId);
+    expect(slots.map((slot) => slot.slot_id)).toEqual(
+      [first, second, third].map((slot) => defined(slot).slot_id),
+    );
+    expect(slots[0]).toEqual({
+      ...first,
+      key_id: "key-1",
+      created_at: expect.any(String),
+      seq: expect.any(Number),
+    });
+  });
+
+  it("reads none for a clip with none", async () => {
+    expect(await keySlotsOf(await createClip())).toEqual([]);
+  });
+});
+
+describe("clip_files_of", () => {
+  it("reads files in the order they were registered, where they share an instant", async () => {
+    const clipId = await createClip();
+    const first = await addFile(clipId, { uploaded: false });
+    const second = await addFile(clipId, { uploaded: false });
+    // Confirming the first rewrites its row after the second's, as an upload's confirmation does.
+    await db.query(
+      `update clip_files set uploaded = true, expires_at = created_at + interval '1 day',
+         created_at = (select created_at from clip_files where id = $2)
+       where id = $1`,
+      [first.id, second.id],
+    );
+    const { files } = await one<{ files: { id: string }[] }>(
+      "select copypaste.clip_files_of($1) as files",
+      [clipId],
+    );
+    expect(files.map((f) => f.id)).toEqual([first.id, second.id]);
+  });
+});
+
+describe("an encrypted clip", () => {
+  it("is loaded with its slots and its write proof's hash, whole or held", async () => {
+    const slot = keySlot("passphrase");
+    const clipId = await createClipInSlots([slot]);
+    const { slug, created_at, version } = await clipRow(clipId);
+    const keyed = { write_proof_hash: PROOF_HASH, clip_key_slots: [expect.objectContaining(slot)] };
+    expect((await find(slug))?.clip).toMatchObject(keyed);
+    expect((await find(slug, created_at, version))?.clip).toMatchObject(keyed);
+    const { found } = await one<{ found: unknown }>(
+      "select copypaste.find_clip_without_text($1) as found",
+      [slug],
+    );
+    expect(found).toMatchObject(keyed);
+    const { caughtUp } = await one<{ caughtUp: unknown }>(
+      'select copypaste.find_clip_catch_up($1) as "caughtUp"',
+      [clipId],
+    );
+    expect(caughtUp).toMatchObject(keyed);
+  });
+
+  it("is loaded with no slots when plain", async () => {
+    const { slug } = await clipRow(await createClip());
+    expect((await find(slug))?.clip).toMatchObject({ write_proof_hash: null, clip_key_slots: [] });
+  });
+});
+
+// A volatile function takes a snapshot of its own: find_and_renew_clip's result would read two
 // again.
-it.each(["clip_without_text", "clip_files_of", "clip_updates_of"])(
+it.each([
+  "clip_without_text",
+  "clip_files_of",
+  "clip_key_slots_of",
+  "clip_links_of",
+  "clip_updates_of",
+])(
   "%s reads on its caller's snapshot, as find_and_renew_clip's one statement needs",
   async (name) => {
     const { volatility } = await one<{ volatility: string }>(
@@ -148,16 +243,23 @@ describe("find_clip_without_text", () => {
     }
   });
 
-  it("answers every column of the clip but its text and its last save", async () => {
+  it("answers every column of the clip but its text, its last save and its entry private key", async () => {
     const { slug } = await clipRow(await createClip());
     const { rows } = await db.query<{ name: string }>(
       `select column_name as name from information_schema.columns
        where table_schema = 'copypaste' and table_name = 'clips'`,
     );
-    const text = ["content", "crdt_state", "crdt_snapshot", "last_save_id"];
-    const row = rows.map((r) => r.name).filter((name) => !text.includes(name));
+    const unread = ["content", "crdt_state", "crdt_snapshot", "last_save_id", "entry_private_key"];
+    const row = rows.map((r) => r.name).filter((name) => !unread.includes(name));
     const found = await find(slug);
-    const extra = ["last_save_id", "has_crdt_state", "clip_files"];
+    const extra = [
+      "last_save_id",
+      "has_crdt_state",
+      "clip_files",
+      "clip_key_slots",
+      "clip_links",
+      "pending_entries",
+    ];
     expect(Object.keys(found ?? {}).sort()).toEqual([...row, ...extra].sort());
   });
 

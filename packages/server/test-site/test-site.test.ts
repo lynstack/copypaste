@@ -14,7 +14,7 @@ const NEW_CLIP = { content: "hello", createOnly: true };
 const create = (api = device()) =>
   sendUntilAnswered((idempotencyKey) => api.save("my-clip", NEW_CLIP, { idempotencyKey }));
 
-/** A create sent once, as `fetch` answers it. */
+/** A create sent once, as `fetch` returns it. */
 const createOnce = () =>
   fetch(`${SITE_ORIGIN}/api/clip`, {
     method: "PUT",
@@ -69,7 +69,7 @@ describe("setupTestSite", () => {
   it("stores an upload's bytes, and serves them at the link it hands out", async () => {
     const api = device();
     const { clip } = await create(api);
-    const meta = { name: "a.txt", mime: "text/plain", salt: null };
+    const meta = { name: "a.txt", mime: "text/plain", keyId: null, wrappedKey: null };
     const { file } = await api.uploadFile(clip, meta, new Blob(["bytes"]));
     const { url } = await api.fileUrl("my-clip", file.id);
     expect(await (await fetch(url)).text()).toBe("bytes");
@@ -86,7 +86,7 @@ describe("setupTestSite", () => {
       },
     });
     const { clip } = await create(api);
-    const meta = { name: "a.txt", mime: "text/plain", salt: null };
+    const meta = { name: "a.txt", mime: "text/plain", keyId: null, wrappedKey: null };
     await expect(api.uploadFile(clip, meta, new Blob(["x"]))).rejects.toThrow("refused");
     expect(site.stored.size).toBe(0);
   });

@@ -1,7 +1,22 @@
 import { keptWhileUsedRenewBelowMinutes, SITE_LIMIT_BOUNDS } from "@copypaste/core/limits";
-import { KEPT_WHILE_USED_CASES, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import {
+  GET_CASE_REQUESTERS,
+  GET_CASES,
+  KEPT_WHILE_USED_CASES,
+  TEST_SITE_LIMITS,
+} from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
-import { addFile, confirmUpload, createClip, db, one, setupMigratedDb } from "./test-db.ts";
+import { addLink, findByLink, link, removeLink, SEALED_SECRET } from "./link-db.ts";
+import {
+  addFile,
+  confirmUpload,
+  createClip,
+  db,
+  createClipInSlots,
+  one,
+  PROOF_HASH,
+  setupMigratedDb,
+} from "./test-db.ts";
 
 setupMigratedDb();
 
@@ -28,12 +43,20 @@ async function keptClip(left = "1 day") {
   return clipId;
 }
 
-const load = (slug: string, held?: { createdAt: string; version: number }) =>
+/** The hash of a proof of a key no clip here is under. */
+const OTHER = "f".repeat(64);
+
+/** Opens the clip, sending the key proofs `proofHashes` hash (empty: none), as a device does. */
+const load = (
+  slug: string,
+  held?: { createdAt: string; version: number },
+  proofHashes: readonly string[] = [],
+) =>
   db.query(
     held
-      ? "select copypaste.find_and_renew_clip($1, $2, $3)"
-      : "select copypaste.find_and_renew_clip($1)",
-    held ? [slug, held.createdAt, held.version] : [slug],
+      ? "select copypaste.find_and_renew_clip($1, $2, $3, $4)"
+      : "select copypaste.find_and_renew_clip($1, $2)",
+    held ? [slug, proofHashes, held.createdAt, held.version] : [slug, proofHashes],
   );
 
 const slugOf = (clipId: string) =>
@@ -172,11 +195,76 @@ describe("an open (find_and_renew_clip)", () => {
     expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 1 });
   });
 
-  it("renews a burn-after-read clip too: a stranger shown it sealed has opened its link", async () => {
-    const clipId = await keptClip();
-    await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
-    await load((await slugOf(clipId)).slug);
-    expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 1 });
+  // The database knows no owner: what it renews for a load reads the clip and the proof alone.
+  it.each(GET_CASES)(
+    "renews a clip $clip, kept while in use, loaded by $requester: $renews",
+    async (c) => {
+      const clipId = c.clip.startsWith("encrypted") ? await createClipInSlots() : await keptClip();
+      await db.query(
+        `update clips set kept_while_used = true, kept_days = $2, burn_after_read = $3,
+           expires_at = now() + interval '1 day' where id = $1`,
+        [clipId, KEPT_DAYS, c.clip.endsWith("burning")],
+      );
+      const sent = { "the key's": [PROOF_HASH], "another key's": [OTHER], none: [] };
+      await load(
+        (await slugOf(clipId)).slug,
+        undefined,
+        sent[GET_CASE_REQUESTERS[c.requester].proof],
+      );
+      const left = c.renews ? WINDOW : "1 day";
+      expect(await lifeOf(clipId)).toEqual({ left, kept: true, version: 1 });
+    },
+  );
+
+  it.each([
+    { sent: "the key's proof", proofHashes: [PROOF_HASH], after: WINDOW },
+    { sent: "another key's proof beside its own", proofHashes: [OTHER, PROOF_HASH], after: WINDOW },
+    { sent: "no proof", proofHashes: [], after: "1 day" },
+    { sent: "another key's proof", proofHashes: [OTHER], after: "1 day" },
+  ])("renews an encrypted clip for a load sending $sent, to $after", async (c) => {
+    const clipId = await createClipInSlots();
+    await db.query(
+      `update clips set kept_while_used = true, kept_days = $2,
+         expires_at = now() + interval '1 day' where id = $1`,
+      [clipId, KEPT_DAYS],
+    );
+    const { slug, created_at, version } = await slugOf(clipId);
+    await load(slug, undefined, c.proofHashes);
+    expect(await lifeOf(clipId)).toEqual({ left: c.after, kept: true, version: 1 });
+    // Held by the device as it is, the same.
+    await db.query("update clips set expires_at = now() + interval '1 day' where id = $1", [
+      clipId,
+    ]);
+    await load(slug, { createdAt: created_at, version }, c.proofHashes);
+    expect(await lifeOf(clipId)).toEqual({ left: c.after, kept: true, version: 1 });
+  });
+
+  // A link's holder proves no key: its request renews the clip when the server says its link's
+  // kind is one whose requests use the clip (`LINK_RENEWS`), never by the clip's name.
+  it.each([
+    { held: "a link of a kind named", link: "read", renewing: ["read"], off: false, after: WINDOW },
+    {
+      held: "a link of a kind not named",
+      link: "write",
+      renewing: ["read"],
+      off: false,
+      after: "1 day",
+    },
+    { held: "a link turned off", link: "read", renewing: ["read"], off: true, after: "1 day" },
+  ] as const)("renews an encrypted clip for a request holding $held, to $after", async (c) => {
+    const clipId = await createClipInSlots();
+    const sent = link(c.link, SEALED_SECRET);
+    const { link_id } = await addLink(clipId, sent, { keyId: "key-1" });
+    if (c.off) await removeLink(clipId, String(link_id), false, "key-1");
+    // After the link writes, which renew it as every write does.
+    await db.query(
+      `update clips set kept_while_used = true, kept_days = $2,
+         expires_at = now() + interval '1 day' where id = $1`,
+      [clipId, KEPT_DAYS],
+    );
+    const { version } = await slugOf(clipId);
+    await findByLink(sent.token_hash, { renewing: [...c.renewing] });
+    expect(await lifeOf(clipId)).toEqual({ left: c.after, kept: true, version });
   });
 
   it("leaves a fixed expiry as it is", async () => {
@@ -193,9 +281,9 @@ describe("an open (find_and_renew_clip)", () => {
         `select (${sql} -> 'clip' ->> 'kept_while_used')::boolean as kept`,
         params,
       );
-    expect(await kept("copypaste.find_and_renew_clip($1)", [slug])).toEqual({ kept: true });
+    expect(await kept("copypaste.find_and_renew_clip($1, '{}')", [slug])).toEqual({ kept: true });
     expect(
-      await kept("copypaste.find_and_renew_clip($1, $2, $3)", [slug, created_at, version]),
+      await kept("copypaste.find_and_renew_clip($1, '{}', $2, $3)", [slug, created_at, version]),
     ).toEqual({
       kept: true,
     });

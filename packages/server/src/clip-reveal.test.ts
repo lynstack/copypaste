@@ -1,13 +1,21 @@
 import { BURN_FILE_GRACE_MINUTES } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
-import { SAVE_CASE } from "@copypaste/protocol/cases";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
+import { hashSecret } from "./hashed-secret.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, fileRow, expectRefusal } from "./test/clip-fixtures.ts";
+import {
+  callRoute,
+  clipRow,
+  fileRow,
+  expectRefusal,
+  IN_SLOTS,
+  proofHeaders,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
@@ -34,14 +42,14 @@ const fileLink = `https://store.test/${fileRow().storage_path}`;
 
 /**
  * Reveals as the page does, naming the clip it shows unless `headers` name another, under the key
- * it was shown (`expectSalt`, the plain sealed clip's by default).
+ * it was shown (`expectKeyId`, null by default, as `sealed`, a burn-after-read clip, has no key).
  */
-const reveal = (headers: Record<string, string> = {}, expectSalt: string | null = null) =>
+const reveal = (headers: Record<string, string> = {}, expectKeyId: string | null = null) =>
   callRoute(
     revealClip,
     { slug: "my-clip" },
     {
-      body: { expectSalt },
+      body: { expectKeyId },
       headers: { [CLIP_CREATED_AT_HEADER]: sealed.created_at, ...headers },
     },
   );
@@ -64,7 +72,7 @@ describe("POST /api/clip/open", () => {
     // File objects outlive the clip for the download grace period.
     const filesUntil = new Date(now + BURN_FILE_GRACE_MINUTES * 60_000);
     expect(world.burns).toEqual([
-      { clipId: sealed.id, expectSalt: null, deleteAfter: filesUntil, key: null },
+      { clipId: sealed.id, expectKeyId: null, deleteAfter: filesUntil, key: null },
     ]);
     expect(world.current).toBeNull();
     // Queued, not deleted: the reader downloads the files after the clip is gone.
@@ -112,22 +120,23 @@ describe("POST /api/clip/open", () => {
   });
 
   it("burns a clip under the key the reader checked its passphrase against", async () => {
-    world.current = clipRow({ burn_after_read: true, encrypted: true, salt: SAVE_CASE.salt });
-    expect(await (await reveal({}, SAVE_CASE.salt)).json()).toMatchObject({ burned: true });
+    world.current = clipRow({ ...IN_SLOTS, burn_after_read: true });
+    const res = await reveal(proofHeaders(true), SAVE_CASE.keyId);
+    expect(await res.json()).toMatchObject({ burned: true });
     expect(world.current).toBeNull();
   });
 
   it.each([
-    ["a new key", SAVE_CASE.newSalt, SAVE_CASE.salt],
-    ["encryption turned off", null, SAVE_CASE.salt],
-    ["encryption turned on", SAVE_CASE.salt, null],
+    ["a new key", SAVE_CASE.newKeyId, SAVE_CASE.keyId],
+    ["encryption turned off", null, SAVE_CASE.keyId],
+    ["encryption turned on", SAVE_CASE.keyId, null],
   ])(
     "refuses a clip under %s since the reader checked, burning nothing",
-    async (_case, salt, expectSalt) => {
-      const now = clipRow({ burn_after_read: true, encrypted: salt !== null, salt });
-      world.current = now;
-      await expectRefusal(reveal({}, expectSalt), 409, "encryption");
-      expect(world.current).toBe(now);
+    async (_case, keyId, expectKeyId) => {
+      const now = clipRow({ burn_after_read: true, ...(keyId === null ? {} : IN_SLOTS) });
+      world.current = { ...now, key_id: keyId };
+      await expectRefusal(reveal(proofHeaders(true), expectKeyId), 409, "encryption");
+      expect(world.current).toEqual({ ...now, key_id: keyId });
       expect(world.announced).toEqual([]);
     },
   );
@@ -186,6 +195,24 @@ describe("POST /api/clip/open", () => {
     expect(defined(logged.mock.calls[0])[0]).not.toContain("storage is down");
   });
 
+  it("burns an encrypted clip, found locked, for a stranger proving its key, and no other", async () => {
+    world.current = clipRow({ ...IN_SLOTS, burn_after_read: true });
+    const { getClip } = createApiRoutes(deps);
+    const shown = await (await callRoute(getClip, { slug: "my-clip" }, { method: "GET" })).json();
+    expect(shown.clip).toMatchObject({ locked: true, keyId: SAVE_CASE.keyId });
+    await expectRefusal(reveal({}, shown.clip.keyId), 403, "keyRequired");
+    expect(world.burns).toEqual([]);
+    const res = await reveal(proofHeaders(true), shown.clip.keyId);
+    expect(await res.json()).toMatchObject({
+      burned: true,
+      clip: { encrypted: true, keySlots: [PASSPHRASE_SLOT, LINK_SLOT] },
+    });
+    expect(world.current).toBeNull();
+    // Loaded for each request's proof: the GET's and the refused reveal's none renew it.
+    const proofHash = hashSecret(SAVE_CASE.keyProof);
+    expect(world.renewedFor).toEqual([[], [], [proofHash]]);
+  });
+
   describe("sent again under its Idempotency-Key", () => {
     const KEY = "66666666-6666-4666-8666-666666666666";
     const once = () => reveal({ "idempotency-key": KEY });
@@ -193,7 +220,7 @@ describe("POST /api/clip/open", () => {
     it("keeps the key with the burn", async () => {
       await once();
       expect(world.burns).toEqual([
-        { clipId: sealed.id, expectSalt: null, deleteAfter: expect.any(Date), key: KEY },
+        { clipId: sealed.id, expectKeyId: null, deleteAfter: expect.any(Date), key: KEY },
       ]);
     });
 
@@ -254,7 +281,7 @@ describe("POST /api/clip/open", () => {
       world.applied.set(KEY, { clipId: sealed.id, version: null, answer: null });
       expect(await (await once()).json()).toMatchObject({ burned: true });
       expect(world.burns).toEqual([
-        { clipId: sealed.id, expectSalt: null, deleteAfter: expect.any(Date), key: KEY },
+        { clipId: sealed.id, expectKeyId: null, deleteAfter: expect.any(Date), key: KEY },
       ]);
       expect(world.current).toBeNull();
     });

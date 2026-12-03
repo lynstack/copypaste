@@ -202,7 +202,7 @@ describe("sendUntilAnswered", () => {
 });
 
 describe("Outbox", () => {
-  /** A write whose answer the test gives, and how often it was sent. */
+  /** A write whose response the test gives, and how often it was sent. */
   function pendingWrite<T>() {
     let answer: (value: T) => void = () => {};
     let fail: (err: unknown) => void = () => {};
@@ -289,7 +289,7 @@ describe("Outbox", () => {
     expect(outbox.pending).toEqual([entry(true, true, true)]);
     await vi.advanceTimersByTimeAsync(longestResendWait(0));
     expect(first.sent).toHaveLength(2);
-    // Sent again: no longer waiting, though a copy's answer was lost.
+    // Retried: no longer waiting, though an attempt's response was lost.
     expect(outbox.pending).toEqual([entry(true, false, true)]);
     first.answer("A");
     await a;

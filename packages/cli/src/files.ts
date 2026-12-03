@@ -1,20 +1,21 @@
-import { writeFile } from "node:fs/promises";
+import { access, constants, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import type { HeldKey, SealKey } from "@copypaste/client/sealing";
 import { OPAQUE_MIME, splitByFileLimits } from "@copypaste/core/files";
 import type { SiteLimits } from "@copypaste/core/limits";
-import { decryptBytes } from "@copypaste/crypto/cipher";
 import type { ClipFile, ClipPayload } from "@copypaste/protocol/api";
 import { CliError } from "./cli-error.ts";
 import {
   assertMay,
   type Cli,
   cliResending,
+  type ContentKey,
   isSealed,
   keyFor,
   loadClip,
   type OpenedClip,
-  readClip,
   sealedRefusal,
+  wrongKey,
 } from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
 import { printable } from "./terminal.ts";
@@ -47,30 +48,32 @@ export const mimeOf = (name: string) => MIME_OF[path.extname(name).toLowerCase()
 /** A file of a clip as a person knows it: its real name and type, opened when encrypted. */
 export type ShownFile = { file: ClipFile; name: string; mime: string };
 
-/** `file` under its real name, opened under `key`; throws for a name that won't open. */
+/**
+ * `file`'s own key, unwrapped under its clip's `key`; null for a file with no key of its own, and
+ * for one whose key doesn't unwrap under it.
+ */
+const fileKeyOf = (cli: Cli, file: ClipFile, key: SealKey) =>
+  cli.clipKeys.fileKeyOf(key, file).catch(() => null);
+
+/**
+ * `file` under its real name, opened under its own key, unwrapped under its clip's `key`. Throws
+ * for a name that won't open, worded for how the clip's key was opened (`wrongKey`).
+ */
 export async function shownFile(
   cli: Cli,
   file: ClipFile,
-  key: CryptoKey | null,
+  key: ContentKey | null,
 ): Promise<ShownFile> {
   if (!key) return { file, name: file.name, mime: file.mime };
-  const meta = await cli.sealing.openFileMeta(key, file.name);
-  if (!meta) throw new CliError("passphrase", "Wrong passphrase.");
+  const fileKey = await fileKeyOf(cli, file, key);
+  const meta = fileKey && (await cli.sealing.openFileMeta(fileKey, file.name));
+  if (!meta) throw wrongKey(key.opener.kind);
   return { file, ...meta };
 }
 
 /** `clip`'s files under their real names (`shownFile`); throws for a name that won't open. */
-export const shownFiles = (cli: Cli, clip: ClipPayload, key: CryptoKey | null) =>
+export const shownFiles = (cli: Cli, clip: Pick<ClipPayload, "files">, key: ContentKey | null) =>
   Promise.all(clip.files.map((file) => shownFile(cli, file, key)));
-
-/**
- * `clip`'s key, checked: a wrong passphrase shows on the text, which every clip has, before any
- * file is touched.
- */
-async function checkedKey(cli: Cli, clip: ClipPayload, key: CryptoKey | null) {
-  await readClip(cli, clip, key);
-  return key;
-}
 
 /**
  * The files of the clip `slug` names, by their real names. Refuses a burn-after-read clip sealed
@@ -80,7 +83,7 @@ export async function listFiles(cli: Cli, slug: string): Promise<ShownFile[]> {
   const clip = await loadClip(cli, slug);
   if (!clip) throw new CliError("notFound", REFUSAL_WORDS.notFound);
   if (isSealed(clip)) throw sealedRefusal();
-  return shownFiles(cli, clip, await checkedKey(cli, clip, await keyFor(cli, clip)));
+  return shownFiles(cli, clip, await keyFor(cli, clip));
 }
 
 /**
@@ -111,7 +114,8 @@ function assertAdmitted(
 }
 
 /**
- * Attaches the files at `paths` to the clip `slug` names, sealed under its key when encrypted;
+ * Attaches the files at `paths` to the clip `slug` names, when encrypted each sealed under a key
+ * of its own, wrapped under the clip's key;
  * makes an empty clip under `newClip` first when there is none, or attaches to the one another
  * device made meanwhile. Reads every file before sending any, so one missing, empty, too large or
  * past the clip's room stops the whole upload. Calls `onAttached` with each name as it is
@@ -141,15 +145,12 @@ export async function uploadFiles(
   if (clip && !found && !made) assertMay("attachFiles", clip);
   if (!clip || isSealed(clip)) throw new CliError("notFound", REFUSAL_WORDS.notFound);
   assertAdmitted(files, clip.files.length, limits);
-  const key = await checkedKey(cli, clip, made ? made.key : await keyFor(cli, clip));
+  const key = made ? made.key : await keyFor(cli, clip);
   const ref = { slug, createdAt: clip.createdAt };
   for (const { name, bytes } of files) {
-    const sealed = await cli.sealing.sealFile(
-      key,
-      clip.salt,
-      { name, mime: mimeOf(name) },
-      new Blob([bytes]),
-    );
+    const fileKey = key && (await cli.clipKeys.newFileKey(key));
+    const meta = { name, mime: mimeOf(name) };
+    const sealed = await cli.sealing.sealFile(fileKey, meta, new Blob([bytes]));
     await cli.api.uploadFile(ref, sealed.meta, sealed.body, { resending: cliResending(cli.io) });
     cli.io.stderr(`Attached ${printable(name)}\n`);
     onAttached(name);
@@ -197,15 +198,33 @@ async function writeInto(folder: string, name: string, bytes: Uint8Array, whenTa
 }
 
 /**
+ * Makes `folder`, and the folders above it, when missing; throws unless it is then a folder this
+ * process may write into. Called before anything is saved, and before a reveal, which leaves no
+ * second try at saving what it returned.
+ */
+export async function makeSaveFolder(folder: string): Promise<void> {
+  // `mkdir` fails on a path that is, or lies under, a file.
+  const writable = await mkdir(folder, { recursive: true })
+    .then(() => access(folder, constants.W_OK))
+    .then(
+      () => true,
+      () => false,
+    );
+  if (!writable) {
+    throw new CliError("usage", `${printable(folder)} isn't a folder this can save into.`);
+  }
+}
+
+/**
  * Downloads `shown`, a file of the clip `slug` names (by the link it came with, else one asked
- * for), opens it under `key`, and writes it into `folder` as `whenTaken` says, said on stderr.
- * Returns the path written.
+ * for), opens it under its own key, unwrapped under its clip's `key`, and writes it into `folder`
+ * as `whenTaken` says, said on stderr. Returns the path written.
  */
 export async function saveFile(
   cli: Cli,
   slug: string,
   { file, name }: ShownFile,
-  key: CryptoKey | null,
+  key: HeldKey | null,
   folder: string,
   whenTaken: WhenTaken,
 ): Promise<string> {
@@ -214,16 +233,17 @@ export async function saveFile(
   if (!res.ok)
     throw new CliError("failed", `Couldn't download ${printable(name)} (error ${res.status}).`);
   const stored = new Uint8Array(await res.arrayBuffer());
-  const bytes = key ? new Uint8Array(await decryptBytes(key, stored)) : stored;
+  const fileKey = key && (await cli.clipKeys.fileKeyOf(key, file));
+  const bytes = fileKey ? new Uint8Array(await cli.sealing.openFileBytes(fileKey, stored)) : stored;
   const to = await writeInto(folder, safeName(name), bytes, whenTaken);
   cli.io.stderr(`Saved ${printable(to)}\n`);
   return to;
 }
 
 /**
- * Saves the files of `opened`, a clip still there to fetch again, into `folder`, opened under its
- * key: only those `names` names when given. Never writes over a file there unless `overwrite`.
- * Returns the paths written.
+ * Saves the files of `opened`, a clip still there to fetch again, into `folder`, made when missing
+ * (`makeSaveFolder`), opened under its key: only those `names` names when given. Never writes over
+ * a file there unless `overwrite`. Returns the paths written.
  */
 export async function downloadFiles(
   cli: Cli,
@@ -231,14 +251,14 @@ export async function downloadFiles(
   names: readonly string[],
   { folder, overwrite }: { folder: string; overwrite: boolean },
 ): Promise<string[]> {
-  const { clip } = opened;
-  const key = await checkedKey(cli, clip, opened.key);
+  const { clip, key } = opened;
   const files = await shownFiles(cli, clip, key);
   const missing = names.filter((name) => !files.some((shown) => shown.name === name));
   if (missing.length > 0)
     throw new CliError("notFound", `No file named ${missing.join(", ")} in this clip.`);
   const chosen = names.length === 0 ? files : files.filter((shown) => names.includes(shown.name));
   if (chosen.length === 0) throw new CliError("notFound", "This clip has no files.");
+  await makeSaveFolder(folder);
   const saved: string[] = [];
   for (const shown of chosen) {
     const whenTaken = overwrite ? "overwrite" : "refuse";

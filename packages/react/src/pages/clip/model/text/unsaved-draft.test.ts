@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { LINK_SLOT, PASSPHRASE_SLOT } from "@copypaste/protocol/cases";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clipStorageKey } from "#/shared/lib";
 import {
@@ -18,7 +19,7 @@ const doc = {
   base: "typed over",
 };
 const sealed: Draft = {
-  lock: { kind: "passphrase", salt: "saltsaltsaltsalt", kdfIterations: 600_000 },
+  lock: { keyId: "keyidkeyidkeyid0", slots: [PASSPHRASE_SLOT] },
   sealed: "c2Vh",
 };
 
@@ -131,28 +132,33 @@ describe("unsaved drafts", () => {
       }),
     );
     expect(takeDrafts("a")).toEqual([]);
-    keptEarlier([{ lock: null, item: { words: 1 } }, { lock: { salt: 1 } }]);
+    keptEarlier([{ lock: null, item: { words: 1 } }, { lock: { keyId: 1 } }]);
     expect(takeDrafts("a")).toEqual([]);
   });
 
-  it("takes a draft sealed under a link's key back, which names no secret", () => {
-    const underLink = { lock: { kind: "link", salt: "saltsaltsaltsalt" }, sealed: "c2Vh" } as const;
+  it("takes a draft sealed under a key opened by a link back, which names no secret", () => {
+    const underLink = {
+      lock: {
+        keyId: "keyidkeyidkeyid0",
+        slots: [{ ...LINK_SLOT, slotId: PASSPHRASE_SLOT.slotId }],
+      },
+      sealed: "c2Vh",
+    };
     keptEarlier([underLink]);
     expect(takeDrafts("a")).toEqual([underLink]);
   });
 
   it.each([
-    ["no kind", { salt: "saltsaltsaltsalt", kdfIterations: 600_000 }],
-    ["a kind no key has", { kind: "pin", salt: "saltsaltsaltsalt" }],
+    ["no slots", { keyId: "keyidkeyidkeyid0" }],
+    ["a slot of a kind no key has", { keyId: "k", slots: [{ ...PASSPHRASE_SLOT, kind: "pin" }] }],
+    // One no clip is derived with would only make the passphrase look wrong, or run long.
+    [
+      "a count no clip is derived with",
+      { keyId: "k", slots: [{ ...PASSPHRASE_SLOT, kdfIterations: 1 }] },
+    ],
+    ["no key id", { slots: [PASSPHRASE_SLOT] }],
   ])("ignores a sealed draft whose key's lock names %s", (_case, lock) => {
     keptEarlier([{ ...sealed, lock }]);
-    expect(takeDrafts("a")).toEqual([]);
-  });
-
-  it("ignores a sealed draft naming a key count no clip is derived with", () => {
-    keptEarlier([
-      { ...sealed, lock: { kind: "passphrase", salt: "saltsaltsaltsalt", kdfIterations: 1 } },
-    ]);
     expect(takeDrafts("a")).toEqual([]);
   });
 

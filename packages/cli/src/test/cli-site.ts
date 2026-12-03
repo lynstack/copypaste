@@ -1,11 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { sendUntilAnswered } from "@copypaste/client/outbox";
-import { createSealing } from "@copypaste/client/sealing";
-import { KDF_ITERATIONS } from "@copypaste/core/limits";
-import * as cipher from "@copypaste/crypto/cipher";
-import { importLinkKey } from "@copypaste/crypto/link-key";
-import type { SaveClipRequest } from "@copypaste/protocol/api";
+import { type HeldKey, linkedKeyOf } from "@copypaste/client/sealing";
+import { SENDING_LINK_KINDS, type LinkKind } from "@copypaste/core/access";
+import type { HeldLink } from "@copypaste/core/clip-link";
+import type { RekeyClipRequest, SaveClipRequest } from "@copypaste/protocol/api";
 import {
-  deviceApi,
   ELSEWHERE_ORIGIN,
   memoryOwnerTokens,
   SITE_ORIGIN,
@@ -13,7 +12,8 @@ import {
 } from "@copypaste/server/test-site";
 import { vi } from "vitest";
 import type { CliIo } from "../cli-io.ts";
-import { type Cli, keyFor, limitsOnce, readClip } from "../clips.ts";
+import { type Cli, holdKey, keyFor, loadClip, readClip } from "../clips.ts";
+import { cliOn } from "../connect.ts";
 import { PASSPHRASE_ENV } from "../passphrase.ts";
 import { createClip, type NewClip } from "../writes.ts";
 import { ioDouble } from "./io-double.ts";
@@ -38,16 +38,14 @@ export const PLAIN: NewClip = {
  * The CLI on the test site (`setupTestSite`, which each test file sets up): the device under test
  * by default, whose requests the site records, or another (`elsewhere`). Its owner tokens are
  * `ownerTokens`, in memory, its own unless a test hands the same to several runs; its cipher is
- * whatever the test file's mock of it makes.
+ * whatever the test file's mock of it makes. It holds no clip's key until it opens or makes one.
  */
 export function cliOnSite(
   io: CliIo = ioDouble().io,
   origin = SITE_ORIGIN,
   ownerTokens = memoryOwnerTokens(),
 ): Cli {
-  const api = deviceApi(origin, ownerTokens);
-  const sealing = createSealing({ ...cipher, importLinkKey });
-  return { api, sealing, io, limits: limitsOnce(api), linkSecret: null };
+  return cliOn({ url: (path) => `${origin}${path}`, ownerTokens }, io);
 }
 
 /** The CLI on another device, which made what the device under test meets. */
@@ -71,14 +69,21 @@ export async function seedClip(
   return { by, clip: await wholeClip(by), key: made.key };
 }
 
-/** The clip `SLUG` as `by` loads it, whole: `by` made it, or it isn't sealed. */
+/**
+ * The clip `SLUG` as `by` loads it (`loadClip`), whole: `by` made it, or it isn't sealed, its key
+ * opened under the passphrase its io holds or the secret its link carries when it holds none.
+ */
 export async function wholeClip(by: Cli) {
-  const { clip } = await by.api.get(SLUG);
+  const clip = await loadClip(by, SLUG);
+  if (!clip) throw new Error("The name holds no clip");
   if ("sealed" in clip) throw new Error("The clip is sealed to this device");
   return clip;
 }
 
-/** The text of the clip `SLUG` as `by` reads it now, under the passphrase its io holds. */
+/**
+ * The text of the clip `SLUG` as `by` reads it now, under the passphrase its io holds or the
+ * secret its link carries.
+ */
 export async function textOn(by: Cli) {
   const clip = await wholeClip(by);
   return (await readClip(by, clip, await keyFor(by, clip))).text;
@@ -92,28 +97,78 @@ export async function deleteAs(by: Cli) {
   );
 }
 
+const emptyDoc = { text: "", state: new Uint8Array(), snapshot: new Uint8Array(), createdAt: null };
+
 /**
- * Re-keys the clip `SLUG` to `passphrase` under a new salt, as `by`, its creator, turns
- * encryption on again: its text read under `by`'s passphrase, sealed under the new key.
+ * Re-keys the clip `SLUG` to a new key in one slot, `passphrase`'s, as `by`, its creator, gives it
+ * a new passphrase on the page (`POST /api/clip/key`): its text read under `by`'s passphrase,
+ * sealed under the new key, and each file's own key wrapped again under it. `by` holds the new key
+ * (`holdKey`), which it returns.
  */
-export async function rekeyAs(by: Cli, passphrase: string) {
+export async function rekeyAs(by: Cli, passphrase: string): Promise<HeldKey> {
   const clip = await wholeClip(by);
-  const text = await textOn(by);
-  const salt = cipher.newSalt();
-  const key = await cipher.deriveKey(passphrase, salt, KDF_ITERATIONS);
-  const body = {
-    content: await cipher.encryptText(key, text),
-    encrypted: true,
-    salt,
-    keyCheck: await by.sealing.sealKeyCheck(key),
-    keyKind: "passphrase",
-    kdfIterations: KDF_ITERATIONS,
+  const from = await keyFor(by, clip);
+  const { text } = await readClip(by, clip, from);
+  const clipKey = await by.clipKeys.newClipKey();
+  const { slot, opener } = await by.clipKeys.newPassphraseSlot(SLUG, clipKey, passphrase);
+  const to: HeldKey = { ...clipKey, opener, slots: [slot] };
+  const live = clip.files.filter((file) => file.wrappedKey !== null);
+  const rewrapped = (under: HeldKey) =>
+    Promise.all(
+      live.map(async (file) => [file.id, await by.clipKeys.rewrapFileKey(under, to, file)]),
+    );
+  const fileKeys = from ? Object.fromEntries(await rewrapped(from)) : {};
+  const body: RekeyClipRequest = {
     baseVersion: clip.version,
-    baseCreatedAt: clip.createdAt,
-    mustExist: true,
-  } satisfies SaveClipRequest;
-  await sendUntilAnswered((idempotencyKey) => by.api.save(SLUG, body, { idempotencyKey }));
-  return { salt, key };
+    expectKeyId: clip.keyId,
+    expectSlotIds: clip.keySlots.map((s) => s.slotId),
+    key: {
+      keyId: to.keyId,
+      keyProof: to.proof,
+      keySlots: [slot],
+      fileKeys,
+      entryKey: await by.clipKeys.newEntryKey(to),
+    },
+    content: (await by.sealing.sealText(to, { ...emptyDoc, text })).content,
+    saveId: randomUUID(),
+    // The CLI gives no links, so the clips its tests rekey hold none to replace.
+    links: [],
+  };
+  const ref = { slug: SLUG, createdAt: clip.createdAt };
+  await sendUntilAnswered((idempotencyKey) => by.api.rekey(ref, body, { idempotencyKey }));
+  return holdKey(by, SLUG, to);
+}
+
+/**
+ * Gives the clip `SLUG` a link of `kind`, as `by`, its creator, does from the page's panel
+ * (`POST /api/clip/links`), made under the key `by` opens it with (its passphrase or its link's
+ * secret) when encrypted; returns its id and what its link carries.
+ */
+export async function giveLinkAs(by: Cli, kind: LinkKind): Promise<{ linkId: string } & HeldLink> {
+  const clip = await wholeClip(by);
+  const held = await keyFor(by, clip);
+  // As the page gives one: a link its holder sends by, with the entry public key proved its own.
+  const entryPublicKey =
+    held !== null && SENDING_LINK_KINDS.includes(kind)
+      ? await by.entryKeys.ownPublicKey(held, (await by.api.entries(SLUG)).entryKey)
+      : null;
+  const { link, ...carried } = await by.linkKeys.newLink(
+    kind,
+    linkedKeyOf(held, clip, entryPublicKey),
+  );
+  const { linkId } = await sendUntilAnswered((idempotencyKey) =>
+    by.api.addLink(clip, { ...link, replaces: null }, { idempotencyKey }),
+  );
+  return { linkId, ...carried };
+}
+
+/** `giveLinkAs`, of a read-only link. */
+export const giveReadLinkAs = (by: Cli) => giveLinkAs(by, "read");
+
+/** Turns the clip `SLUG`'s link `linkId` off, as `by`, its creator (`DELETE /api/clip/links`). */
+export async function turnOffLinkAs(by: Cli, linkId: string) {
+  const { createdAt } = await wholeClip(by);
+  await by.api.removeLink({ slug: SLUG, createdAt }, linkId);
 }
 
 /** Turns burn-after-read on for the clip `SLUG`, as `by`, its creator. */
@@ -130,15 +185,18 @@ export async function burnAfterReadAs(by: Cli) {
 
 /**
  * Attaches a file named `name` holding `text` to the clip `SLUG`, as `by` (another device by
- * default) sends one: its name and bytes as given, under the key `salt` names. Lets a test give
- * a file a name the CLI would never send, as another client may.
+ * default) sends one: its name and bytes as given, unencrypted. Under the key `keyId` names, which
+ * `by` must hold, the file's own key is wrapped under another clip key, which no slot of the clip
+ * opens. Lets a test give a file a name the CLI would never send, as another client may.
  */
 export async function attachAs(
   name: string,
-  { by = elsewhere(), text = "x", salt = null as string | null } = {},
+  { by = elsewhere(), text = "x", keyId = null as string | null } = {},
 ) {
   const { createdAt } = await wholeClip(by);
-  const meta = { name, mime: "text/plain", salt };
+  const wrappedKey =
+    keyId === null ? null : (await by.clipKeys.newFileKey(await by.clipKeys.newClipKey())).wrapped;
+  const meta = { name, mime: "text/plain", keyId, wrappedKey };
   return by.api.uploadFile({ slug: SLUG, createdAt }, meta, new Blob([text]));
 }
 
@@ -150,8 +208,8 @@ export const fakeTimers = () =>
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 
 /**
- * Moves the fake clock on by `ms`, then waits until what the timers it ran sent was answered
- * (`settled`, the test site's), and the CLI took the answers.
+ * Moves the fake clock on by `ms`, then waits until each request the timers it ran sent got its
+ * response (`settled`, the test site's), and the CLI handled the responses.
  */
 export const advanceSettled = (settled: () => Promise<void>) => async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);

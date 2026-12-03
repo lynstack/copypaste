@@ -14,7 +14,7 @@ const API_FAILURE_WORDS: Record<ApiFailure, (err: ApiError) => Message> = {
     return status >= 500 ? (m) => m.api.serverError : (m) => m.api.failed(status);
   },
   unreadable: () => (m) => m.api.unreadable,
-  // Storage answers 403 to an expired link or to a file whose size changed after it was picked.
+  // Storage responds 403 to an expired link or to a file whose size changed after it was picked.
   storage: ({ status }) =>
     status === 403 ? (m) => m.api.uploadLinkExpired : (m) => m.api.storageRefused(status),
 };

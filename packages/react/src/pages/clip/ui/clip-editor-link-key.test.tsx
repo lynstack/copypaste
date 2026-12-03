@@ -9,6 +9,7 @@ import {
   setupClipEditorTests,
   setupUser,
   type Tab,
+  openPanelRows,
 } from "../test/clip-editor-tabs";
 import { linkClip } from "../test/fake-crypto";
 import { LINK_SECRET, storedClip, world } from "../test/fake-world";
@@ -25,12 +26,15 @@ const body = () => within(document.body);
 const sealedLinkClip = () => ({ ...linkClip(), burnAfterRead: true, isOwner: false });
 
 describe("ClipEditor on a clip under a secret link's key", () => {
-  it("opens it with the key its link carries, asking no passphrase and keeping no key", async () => {
+  it("opens it with the key its link carries, asking no passphrase and keeping no key unasked", async () => {
     world.clip = linkClip();
     const a = openTab("my-clip", LINK_SECRET);
     await eventually(() => expect(a.text()).toBe("hello"));
     expect(body().queryByLabelText("Passphrase")).toBeNull();
-    expect(body().queryByRole("switch", { name: REMEMBER })).toBeNull();
+    // The link's slot key may be kept on this device, as a passphrase's may.
+    openPanelRows("Devices");
+    expect(body().getByRole<HTMLInputElement>("switch", { name: REMEMBER }).checked).toBe(false);
+    expect(world.storedKeys.size).toBe(0);
   });
 
   it.each([
@@ -81,9 +85,8 @@ describe("ClipEditor on a clip under a secret link's key", () => {
     const a = openTab("my-clip", LINK_SECRET);
     const reveal = await eventually(() => body().getByRole("button", { name: /reveal/i }));
     // Its creator encrypted it again, under a new secret link.
-    world.clipLinkSecret = OTHER_SECRET;
     world.clip = {
-      ...linkClip(OTHER_SECRET, "salt2salt2salt22"),
+      ...linkClip(OTHER_SECRET, "keyid2keyid2key2"),
       burnAfterRead: true,
       isOwner: false,
     };
@@ -91,7 +94,7 @@ describe("ClipEditor on a clip under a secret link's key", () => {
 
     await a.findText(MESSAGES.en.clip.sealed.keyChanged);
     await a.findText(LINK_KEY.wrong.title);
-    expect(world.clip?.salt).toBe("salt2salt2salt22");
+    expect(world.clip?.keyId).toBe("keyid2keyid2key2");
     expect(a.queryText(/passphrase/i)).toBeNull();
     expect(body().queryByLabelText("Passphrase")).toBeNull();
     expect(body().queryByRole("button", { name: /reveal/i })).toBeNull();
@@ -153,12 +156,12 @@ describe("ClipEditor turning a secret link on", () => {
     await eventually(() => expect(window.location.hash).toMatch(LINKED));
     const secret = secretInAddressBar();
     const clip = storedClip();
-    expect(clip).toMatchObject({ encrypted: true, keyKind: "link", kdfIterations: null });
-    // Sealed under the key the secret makes for the clip's salt, which alone opens it.
-    expect(clip.content).toBe(linkClip(secret, clip.salt ?? "").content);
-    expect(JSON.stringify(world.bodies)).not.toContain(secret);
+    expect(clip.encrypted).toBe(true);
+    // Opened by the link's slot alone, its text sealed under the clip's new key.
+    expect(clip.keySlots.map((slot) => slot.kind)).toEqual(["link"]);
+    expect(clip.content).toMatch(/^enc#\d+:hello$/);
+    expect(JSON.stringify([world.bodies, world.rekeys])).not.toContain(secret);
     expect(await copiedLink(a)).toBe(`http://localhost:3000/clip#my-clip.k1${secret}`);
-    expect(within(document.body).queryByRole("switch", { name: REMEMBER })).toBeNull();
   });
 
   it("makes a clip not created yet under the link's key", async () => {
@@ -169,11 +172,8 @@ describe("ClipEditor turning a secret link on", () => {
     await a.turnOnSecretLink();
     await eventually(() => expect(window.location.hash).toMatch(LINKED));
     a.type("first words");
-    await eventually(() => expect(world.clip?.keyKind).toBe("link"));
-    const clip = storedClip();
-    expect(clip.content).toBe(
-      `${linkClip(secretInAddressBar(), clip.salt ?? "").content.split(":")[0]}:first words`,
-    );
+    await eventually(() => expect(world.clip?.keySlots.map((slot) => slot.kind)).toEqual(["link"]));
+    expect(storedClip().content).toMatch(/^enc#\d+:first words$/);
   });
 
   it("creates a clip not made yet under the link's key, empty, for a file", async () => {
@@ -184,11 +184,11 @@ describe("ClipEditor turning a secret link on", () => {
     await a.turnOnSecretLink();
     await eventually(() => expect(window.location.hash).toMatch(LINKED));
     a.paste(new File(["x"], "notes.txt", { type: "text/plain" }));
-    await eventually(() => expect(world.clip?.keyKind).toBe("link"));
+    await eventually(() => expect(world.clip?.keySlots.map((slot) => slot.kind)).toEqual(["link"]));
     expect(world.bodies.at(0)).toMatchObject({
       createOnly: true,
       encrypted: true,
-      keyKind: "link",
+      keySlots: [expect.objectContaining({ kind: "link" })],
     });
   });
 
@@ -204,11 +204,9 @@ describe("ClipEditor turning a secret link on", () => {
     const b = openTab("my-clip", secret);
     await b.findText(/not saved yet/i);
     b.type("first words");
-    await eventually(() => expect(world.clip?.keyKind).toBe("link"));
-    const clip = storedClip();
-    expect(clip.content).toBe(
-      linkClip(secret, clip.salt ?? "").content.replace("hello", "first words"),
-    );
+    await eventually(() => expect(world.clip?.keySlots.map((slot) => slot.kind)).toEqual(["link"]));
+    // Under the key the tab made with the link's secret: what the other page encrypted.
+    expect(storedClip().content).toMatch(/^enc#\d+:first words$/);
   });
 
   it("gives another page of the tab the full link, as the tab holds the secret", async () => {
@@ -244,7 +242,7 @@ describe("ClipEditor turning a secret link on", () => {
     await eventually(() => expect(window.location.hash).toMatch(LINKED));
     await a.turnEncryptionOff();
     await eventually(() => expect(window.location.hash).toBe("#my-clip"));
-    expect(storedClip()).toMatchObject({ encrypted: false, keyKind: null, content: "hello" });
+    expect(storedClip()).toMatchObject({ encrypted: false, keySlots: [], content: "hello" });
   });
 
   it("leaves another clip's link in the address bar alone", async () => {
@@ -266,8 +264,12 @@ describe("ClipEditor turning a secret link on", () => {
     fireEvent.click(within(document.body).getByRole("button", { name: "Save as a new clip" }));
     await eventually(() => expect(world.saves).toBe(1));
     const copy = world.slugs.at(-1) ?? "";
-    expect(world.bodies.at(-1)).toMatchObject({ encrypted: true, keyKind: "link" });
-    expect(world.bodies.at(-1)).not.toHaveProperty("kdfIterations");
+    // A key of its own, opened by the same link's secret.
+    expect(world.bodies.at(-1)).toMatchObject({
+      encrypted: true,
+      keySlots: [expect.objectContaining({ kind: "link" })],
+    });
+    expect(world.bodies.at(-1)?.keyId).not.toBe(linkClip().keyId);
     expect(window.location.hash).toBe(`#${copy}.k1${LINK_SECRET}`);
   });
 });

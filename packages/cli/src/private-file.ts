@@ -10,7 +10,7 @@ import path from "node:path";
 export const hashedName = (...parts: string[]) =>
   createHash("sha256").update(parts.join("\n")).digest("hex");
 
-/** Removes `file`, if it is there; answers nothing either way. */
+/** Removes `file`, if it is there; throws nothing either way. */
 export function removeQuietly(file: string): void {
   try {
     unlinkSync(file);

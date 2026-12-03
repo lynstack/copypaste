@@ -1,9 +1,12 @@
 "use client";
 
 import { useMessages } from "#/shared/i18n";
-import { Switch } from "#/shared/ui";
+import { buttonVariants, HelpIcon, Popover, Switch } from "#/shared/ui";
 
-/** Whether this device keeps the clip's key, with what that allows written under it. */
+/**
+ * Whether this device keeps the clip's key, with what that allows written under it, and the rest
+ * of what it means behind a "?" that opens on a click or a tap, as touch screens have no hover.
+ */
 export function RememberKeyToggle({
   on,
   onChange,
@@ -13,12 +16,24 @@ export function RememberKeyToggle({
 }) {
   const t = useMessages().clip.remember;
   return (
-    <Switch
-      checked={on}
-      onCheckedChange={onChange}
-      label={t.label}
-      description={t.hint}
-      className="pointer-coarse:min-h-11"
-    />
+    <div className="flex items-start gap-1">
+      <Switch
+        checked={on}
+        onCheckedChange={onChange}
+        label={t.label}
+        description={t.hint}
+        className="flex-1 pointer-coarse:min-h-11"
+      />
+      <Popover
+        label={t.label}
+        trigger={<HelpIcon />}
+        triggerLabel={t.more}
+        triggerClassName={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+        align="end"
+        className="w-64"
+      >
+        <p className="p-1.5">{t.details}</p>
+      </Popover>
+    </div>
   );
 }

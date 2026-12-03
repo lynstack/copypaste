@@ -12,10 +12,44 @@ export {
   type SealedAppend,
   SEAL_LIMITS,
   type SealCaps,
+  type SealKey,
   sealLimitsOf,
   type SealLimits,
   type Sealing,
   type TextToSeal,
 } from "./sealing.ts";
-export type { NewClipInputs, NewClipRequest } from "./new-clip.ts";
-export { clipKeyOf, keyFieldsOf, type KeyLock, keyLockOf } from "./key-lock.ts";
+export {
+  type ClipKeyLock,
+  clipKeyLockOf,
+  type HeldKey,
+  type KeyedClipInputs,
+  keyedClipRequester,
+  lockOfHeld,
+  type NewClipInputs,
+  type NewKeyedClip,
+} from "./new-keyed-clip.ts";
+export {
+  createEntryKeys,
+  EntryKeyUnknown,
+  type EntryCipher,
+  type EntryKeys,
+  type EntryOpener,
+} from "./entry-keys.ts";
+export {
+  createLinkKeys,
+  linkedKeyOf,
+  type GivenLink,
+  type LinkedKey,
+  type LinkKeyCipher,
+  type LinkKeys,
+} from "./link-keys.ts";
+export {
+  type ClipKey,
+  type ClipKeys,
+  createClipKeys,
+  type FileKey,
+  type KeyCipher,
+  type MadeSlot,
+  type OpenedKey,
+  type SlotOpener,
+} from "./clip-key.ts";

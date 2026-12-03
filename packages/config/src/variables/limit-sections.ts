@@ -62,6 +62,13 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           ],
         },
         {
+          name: "CLIP_MAX_LINKS_PER_KIND",
+          comment: [
+            "The read-only links one clip holds, and as many write-only links: 1 to 8 [1]. A clip",
+            "holding more since the setting was lowered keeps them, and gives no new one past it.",
+          ],
+        },
+        {
           name: "DATABASE_SIZE_LIMIT_MB",
           comment: [
             "The database's size limit in MB (1,000,000 bytes, as hosts count): the daily cleanup logs a",

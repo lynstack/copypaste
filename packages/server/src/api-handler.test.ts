@@ -8,7 +8,7 @@ import { testDeps } from "./test/test-deps.ts";
 
 type ApiRoutes = ReturnType<typeof createApiRoutes>;
 
-/** Routes answering with their own name and the params they were given. */
+/** Routes responding with their own name and the params they were given. */
 const routes = new Proxy({} as ApiRoutes, {
   get: (_, name) => async (_req: Request, ctx?: { params: Promise<Record<string, string>> }) =>
     Response.json({ name, params: (await ctx?.params) ?? null }),
@@ -33,6 +33,18 @@ describe("the API's handler", () => {
     ["DELETE", "/api/clip/files/f1", "removeFile", { fileId: "f1" }],
     ["POST", "/api/clip/open", "revealClip", {}],
     ["POST", "/api/clip/realtime", "grantRealtimeAccess", {}],
+    ["POST", "/api/clip/key-slots", "addKeySlot", {}],
+    ["POST", "/api/clip/key", "rekeyClip", {}],
+    ["GET", "/api/clip/links", "listClipLinks", {}],
+    ["POST", "/api/clip/links", "addClipLink", {}],
+    ["DELETE", "/api/clip/links/l1", "removeClipLink", { linkId: "l1" }],
+    ["GET", "/api/clip/by-link", "getClipByLink", {}],
+    ["POST", "/api/clip/by-link/realtime", "grantRealtimeByLink", {}],
+    ["GET", "/api/clip/by-link/files/f1", "getFileUrlByLink", { fileId: "f1" }],
+    ["GET", "/api/clip/by-link/inbox", "getInboxByLink", {}],
+    ["POST", "/api/clip/by-link/entries", "sendEntryByLink", {}],
+    ["GET", "/api/clip/entries", "listClipEntries", {}],
+    ["DELETE", "/api/clip/entries", "dropClipEntries", {}],
     ["GET", "/api/settings", "getSiteSettings", {}],
     ["GET", "/api/cron/cleanup", "runCleanup", {}],
     ["GET", "/api/health", "checkHealth", {}],

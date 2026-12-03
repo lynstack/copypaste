@@ -35,10 +35,10 @@ function heldBy(sent: SentDoc | SentUpdate): Held {
 
 /**
  * What the server holds of the clip's text as far as this device knows, and that text, to revert
- * to. This device's own changes count as stored only once `proven` by the server's own word.
+ * to. This device's own changes count as stored only once `proven` by what the server itself sent.
  */
 export class ServerRecord {
-  // From what the server itself sent or answered this device: a load, its saves, stored updates.
+  // From what the server itself sent this device: a load, its saves' responses, stored updates.
   private proven: Held = nothingHeld();
   // `proven`, and what other devices say they saved, which is only their claim.
   private known: Held = nothingHeld();
@@ -48,7 +48,7 @@ export class ServerRecord {
    * state this device never got the bytes of.
    */
   private savedAt = 0;
-  // What a doc kept by an earlier load held, its words this device's until a save holds them.
+  // What a doc kept by an earlier load held, its text this device's until a save holds it.
   private restored: Held | null = null;
   private at = 0;
   private clip: string | null = null;
@@ -72,7 +72,7 @@ export class ServerRecord {
   }
 
   /**
-   * The server holds `sent` at `at`; an answer older than a version recorded since changes
+   * The server holds `sent` at `at`; a response older than a version recorded since changes
    * nothing.
    */
   markSaved(sent: SentDoc, at: ClipVersion) {
@@ -85,7 +85,7 @@ export class ServerRecord {
 
   /**
    * The server appended `sent` at `at`, after `missed`, the stored updates others saved since the
-   * version it was sent over: it holds all of them on top of what it held. An answer older than a
+   * version it was sent over: it holds all of them on top of what it held. A response older than a
    * version recorded since changes nothing. Each missed update counts no further than `held`, the
    * doc's state vector once they were merged (`storedHolds`).
    */
@@ -162,10 +162,10 @@ export class ServerRecord {
   /**
    * A save refused as behind brought what the server holds at `at`: its stored state, as
    * `snapshot`, and the stored updates on top of it, which `doc` merged, each counted no further
-   * than `held` (`storedHolds`). The snapshot is its writer's word, so it counts no change this
-   * tab's words came from (`doc`'s own client, and a restored earlier load's): those go out again
+   * than `held` (`storedHolds`). The snapshot is its writer's claim, so it counts no change this
+   * tab's text came from (`doc`'s own client, and a restored earlier load's): those go out
    * with the next save. Call it only once `doc` holds all of the snapshot. Returns false,
-   * recording nothing, for another clip; true, recording nothing, for an answer older than a
+   * recording nothing, for another clip; true, recording nothing, for a response older than a
    * version recorded since.
    */
   recordCaughtUp(
@@ -185,7 +185,7 @@ export class ServerRecord {
     return true;
   }
 
-  /** The clients this tab's own words came from: its doc's, and a restored earlier load's. */
+  /** The clients this tab's own text came from: its doc's, and a restored earlier load's. */
   private ownClients(doc: Y.Doc): number[] {
     return [doc.clientID, ...(this.restored ? this.restored.vector.keys() : [])];
   }
@@ -222,16 +222,16 @@ export class ServerRecord {
     this.restored = heldIn(kept);
   }
 
-  /** The doc that held a restored one was replaced: its words went with it. */
+  /** The doc that held a restored one was replaced: its text went with it. */
   forgetRestored() {
     this.restored = null;
   }
 
   /**
-   * Whether `doc` deletes words the server is `known` to hold. Words typed and deleted since
-   * aren't among them: an update leaves their content out. This device's own deletes,
-   * `ownDeletes`, count as stored only once `proven`: another device's snapshot saying so would
-   * leave the words readable in the update that holds them.
+   * Whether `doc` deletes text the server is `known` to hold. Text typed and deleted since
+   * isn't among it: an update leaves its content out. This device's own deletes, `ownDeletes`,
+   * count as stored only once `proven`: another device's snapshot saying so would leave the text
+   * readable in the update that holds it.
    */
   deletesStoredWords(doc: Y.Doc, ownDeletes: DeleteSet) {
     const { known, proven } = this;
@@ -242,8 +242,8 @@ export class ServerRecord {
   }
 
   /**
-   * Whether `doc` deletes anything the server isn't `known` to have deleted, words it isn't known
-   * to hold (a save still on its way carries them) included; this device's own deletes,
+   * Whether `doc` deletes anything the server isn't `known` to have deleted, text it isn't known
+   * to hold (a save still in flight carries it) included; this device's own deletes,
    * `ownDeletes`, only once `proven`.
    */
   deletesBeyondKnown(doc: Y.Doc, ownDeletes: DeleteSet) {

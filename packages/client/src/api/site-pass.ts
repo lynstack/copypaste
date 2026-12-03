@@ -1,4 +1,5 @@
 import type { RefusalCode } from "@copypaste/core/refusals";
+import { SITE_PASS_HEADER } from "@copypaste/protocol/api";
 import type { Sent } from "./api-sender.ts";
 
 /** The refusal of a call whose pass the site doesn't take. */
@@ -13,8 +14,8 @@ export type SitePass = {
   held(): string | null;
   /**
    * A new pass, once the site refused the one held (`siteLocked`): gets the password, trades it
-   * with `unlock` and keeps what it answers. `unlock` throws an ApiError `sitePasswordWrong` for a
-   * wrong one, and answers null for a site with no password. Null leaves the refusal standing.
+   * with `unlock` and keeps what it returns. `unlock` throws an ApiError `sitePasswordWrong` for a
+   * wrong one, and returns null for a site with no password. Null leaves the refusal standing.
    */
   renew(unlock: (password: string) => Promise<string | null>): Promise<string | null>;
 };
@@ -23,7 +24,7 @@ export type SitePass = {
  * Sends each call through a site's lock: `attempt` with the pass held, then once more when the
  * site refuses it (`siteLocked`) with the pass another call got meanwhile, else one `renew` gets,
  * one renewal at a time however many calls are refused together. Without a new pass, the
- * refusal is the answer.
+ * refusal is the response.
  */
 export function passingSiteLock(
   sitePass: SitePass,
@@ -43,4 +44,12 @@ export function passingSiteLock(
     const pass = held !== null && held !== sentWith ? held : await renewed();
     return pass === null ? first : attempt(pass);
   };
+}
+
+/** `init` carrying a locked site's `pass`, when there is one. */
+export function withPass(init: RequestInit, pass: string | null): RequestInit {
+  if (pass === null) return init;
+  const headers = new Headers(init.headers);
+  headers.set(SITE_PASS_HEADER, pass);
+  return { ...init, headers };
 }

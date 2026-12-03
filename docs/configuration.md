@@ -74,6 +74,7 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `CLIP_KEPT_WHILE_USED_DAYS` | 7                                | 1–365                            |
 | `CLIP_FILE_LIFETIME_DAYS`   | 2                                | 1–365                            |
 | `LIVE_SYNC_MAX_DEVICES`     | 10                               | 1–100                            |
+| `CLIP_MAX_LINKS_PER_KIND`   | 1                                | 1–8                              |
 | `DATABASE_SIZE_LIMIT_MB`    | 500                              | 1 or more; a warning logs at 80% |
 | `FILE_STORAGE_LIMIT_MB`     | 8000                             | 1 or more                        |
 
@@ -86,6 +87,9 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
   lasts longer or is kept while in use, so no file is stored for good. It keeps the number of
   days it was given.
 - Devices past `LIVE_SYNC_MAX_DEVICES` still open and save the clip; they just don't sync live.
+- `CLIP_MAX_LINKS_PER_KIND` is how many read-only links a clip's creator may give at once, and as
+  many write-only links. A clip holding more since the setting was lowered keeps them working and
+  gives no new one until it holds fewer.
 - `DATABASE_SIZE_LIMIT_MB` only sets when the cleanup warns. 500 is Supabase Free's limit.
 - `FILE_STORAGE_LIMIT_MB` caps what the store holds of every clip's files, so it bounds the store's
   bill. It counts each file kept, and each object the cleanup hasn't deleted yet: an upload, by the

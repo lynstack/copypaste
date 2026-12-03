@@ -29,7 +29,7 @@ async function clipEndingSoon(expiresAt: string) {
 type Clip = Awaited<ReturnType<typeof clipEndingSoon>>;
 
 /**
- * Each write to a clip that exists, and what it answers when it lands on a live clip, or once the
+ * Each write to a clip that exists, and what it returns when applied to a live clip, or once the
  * clip expired (`lock_live_clip`). Waiting on another write's lock is `pnpm test:db`'s.
  */
 const WRITES: Record<
@@ -55,11 +55,11 @@ const WRITES: Record<
   "a deletion (delete_clip_as_authorized)": {
     write: async ({ clipId }) =>
       (
-        await one<{ r: string }>(
-          "select copypaste.delete_clip_as_authorized($1, false, now()) as r",
+        await one<{ r: { status: string } }>(
+          "select copypaste.delete_clip_as_authorized($1, false, null, now()) as r",
           [clipId],
         )
-      ).r,
+      ).r.status,
     landed: "ok",
     gone: "gone",
   },
@@ -91,7 +91,7 @@ const WRITES: Record<
     write: async ({ clipId, pending, copyPath }) =>
       (
         await one<{ r: { status: string } }>(
-          `select copypaste.confirm_clip_file_as_authorized($1, false, $2, $3, 10, ${FILE_DAYS})
+          `select copypaste.confirm_clip_file_as_authorized($1, false, null, $2, $3, 10, ${FILE_DAYS})
              as r`,
           [clipId, pending, copyPath],
         )
@@ -103,7 +103,7 @@ const WRITES: Record<
     write: async ({ clipId, pending }) =>
       (
         await one<{ r: string }>(
-          "select copypaste.remove_pending_clip_file_as_authorized($1, false, $2) as r",
+          "select copypaste.remove_pending_clip_file_as_authorized($1, false, null, $2) as r",
           [clipId, pending],
         )
       ).r,
@@ -114,7 +114,7 @@ const WRITES: Record<
     write: async ({ clipId, shown }) =>
       (
         await one<{ r: { status: string } }>(
-          "select copypaste.remove_clip_file_as_authorized($1, false, $2) as r",
+          "select copypaste.remove_clip_file_as_authorized($1, false, null, $2) as r",
           [clipId, shown],
         )
       ).r.status,

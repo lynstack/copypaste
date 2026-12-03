@@ -16,8 +16,8 @@
 - **The app** (a generated host, on `@copypaste/next`, `@copypaste/host` and `@copypaste/server`;
   `apps/host-next` is the reference one) serves the pages and the API. It is the only thing that
   reads or writes the database.
-- **The database** holds clips, their files' records, and the requests already answered. Every
-  write goes through a SQL function.
+- **The database** holds clips, their files' records, and the keyed writes already carried out
+  (`Idempotency-Key`). Every write goes through a SQL function.
 - **The object store** holds attached files. The browser uploads and downloads through short
   links the server signs.
 - **The realtime server** relays live changes between the devices on a clip: Supabase Realtime,
@@ -75,7 +75,7 @@ already holds it still gets a cheap `304 Not Modified`. A write renews it too.
 - Every word a person sees comes from a catalog per language in
   `packages/react/src/shared/i18n/messages`. A language missing an entry fails to compile. The
   switch changes words in place, without a reload that would lose an encrypted clip's key.
-- The API answers in English, for developers, with a `code` for every refusal a person can meet.
+- The API responds in English, for developers, with a `code` for every refusal a person can meet.
   The page shows its own words for each code (`REFUSALS` in `@copypaste/core`). Two kinds of
   words stay as they come: device names, which are the user's own, and a refusal without a code
   the page knows, shown in the API's English.

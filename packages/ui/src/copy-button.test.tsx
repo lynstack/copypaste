@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CopyButton } from "./copy-button.tsx";
@@ -37,6 +37,29 @@ describe("CopyButton", () => {
     );
     await user.click(screen.getByRole("button", { name: "Copy link" }));
     await screen.findByRole("button", { name: "Couldn't copy" });
+  });
+
+  it.each([
+    ["copied", 1500, () => Promise.resolve(), "Copied"],
+    ["refused", 4000, () => Promise.reject(new Error("denied")), "Couldn't copy"],
+  ])("shows it %s for %i ms, then its label again", async (_case, ms, writes, said) => {
+    vi.useFakeTimers();
+    // jsdom has no clipboard; user-event lends one only to the tests that set it up.
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn(writes) } });
+    render(
+      <CopyButton
+        label="Copy link"
+        value="x"
+        copiedLabel="Copied"
+        failedLabel="Couldn't copy"
+        icon={null}
+      />,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy link" })));
+    act(() => vi.advanceTimersByTime(ms - 1));
+    screen.getByRole("button", { name: said });
+    act(() => vi.advanceTimersByTime(1));
+    screen.getByRole("button", { name: "Copy link" });
   });
 
   it("keeps its name and result for screen readers when the label shows only from sm", async () => {

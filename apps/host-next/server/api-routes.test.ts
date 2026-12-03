@@ -22,7 +22,7 @@ it("serves the API's handler from one catch-all, and the version, live sync and 
   const files = readdirSync(APP_API, { recursive: true, encoding: "utf8" }).filter((file) =>
     file.endsWith("route.ts"),
   );
-  // A path the API's handler answers reaches the catch-all; any other the rewrites send on
+  // A path the API's handler serves reaches the catch-all; any other the rewrites send on
   // (`API_PATHS`) is a route of its own, which Next.js prerenders.
   const underApi = (route: string) => route.slice("/api/".length);
   const handled: readonly string[] = Object.keys(ROUTE_TABLE);

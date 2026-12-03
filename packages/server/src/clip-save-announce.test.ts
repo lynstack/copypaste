@@ -1,8 +1,9 @@
 import type * as DbModule from "@copypaste/db/queries";
+import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
+import { clipRow, IN_SLOTS, proofHeaders, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 
@@ -35,7 +36,9 @@ describe("announcing changes to the clip's live devices", () => {
   it("announces a save on the channel of the clip it saved, not the name's", async () => {
     world.current = clipRow({ id: "first" });
     await putClip({ content: "x", ...TO_CLIP_ROW });
-    expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: { id: "first", burn: false } }]);
+    expect(world.announcedTo).toEqual([
+      { slug: "my-clip", clip: { id: "first", burn: false, encrypted: false } },
+    ]);
   });
 
   it("always announces a change to burn or encryption, on the channel its devices are on", async () => {
@@ -49,7 +52,31 @@ describe("announcing changes to the clip's live devices", () => {
     });
     expect(world.announced).toEqual([changed]);
     // The clip's channel before the change: the one a token granted on the normal clip admits.
-    expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: { id: "first", burn: false } }]);
+    expect(world.announcedTo).toEqual([
+      { slug: "my-clip", clip: { id: "first", burn: false, encrypted: false } },
+    ]);
+  });
+
+  // A read link turned off moves the clip's channels: its holder must hear nothing appended after.
+  it("announces an append on the channels of the clip it committed to, its read links moved", async () => {
+    const READ_LINK = "66666666-6666-4666-8666-000000000001";
+    const link = { link_id: READ_LINK, kind: "read" as const, secret: "s", key_id: null };
+    world.current = clipRow({ id: "first", clip_links: [link] });
+    // Turned off between the route's read and the append, which isn't conditional on it.
+    world.beforeWrite = () => {
+      world.current = clipRow({ id: "first", clip_links: [] });
+    };
+    await putClip({
+      update: "dXBk",
+      baseVersion: 1,
+      baseCreatedAt: "2026-01-01T00:00:00.000Z",
+      mustExist: true,
+      expectKeyId: null,
+    });
+    expect(world.announced).toMatchObject([{ event: "saved", payload: { update: "dXBk" } }]);
+    expect(world.announcedTo).toEqual([
+      { slug: "my-clip", clip: { id: "first", burn: false, encrypted: false } },
+    ]);
   });
 
   it("announces every text save, never with the text", async () => {
@@ -82,13 +109,37 @@ describe("announcing changes to the clip's live devices", () => {
     ]);
   });
 
+  it("passes the snapshot of an encrypted clip on, as every device on its channel has the key", async () => {
+    world.current = clipRow(IN_SLOTS);
+    const save = {
+      content: "c2VhbGVk",
+      state: "c3RhdGU=",
+      snapshot: "AQID",
+      baseVersion: 1,
+      expectKeyId: SAVE_CASE.keyId,
+      ...TO_CLIP_ROW,
+    };
+    expect((await putClip(save, { headers: proofHeaders(true) })).status).toBe(200);
+    expect(world.announced).toEqual([
+      {
+        event: "saved",
+        payload: {
+          version: 2,
+          createdAt: world.current.created_at,
+          encrypted: true,
+          snapshot: "AQID",
+        },
+      },
+    ]);
+  });
+
   it("announces nothing for a save of neither text nor a setting", async () => {
-    expect((await putClip({ ...TO_CLIP_ROW, expectSalt: null })).status).toBe(200);
+    expect((await putClip({ ...TO_CLIP_ROW, expectKeyId: null })).status).toBe(200);
     expect(world.announced).toEqual([]);
   });
 
   it("announces nothing for a refused save", async () => {
-    await putClip({ ...TO_CLIP_ROW, content: "x", expectSalt: "AAAAAAAAAAAAAAAAAAAAAA==" });
+    await putClip({ ...TO_CLIP_ROW, content: "x", expectKeyId: "AAAAAAAAAAAAAAAAAAAAAA==" });
     expect(world.announced).toEqual([]);
   });
 });

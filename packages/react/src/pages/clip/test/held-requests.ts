@@ -6,10 +6,10 @@ import { world } from "./fake-world";
 // Requests the ClipEditor tests hold on their way, to act while they have not arrived.
 
 /**
- * Lets `release` go, and everything it sets off that is due now (the fake server's answers, on
- * 0 ms timers, and what the page does with them) land inside act: left to land after it, the
- * page would render outside act, where an effect's focus on a hidden page nests act (user-event's
- * focus patch) inside React's own work.
+ * Lets `release` go, and runs everything it sets off that is due now (the fake server's
+ * responses, on 0 ms timers, and what the page does with them) inside act: left to run after it,
+ * the page would render outside act, where an effect's focus on a hidden page nests act
+ * (user-event's focus patch) inside React's own work.
  */
 const releaseInAct = (release: () => void) =>
   act(async () => {
@@ -19,7 +19,7 @@ const releaseInAct = (release: () => void) =>
 
 /**
  * Holds the next append until the returned function sends it on, or fails it with `fail`
- * then, without sending it, and lets what it sets off land (`releaseInAct`).
+ * then, without sending it, and lets what it sets off run (`releaseInAct`).
  */
 export function holdNextAppend(fail?: ApiError) {
   const send = api.append.bind(api);
@@ -40,7 +40,7 @@ type Gate = {
 
 /**
  * Holds what waits on `gate` until the returned function lets it through, and what it sets off
- * land (`releaseInAct`). The gate is unset then, unless another was set in its place.
+ * run (`releaseInAct`). The gate is unset then, unless another was set in its place.
  */
 export function holdAt(gate: Gate) {
   let open!: () => void;
@@ -55,7 +55,7 @@ export function holdAt(gate: Gate) {
 
 /**
  * Holds what `kind` names by `marker` (a save, `slow`, or decrypting, `decryptHold`) until the
- * returned function lets it through, and what it sets off land (`releaseInAct`).
+ * returned function lets it through, and what it sets off run (`releaseInAct`).
  */
 export function holdMarked(kind: "slow" | "decryptHold", marker: string) {
   let release!: () => void;
@@ -64,7 +64,7 @@ export function holdMarked(kind: "slow" | "decryptHold", marker: string) {
 }
 
 /**
- * Holds every upload until `release` sends them on, and lets what they set off land
+ * Holds every upload until `release` sends them on, and lets what they set off run
  * (`releaseInAct`); `uploads` counts the uploads started.
  */
 export function holdUploads() {

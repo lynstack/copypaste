@@ -22,7 +22,7 @@ export interface ServerLogInputs {
   /** A route threw something other than an `HttpError`. */
   api_error: Failure & { request: RequestContext };
   /**
-   * A route answered a server's failure it named (an `HttpError` of 500 or more, such as 503
+   * A route responded with a server failure it named (an `HttpError` of 500 or more, such as 503
    * `busy`); refusals under 500 are the API working, and go unlogged.
    */
   request_failed: {
@@ -66,7 +66,7 @@ const requestAttributes = ({ method, route, id }: RequestContext): LogAttributes
 });
 
 /**
- * A failure while answering `request`: the fixed `message`, never the error's own, the error's
+ * A failure while handling `request`: the fixed `message`, never the error's own, the error's
  * `exceptionAttributes`, and the request's route and ID.
  */
 export const requestFailure = (

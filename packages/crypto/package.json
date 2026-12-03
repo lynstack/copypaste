@@ -16,6 +16,8 @@
   "exports": {
     "./base64": "./src/base64.ts",
     "./cipher": "./src/passphrase-cipher.ts",
+    "./clip-keys": "./src/clip-keys.ts",
+    "./entry-keys": "./src/entry-keys.ts",
     "./link-key": "./src/link-key.ts"
   },
   "scripts": {

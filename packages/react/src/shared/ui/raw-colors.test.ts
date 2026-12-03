@@ -20,7 +20,7 @@ const ALLOWED: AllowedRawColor[] = [
   },
   {
     file: "src/pages/clip/ui/panel/share-menu.tsx",
-    line: /^\s*className="size-52 rounded-lg bg-white p-2"$/,
+    line: /^  base: "shrink-0 rounded-lg bg-white",$/,
     why: "the QR code's white quiet zone, which scanners need in both themes",
   },
 ];

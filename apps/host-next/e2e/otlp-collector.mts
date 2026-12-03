@@ -1,5 +1,5 @@
 // A stand-in for an OpenTelemetry collector, for the traces' end-to-end test: it keeps every OTLP
-// export's path and body as it came, and answers GET /received with them all, each in base64.
+// export's path and body as it came, and responds to GET /received with them all, each in base64.
 import { createServer } from "node:http";
 
 const received: { path: string; body: Buffer }[] = [];

@@ -1,4 +1,4 @@
-// Writes sent again, the same, until the server answers them for good.
+// Writes retried unchanged until the server responds to them for good.
 export {
   longestResendWait,
   Outbox,

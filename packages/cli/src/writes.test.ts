@@ -1,5 +1,6 @@
 import { longestResendWait } from "@copypaste/client/outbox";
 import { createSealing, SEAL_LIMITS } from "@copypaste/client/sealing";
+import { KDF_ITERATIONS } from "@copypaste/core/limits";
 import { API_PATHS } from "@copypaste/core/paths";
 import {
   applyStored,
@@ -10,9 +11,10 @@ import {
   textOf,
 } from "@copypaste/crdt/text-state";
 import * as cipher from "@copypaste/crypto/cipher";
-import { importLinkKey } from "@copypaste/crypto/link-key";
+import type * as ClipKeys from "@copypaste/crypto/clip-keys";
+import { passphraseSlotKeys } from "@copypaste/crypto/clip-keys";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { setupTestSite } from "@copypaste/server/test-site";
+import { memoryOwnerTokens, setupTestSite, SITE_ORIGIN } from "@copypaste/server/test-site";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { NO_ANSWER_TRYING_AGAIN, REFUSAL_WORDS } from "./failure-words.ts";
@@ -46,10 +48,11 @@ import {
 
 const MAX_CONTENT_BYTES = TEST_SITE_LIMITS.maxTextBytes;
 
-vi.mock("@copypaste/crypto/cipher", async (importOriginal) => ({
-  ...(await importOriginal<typeof cipher>()),
-  deriveKey: (await import("./test/fast-keys.ts")).fastDeriveKey,
-}));
+vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
+  const real = await importOriginal<typeof ClipKeys>();
+  const { fastSlotKeys } = await import("./test/fast-keys.ts");
+  return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
+});
 
 const { site, onNext, failNext, refusal, sent, settled, stored } = setupTestSite();
 
@@ -79,8 +82,6 @@ describe("putText", () => {
     expect(bodies().at(-1)).toEqual({
       content: "hello",
       encrypted: false,
-      salt: null,
-      keyCheck: null,
       burnAfterRead: true,
       ttlMinutes: 120,
       createOnly: true,
@@ -139,7 +140,7 @@ describe("putText", () => {
     const body = bodies().at(-1);
     expect(body).toMatchObject({
       content: "new words",
-      expectSalt: null,
+      expectKeyId: null,
       baseVersion: before.version,
       baseCreatedAt: before.createdAt,
       mustExist: true,
@@ -150,23 +151,34 @@ describe("putText", () => {
     expect(await textOn(cli)).toBe("new words");
   });
 
+  // [case, what happens meanwhile, the requests the put sends]
   it.each([
-    ["another device saved", (by: ReturnType<typeof elsewhere>) => putText(by, SLUG, "x", PLAIN)],
-    ["its creator re-keyed it", (by: ReturnType<typeof elsewhere>) => rekeyAs(by, PASSPHRASE)],
-    ["another device deleted it", deleteAs],
+    [
+      "another device saved",
+      (by: ReturnType<typeof elsewhere>) => putText(by, SLUG, "x", PLAIN),
+      [GET, PUT, GET, PUT],
+    ],
+    [
+      // Read again locked under a key it holds none of: loaded once more, proving the key.
+      "its creator re-keyed it",
+      (by: ReturnType<typeof elsewhere>) => rekeyAs(by, PASSPHRASE),
+      [GET, PUT, GET, GET, PUT],
+    ],
+    ["another device deleted it", deleteAs, [GET, PUT, GET, PUT]],
     [
       "another device deleted it and made it again",
       async (by: ReturnType<typeof elsewhere>) => {
         await deleteAs(by);
         await seedClip("again", { by });
       },
+      [GET, PUT, GET, PUT],
     ],
-  ])("reads the clip again and saves again when %s meanwhile", async (_, race) => {
+  ])("reads the clip again and saves again when %s meanwhile", async (_, race, sent) => {
     const { by } = await seedClip("old");
     const cli = cliOnSite(passphraseIo());
     onNext("PUT", CLIP_ROUTE, () => race(by));
     await putText(cli, SLUG, "new", PLAIN);
-    expect(sentToClip()).toEqual([GET, PUT, GET, PUT]);
+    expect(sentToClip()).toEqual(sent);
     expect(await textOn(cliOnSite(passphraseIo()))).toBe("new");
   });
 
@@ -230,26 +242,33 @@ describe("putText", () => {
     expect(await textOn(cli)).toBe("new");
   });
 
-  it("makes an encrypted clip whose text only its key opens", async () => {
+  it("makes an encrypted clip in one slot, its passphrase's, which alone opens its text", async () => {
     const cli = cliOnSite(passphraseIo());
+    vi.mocked(passphraseSlotKeys).mockClear();
     await putText(cli, SLUG, "secret", { ...PLAIN, encrypt: true });
     const body = bodies().at(-1);
     expect(body).toMatchObject({
       encrypted: true,
-      salt: expect.any(String),
-      keyCheck: expect.any(String),
+      keyId: expect.any(String),
+      keyProof: expect.any(String),
+      keySlots: [{ kind: "passphrase", kdfIterations: KDF_ITERATIONS }],
     });
+    // The slot's key, derived at the count the slot names.
+    expect(vi.mocked(passphraseSlotKeys).mock.calls).toEqual([
+      [PASSPHRASE, expect.any(String), KDF_ITERATIONS],
+    ]);
+    expect(cli.heldKeys.get(SLUG)?.proof).toEqual(expect.any(String));
     expect((await stored(SLUG))?.content).not.toContain("secret");
     expect(await textOn(cli)).toBe("secret");
     const wrong = cliOnSite(ioDouble({ env: { [PASSPHRASE_ENV]: "wrong" } }).io);
     await expect(textOn(wrong)).rejects.toMatchObject({ kind: "passphrase" });
   });
 
-  it("saves under an encrypted clip's key, naming its salt", async () => {
+  it("saves under an encrypted clip's key, naming its key id", async () => {
     const { clip } = await seedClip("old", { by: elsewhere(PASSPHRASE), encrypt: true });
     const cli = cliOnSite(passphraseIo());
     await putText(cli, SLUG, "new secret", PLAIN);
-    expect(bodies().at(-1)).toMatchObject({ expectSalt: clip.salt });
+    expect(bodies().at(-1)).toMatchObject({ expectKeyId: clip.keyId });
     expect(await textOn(cli)).toBe("new secret");
   });
 });
@@ -266,7 +285,7 @@ describe("appendText", () => {
     expect(body).toMatchObject({
       update: expect.any(String),
       snapshot: expect.any(String),
-      expectSalt: null,
+      expectKeyId: null,
       baseVersion: before.version,
       mustExist: true,
     });
@@ -321,6 +340,21 @@ describe("appendText", () => {
       "again+new",
     ],
   ];
+
+  it.each([
+    ["put", putText, "new", "new"],
+    ["append", appendText, "+new", "old+new"],
+  ])(
+    "%ss again under the new key, the proof of its old one refused, once its creator re-keyed it",
+    async (_, write, words, text) => {
+      const { by } = await seedClip("old", { by: elsewhere(PASSPHRASE), encrypt: true });
+      onNext("PUT", CLIP_ROUTE, () => rekeyAs(by, PASSPHRASE));
+      await write(cliOnSite(passphraseIo()), SLUG, words, PLAIN);
+      // Each load finds it locked under a key it holds none of, and loads it again proving it.
+      expect(sentToClip()).toEqual([GET, GET, PUT, GET, GET, PUT]);
+      expect(await textOn(cliOnSite(passphraseIo()))).toBe(text);
+    },
+  );
 
   it.each(RACES)(
     "adds the words afresh, once, when %s before its append landed",
@@ -400,7 +434,7 @@ describe("appendText", () => {
     vi.spyOn(Math, "random").mockReturnValue(1); // each wait its longest
     const saveOver = (n: number) => () => putText(by, SLUG, `old${"!".repeat(n)}`, PLAIN);
     for (let n = 1; n < MAX_WRITE_ATTEMPTS; n++) onNext("PUT", CLIP_ROUTE, saveOver(n));
-    failNext("PUT", CLIP_ROUTE, "answerLost"); // the last try lands
+    failNext("PUT", CLIP_ROUTE, "answerLost"); // the last try commits
     onNext("PUT", CLIP_ROUTE, saveOver(MAX_WRITE_ATTEMPTS)); // and its copy is behind
     const { io, written } = ioDouble();
     const appending = appendText(cliOnSite(io), SLUG, "+new", PLAIN);
@@ -471,10 +505,7 @@ describe("appendText", () => {
   it("saves the whole text, appending nothing, past what an update may hold", async () => {
     await seedClip("first");
     const cli = cliOnSite();
-    const sealing = createSealing(
-      { ...cipher, importLinkKey },
-      { ...SEAL_LIMITS, maxUpdateBytes: 1 },
-    );
+    const sealing = createSealing(cipher, { ...SEAL_LIMITS, maxUpdateBytes: 1 });
     await appendText({ ...cli, sealing }, SLUG, "!", PLAIN);
     expect(sentToClip()).toEqual([GET, PUT]);
     expect(bodies().at(-1)).toHaveProperty("content", "first!");
@@ -496,11 +527,11 @@ describe("appendText", () => {
     expect(await textOn(by)).toBe("a".repeat(MAX_CONTENT_BYTES));
   });
 
-  it("appends under an encrypted clip's key, naming its salt", async () => {
+  it("appends under an encrypted clip's key, naming its key id", async () => {
     const { clip } = await seedClip("a", { by: elsewhere(PASSPHRASE), encrypt: true });
     const cli = cliOnSite(passphraseIo());
     await appendText(cli, SLUG, "b", PLAIN);
-    expect(bodies().at(-1)).toMatchObject({ update: expect.any(String), expectSalt: clip.salt });
+    expect(bodies().at(-1)).toMatchObject({ update: expect.any(String), expectKeyId: clip.keyId });
     expect(await textOn(cli)).toBe("ab");
   });
 });
@@ -513,6 +544,79 @@ describe("removeClip", () => {
     await seedClip("x");
     await removeClip(cliOnSite(io), SLUG, confirmed);
     expect(await stored(SLUG)).toBeNull();
+  });
+
+  it("deletes an encrypted clip it made, asking no passphrase, which its creator needs not", async () => {
+    const ownerTokens = memoryOwnerTokens();
+    await seedClip("x", { by: cliOnSite(passphraseIo(), SITE_ORIGIN, ownerTokens), encrypt: true });
+    // The same device in a later run: it holds no key.
+    const { io, written } = ioDouble({ interactive: true, answers: ["y"] });
+    await removeClip(cliOnSite(io, SITE_ORIGIN, ownerTokens), SLUG, false);
+    expect(written.asked).toEqual(["Delete this clip for everyone? [y/N] "]);
+    expect(await stored(SLUG)).toBeNull();
+  });
+
+  it("opens the key of a clip made again under its name to delete it, its owner token an earlier clip's", async () => {
+    const ownerTokens = memoryOwnerTokens();
+    const mine = cliOnSite(passphraseIo(), SITE_ORIGIN, ownerTokens);
+    await seedClip("mine", { by: mine });
+    await deleteAs(mine);
+    await seedClip("theirs", { by: elsewhere(PASSPHRASE), encrypt: true });
+    const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: PASSPHRASE } });
+    const before = sentToClip().length;
+    await removeClip(cliOnSite(io, SITE_ORIGIN, ownerTokens), SLUG, true);
+    // Refused as needing the key; then its locked form opened, loaded proving it, and deleted.
+    const DELETE = `DELETE ${CLIP_ROUTE}`;
+    expect(sentToClip().slice(before)).toEqual([GET, DELETE, GET, DELETE]);
+    expect(written.stderr).toBe("");
+    expect(await stored(SLUG)).toBeNull();
+  });
+
+  it("deletes no clip made again under its name while it opened the key of the one agreed for", async () => {
+    const ownerTokens = memoryOwnerTokens();
+    const mine = cliOnSite(passphraseIo(), SITE_ORIGIN, ownerTokens);
+    await seedClip("mine", { by: mine });
+    await deleteAs(mine);
+    const { by } = await seedClip("theirs", { by: elsewhere(PASSPHRASE), encrypt: true });
+    // Found locked; made again before the load that proves its key.
+    onNext("GET", CLIP_ROUTE, async () => {});
+    onNext("GET", CLIP_ROUTE, async () => {
+      await deleteAs(by);
+      await seedClip("again", { by, encrypt: true });
+    });
+    const io = ioDouble({ env: { [PASSPHRASE_ENV]: PASSPHRASE } }).io;
+    await expect(
+      removeClip(cliOnSite(io, SITE_ORIGIN, ownerTokens), SLUG, true),
+    ).rejects.toMatchObject({ kind: "refused", code: "replaced" });
+    expect(await textOn(cliOnSite(passphraseIo()))).toBe("again");
+  });
+
+  it("opens another device's encrypted clip under its passphrase to delete it, proving its key", async () => {
+    await seedClip("x", { by: elsewhere(PASSPHRASE), encrypt: true });
+    await removeClip(cliOnSite(passphraseIo()), SLUG, true);
+    expect(await stored(SLUG)).toBeNull();
+  });
+
+  it("says the clip is gone once it goes while its key opens", async () => {
+    const { by } = await seedClip("x", { by: elsewhere(PASSPHRASE), encrypt: true });
+    // Found locked; deleted before the load that proves its key.
+    onNext("GET", CLIP_ROUTE, async () => {});
+    onNext("GET", CLIP_ROUTE, () => deleteAs(by));
+    await expect(removeClip(cliOnSite(passphraseIo()), SLUG, true)).rejects.toMatchObject({
+      kind: "notFound",
+    });
+    expect(sentToClip()).toEqual([GET, GET]);
+  });
+
+  it("deletes nothing of another device's encrypted clip under a wrong passphrase", async () => {
+    await seedClip("x", { by: elsewhere(PASSPHRASE), encrypt: true });
+    const io = ioDouble({ env: { [PASSPHRASE_ENV]: "wrong" } }).io;
+    await expect(removeClip(cliOnSite(io), SLUG, true)).rejects.toMatchObject({
+      kind: "passphrase",
+      message: "Wrong passphrase.",
+    });
+    expect(sentToClip()).toEqual([GET]);
+    expect(await stored(SLUG)).not.toBeNull();
   });
 
   it.each([

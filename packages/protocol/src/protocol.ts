@@ -60,7 +60,7 @@ export const DEFAULT_REALTIME_PORT = 27101;
 
 /** The path the app's server posts its announcements to, with `REALTIME_SERVER_SECRET`. */
 export const BROADCAST_PATH = "/broadcast";
-/** The path that answers 200 while the realtime server runs. */
+/** The path that returns 200 while the realtime server runs. */
 export const HEALTH_PATH = "/health";
 
 /**
@@ -82,7 +82,7 @@ export const CLOSE_CODES = {
 
 // What a server owes the order of what it sends, which clients and the conformance suite rely on:
 // - it handles one connection's frames one at a time, in order, each one's fan-out sent before
-//   the next is handled, so the answer to a heartbeat follows all a connection sent before it;
+//   the next is handled, so the reply to a heartbeat follows all a connection sent before it;
 // - an announcement (`BROADCAST_PATH`) reaches each member after what was sent it before.
 
 const Topic = v.pipe(v.string(), v.nonEmpty(), v.maxLength(200));
@@ -97,7 +97,7 @@ export const ClientFrame = v.variant("type", [
   /** With `presenceKey`, this connection can appear in the channel's presence under it. */
   v.object({ type: v.literal("join"), topic: Topic, presenceKey: v.optional(Topic) }),
   v.object({ type: v.literal("leave"), topic: Topic }),
-  /** Publishes this connection's presence; answered by `tracked` with the same `ref`. */
+  /** Publishes this connection's presence; the server replies `tracked` with the same `ref`. */
   v.object({ type: v.literal("track"), topic: Topic, ref: Ref, payload: Payload }),
   /** To the others on a joined channel, never back to this connection. */
   v.object({ type: v.literal("broadcast"), topic: Topic, event: Topic, payload: Payload }),

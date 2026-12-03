@@ -93,7 +93,7 @@ export function createPostgresDriver(query: PostgresQuery): DbDriver {
     if (!row) throw new LoggableError(`No function ${DB_SCHEMA}.${fn}`);
     if (others.length > 0)
       throw new LoggableError(`${DB_SCHEMA}.${fn} has overloads, which calls can't name`);
-    // Each would answer otherwise than PostgREST does, or need a call of another shape.
+    // Each would return something other than PostgREST does, or need a call of another shape.
     if (row.returns_set)
       throw new LoggableError(`${DB_SCHEMA}.${fn} returns a set, which calls don't read`);
     if (row.returns_void)

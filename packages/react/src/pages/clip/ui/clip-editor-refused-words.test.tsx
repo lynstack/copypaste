@@ -23,7 +23,13 @@ import {
 } from "../test/clip-editor-tabs";
 import { handOverKey } from "../test/fake-crypto";
 import { serverText, serverContent } from "../test/fake-server-text";
-import { clipFixture, world, storedClip } from "../test/fake-world";
+import {
+  CLIP_PASSPHRASE,
+  clipFixture,
+  newPassphraseFor,
+  world,
+  storedClip,
+} from "../test/fake-world";
 import { holdAt, holdMarked, holdNextAppend } from "../test/held-requests";
 import { leavingAsks } from "../test/leaving";
 import { flushPending, pastLongestSaveRetry } from "../test/waits";
@@ -36,7 +42,7 @@ const CREATED_AT = clipFixture().createdAt;
 describe("ClipEditor words a save can't send", () => {
   it("locks a clip whose text no longer decrypts under its key, offering words, and stops saving", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     world.failSave = 503;
@@ -44,7 +50,7 @@ describe("ClipEditor words a save can't send", () => {
     a.type("hello, mine");
     await eventually(() => expect(world.saveAttempts).toBe(1));
     world.failSave = null;
-    // Same salt, but bytes this key didn't seal: a corrupt or misbehaving writer.
+    // Same key id, but bytes this key didn't seal: a corrupt or misbehaving writer.
     world.clip = { ...world.clip, content: "unreadable", version: world.clip.version + 1 };
     broadcast({ event: "changed", payload: {} });
 
@@ -91,12 +97,12 @@ describe("ClipEditor words a save can't send", () => {
   it("never stores ciphertext in a clip made plain while the words were being encrypted", async () => {
     handOverKey();
     world.slowEncryptMs = 1_000;
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     a.type("slow words");
     await pastSaveDebounce(); // the save is encrypting
-    world.clip = { ...world.clip, encrypted: false, salt: null, content: "hello", version: 2 };
+    world.clip = { ...world.clip, encrypted: false, keyId: null, content: "hello", version: 2 };
     broadcast({ event: "changed", payload: {} });
     await pastLongestSaveRetry();
 
@@ -121,20 +127,22 @@ describe("ClipEditor words a save can't send", () => {
 
   it("offers the same words again when typed again after they were dismissed", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     const user = setupUser();
     const rekeyAndType = async () => {
       // Re-encrypted under a new passphrase; this tab hasn't heard yet.
       const version = storedClip().version + 1;
-      world.clip = { ...storedClip(), salt: `saltsaltsaltsalt${version}`, version };
+      const rekeyed = newPassphraseFor(`keyidkeyidkeyid0${version}`, `pass ${version}`);
+      world.clip = { ...storedClip(), ...rekeyed, version };
       a.type("my words");
       await eventually(() => expect(a.hasRescueBanner()).toBe(true));
     };
     await rekeyAndType();
     await user.click(within(document.body).getByRole("button", { name: "Dismiss" }));
-    await user.type(within(document.body).getByLabelText("Passphrase"), "pass{Enter}");
+    const version = storedClip().version;
+    await user.type(within(document.body).getByLabelText("Passphrase"), `pass ${version}{Enter}`);
     await eventually(() => expect(a.text()).toBe("hello"));
 
     await rekeyAndType();
@@ -143,11 +151,11 @@ describe("ClipEditor words a save can't send", () => {
 
   it("refuses words encrypted with a key replaced elsewhere, and offers them", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     // Re-encrypted under a new passphrase; this tab hasn't heard yet.
-    world.clip = { ...world.clip, salt: "newsaltnewsaltns", version: world.clip.version + 1 };
+    world.clip = { ...world.clip, keyId: "newkeyidnewkeyid", version: world.clip.version + 1 };
     a.type("my words");
     await eventually(() => expect(world.saveAttempts).toBe(1));
     await pastLongestSaveRetry();
@@ -163,24 +171,24 @@ describe("ClipEditor words a save can't send", () => {
     // Another device turned encryption on; this tab hasn't heard yet.
     world.clip = clipFixture({
       encrypted: true,
-      salt: "saltsaltsaltsalt",
+      keyId: "keyidkeyidkeyid0",
       content: "enc:hello",
       version: 2,
     });
     b.type("secret words");
     await eventually(() => expect(world.saveAttempts).toBe(1));
-    await pastLongestSaveRetry(); // the reload hasn't answered
+    await pastLongestSaveRetry(); // the reload has no response yet
     await answerReload();
     await pastLongestSaveRetry();
 
-    // The one save sent while this tab still saw a plain clip was refused; none followed it.
-    expect(world.bodies).toEqual([expect.objectContaining({ expectSalt: null })]);
+    // The one save sent while this tab still saw an unencrypted clip was refused; none followed it.
+    expect(world.bodies).toEqual([expect.objectContaining({ expectKeyId: null })]);
     expect(await b.copyRescued()).toBe("secret words");
   });
 
   it("offers the words to copy when a save is refused because encryption was turned off", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { b } = await openTwoTabs();
     world.clip = clipFixture({ content: "plain now", version: 5 }); // turned off elsewhere
     world.failSave = 409;
@@ -192,7 +200,7 @@ describe("ClipEditor words a save can't send", () => {
 
   it("offers words typed just before another device turned encryption off", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { b } = await openTwoTabs();
     b.type("my words");
     world.clip = clipFixture({ content: "plain now", version: 5 });
@@ -218,7 +226,7 @@ describe("ClipEditor words a save can't send", () => {
     const versionBefore = world.clip.version;
     // Its owner token gone: the clip and its version are as the tab loaded them.
     world.clip = { ...world.clip, isOwner: false };
-    // Replacing the words deletes stored ones, so they go as a whole save.
+    // Replacing the text deletes stored text, so it goes as a whole save.
     b.type("my words");
 
     await b.findText(/this clip will self-destruct/i);
@@ -230,15 +238,15 @@ describe("ClipEditor words a save can't send", () => {
 
   it("offers no words once a save in flight lands, though a fetch found the clip re-keyed", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { b } = await openTwoTabs();
     const answerSave = holdMarked("slow", "landed");
     b.type("landed words");
     await eventually(() => expect(serverText()).toBe("landed words"));
-    // Re-encrypted elsewhere over the words just saved; this tab hears before its save's answer.
+    // Re-encrypted elsewhere over the text just saved; this tab hears before its save's response.
     world.clip = {
       ...storedClip(),
-      salt: "newsaltnewsaltns",
+      keyId: "newkeyidnewkeyid",
       version: storedClip().version + 1,
     };
     broadcast({ event: "changed", payload: {} });
@@ -267,7 +275,7 @@ describe("ClipEditor words a save can't send", () => {
       await meanwhile?.();
       world.clip = {
         ...storedClip(),
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         version: storedClip().version + 1,
       };
       broadcast({ event: "changed", payload: {} });
@@ -277,7 +285,11 @@ describe("ClipEditor words a save can't send", () => {
 
     async function openEncrypted() {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       return a;
@@ -297,7 +309,7 @@ describe("ClipEditor words a save can't send", () => {
     it("offers them after words offered while they waited", async () => {
       const a = await openEncrypted();
       const release = await reKeyWhileSending(a, "hello my words");
-      // A closed editor's words, handed to this one meanwhile.
+      // A closed editor's rescued text, handed to this one meanwhile.
       a.handWords(rescue("closed", verbatim("r"), null));
 
       await release();
@@ -307,7 +319,7 @@ describe("ClipEditor words a save can't send", () => {
 
     it("asks before the tab closes while they wait behind other work, the save refused", async () => {
       const a = await openEncrypted();
-      // An expiry change queued behind the save, unanswered until the test answers it.
+      // An expiry change queued behind the save, with no response until the test sends one.
       const release = await reKeyWhileSending(a, "hello my words", {
         meanwhile: () => a.addTime("+1h"),
       });
@@ -326,7 +338,7 @@ describe("ClipEditor words a save can't send", () => {
       const release = await reKeyWhileSending(a, "hello my words", {
         fail: new ApiError(503, "refused"),
       });
-      await a.unlock("new passphrase");
+      await a.unlock(CLIP_PASSPHRASE);
       await eventually(() => expect(a.text()).toBe("hello my words"));
 
       await release();
@@ -338,7 +350,7 @@ describe("ClipEditor words a save can't send", () => {
     it("merges them once unlocked before the save is refused", async () => {
       const a = await openEncrypted();
       const release = await reKeyWhileSending(a, "hello my words");
-      await a.unlock("new passphrase");
+      await a.unlock(CLIP_PASSPHRASE);
       await eventually(() => expect(a.text()).toBe("hello my words"));
 
       await release();
@@ -362,12 +374,12 @@ describe("ClipEditor words a save can't send", () => {
       await pastSaveDebounce();
       world.clip = {
         ...storedClip(),
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         version: storedClip().version + 1,
       };
       broadcast({ event: "changed", payload: {} });
       await a.findText(/enter the passphrase/i);
-      await a.unlock("new passphrase");
+      await a.unlock(CLIP_PASSPHRASE);
       await eventually(() => expect(a.text()).toBe("help"));
 
       act(() => release());
@@ -382,7 +394,7 @@ describe("ClipEditor words a save can't send", () => {
     const answerSave = holdMarked("slow", "landed");
     b.type("landed words");
     await eventually(() => expect(serverText()).toBe("landed words"));
-    // The creator turns on burn-after-read after the words landed.
+    // The creator turns on burn-after-read after the text committed.
     world.clip = {
       ...storedClip(),
       burnAfterRead: true,

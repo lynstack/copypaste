@@ -33,7 +33,7 @@ Each component has its own path, `@copypaste/ui/<name>`:
 | Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch` |
 | Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `notices`, `skeleton`, `status-screen`                  |
 | Overlays | `popover`, `radio-menu`, `layers` (z-index layers)                                                    |
-| Behavior | `error-boundary`, `use-file-drop`                                                                     |
+| Behavior | `error-boundary`, `use-file-drop`, `live-announcer` (words read to screen readers, past a modal)      |
 | Styles   | `styles.css`: the tokens and base styles                                                              |
 | Tests    | `testing`: checks for recipe conflicts and unlisted recipes, the tokens, and raw colors               |
 

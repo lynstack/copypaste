@@ -42,7 +42,7 @@ describe("the docs' limits", () => {
     [README, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after it is attached`],
     [OVERVIEW, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after its upload`],
     [SECURITY, `downloadable for ${BURN_FILE_GRACE_MINUTES} minutes`],
-    [SECURITY, `without the passphrase for ${REMEMBERED_KEY_DAYS} days`],
+    [SECURITY, `keeps, for ${REMEMBERED_KEY_DAYS} days`],
     [
       FILE_STORAGE,
       `allow ${SITE.maxFileBytes / 1024 / 1024} MB plus ${ENCRYPTION_OVERHEAD_BYTES} bytes`,

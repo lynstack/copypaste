@@ -25,20 +25,18 @@ describe("ClipEditor lifetime, as its creator picks it", () => {
     const expiresAt = new Date(Date.now() + 120 * 60_000).toISOString();
     await eventually(() => expect(world.clip?.expiresAt).toBe(expiresAt));
     expect(world.clip?.expiryVersion).toBe(1);
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(expiresAt, "en")}`),
-    );
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(expiresAt, "en")));
     expect(a.showsKept()).toBe(false);
-    expect(a.offersTimeToAdd()).toBe(true);
+    expect(await a.offersTimeToAdd()).toBe(true);
   });
 
   it("keeps a clip that expires while in use, which then takes no time added", async () => {
     const a = await openAsCreator();
-    expect(a.offersTimeToAdd()).toBe(true);
+    expect(await a.offersTimeToAdd()).toBe(true);
     await a.keepWhileUsed();
     await eventually(() => expect(world.clip?.expiresAt).toBeNull());
     await eventually(() => expect(a.showsKept()).toBe(true));
-    expect(a.offersTimeToAdd()).toBe(false);
+    expect(await a.offersTimeToAdd()).toBe(false);
   });
 
   it("words a lifetime the site no longer offers, showing the expiry as it was", async () => {
@@ -59,11 +57,11 @@ describe("ClipEditor lifetime on its way", () => {
     const answer = holdAt("lifetimeGate");
     await a.pickLifetime("30 minutes");
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(expiresAt, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(expiresAt, "en"));
     expect(world.clip?.expiresAt).toBeNull();
     await answer();
     await eventually(() => expect(world.clip?.expiresAt).toBe(expiresAt));
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(expiresAt, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(expiresAt, "en"));
   });
 
   it("goes again under the same key, landing once, when the answer is lost", async () => {
@@ -93,7 +91,7 @@ describe("ClipEditor lifetime across two pages of one tab", () => {
     await a.pickLifetime("30 minutes");
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
     await eventually(async () =>
-      expect(await again.expiryShown()).toBe(`Expires at ${formatExpiry(expiresAt, "en")}`),
+      expect(await again.expiryShown()).toBe(formatExpiry(expiresAt, "en")),
     );
     expect(again.showsKept()).toBe(false);
   });

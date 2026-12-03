@@ -2,26 +2,27 @@ import * as Y from "yjs";
 import { openBytes } from "#/entities/clip";
 import { ApiError, type CatchUp } from "#/shared/api";
 import type { TextToSave } from "./clip-text.types";
+import { refusedForItsKey } from "./save-errors";
 import type { ClipState } from "../session/clip-state";
 
 /**
- * Rounds one save makes before a stale refusal stands: each round that sends again counts, after
- * a merge, a fold or the tab's new key alike.
+ * Rounds one save makes before a stale refusal stands: each new round counts, after a merge, a
+ * fold or the tab's new key alike.
  */
 export const MAX_MERGE_ATTEMPTS = 3;
 
-/** The key a save was sealed under, and its salt. */
-export type SealedWith = { key: CryptoKey | null; salt: string | null };
+/** The key a save was sealed under, and its key id. */
+export type SealedWith = { key: CryptoKey | null; keyId: string | null };
 
-/** The key this tab saves under, and its salt, as a refused save's refetch must leave them. */
+/** The key this tab saves under, and its key id, as a refused save's refetch must leave them. */
 export function encryptionOf(state: ClipState): SealedWith {
-  const { key, salt } = state;
-  return { key, salt };
+  const { key, keyId } = state;
+  return { key, keyId };
 }
 
-/** Whether `a` and `b` are the same key under the same salt. */
+/** Whether `a` and `b` are the same key under the same key id. */
 export const sameEncryption = (a: SealedWith, b: SealedWith) =>
-  a.key === b.key && a.salt === b.salt;
+  a.key === b.key && a.keyId === b.keyId;
 
 /**
  * Whether `err` refused a save sealed under `from`, a key this tab no longer saves under, or will
@@ -29,14 +30,14 @@ export const sameEncryption = (a: SealedWith, b: SealedWith) =>
  */
 export function refusedUnderReplacedKey(state: ClipState, err: unknown, from: SealedWith) {
   const replaced = !sameEncryption(state, from);
-  const replacing = state.encryption.keptBack(from.key, from.salt) === "pending";
-  return err instanceof ApiError && err.code === "encryption" && (replaced || replacing);
+  const replacing = state.encryption.keptBack(from.key, from.keyId) === "pending";
+  return refusedForItsKey(err) && (replaced || replacing);
 }
 
 /**
  * Whether the refetch after a stale refusal left the clip writable as `from` (the encryption
  * the save was sealed under) and took a version past `refused`, or another clip made under the
- * name: so the words merged, or were offered to copy, and what is left can go out again.
+ * name: so the text merged, or was offered to copy, and what is left can be saved again.
  * Otherwise (offline, sealed, ended, locked or re-keyed) the refusal stands.
  */
 function mergedAfterRefusal(
@@ -53,7 +54,7 @@ function mergedAfterRefusal(
  * Takes `err`, which refused on round `attempt` a save of `sent` sealed under `from`: rethrows it
  * unless it is a stale refusal with rounds left (`MAX_MERGE_ATTEMPTS`). Else merges what the
  * refusal brought when it applies (`mergeCatchUp`), or what `reload` (a load holding the
- * session's queue) brings. Resolves whether what is left may go again (`mergedAfterRefusal`).
+ * session's queue) brings. Resolves whether what is left may be saved again (`mergedAfterRefusal`).
  */
 export async function mergeAfterStale(
   state: ClipState,
@@ -77,10 +78,10 @@ type StaleRound = {
 };
 
 /**
- * Merges `catchUp`, what the server answered a save refused as behind with, sealed under the
+ * Merges `catchUp`, what the server's response to a save refused as behind held, sealed under the
  * key `from` the save was sealed under, when it applies (`catchUpApplies`) and opens: its updates
  * merge then even when the doc lacks some of the state. Resolves whether the doc then holds all
- * the server does, recorded as the server's (`ClipText.catchUp`), so what is left can go out
+ * the server does, recorded as the server's (`ClipText.catchUp`), so what is left can be saved
  * again; false when it can't tell (another key since, another clip, a doc replaced, bytes that
  * don't open, or a state the doc never got): the clip loads.
  */
@@ -90,15 +91,16 @@ async function mergeCatchUp(
   from: SealedWith,
   refused: Pick<TextToSave, "createdAt" | "generation">,
 ) {
-  const { key } = from;
+  const { key, keyId } = from;
+  const under = key && keyId !== null ? { key, keyId } : null;
   const opened = await Promise.all([
-    openBytes(key, catchUp.snapshot).then((bytes) => Y.decodeSnapshotV2(bytes)),
-    Promise.all(catchUp.updates.map((u) => openBytes(key, u))),
+    openBytes(under, "snapshot", catchUp.snapshot).then((bytes) => Y.decodeSnapshotV2(bytes)),
+    Promise.all(catchUp.updates.map((u) => openBytes(under, "doc", u))),
   ]).catch(() => null);
   const { doc } = state;
   const now = {
     key: state.key,
-    salt: state.salt,
+    keyId: state.keyId,
     writable: state.textWritable,
     generation: doc.generation,
     createdAt: doc.createdAt,
@@ -118,7 +120,7 @@ type TextNow = SealedWith & {
 };
 
 /**
- * Whether `catchUp`, answered to a save taken as `refused` and sealed under `from`, applies to
+ * Whether `catchUp`, the response to a save taken as `refused` and sealed under `from`, applies to
  * the text as it is `now`: under the same key, still writable, in the same doc, of the clip both
  * the save and the catch-up are of. Otherwise the clip loads.
  */

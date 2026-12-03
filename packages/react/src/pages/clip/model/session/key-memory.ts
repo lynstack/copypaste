@@ -1,15 +1,20 @@
-import { type ClipLoadSeen, type KeyLock, opensNothing } from "#/entities/clip";
+import {
+  type ClipKeyLock,
+  type ClipLoadSeen,
+  clipKeys,
+  type HeldKey,
+  opensNothing,
+  type SlotOpener,
+} from "#/entities/clip";
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import {
   forgetStoredKey,
   forgetStoredKeyIf,
   loadStoredKey,
-  lockOf,
-  passphraseSource,
-  type SourcedKey,
   storeKey,
   type StoredKey,
   tabKeys,
+  type TabKey,
   watchStoredKey,
 } from "#/shared/crypto";
 import type { ClipSession } from "./clip-session";
@@ -18,12 +23,38 @@ import { LinkKey } from "./link-key";
 const KEPT_MS = REMEMBERED_KEY_DAYS * 24 * 60 * 60_000;
 
 /**
+ * The opener of the slot key this device keeps: it opens the slot, but can't seal into it, and
+ * knows no link's secret, which is never stored (the clip's key gives the link again).
+ */
+function openerOf({ slot }: StoredKey): SlotOpener {
+  const opens = { salt: slot.salt, keys: { unwrap: slot.unwrap, wrap: null } };
+  return slot.kind === "link"
+    ? { kind: "link", secret: null, ...opens }
+    : { kind: slot.kind, ...opens };
+}
+
+/** A tab key as `opensNothing` weighs it: by the slot its opener opens. */
+const keptSlotOf = (held: TabKey) => ({
+  salt: held.opener.salt,
+  createdAt: held.createdAt,
+  keptAt: held.keptAt,
+});
+
+/** A stored key as `opensNothing` weighs it. */
+const storedSlotOf = (stored: StoredKey) => ({
+  salt: stored.slot.salt,
+  createdAt: stored.createdAt,
+  keptAt: stored.keptAt,
+});
+
+/**
  * The clip's key, held in this tab's memory until a reload, so the page mounted again (as a
- * language switch does) opens the clip without its passphrase; and, a passphrase's key alone,
- * kept on this device when the user asks, so a reload does too, for `REMEMBERED_KEY_DAYS` from
- * when it was asked. Both are forgotten when this tab's key changes (another passphrase,
- * encryption turned off), the clip ends, or a load shows it opens nothing (`opensNothing`). A
- * secret link's key is made again from the page's link instead (`link`).
+ * language switch does) opens the clip without its passphrase; and the key of the slot it was
+ * opened through, kept on this device when the user asks, so a reload does too, for
+ * `REMEMBERED_KEY_DAYS` from when it was asked, through new keys of the clip that keep that slot.
+ * The tab's key is forgotten when this tab's key changes (another key, encryption turned off),
+ * the clip ends, or a load shows it opens nothing (`opensNothing`); the device's when its slot
+ * goes too. A secret link's key is opened again from the page's link (`link`).
  */
 export class KeyMemory {
   /**
@@ -32,19 +63,20 @@ export class KeyMemory {
    */
   private stored: StoredKey | null = null;
   private loading: Promise<void> = Promise.resolve();
-  // The key this tab shows as kept; null while the switch is off.
+  // The slot key this tab shows as kept, by its salt; null while the switch is off.
   private kept: { salt: string; until: number } | null = null;
   private readonly tab = tabKeys();
-  // The salt of the key this session last held in the tab's memory.
-  private heldSalt: string | null = null;
+  // The id of the key this session last held in the tab's memory.
+  private heldKeyId: string | null = null;
   private unwatch = () => {};
-  /** The secret the page's link carries, and the key it makes for the clip. */
-  readonly link = new LinkKey();
+  /** The secret the page's link carries, and the key it opens for the clip. */
+  readonly link: LinkKey;
 
   constructor(private readonly session: ClipSession) {
+    this.link = new LinkKey(session.slug);
     session.state.onKeyChanged(() => {
       this.holdInTab();
-      if (this.kept) void this.forget();
+      if (this.kept && !this.keptOpensHeld()) void this.forget();
     });
     session.state.subscribe(() => this.nameCreatedClip());
   }
@@ -65,70 +97,87 @@ export class KeyMemory {
   }
 
   /**
-   * The key this device keeps, or else this tab holds, or else the page's link makes
-   * (`LinkKey.keyFor`), for the clip whose key `lock` names (null: a plain clip, which has none);
-   * null: none. A device keeps a passphrase's key alone.
+   * The clip key `lock` names (null: an unencrypted clip, which has none) that this tab holds, or
+   * that a slot key at hand opens through its slot: the one this tab holds, `others` (one the
+   * session held before), the one this device keeps, or the page's link's secret
+   * (`LinkKey.openFor`); null: none.
    */
-  keyAtHandFor(lock: KeyLock | null): SourcedKey | null {
+  async keyAtHandFor(
+    lock: ClipKeyLock | null,
+    others: readonly SlotOpener[] = [],
+  ): Promise<HeldKey | null> {
     if (!lock) return null;
-    const { stored } = this;
-    const { salt } = lock;
-    const storedFits = stored?.salt === salt && stored.until > Date.now();
-    if (stored && storedFits && lock.kind === "passphrase") {
-      return {
-        key: stored.key,
-        salt,
-        source: passphraseSource(lock.kdfIterations),
-      };
-    }
     const held = this.tab.held(this.session.slug);
-    if (held?.salt === salt) return { key: held.key, salt, source: held.source };
-    return this.link.keyFor(lock);
-  }
-
-  /** Takes the key `keyAtHandFor` finds for the clip `lock` names, if any. */
-  restore(lock: KeyLock) {
-    const { state } = this.session;
-    if (state.key) return;
-    const atHand = this.keyAtHandFor(lock);
-    if (!atHand) return;
-    state.setKey(atHand);
-    if (this.stored?.key === atHand.key) this.take(this.stored);
+    if (held?.keyId === lock.keyId) return { ...held, slots: lock.slots };
+    const stored = this.liveStored();
+    const openers = [held?.opener, ...others, stored && openerOf(stored)].filter((o) => !!o);
+    const found = await clipKeys.openWithOpeners(
+      this.session.slug,
+      lock.keyId,
+      lock.slots,
+      openers,
+    );
+    if (found) return { ...found.key, opener: found.opener, slots: lock.slots };
+    return this.link.openFor(lock);
   }
 
   /**
-   * Whether this tab holds the key the page's link's secret makes: a page of the tab turned a
+   * Takes the key `keyAtHandFor` finds for the clip `lock` names, with `others`, if any, as kept
+   * on this device when it came from there (`take`). Resolves whether it took one: not with a key
+   * held already, or taken meanwhile, which is newer than this find.
+   */
+  async restore(lock: ClipKeyLock, others: readonly SlotOpener[] = []): Promise<boolean> {
+    const { state } = this.session;
+    if (state.key) return false;
+    const atHand = await this.keyAtHandFor(lock, others);
+    if (!atHand || state.key) return false;
+    state.setKey(atHand);
+    const stored = this.liveStored();
+    if (stored && stored.slot.salt === atHand.opener.salt) this.take(stored);
+    return true;
+  }
+
+  /**
+   * The ids of the clip keys this tab's requests prove now (`TabKeys.proven`): the one it holds,
+   * and one a change of the tab's is giving the clip, with no response yet.
+   */
+  get provenKeyIds(): readonly string[] {
+    return this.tab.proven(this.session.slug).map((key) => key.keyId);
+  }
+
+  /**
+   * Whether this tab holds the key the page's link's secret opens: a page of the tab turned a
    * secret link on with it, for a clip not created yet, or opened the clip with it.
    */
   get holdsLinkKey(): boolean {
-    const source = this.tab.held(this.session.slug)?.source;
-    return source?.kind === "link" && source.secret === this.link.secret;
+    const opener = this.tab.held(this.session.slug)?.opener;
+    return opener?.kind === "link" && opener.secret === this.link.secret;
   }
 
   /**
    * The name holds no clip, by a load `forgetKeysOpeningNothing` took: takes the key this tab
    * still holds for it, which a page of it encrypted the name under before any clip was made, so
-   * words typed here are saved under it, as there.
+   * text typed here is saved under it, as there.
    */
   takeHeldForNew() {
     const held = this.tab.held(this.session.slug);
-    if (held) this.restore(lockOf(held.salt, held.source));
+    if (held && !this.session.state.key) this.session.state.setKey(held);
   }
 
   /**
-   * Forgets each key `load` shows opens nothing (`opensNothing`): the one read from this device's
-   * storage, the one this tab holds, and those kept in this device's storage, which it deletes.
+   * Forgets each key `load` shows opens nothing (`opensNothing`): the one this tab holds, and those
+   * kept in this device's storage, which it deletes (the copy read from it opens no slot either).
    */
   forgetKeysOpeningNothing(load: ClipLoadSeen) {
     const { slug } = this.session;
-    if (this.stored && opensNothing(this.stored, load)) this.stored = null;
     const held = this.tab.held(slug);
-    if (held && opensNothing(held, load)) this.tab.forget(slug, held.salt);
+    if (held && opensNothing(keptSlotOf(held), load)) this.tab.forget(slug, held.keyId);
     // Nothing is kept for a browser that refuses storage.
-    void forgetStoredKeyIf(slug, (stored) => opensNothing(stored, load)).catch(() => {});
+    const drops = (stored: StoredKey) => opensNothing(storedSlotOf(stored), load);
+    void forgetStoredKeyIf(slug, drops).catch(() => {});
   }
 
-  /** Keeps the tab's key on this device, or forgets it; resolves whether it did, saying why not. */
+  /** Keeps the tab's slot key on this device, or forgets it; resolves whether it did. */
   async setRemembered(on: boolean): Promise<boolean> {
     return on ? this.remember() : this.forgetAsked();
   }
@@ -139,22 +188,33 @@ export class KeyMemory {
    * held for: none opens anything the name holds yet.
    */
   forgetAllKeys() {
-    const { state, slug } = this.session;
-    const salt = this.kept?.salt ?? state.clip?.salt;
+    const { slug } = this.session;
+    const salt = this.kept?.salt ?? this.stored?.slot.salt;
     this.stored = null;
     this.drop();
     const held = this.tab.held(slug);
-    if (held) this.tab.forget(slug, held.salt);
+    if (held) this.tab.forget(slug, held.keyId);
     if (salt) void forgetStoredKey(slug, salt).catch(() => {});
+  }
+
+  /** The key this device keeps while it lasts; null otherwise. */
+  private liveStored(): StoredKey | null {
+    const { stored } = this;
+    return stored && stored.until > Date.now() ? stored : null;
+  }
+
+  /** Whether the slot key this device keeps is the one the session's key opened through. */
+  private keptOpensHeld(): boolean {
+    return this.kept?.salt === this.session.state.heldKey?.opener.salt;
   }
 
   /** Holds the tab's new key in the tab's memory, forgetting the one this session held before. */
   private holdInTab() {
     const { state, slug } = this.session;
-    const held = state.sourcedKey;
-    const salt = held?.salt ?? null;
-    if (this.heldSalt !== null && this.heldSalt !== salt) this.tab.forget(slug, this.heldSalt);
-    this.heldSalt = salt;
+    const held = state.heldKey;
+    const keyId = held?.keyId ?? null;
+    if (this.heldKeyId !== null && this.heldKeyId !== keyId) this.tab.forget(slug, this.heldKeyId);
+    this.heldKeyId = keyId;
     const alreadyHeld = this.tab.held(slug)?.key === held?.key;
     if (!held || alreadyHeld) return;
     this.tab.hold(slug, { ...held, createdAt: state.clip?.createdAt ?? null, keptAt: Date.now() });
@@ -174,19 +234,21 @@ export class KeyMemory {
 
   private async remember(): Promise<boolean> {
     const { state, slug } = this.session;
-    const { key, salt } = state;
-    if (!key || !salt) return false;
+    const held = state.heldKey;
+    if (!held) return false;
+    const { kind, salt, keys } = held.opener;
     const keptAt = Date.now();
     const createdAt = state.clip?.createdAt ?? null;
-    const stored = { key, salt, createdAt, keptAt, until: keptAt + KEPT_MS };
+    const slot = { kind, salt, unwrap: keys.unwrap };
+    const stored: StoredKey = { slot, createdAt, keptAt, until: keptAt + KEPT_MS };
     try {
       await storeKey(slug, stored);
     } catch {
       state.notify((m) => m.clip.remember.cantRemember);
       return false;
     }
-    // Locked out, re-encrypted or ended meanwhile: the key kept opens nothing.
-    if (state.key !== key || state.ended) {
+    // Locked out, re-encrypted through another slot or ended meanwhile: the key kept opens nothing.
+    if (state.heldKey?.opener.salt !== salt || state.ended) {
       void forgetStoredKey(slug, salt).catch(() => {});
       return false;
     }
@@ -198,8 +260,11 @@ export class KeyMemory {
   private async forgetAsked(): Promise<boolean> {
     const { kept } = this;
     if (await this.forget()) return true;
-    // Still kept, and still this tab's key: the switch stays on.
-    if (kept && this.session.state.salt === kept.salt) this.take(kept);
+    // Still kept, and still the slot of this tab's key: the switch stays on.
+    if (kept && this.session.state.heldKey?.opener.salt === kept.salt) {
+      this.kept = kept;
+      this.session.state.setKeyRemembered(true);
+    }
     this.session.state.notify((m) => m.clip.remember.cantForget);
     return false;
   }
@@ -209,7 +274,7 @@ export class KeyMemory {
     const { kept } = this;
     this.drop();
     if (!kept) return true;
-    if (this.stored?.salt === kept.salt) this.stored = null;
+    if (this.stored?.slot.salt === kept.salt) this.stored = null;
     try {
       await forgetStoredKey(this.session.slug, kept.salt);
       return true;
@@ -223,17 +288,17 @@ export class KeyMemory {
     this.stored = await loadStoredKey(this.session.slug).catch(() => null);
   }
 
-  /** Another tab kept or forgot the key: shows whether the one this tab holds is kept. */
+  /** Another tab kept or forgot the key: shows whether the slot key this tab holds is kept. */
   private async sync() {
     await this.read();
     const { stored } = this;
-    const { state } = this.session;
-    if (stored && state.key && stored.salt === state.salt) this.take(stored);
+    const held = this.session.state.heldKey;
+    if (stored && held && stored.slot.salt === held.opener.salt) this.take(stored);
     else this.drop();
   }
 
-  private take({ salt, until }: Pick<StoredKey, "salt" | "until">) {
-    this.kept = { salt, until };
+  private take({ slot, until }: Pick<StoredKey, "slot" | "until">) {
+    this.kept = { salt: slot.salt, until };
     this.session.state.setKeyRemembered(true);
   }
 

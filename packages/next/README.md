@@ -85,7 +85,7 @@ To serve CopyPaste at `/paste` beside your own pages:
 2. CopyPaste's root layout is a root of its own, so put your pages in a route group with their
    own layout (`app/(host)/layout.tsx`).
 3. Run the proxy on every path (no `matcher`). It leaves your paths alone, `/_next/`, `/en/…` and
-   `/api/…` included, and locks and sets headers only below the base path. It answers 404 to
+   `/api/…` included, and locks and sets headers only below the base path. It responds 404 to
    direct requests for `app/copypaste-app`'s routes, however they are encoded. Your own routes
    can use any other path.
 4. The daily cleanup stays at `/api/cron/cleanup`, whatever the base path.

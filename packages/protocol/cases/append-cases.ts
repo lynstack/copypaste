@@ -15,18 +15,18 @@ export type AppendCaseClip = {
 export type AppendCaseBody = { after: number; key: "clip's" | "other" | "none"; bytes: number };
 
 /**
- * The salt an append or upload names as its key's: the clip's own (none if plain), another's, or
- * none.
+ * The key id an append or upload names as its key's: the clip's own (none if unencrypted),
+ * another's, or none.
  */
-export function saltOf(
+export function keyIdOf(
   { key }: Pick<AppendCaseBody, "key">,
   clip: { encrypted?: boolean },
 ): string | null {
-  if (key === "other") return SAVE_CASE.newSalt;
-  return key === "clip's" && clip.encrypted ? SAVE_CASE.salt : null;
+  if (key === "other") return SAVE_CASE.newKeyId;
+  return key === "clip's" && clip.encrypted ? SAVE_CASE.keyId : null;
 }
 
-/** What the server answers: the versions appended since `after` it hands back, or a refusal. */
+/** What the server returns: the versions appended since `after` it hands back, or a refusal. */
 export type AppendCaseOutcome = { missed: readonly number[] } | "stale" | "encryption" | "logFull";
 
 export type AppendCase = {
@@ -52,7 +52,7 @@ const folded = { version: 3, foldedAt: 1, log: [2, 3] } as const;
 const ownKey = { key: "clip's", bytes: 4 } as const;
 
 /**
- * Appends (`PUT /api/clip` with an `update`) and what the server answers each, in the
+ * Appends (`PUT /api/clip` with an `update`) and what the server returns for each, in the
  * order `append_clip_update_as_authorized` checks them: the key, the version, then the log's
  * limits. The SQL tests and the fake server the clip page's tests use both run every case. Who
  * may append and the clip it names are whole saves' rules (`SAVE_CASES`); the beside-save rule
@@ -140,7 +140,7 @@ export const APPEND_CASES: readonly AppendCase[] = [
     outcome: "logFull",
   },
   {
-    // Behind is answered first: the device catches up, then finds the log full.
+    // Behind is checked first: the device catches up, then finds the log full.
     when: "an append past the log's count, over a version older than the fold",
     clip: { version: 5, foldedAt: 2, log: [3, 4, 5] },
     append: { ...ownKey, after: 1 },

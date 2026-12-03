@@ -1,5 +1,10 @@
 import { ApiError } from "@copypaste/client/api";
-import { grantRunsLow, type TransportConnection } from "@copypaste/client/realtime";
+import {
+  channelsAgainst,
+  grantRunsLow,
+  type TransportConnection,
+} from "@copypaste/client/realtime";
+import type { HeldKey } from "@copypaste/client/sealing";
 import {
   type HeldClip,
   type LiveSyncSettings,
@@ -9,7 +14,18 @@ import {
 } from "@copypaste/protocol/api";
 import { connectTransport } from "@copypaste/realtime/live-sync";
 import { CliError, describeFailure } from "./cli-error.ts";
-import { type Cli, isSealed, keyFor, type LoadedClip, readClip, sealedRefusal } from "./clips.ts";
+import {
+  type Cli,
+  isSealed,
+  keyFor,
+  type LoadedClip,
+  readClip,
+  sealedRefusal,
+  unlockedClip,
+} from "./clips.ts";
+
+/** How the channels followed stand to the clip loaded when the watch follows its own anew. */
+const FOLLOW_AGAIN: ReadonlySet<ReturnType<typeof channelsAgainst>> = new Set(["moved", "another"]);
 
 /** How often a watch without live sync asks whether the clip changed, in ms. */
 export const POLL_MS = 5_000;
@@ -40,10 +56,18 @@ export async function watchClip(
   let held: HeldClip | null = null;
   /** Whether the watch said it waits for the name to hold a clip, which it says once. */
   let saidWaiting = false;
-  let key: CryptoKey | null = null;
+  let key: HeldKey | null = null;
   let keyedFor: string | null = null;
+  /** The channels the clip held names (`ClipMeta.channel`); null while it holds none. */
+  let heldChannel: string | null = null;
+  /** The text last written, of the clip held; null before any. */
+  let written: string | null = null;
 
-  /** Writes the clip's text if it changed since it was last written. */
+  /**
+   * Writes the clip as it is now: with `json`, a line for each version; else its text, when it
+   * isn't the text last written of that clip (a change of a setting, a link or a key writes
+   * nothing).
+   */
   async function show(seen: Seen) {
     const { clip } = seen;
     if (!clip) {
@@ -53,27 +77,35 @@ export async function watchClip(
       } else if (!saidWaiting) cli.io.stderr(WAITING_FOR_CLIP);
       saidWaiting = true;
       held = null;
+      heldChannel = null;
+      written = null;
       return;
     }
     if (isSealed(clip)) throw sealedRefusal();
-    if (keyedFor !== clip.salt) [key, keyedFor] = [await keyFor(cli, clip), clip.salt];
+    if (keyedFor !== clip.keyId) [key, keyedFor] = [await keyFor(cli, clip), clip.keyId];
     const { text } = await readClip(cli, clip, key);
+    const sameClip = held?.createdAt === clip.createdAt;
     if (json) {
       const { version, createdAt } = clip;
       cli.io.stdout(`${JSON.stringify({ slug, version, createdAt, text })}\n`);
-    } else {
+    } else if (!sameClip || text !== written) {
       if (held) cli.io.stderr(`Changed at ${new Date().toLocaleTimeString()}\n`);
       cli.io.stdout(text.endsWith("\n") ? text : `${text}\n`);
     }
+    written = text;
     held = { createdAt: clip.createdAt, version: clip.version, isOwner: clip.isOwner };
+    heldChannel = clip.channel;
   }
 
-  /** The clip as it is now; undefined while it is still as held. */
+  /**
+   * The clip as it is now, its key opened when it comes locked (`unlockedClip`); undefined while
+   * it is still as held.
+   */
   async function load(): Promise<Seen | undefined> {
     try {
-      if (!held) return { clip: (await cli.api.get(slug)).clip };
+      if (!held) return { clip: await unlockedClip(cli, slug, (await cli.api.get(slug)).clip) };
       const changed = await cli.api.getIfChanged(slug, held);
-      return changed ? { clip: changed.clip } : undefined;
+      return changed ? { clip: await unlockedClip(cli, slug, changed.clip) } : undefined;
     } catch (err) {
       if (err instanceof ApiError && err.clipGone) return { clip: null };
       throw err;
@@ -95,9 +127,19 @@ export async function watchClip(
     if (over) next.stop();
     else following = next;
   }
-  /** Whether the channel followed is another clip's than the one held: the grant names one. */
-  const followsAnother = () =>
-    following?.forClip !== undefined && following.forClip !== (held?.createdAt ?? null);
+  /**
+   * Whether the channel followed is another clip's than the one held, under another key of it, or
+   * one the clip left (`channelsAgainst`: its burn-after-read setting or its read links moved it):
+   * the grant names which. A grant of the notices alone (the clip given a key between the load and
+   * the grant) stays: its notices name every save, and the next key moves it on.
+   */
+  const followsAnother = () => {
+    const forClip = following?.forClip;
+    if (forClip === undefined) return false;
+    if (forClip === null || held === null) return forClip !== held;
+    const loaded = { createdAt: held.createdAt, keyId: keyedFor, channel: heldChannel };
+    return FOLLOW_AGAIN.has(channelsAgainst(forClip, loaded));
+  };
 
   // One load at a time, each after the last: a burst of events loads once more at most.
   let loading: Promise<void> = Promise.resolve();
@@ -109,7 +151,8 @@ export async function watchClip(
       .then(async () => {
         const seen = await load();
         if (seen) await show(seen);
-        // A channel is one clip's: one made, deleted or made again is heard on a new one.
+        // A channel is one clip's under one key, burn-after-read setting and set of read links:
+        // one made, deleted, made again, given another key or moved is heard on a new one.
         if (followsAnother()) await follow();
       })
       .catch((err: unknown) => {
@@ -148,8 +191,14 @@ export const liveSyncUnavailable = (err: unknown) =>
 /** What the watch says when its channel hears again. */
 export const LIVE_SYNC_BACK = "Live sync is back.\n";
 
-/** How a watch hears of changes: what stops it, and the clip its channel is of (null: none yet). */
-type Following = { stop: () => void; forClip: string | null | undefined };
+/**
+ * How a watch hears of changes: what stops it, and the clip its channel is of, under which key
+ * (null: none yet; undefined: any, polling).
+ */
+type Following = {
+  stop: () => void;
+  forClip: { createdAt: string; keyId: string | null; channel: string | null } | null | undefined;
+};
 
 /** Calls `reload` every `POLL_MS`; returns what stops it. */
 function poll(reload: () => Promise<void>): () => void {
@@ -209,5 +258,13 @@ async function followLive(
     polling?.();
     connection.close();
   };
-  return { stop, forClip: grant.forClip?.createdAt ?? null };
+  const { forClip } = grant;
+  return {
+    stop,
+    forClip: forClip && {
+      createdAt: forClip.createdAt,
+      keyId: forClip.keyId,
+      channel: forClip.channel,
+    },
+  };
 }

@@ -26,6 +26,7 @@ describe("the site's limits", () => {
     ["days kept", { CLIP_KEPT_WHILE_USED_DAYS: "30" }, { keptWhileUsedDays: 30 }],
     ["days a file lasts", { CLIP_FILE_LIFETIME_DAYS: "2" }, { fileLifetimeDays: 2 }],
     ["devices", { LIVE_SYNC_MAX_DEVICES: "50" }, { maxLiveDevices: 50 }],
+    ["links of a kind", { CLIP_MAX_LINKS_PER_KIND: "8" }, { maxLinksPerKind: 8 }],
     [
       "lifetimes in their order, spaces aside",
       { CLIP_LIFETIMES: "1h, 30m ,in-use,2d" },

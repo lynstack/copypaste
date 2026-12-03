@@ -53,7 +53,8 @@ export const APP_FILES: readonly AppFile[] = [
 
 /**
  * The response for `file` on `config`; a 404 for a name that is none of the app's files. It
- * reads nothing from the request, so a framework may answer each of `APP_FILES` once, at build.
+ * reads nothing from the request, so a framework may prerender its response for each of
+ * `APP_FILES` at build.
  */
 export function serveAppFile(config: SiteConfig, file: string): Response {
   if (file === MANIFEST_FILE) {

@@ -44,7 +44,7 @@ describe("a request kept by its Idempotency-Key", () => {
   });
 
   it("names the clip its key last made, once the clip it made before is gone", async () => {
-    // A create whose answer was lost, sent again after its clip expired, makes the clip again.
+    // A create whose response was lost, retried after its clip expired, makes the clip again.
     const first = await createClipAs("made", REQUEST_KEY);
     await db.query("delete from clips where id = $1", [first?.id]);
     const again = await createClipAs("made", REQUEST_KEY);
@@ -58,7 +58,7 @@ describe("a request kept by its Idempotency-Key", () => {
 
   it("is kept by a deletion, with no version", async () => {
     const clipId = await createClip();
-    await db.query("select copypaste.delete_clip_as_authorized($1, false, now(), $2)", [
+    await db.query("select copypaste.delete_clip_as_authorized($1, false, null, now(), $2)", [
       clipId,
       REQUEST_KEY,
     ]);
@@ -134,7 +134,7 @@ describe("find_applied_request", () => {
 
   it("reads a deletion's record, which names no version", async () => {
     const clipId = await createClip();
-    await db.query("select copypaste.delete_clip_as_authorized($1, false, now(), $2)", [
+    await db.query("select copypaste.delete_clip_as_authorized($1, false, null, now(), $2)", [
       clipId,
       REQUEST_KEY,
     ]);

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { LINK_KINDS } from "./access.ts";
 import {
   CLIP_NAME_IN_LOCATION,
   clipInLocation,
   clipLinkPath,
   type ClipLocation,
+  holderLinkPath,
+  linkFitsEncryption,
 } from "./clip-link.ts";
 
 const BASE_PATHS = ["", "/paste", "/paste/tools"];
@@ -41,7 +44,23 @@ const LOCATIONS: [string, string, ClipLocation][] = [
   ["/clip", `#bad_name.k1${SECRET}`, { form: "invalid", reason: "malformed" }],
   ["/clip", `#a-b.k1${SECRET.slice(0, 21)}+`, { form: "invalid", reason: "malformed" }],
   ["/clip", "#a-b.k1abc.x", { form: "invalid", reason: "malformed" }],
-  ["/clip", "#.w1abc", { form: "invalid", reason: "unsupported" }],
+  ["/clip", "#.w1abc", { form: "invalid", reason: "incomplete" }],
+  ["/clip", `#.w1${SECRET}`, { form: "holder", kind: "write", secret: SECRET, encrypted: false }],
+  ["/clip", `#.w1${SECRET}.e1`, { form: "holder", kind: "write", secret: SECRET, encrypted: true }],
+  ["/clip", `#.r1${SECRET}.e1`, { form: "holder", kind: "read", secret: SECRET, encrypted: true }],
+  ["/clip", `#.w1${SECRET}.e2`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.w1${SECRET}.e1x`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.w1${SECRET}.e1.e1`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.w1abc.e1`, { form: "invalid", reason: "incomplete" }],
+  ["/clip", `#a-b.e1`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#a-b.k1${SECRET}.e1`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.w1${SECRET}.k1${SECRET}`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.x1${SECRET}`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#.r1${SECRET}`, { form: "holder", kind: "read", secret: SECRET, encrypted: false }],
+  ["/clip", "#.r1AbC_-9", { form: "invalid", reason: "incomplete" }],
+  ["/clip", "#.r1", { form: "invalid", reason: "incomplete" }],
+  ["/clip", `#.r1${SECRET}.k1${SECRET}`, { form: "invalid", reason: "unsupported" }],
+  ["/clip", `#a-b.r1${SECRET}`, { form: "invalid", reason: "unsupported" }],
   ["/clip", "#bad_name.w1abc", { form: "invalid", reason: "unsupported" }],
   ["/a-b", "", { form: "invalid", reason: "malformed" }],
   ["/a-b", "#c-d", { form: "invalid", reason: "malformed" }],
@@ -70,6 +89,44 @@ describe("clipInLocation", () => {
     },
   );
 
+  it.each(BASE_PATHS)(
+    "reads back the kind of each holder's link it writes and what it carries, below %j",
+    (basePath) => {
+      for (const kind of LINK_KINDS) {
+        for (const encrypted of [false, true]) {
+          const held = { secret: SECRET, encrypted };
+          const link = new URL(`https://h${basePath}${holderLinkPath(kind, held)}`);
+          expect(clipInLocation(link.pathname, link.hash)).toEqual({
+            form: "holder",
+            kind,
+            ...held,
+          });
+        }
+      }
+    },
+  );
+
+  it("writes a holder's link as its kind's part and its secret, with no name", () => {
+    const held = { secret: SECRET, encrypted: false };
+    expect(holderLinkPath("read", held)).toBe(`/clip#.r1${SECRET}`);
+    expect(holderLinkPath("write", held)).toBe(`/clip#.w1${SECRET}`);
+  });
+
+  it("ends an encrypted clip's holder's link in the part that says so", () => {
+    const held = { secret: SECRET, encrypted: true };
+    expect(holderLinkPath("read", held)).toBe(`/clip#.r1${SECRET}.e1`);
+    expect(holderLinkPath("write", held)).toBe(`/clip#.w1${SECRET}.e1`);
+  });
+
+  it.each([
+    [true, "key-id", true],
+    [false, null, true],
+    [true, null, false],
+    [false, "key-id", false],
+  ])("a link saying encrypted %j fits a clip under key %j: %j", (encrypted, keyId, fits) => {
+    expect(linkFitsEncryption({ secret: SECRET, encrypted }, keyId)).toBe(fits);
+  });
+
   it("writes the name, and the secret after it, in the link's fragment", () => {
     expect(clipLinkPath("my-clip")).toBe("/clip#my-clip");
     expect(clipLinkPath("my-clip", SECRET)).toBe(`/clip#my-clip.k1${SECRET}`);
@@ -84,7 +141,7 @@ describe("CLIP_NAME_IN_LOCATION", () => {
   it.each(atEveryBasePath)(
     "gives the name clipInLocation reads at %s %j",
     (pathname, hash, read) => {
-      expect(nameAt(pathname, hash)).toBe(read.form === "invalid" ? null : read.name);
+      expect(nameAt(pathname, hash)).toBe(read.form === "link" ? read.name : null);
     },
   );
 });

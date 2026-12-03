@@ -1,9 +1,13 @@
+import type { LinkKind } from "@copypaste/core/access";
 import { copyPathOf, uploadPathOf } from "@copypaste/core/files";
 import {
   COPY_LANDS_WITHIN_SECONDS,
+  ENTRY_PUBLIC_KEY_LENGTH,
   KDF_ITERATIONS,
+  SEALED_LINK_SECRET_LENGTH,
   UPLOAD_CONFIRM_SECONDS,
   UPLOAD_LANDS_WITHIN_SECONDS,
+  WRAPPED_KEY_LENGTH,
 } from "@copypaste/core/limits";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { PGlite, type PGliteInterface } from "@electric-sql/pglite";
@@ -112,17 +116,115 @@ export function freezeDbClock(at: Date) {
 }
 
 /** The current test's database. */
-/**
- * The columns an encrypted clip's key sets, under a passphrase (`KDF_ITERATIONS`), for an
- * `update clips set` that encrypts a clip directly; its salt is the test's own.
- */
-export const UNDER_PASSPHRASE = `encrypted = true, key_check = 'check', key_kind = 'passphrase',
-  kdf_iterations = ${KDF_ITERATIONS}`;
-
 export const db = {
   query: <T>(sql: string, params?: unknown[]) => alone((d) => d.query<T>(sql, params)),
   exec: (sql: string) => alone((d) => d.exec(sql)),
 };
+
+/**
+ * Runs the checks a commit runs, the foreign keys put off until then among them, in the test's
+ * transaction, which is rolled back rather than committed: rejects as the commit would fail.
+ */
+export const atCommit = () => db.exec("set constraints all immediate");
+
+/**
+ * What `channel_subject_of` reads of the unencrypted, normal clip `clipId` holding no link, with
+ * `overrides`: what a write returns as the channels its devices are on (`announce_on`).
+ */
+export const subjectOf = (
+  clipId: string,
+  overrides: {
+    burn_after_read?: boolean;
+    encrypted?: boolean;
+    key_id?: string | null;
+    clip_links?: { link_id: string; kind: LinkKind }[];
+  } = {},
+) => ({
+  id: clipId,
+  burn_after_read: false,
+  encrypted: false,
+  key_id: null,
+  clip_links: [],
+  ...overrides,
+});
+
+/** A write proof's hash, as the API stores it: SHA-256 in lowercase hex. */
+export const PROOF_HASH = "0123456789abcdef".repeat(4);
+
+/**
+ * The columns an encrypted clip sets, for an `update clips set` that encrypts a clip directly,
+ * leaving it with no slot; its key id is the test's own.
+ */
+/**
+ * An entry public key of its stored shape, and an entry key pair as a device sends one: that key,
+ * and its private key wrapped.
+ */
+export const ENTRY_PUBLIC_KEY = "P".repeat(ENTRY_PUBLIC_KEY_LENGTH);
+export const ENTRY_KEY = {
+  public_key: ENTRY_PUBLIC_KEY,
+  private_key: "A".repeat(WRAPPED_KEY_LENGTH),
+};
+
+/**
+ * The columns an encrypted clip sets beside its key id: its write proof's hash and its entry key
+ * pair.
+ */
+const KEYED =
+  `write_proof_hash = '${PROOF_HASH}', entry_public_key = '${ENTRY_KEY.public_key}', ` +
+  `entry_private_key = '${ENTRY_KEY.private_key}'`;
+
+export const IN_SLOTS = `encrypted = true, ${KEYED}`;
+
+/**
+ * The same columns for an `update clips set` that encrypts a clip only when `condition` (SQL)
+ * holds, and leaves it unencrypted otherwise.
+ */
+export const keyedWhen = (condition: string) =>
+  `write_proof_hash = case when ${condition} then '${PROOF_HASH}' end, ` +
+  `entry_public_key = case when ${condition} then '${ENTRY_KEY.public_key}' end, ` +
+  `entry_private_key = case when ${condition} then '${ENTRY_KEY.private_key}' end`;
+
+/** A 32-byte key wrapped by AES-GCM, as base64: a slot's root secret, a file's key. */
+export const WRAPPED_KEY = "A".repeat(WRAPPED_KEY_LENGTH);
+
+/**
+ * A key slot of `kind` as a device sends one, its id new and its values of the stored shapes;
+ * `overrides` replaces any.
+ */
+export function keySlot(kind: "passphrase" | "link", overrides: Record<string, unknown> = {}) {
+  return {
+    slot_id: crypto.randomUUID(),
+    kind,
+    salt: `${"A".repeat(22)}==`,
+    kdf_iterations: kind === "passphrase" ? KDF_ITERATIONS : null,
+    wrapped_root: WRAPPED_KEY,
+    sealed_secret: kind === "link" ? `${"A".repeat(SEALED_LINK_SECRET_LENGTH - 1)}=` : null,
+    ...overrides,
+  };
+}
+
+/**
+ * Makes an encrypted clip through create_clip, as the API does: under the key `keyId`, its
+ * write proof's hash `PROOF_HASH`, with `slots` (one passphrase slot by default). Its id.
+ */
+export async function createClipInSlots(
+  slots: object[] = [keySlot("passphrase")],
+  keyId = "key-1",
+) {
+  const { made } = await one<{ made: { id: string } }>(
+    `select copypaste.create_clip('c-' || substr(md5(random()::text), 1, 8), '', null, null, null,
+       true, $1, $2, $3::jsonb, false, 'hash',
+       now() + interval '15 minutes', p_entry_key => $4::jsonb) as made`,
+    [keyId, PROOF_HASH, JSON.stringify(slots), JSON.stringify(ENTRY_KEY)],
+  );
+  return made.id;
+}
+
+/** The clip's key slots as clip_key_slots_of reads them. */
+export const keySlotsOf = (clipId: string) =>
+  one<{ slots: Record<string, unknown>[] }>("select copypaste.clip_key_slots_of($1) as slots", [
+    clipId,
+  ]).then((r) => r.slots);
 
 /** The query's first row, or undefined when it returned none. */
 export async function maybeOne<T>(sql: string, params: unknown[] = []): Promise<T | undefined> {
@@ -186,7 +288,7 @@ export async function addFile(
      returning id, storage_path, confirm_by`,
     [clipId, opts.uploaded ?? true, opts.age ?? "0 seconds", opts.size ?? 10],
   );
-  // A pending upload's object is queued until it can no longer land, as its registration does.
+  // A pending upload's object is queued until no upload can still arrive, as its registration does.
   if (opts.uploaded === false) {
     await db.query(
       `insert into storage_gc (storage_path, delete_after, size)
@@ -197,18 +299,21 @@ export async function addFile(
   return { id: file.id, storage_path: file.storage_path };
 }
 
-/** How long a copy may take to land, as the API passes it (`p_copy_window`). */
+/** How long a copy may take to complete, as the API passes it (`p_copy_window`). */
 export const COPY_WINDOW = `${COPY_LANDS_WITHIN_SECONDS} seconds`;
-/** How long past its deadline an upload may land, as the API passes it (`p_upload_window`). */
+/** How long past its deadline an upload may arrive, as the API passes it (`p_upload_window`). */
 export const UPLOAD_WINDOW = `${UPLOAD_LANDS_WITHIN_SECONDS} seconds`;
 /** When the object of an upload registered now is deleted (SQL), whatever happens to the file. */
 export const UPLOAD_OBJECT_DUE = `now() + interval '30 minutes' + interval '${UPLOAD_WINDOW}'`;
 
 /**
- * Starts a confirmation of the upload `fileId` as the API does
+ * Starts a confirmation of the upload `fileId` as the API does, under the clip's key as it is
  * (begin_clip_file_copy_as_authorized): its result, and the key of the copy it queued
  * (`copyPathOf`), for confirm_clip_file_as_authorized.
  */
+/** The key of the clip `$1` as it is now: what a write authorized just before names. */
+export const KEY_AS_IT_IS = "(select key_id from copypaste.clips where id = $1)";
+
 export async function beginCopy(clipId: string, fileId: string, burnAfterRead = false) {
   const row = await maybeOne<{ storage_path: string }>(
     "select storage_path from clip_files where id = $1",
@@ -216,7 +321,8 @@ export async function beginCopy(clipId: string, fileId: string, burnAfterRead = 
   );
   const copyPath = copyPathOf(row?.storage_path ?? `${clipId}/${fileId}`, crypto.randomUUID());
   const { result } = await one<{ result: string }>(
-    "select copypaste.begin_clip_file_copy_as_authorized($1, $2, $3, $4, $5) as result",
+    `select copypaste.begin_clip_file_copy_as_authorized($1, $2, ${KEY_AS_IT_IS}, $3, $4, $5)
+       as result`,
     [clipId, burnAfterRead, fileId, copyPath, COPY_WINDOW],
   );
   return { result, copyPath };
@@ -224,7 +330,7 @@ export async function beginCopy(clipId: string, fileId: string, burnAfterRead = 
 
 /**
  * Confirms the upload `fileId` as the API does: begins its copy and, unless that is refused,
- * confirms it at the copy's key with `size` bytes and `days`. Answers the confirmation's result,
+ * confirms it at the copy's key with `size` bytes and `days`. Returns the confirmation's result,
  * or `{ status }` with the begin's refusal ("gone", "changed", "expired").
  */
 export async function confirmUpload(
@@ -235,28 +341,30 @@ export async function confirmUpload(
   const { result, copyPath } = await beginCopy(clipId, fileId, burnAfterRead);
   if (result !== "ok" && result !== "confirmed") return { status: result };
   const { r } = await one<{ r: { status: string; file?: ClipFileRow; version?: number } }>(
-    "select copypaste.confirm_clip_file_as_authorized($1, $2, $3, $4, $5, $6) as r",
+    `select copypaste.confirm_clip_file_as_authorized($1, $2, ${KEY_AS_IT_IS}, $3, $4, $5, $6)
+       as r`,
     [clipId, burnAfterRead, fileId, copyPath, size, days],
   );
   return r;
 }
 
 /**
- * Makes a plain clip named `slug` through create_clip, as the API does, under `key` (null: none):
- * its row, or null when the name is taken.
+ * Makes an unencrypted clip named `slug` through create_clip, as the API does, under the
+ * idempotency key `key` (null: none): its row, or null when the name is taken.
  */
 export async function createClipAs(slug: string, key: string | null) {
   const { made } = await one<{ made: { id: string; version: number } | null }>(
-    `select copypaste.create_clip($1, '', null, null, null, false, null, null, null, null, false,
-       'hash', now() + interval '15 minutes', $2) as made`,
+    `select copypaste.create_clip($1, '', null, null, null, false, null, null, null, false, 'hash',
+       now() + interval '15 minutes', $2) as made`,
     [slug, key],
   );
   return made;
 }
 
 /**
- * Changes the clip through update_clip_at_version, as the API does, over `version`, under `key`
- * (null: none): the clip as changed, without its text, or null when it moved past `version`.
+ * Changes the clip through update_clip_at_version, as the API does, over `version`, under the
+ * idempotency key `key` (null: none): the clip as changed, without its text, or null when it
+ * moved past `version`.
  */
 export async function updateClipAt(
   clipId: string,
@@ -285,18 +393,20 @@ export async function registerFile(
     maxFiles?: number;
     /** What the store may hold of the site's files (`file_storage_bytes`); by default, ample. */
     maxStoredBytes?: number;
-    salt?: string | null;
+    keyId?: string | null;
+    /** The file's key wrapped under the clip's, for an encrypted clip. */
+    wrappedKey?: string | null;
     key?: string | null;
     linkWindow?: string;
     confirmBy?: string;
   } = {},
 ) {
-  const { fileId = crypto.randomUUID(), maxFiles = 2, salt = null, key = null } = opts;
+  const { fileId = crypto.randomUUID(), maxFiles = 2, keyId = null, key = null } = opts;
   const { result } = await one<{ result: string }>(
     `select copypaste.register_clip_file_as_authorized($1::uuid, $2, $3::uuid,
        $1::text || '/' || $3::text, $1::text || '/' || $3::text || '.upload', 'n', 'text/plain', 5,
        $4, $5::interval,
-       ${opts.confirmBy ?? "now() + interval '30 minutes'"}, $9::interval, $6, $8,
+       ${opts.confirmBy ?? "now() + interval '30 minutes'"}, $9::interval, $6, $10, $8,
        $7::uuid) as result`,
     [
       clipId,
@@ -304,10 +414,11 @@ export async function registerFile(
       fileId,
       maxFiles,
       opts.linkWindow ?? "15 minutes",
-      salt,
+      keyId,
       key,
       opts.maxStoredBytes ?? 1_000_000_000_000,
       UPLOAD_WINDOW,
+      opts.wrappedKey ?? null,
     ],
   );
   return result;

@@ -12,9 +12,9 @@ type SettingChange<K extends SettingKind> = Extract<TabWrite, { kind: K }>;
 
 /**
  * What the sessions of one clip in a tab share of one setting's changes: those the tab's outbox
- * holds, until the server answers each, and the newest version an answer to them brought, which
- * the next change goes over. Never a load's version, which may hold another device's change to
- * be told of. `ClipInTab` owns one per setting.
+ * holds, until the server responds to each, and the newest version a response to them brought,
+ * which the next change goes over. Never a load's version, which may hold another device's change
+ * to be told of. `ClipInTab` owns one per setting.
  */
 export class TabSetting<K extends SettingKind> {
   private answeredAt: { createdAt: string; version: number } | null = null;
@@ -22,9 +22,9 @@ export class TabSetting<K extends SettingKind> {
   constructor(
     private readonly outbox: Outbox<TabWrite>,
     private readonly kind: K,
-    /** The setting's own version in a clip the server answered with. */
+    /** The setting's own version in a clip the server responded with. */
     private readonly versionOf: (clip: ClipMeta) => number,
-    /** Tells every session of the tab an answer, `clip` as the server made it. */
+    /** Tells every session in this tab a response, `clip` as the server made it. */
     private readonly tellAnswered: (clip: ClipMeta) => void,
   ) {}
 
@@ -40,14 +40,14 @@ export class TabSetting<K extends SettingKind> {
   }
 
   /**
-   * The newest version an answer to one of the tab's changes brought, for the clip made at
+   * The newest version a response to one of the tab's changes brought, for the clip made at
    * `createdAt`; null if none did. A session's own clip may not show it yet.
    */
   answeredVersion(createdAt: string): number | null {
     return this.answeredAt?.createdAt === createdAt ? this.answeredAt.version : null;
   }
 
-  /** The server answered a change with `clip`: keeps its version if newest, tells every session. */
+  /** A response to a change, `clip`: keeps its version if newest and tells every session. */
   answered(clip: ClipMeta) {
     const { createdAt } = clip;
     const version = this.versionOf(clip);

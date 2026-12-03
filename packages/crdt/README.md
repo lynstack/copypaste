@@ -13,7 +13,7 @@ import { encodeState, seedDoc, textOf } from "@copypaste/crdt/text-state";
 
 const doc = seedDoc("hello", stored); // the same doc on every device that seeds from `stored`
 textOf(doc).insert(5, " world");
-const state = encodeState(doc); // what the server keeps, deleted words left out
+const state = encodeState(doc); // what the server keeps, deleted text left out
 ```
 
 ## Exports

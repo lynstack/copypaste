@@ -1,3 +1,4 @@
+import { LINK_SLOT, PASSPHRASE_SLOT } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ClipFile, ClipPayload } from "#/shared/api";
@@ -6,7 +7,7 @@ import { say, verbatim } from "#/shared/i18n";
 import { clipInTab } from "./clip-in-tab";
 import { ClipState } from "./clip-state";
 import { sealedPhase } from "./sealed-phase";
-import { PASSPHRASE_SOURCE, sealedClipFixture } from "../../test/fake-world";
+import { heldOf, sealedClipFixture } from "../../test/fake-world";
 
 const CREATED = "2026-01-01T00:00:00.000Z";
 const LATER = "2026-02-01T00:00:00.000Z";
@@ -17,9 +18,9 @@ function clipFixture(overrides: Partial<ClipPayload> = {}): ClipPayload {
     content: "hello",
     state: null,
     encrypted: false,
-    salt: null,
-    keyKind: null,
-    kdfIterations: null,
+    keyId: null,
+    pendingEntries: 0,
+    keySlots: [],
     burnAfterRead: false,
     updates: [],
     version: 1,
@@ -31,6 +32,8 @@ function clipFixture(overrides: Partial<ClipPayload> = {}): ClipPayload {
     expiresAt: "2026-01-01T01:00:00.000Z",
     isOwner: true,
     files: [],
+    channel: "0123456789abcdef",
+    links: [],
     ...overrides,
   };
 }
@@ -45,8 +48,14 @@ describe("ClipState", () => {
     expect(shown({ kind: "ready" })).toBe(true);
     expect(shown({ kind: "new" })).toBe(true);
     expect(shown({ kind: "loading" })).toBe(false);
-    expect(shown({ kind: "locked", interrupted: true })).toBe(false);
-    expect(shown(sealedPhase(sealedClipFixture(), false))).toBe(false);
+    expect(
+      shown({
+        kind: "locked",
+        interrupted: true,
+        on: { keyId: "k", slots: [], createdAt: "c", version: 1 },
+      }),
+    ).toBe(false);
+    expect(shown(sealedPhase(sealedClipFixture()))).toBe(false);
     expect(shown({ kind: "gone", reason: verbatim("gone") })).toBe(false);
     expect(shown({ kind: "error", message: verbatim("error") })).toBe(false);
   });
@@ -118,7 +127,7 @@ describe("ClipState", () => {
       updates: _updates,
       ...meta
     } = clipFixture({ version: 5, expiresAt: null });
-    // A setting's answer two versions on: another device's append came in between.
+    // A setting's response two versions on: another device's append came in between.
     state.applyWithoutText({ created: false, clip: meta });
 
     expect(state.clip).toMatchObject({ version: 5, expiresAt: null });
@@ -127,18 +136,19 @@ describe("ClipState", () => {
 
   it("opens the stored text under its own key once an answer without text brought another", () => {
     const state = new ClipState("my-clip");
-    const older = { encrypted: true, salt: "oldersaltoldersa", kdfIterations: 600_000 };
+    const older = { encrypted: true, keyId: "olderkeyidolderk", keySlots: [PASSPHRASE_SLOT] };
     state.takeWholeClip(clipFixture({ version: 3, content: "enc:older", ...older }));
+    const newer = { encrypted: true, keyId: "newerkeyidnewerk", keySlots: [LINK_SLOT] };
     const {
       content: _content,
       state: _state,
       updates: _updates,
       ...meta
-    } = clipFixture({ version: 5, encrypted: true, salt: "newersaltnewersa", kdfIterations: 1 });
-    // An expiry's answer after a second key change, before the fetch that brings its text.
+    } = clipFixture({ version: 5, ...newer });
+    // An expiry's response after a second key change, before the fetch that brings its text.
     state.applyWithoutText({ created: false, clip: meta });
 
-    expect(state.clip).toMatchObject({ version: 5, salt: "newersaltnewersa" });
+    expect(state.clip).toMatchObject({ version: 5, keyId: "newerkeyidnewerk" });
     expect(state.storedClip()).toMatchObject({ version: 3, content: "enc:older", ...older });
   });
 
@@ -202,7 +212,7 @@ describe("ClipState", () => {
     expect(state.storedClip()).toMatchObject({ content: "", state: null, updates: [], version: 0 });
   });
 
-  // Moving the text past a version written elsewhere would let a GET answer 304 without it.
+  // Moving the text past a version written elsewhere would let a GET respond 304 without it.
   it.each([
     ["the clip's next version", { version: 4, createdAt: CREATED }, 4],
     ["a version past one written in between", { version: 5, createdAt: CREATED }, 3],
@@ -226,6 +236,7 @@ describe("ClipState", () => {
       size: 1,
       createdAt: "",
       expiresAt: "",
+      wrappedKey: null,
     };
     state.takeWholeClip(clipFixture());
     state.updateFiles((files) => [...files, file]);
@@ -260,14 +271,13 @@ describe("ClipState", () => {
   it("lets words reach storage only while the clip is plain and no key is set", async () => {
     const state = new ClipState("my-clip");
     expect(state.encryption.wordsStorable).toBe(true);
-    state.takeWholeClip(clipFixture({ encrypted: true, salt: "ssssssssssssssss" }));
+    state.takeWholeClip(clipFixture({ encrypted: true, keyId: "ssssssssssssssss" }));
     expect(state.encryption.wordsStorable).toBe(false);
     state.takeWholeClip(clipFixture());
-    state.setKey({
-      key: await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt"]),
-      salt: "s",
-      source: PASSPHRASE_SOURCE,
-    });
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+      "encrypt",
+    ]);
+    state.setKey(heldOf(key, "s"));
     expect(state.encryption.wordsStorable).toBe(false);
   });
 
@@ -279,8 +289,8 @@ describe("ClipState", () => {
     // the key.
     const slug = "encrypted-in-this-tab";
     const createdAt = clipFixture().createdAt;
-    const source = { kind: "passphrase", kdfIterations: 9 } as const;
-    clipInTab(slug).encryptedHere(key, { salt: "s", source, createdAt, version: 2 });
+    const held = heldOf(key, "s", [PASSPHRASE_SLOT]);
+    clipInTab(slug).encryptedHere(key, { held, createdAt, version: 2 });
     onTestFinished(() => tabKeys().forget(slug, "s"));
     const state = new ClipState(slug);
     const keptUnderTabKey = () => [
@@ -288,7 +298,8 @@ describe("ClipState", () => {
       state.encryption.plainWordsStorable,
       state.encryption.draftKey,
     ];
-    const lock = { kind: "passphrase", salt: "s", kdfIterations: 9 };
+    // Named by its id and a copy of its slots.
+    const lock = { keyId: "s", slots: [PASSPHRASE_SLOT] };
     const sealed = [false, false, { key, lock }];
     // Not loaded yet, the clip as it was then, or an older one made under the name.
     expect(keptUnderTabKey()).toEqual(sealed);
@@ -302,8 +313,8 @@ describe("ClipState", () => {
     state.takeWholeClip(clipFixture({ createdAt: "2026-02-01T00:00:00.000Z" }));
     expect(keptUnderTabKey()).toEqual([true, true, null]);
     // Taken: kept under the session's own key.
-    state.takeWholeClip(clipFixture({ version: 2, encrypted: true, salt: "s", kdfIterations: 9 }));
-    state.setKey({ key, salt: "s", source });
+    state.takeWholeClip(clipFixture({ version: 2, encrypted: true, keyId: "s" }));
+    state.setKey(held);
     expect(state.encryption.draftKey).toEqual({ key, lock });
     expect(state.encryption.plainWordsStorable).toBe(true);
   });
@@ -328,9 +339,7 @@ describe("ClipState", () => {
     const state = new ClipState(slug);
     await state.encryption.whileEncrypting(async () => {});
     expect(landed).not.toHaveBeenCalled();
-    await state.encryption.whileEncrypting(async () =>
-      state.setKey({ key, salt: "s", source: PASSPHRASE_SOURCE }),
-    );
+    await state.encryption.whileEncrypting(async () => state.setKey(heldOf(key, "s")));
     expect(landed).toHaveBeenCalledTimes(1);
     expect(tabKeys().held(slug)?.key).toBe(key);
   });

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ClipFile } from "#/shared/api";
+import { MESSAGES } from "#/shared/i18n";
 import {
   broadcast,
   editorField,
@@ -31,6 +33,7 @@ const fileFixture = (i: number): ClipFile => ({
   size: 1,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: "2099-01-01T00:00:00.000Z",
+  wrappedKey: null,
 });
 
 describe("ClipEditor text size", () => {
@@ -42,6 +45,9 @@ describe("ClipEditor text size", () => {
     expect(world.saveAttempts).toBe(0);
     await a.findText(/isn't being saved/i);
     expect(serverContent()).toBe("hello");
+    // Said once, politely, by the save status: the banner reads nothing to interrupt typing.
+    expect(announcedLines("assertive")).toEqual([]);
+    expect(announcedLines("polite")).toEqual([MESSAGES.en.clip.save.notSavedTooLarge]);
   });
 
   it("doesn't append words that take the text over the limit, and says why", async () => {
@@ -191,7 +197,7 @@ describe("ClipEditor text size", () => {
     const a = openTab();
     await a.findText(/not saved yet/i);
     a.type(tooLarge);
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:theirs" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:theirs" });
     const answerLoads = holdAt("getGate");
     // The fetch its creation's message asks for, and the one the refused create asks for, race.
     broadcast({ event: "changed", payload: {} });
@@ -473,7 +479,7 @@ describe("ClipEditor text size", () => {
       await eventually(() => expect(world.uploadBodies).toHaveLength(1));
       const body = world.bodies.at(-1);
       expect(body).toMatchObject({ createOnly: true, encrypted: true });
-      expect(body?.salt).toEqual(expect.any(String));
+      expect(body?.keyId).toEqual(expect.any(String));
       expect(body?.content).not.toBe("");
     });
   });

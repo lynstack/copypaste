@@ -1,10 +1,10 @@
 -- migrate:up
 -- Requests kept by their Idempotency-Key (`clip_requests`): every write that names one keeps it,
--- in its own transaction, so a copy sent again after a lost answer is answered from it instead of
--- carried out twice.
+-- in its own transaction, so a retry after a lost response gets its response from it instead of
+-- being carried out twice.
 
 -- Keeps the request `p_key` (null: none named) that changed the clip `p_clip_id`, moving it to
--- `p_version` (null: deleted it), with what its answer needs beyond the clip as it is now, in
+-- `p_version` (null: deleted it), with what its response needs beyond the clip as it is now, in
 -- place of any record of the key before. Held for IDEMPOTENCY_KEY_TTL_HOURS
 -- (`@copypaste/core`'s clip-limits.ts), or until `p_expires_at` if sooner; `reclaim_expired`
 -- drops it then.

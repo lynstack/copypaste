@@ -1,37 +1,78 @@
 import { describe, expect, it } from "vitest";
-import { reportedPath, reportedUrl } from "./reported-url";
+import { reportedFrameUrl, reportedPath, reportedUrl } from "./reported-url";
+
+const SITE = "https://copypaste.example";
+const SECRET = "my-secret-clip";
 
 describe("reportedPath", () => {
-  it("reports every other path under the clip page's, a name typed as one included, and keeps the home page", () => {
-    expect(reportedPath("/my-secret-clip")).toBe("/clip");
-    expect(reportedPath("/")).toBe("/");
+  it.each([
+    ["/", ""],
+    ["/clip", ""],
+    ["/paste", "/paste"],
+    ["/paste/", "/paste"],
+    ["/paste/clip", "/paste"],
+  ])("keeps the app's page %s below %j as it is", (path, basePath) => {
+    expect(reportedPath(path, basePath)).toBe(path);
   });
 
-  it("does the same below the path the app is mounted under", () => {
-    expect(reportedPath("/paste/my-secret-clip", "/paste")).toBe("/paste/clip");
-    expect(reportedPath("/paste", "/paste")).toBe("/paste");
+  it.each([
+    [`/${SECRET}`, "", "/not-found"],
+    [`/clip/${SECRET}`, "", "/not-found"],
+    [`/api/${SECRET}`, "", "/not-found"],
+    [`/_next/${SECRET}`, "", "/not-found"],
+    [`/paste/${SECRET}`, "/paste", "/paste/not-found"],
+    [`/${SECRET}`, "/paste", "/paste/not-found"],
+  ])("reports %s, which may be a typed clip name, as not found", (path, basePath, reported) => {
+    expect(reportedPath(path, basePath)).toBe(reported);
   });
 });
 
 describe("reportedUrl", () => {
-  it("removes the clip name, query and hash from the URL", () => {
-    expect(reportedUrl("https://copypaste.example/my-secret-clip?x=1#key")).toBe(
-      "https://copypaste.example/clip",
+  it.each([
+    [`${SITE}/clip#${SECRET}`, "", `${SITE}/clip`],
+    [`${SITE}/clip?x=1#${SECRET}.k1abc`, "", `${SITE}/clip`],
+    [`${SITE}/paste/clip#${SECRET}`, "/paste", `${SITE}/paste/clip`],
+  ])("reports the clip link %s as its page alone", (url, basePath, reported) => {
+    expect(reportedUrl(url, basePath)).toBe(reported);
+  });
+
+  it("keeps a page's language and campaign parameters, and no other", () => {
+    expect(reportedUrl(`${SITE}/?lang=vi&utm_source=news&ref=me#x`)).toBe(
+      `${SITE}/?lang=vi&utm_source=news`,
     );
+    expect(reportedUrl(`${SITE}/paste/clip?utm_medium=mail#${SECRET}`, "/paste")).toBe(
+      `${SITE}/paste/clip?utm_medium=mail`,
+    );
+  });
+
+  it("drops a lang naming no language the app speaks", () => {
+    expect(reportedUrl(`${SITE}/clip?lang=${SECRET}`)).toBe(`${SITE}/clip`);
+  });
+
+  it("reports a path the app has no page at as not found, with no query at all", () => {
+    expect(reportedUrl(`${SITE}/${SECRET}?lang=vi&utm_source=${SECRET}#k`)).toBe(
+      `${SITE}/not-found`,
+    );
+  });
+});
+
+describe("reportedFrameUrl", () => {
+  it.each([
+    [`${SITE}/_next/static/chunks/app.js?dpl=abc`, "", `${SITE}/_next/static/chunks/app.js`],
+    [
+      `${SITE}/paste/_next/static/chunks/app.js`,
+      "/paste",
+      `${SITE}/paste/_next/static/chunks/app.js`,
+    ],
+  ])("keeps the build file %s below %j, without its query", (url, basePath, reported) => {
+    expect(reportedFrameUrl(url, basePath)).toBe(reported);
   });
 
   it.each([
-    ["https://copypaste.example/clip#my-secret-clip", ""],
-    ["https://copypaste.example/clip?lang=vi#my-secret-clip.k1abc", ""],
-    ["https://copypaste.example/paste/clip#my-secret-clip", "/paste"],
-  ])("reports the clip link %s as its page alone", (url, basePath) => {
-    expect(reportedUrl(url, basePath)).toBe(`https://copypaste.example${basePath}/clip`);
-  });
-
-  it("keeps the home page as it is", () => {
-    expect(reportedUrl("https://copypaste.example/")).toBe("https://copypaste.example/");
-    expect(reportedUrl("https://copypaste.example/paste?lang=vi", "/paste")).toBe(
-      "https://copypaste.example/paste",
-    );
+    [`${SITE}/clip?x=1#${SECRET}`, "", `${SITE}/clip`],
+    [`${SITE}/paste/${SECRET}`, "/paste", `${SITE}/paste/not-found`],
+    [`${SITE}/_next/${SECRET}`, "", `${SITE}/not-found`],
+  ])("reports any other URL %s as the page's", (url, basePath, reported) => {
+    expect(reportedFrameUrl(url, basePath)).toBe(reported);
   });
 });

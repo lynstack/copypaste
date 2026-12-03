@@ -1,17 +1,18 @@
 import { Command, CommanderError } from "commander";
 import { EXIT_CODES, failureOf } from "./cli-error.ts";
 import type { CliIo } from "./cli-io.ts";
-import { clipTarget, clipUrl } from "./clip-target.ts";
+import { anyTarget, type ClipTarget, clipTarget, clipUrl, holderUrl } from "./clip-target.ts";
 import { addAppend } from "./commands/append.ts";
 import { addCompletion } from "./commands/completion.ts";
 import { addConfig } from "./commands/config.ts";
-import type { CliDeps, CommandContext } from "./commands/context.ts";
+import type { CliDeps, CommandContext, OnClip } from "./commands/context.ts";
 import { addDownload } from "./commands/download.ts";
 import { addFiles } from "./commands/files.ts";
 import { addGet } from "./commands/get.ts";
 import { addOpen } from "./commands/open.ts";
 import { addPut } from "./commands/put.ts";
 import { addRm } from "./commands/rm.ts";
+import { addSend } from "./commands/send.ts";
 import { addUpload } from "./commands/upload.ts";
 import { addWatch } from "./commands/watch.ts";
 import { HELP_AFTER } from "./help.ts";
@@ -22,6 +23,7 @@ const COMMANDS = {
   get: addGet,
   put: addPut,
   append: addAppend,
+  send: addSend,
   rm: addRm,
   files: addFiles,
   upload: addUpload,
@@ -64,17 +66,24 @@ export async function runCli(argv: readonly string[], io: CliIo, deps: CliDeps):
   type Globals = { server?: string; json?: boolean; input: boolean };
   const globals = () => program.opts<Globals>();
   const json = () => globals().json === true;
+  /** The CLI on `server`, asking only at a terminal, and only when allowed to. */
+  const cliOn = (server: string) =>
+    deps.connect(server, { ...io, interactive: io.interactive && globals().input });
+  /** The clip `target` names, with its link, and the CLI on its site holding its link's secret. */
+  const onNamed = (target: ClipTarget): OnClip => ({
+    ...target,
+    url: clipUrl(target),
+    cli: { ...cliOn(target.server), linkSecret: target.secret },
+  });
   const context: CommandContext = {
     io,
     deps,
     json,
-    on(arg) {
-      const target = clipTarget(arg, globals().server, io.env);
-      const url = clipUrl(target);
-      // Asking only at a terminal, and only when allowed to.
-      const asking = { ...io, interactive: io.interactive && globals().input };
-      const cli = { ...deps.connect(target.server, asking), linkSecret: target.secret };
-      return { ...target, url, cli };
+    on: (arg) => onNamed(clipTarget(arg, globals().server, io.env)),
+    onAny(arg) {
+      const target = anyTarget(arg, globals().server, io.env);
+      if (target.form === "named") return { form: "named", ...onNamed(target) };
+      return { ...target, url: holderUrl(target), cli: cliOn(target.server) };
     },
     result: (value, text) => io.stdout(json() ? `${JSON.stringify(value)}\n` : text),
   };

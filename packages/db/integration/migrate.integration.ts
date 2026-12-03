@@ -37,7 +37,7 @@ describe("migrateDatabase on Postgres", () => {
     expect(rows.map((row) => row.version)).toEqual(VERSIONS);
     const [clip] = await sql<{ id: string | null }[]>`
       select (copypaste.create_clip('it-standalone', '', null, null, null, false, null, null,
-        null, null, false, 'hash', now() + interval '15 minutes', null)) ->> 'id' as id`;
+        null, false, 'hash', now() + interval '15 minutes', null)) ->> 'id' as id`;
     expect(clip?.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 

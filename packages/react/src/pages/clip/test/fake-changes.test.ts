@@ -7,6 +7,7 @@ import {
 } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SharedApi from "#/shared/api";
+import { caseClipKey, holdCaseProof } from "./case-keys";
 import { fakeApi } from "./fake-api";
 import { clipFixture, resetWorld, world } from "./fake-world";
 
@@ -22,8 +23,7 @@ function clipOf(clip: ChangeCaseClip) {
     burnAfterRead: clip.burnAfterRead ?? false,
     expiresAt: clip.keptWhileUsed ? null : "2099-01-01T00:00:00.000Z",
     expiryVersion: clip.expiryVersion ?? 0,
-    encrypted: clip.salt !== undefined,
-    salt: clip.salt ?? null,
+    ...caseClipKey(clip, clip.keyId),
     files: Array.from({ length: clip.files ?? 0 }, () => ({
       id: CHANGE_CASE.fileId,
       name: "a.txt",
@@ -31,6 +31,7 @@ function clipOf(clip: ChangeCaseClip) {
       size: 1,
       createdAt: CHANGE_CASE.createdAt,
       expiresAt: "2099-01-01T00:00:00.000Z",
+      wrappedKey: null,
     })),
   });
 }
@@ -43,7 +44,7 @@ async function send({ change, names }: ChangeCase): Promise<unknown> {
   switch (change.kind) {
     case "extend": {
       const extending = api.extend(ref, change.minutes, change.baseExpiryVersion, named);
-      // The fake holds an expiry change until the test answers it: answered at once here.
+      // The fake holds an expiry change until the test responds to it: at once here.
       await Promise.resolve();
       world.expiryRequests.at(-1)?.answer("2099-01-01T01:00:00.000Z");
       return extending;
@@ -53,15 +54,15 @@ async function send({ change, names }: ChangeCase): Promise<unknown> {
     case "delete":
       return api.remove(ref, named);
     case "reveal":
-      return api.reveal(ref, { expectSalt: change.expectSalt }, named);
+      return api.reveal(ref, { expectKeyId: change.expectKeyId }, named);
     case "removeFile":
       return api.removeFile(ref, change.fileId);
   }
 }
 
 /**
- * What the fake server answered, as the cases name it; for a refusal without a code, which the
- * page couldn't word, `uncoded` and its status, no case's outcome.
+ * The fake server's response, as the cases name it; for a refusal without a code, which the
+ * page has no message for, `uncoded` and its status, no case's outcome.
  */
 async function outcomeOf(
   sending: Promise<unknown>,
@@ -78,6 +79,7 @@ async function outcomeOf(
 describe("the fake server by the change cases", () => {
   it.each(CHANGE_CASES)("answers $when: $outcome", async (c) => {
     world.clip = c.clip && clipOf(c.clip);
+    holdCaseProof(c.clip, c.clip?.keyId);
     expect(await outcomeOf(send(c))).toBe(c.outcome);
   });
 });

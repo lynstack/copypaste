@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, fileRow } from "./test/clip-fixtures.ts";
+import { callRoute, clipRow, fileRow, IN_SLOTS, proofHeaders } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
@@ -44,17 +44,15 @@ function rowOf(clip: ChangeCaseClip) {
     kept_while_used: clip.keptWhileUsed ?? false,
     expiry_version: clip.expiryVersion ?? 0,
     clip_files: Array.from({ length: clip.files ?? 0 }, () => fileRow({ id: CHANGE_CASE.fileId })),
-    encrypted: clip.salt !== undefined,
-    salt: clip.salt ?? null,
-    key_check: clip.salt === undefined ? null : CHANGE_CASE.keyCheck,
+    ...(clip.keyId === undefined ? {} : { ...IN_SLOTS, key_id: clip.keyId }),
   });
 }
 
 /** Sends the case's change to its route, naming the clip it names. */
-function send({ change, names }: ChangeCase): Promise<Response> {
+function send({ clip, change, names }: ChangeCase): Promise<Response> {
   const slug = "my-clip";
   const createdAt = names === "replaced" ? CHANGE_CASE.otherCreatedAt : CHANGE_CASE.createdAt;
-  const headers = { [CLIP_CREATED_AT_HEADER]: createdAt };
+  const headers = { [CLIP_CREATED_AT_HEADER]: createdAt, ...proofHeaders(clip?.provesKey) };
   switch (change.kind) {
     case "extend":
     case "setLifetime": {
@@ -64,13 +62,17 @@ function send({ change, names }: ChangeCase): Promise<Response> {
     case "delete":
       return callRoute(removeClip, { slug }, { method: "DELETE", headers });
     case "reveal":
-      return callRoute(revealClip, { slug }, { body: { expectSalt: change.expectSalt }, headers });
+      return callRoute(
+        revealClip,
+        { slug },
+        { body: { expectKeyId: change.expectKeyId }, headers },
+      );
     case "removeFile":
       return callRoute(removeFile, { slug, fileId: change.fileId }, { method: "DELETE", headers });
   }
 }
 
-/** What the route answered, as the cases name it; undefined for a refusal with no code. */
+/** What the route responded with, as the cases name it; undefined for a refusal with no code. */
 async function outcomeOf(res: Response): Promise<ChangeCaseOutcome | undefined> {
   const answer = (await res.json()) as { burned?: boolean; code?: ChangeCaseOutcome };
   if (res.ok) return answer.burned ? "burned" : "done";
@@ -79,7 +81,8 @@ async function outcomeOf(res: Response): Promise<ChangeCaseOutcome | undefined> 
 
 /** Asserts what a change carried out wrote, deleted and announced, on the clip it found. */
 function expectDone({ change }: ChangeCase, found: ClipWithFiles) {
-  const announcedOn = [{ slug: "my-clip", clip: { id: found.id, burn: found.burn_after_read } }];
+  const subject = { id: found.id, burn: found.burn_after_read, encrypted: found.encrypted };
+  const announcedOn = [{ slug: "my-clip", clip: subject }];
   const changed = { event: "changed", payload: {} };
   switch (change.kind) {
     case "extend":
@@ -124,11 +127,12 @@ function expectDone({ change }: ChangeCase, found: ClipWithFiles) {
 /** Asserts the reveal burned the clip, telling its creator's tabs it was opened. */
 function expectBurned(found: ClipWithFiles) {
   expect(world.burns).toEqual([
-    { clipId: found.id, expectSalt: found.salt, deleteAfter: expect.any(Date), key: null },
+    { clipId: found.id, expectKeyId: found.key_id, deleteAfter: expect.any(Date), key: null },
   ]);
   expect(world.current).toBeNull();
   expect(world.announced).toEqual([{ event: "deleted", payload: { opened: true } }]);
-  expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: { id: found.id, burn: true } }]);
+  const subject = { id: found.id, burn: true, encrypted: found.encrypted };
+  expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: subject }]);
 }
 
 describe("the clip routes by the change cases", () => {
@@ -150,7 +154,7 @@ describe("the clip routes by the change cases", () => {
         ? [
             {
               clipId: found.id,
-              expectSalt: change.expectSalt,
+              expectKeyId: change.expectKeyId,
               deleteAfter: expect.any(Date),
               key: null,
             },

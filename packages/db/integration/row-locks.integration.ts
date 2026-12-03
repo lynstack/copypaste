@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeClip, session, sql, waitsOnLock, withoutWaiting, type Session } from "./live-db.ts";
+import { ENTRY_KEY, keySlot, PROOF_HASH } from "../tests/test-db.ts";
 
 /**
  * Each write a concurrent one could slip past is made under the clip's row lock: the second
@@ -41,18 +42,22 @@ describe("under the clip's row lock", () => {
     const clipId = await makeClip({ burnAfterRead: true });
     const creator = await session();
     const reader = await session();
-    const rekey = { encrypted: true, salt: "s", key_check: "k", key_kind: "link", content: "x" };
+    const text = { content: "x", crdt_state: null, crdt_snapshot: null, last_save_id: null };
     await creator.run`
-      select copypaste.update_clip_at_version(${clipId}, 1, ${sql.json(rekey)}, null)`;
-    // Checked the plain clip it was shown: no key.
+      select copypaste.rekey_clip_as_authorized(
+        ${clipId}, true, 1, null, '{}', ${sql.json(text)}, 's', ${PROOF_HASH},
+        ${sql.json([keySlot("passphrase")])}, '{}'::jsonb, '[]'::jsonb, null,
+        ${sql.json(ENTRY_KEY)}
+      )`;
+    // Checked the unencrypted clip it was shown: no key.
     const waiting = reader.run`select copypaste.burn_clip(${clipId}, null, now(), null)`;
     await waitsOnLock(reader.pid, waiting);
     await creator.commit();
     await expect(waiting).rejects.toMatchObject({ code: "PT409", hint: "encryption" });
     await reader.rollback();
-    const [kept] = await sql<{ salt: string }[]>`
-      select salt from copypaste.clips where id = ${clipId}`;
-    expect(kept).toEqual({ salt: "s" });
+    const [kept] = await sql<{ key_id: string }[]>`
+      select key_id from copypaste.clips where id = ${clipId}`;
+    expect(kept).toEqual({ key_id: "s" });
   });
 
   it("a clip extended while its expired deletion waits is kept", async () => {
@@ -60,7 +65,7 @@ describe("under the clip's row lock", () => {
     const first = await session();
     const second = await session();
     // Written straight to the row: the API's own writes refuse an expired clip (clip_is_live),
-    // so what extends it here stands for any write that holds the lock as it lands.
+    // so what extends it here stands for any write that holds the lock as it commits.
     await first.run`
       update copypaste.clips set expires_at = '2099-01-01T00:00:00Z' where id = ${clipId}`;
     const waiting = second.run<{ deleted: boolean }[]>`
@@ -178,10 +183,10 @@ describe("under the clip's row lock", () => {
     };
     const writer = await session();
     await writer.run`select 1 from copypaste.clips where id = ${clipId} for update`;
-    await withoutWaiting((tx) => tx`select copypaste.find_and_renew_clip(${slug})`);
+    await withoutWaiting((tx) => tx`select copypaste.find_and_renew_clip(${slug}, '{}')`);
     expect(await left()).toBe(1);
     await writer.rollback();
-    await sql`select copypaste.find_and_renew_clip(${slug})`;
+    await sql`select copypaste.find_and_renew_clip(${slug}, '{}')`;
     expect(await left()).toBe(3);
   });
 

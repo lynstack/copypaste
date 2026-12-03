@@ -4,7 +4,7 @@ import {
   SITE_LIMIT_BOUNDS,
 } from "@copypaste/core/limits";
 import { CLIP_CREATED_AT_HEADER, CLIP_NAME_HEADER } from "@copypaste/protocol/api";
-import { SAVE_CASE } from "@copypaste/protocol/cases";
+import { PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { HttpError } from "./http.ts";
@@ -36,7 +36,7 @@ function expectHttpError(fn: () => unknown, status: number, message?: RegExp, co
   throw new Error("expected an HttpError");
 }
 
-const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
 
 describe("parseSaveBody", () => {
   it("accepts the version the words were typed on", () => {
@@ -59,8 +59,8 @@ describe("parseSaveBody", () => {
     expectHttpError(() => parseSaveBody({ baseCreatedAt }), 400);
   });
 
-  it("accepts an empty body, with no key check", () => {
-    expect(parseSaveBody({})).toEqual({ keyCheck: null });
+  it("accepts an empty body", () => {
+    expect(parseSaveBody({})).toEqual({});
   });
 
   it("passes through valid fields", () => {
@@ -68,10 +68,10 @@ describe("parseSaveBody", () => {
       parseSaveBody({
         content: "hi",
         encrypted: true,
-        salt: SALT,
-        keyKind: "passphrase",
-        kdfIterations: 600_000,
-        keyCheck: SAVE_CASE.keyCheck,
+        keyId: KEY_ID,
+        keySlots: [PASSPHRASE_SLOT],
+        keyProof: SAVE_CASE.keyProof,
+        entryKey: SAVE_CASE.entryKey,
         burnAfterRead: true,
         createOnly: true,
         ttlMinutes: 60,
@@ -79,10 +79,10 @@ describe("parseSaveBody", () => {
     ).toEqual({
       content: "hi",
       encrypted: true,
-      salt: SALT,
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-      keyCheck: SAVE_CASE.keyCheck,
+      keyId: KEY_ID,
+      keySlots: [PASSPHRASE_SLOT],
+      keyProof: SAVE_CASE.keyProof,
+      entryKey: SAVE_CASE.entryKey,
       burnAfterRead: true,
       createOnly: true,
       ttlMinutes: 60,
@@ -97,29 +97,12 @@ describe("parseSaveBody", () => {
     expect(parseSaveBody({ ttlMinutes: null }).ttlMinutes).toBeNull();
   });
 
-  it("refuses an encrypted save without its iteration count", () => {
-    expectHttpError(() => parseSaveBody({ encrypted: true, salt: SALT }), 400);
-    expect(
-      parseSaveBody({
-        encrypted: true,
-        salt: SALT,
-        keyKind: "passphrase",
-        kdfIterations: 600_000,
-        keyCheck: SAVE_CASE.keyCheck,
-      }),
-    ).toMatchObject({
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-      keyCheck: SAVE_CASE.keyCheck,
-    });
+  it("refuses an encrypted save without its slots and its key's proof", () => {
+    expectHttpError(() => parseSaveBody({ encrypted: true, keyId: KEY_ID }), 400);
   });
 
-  it.each([1, 1_000_000, "600000"])("rejects kdfIterations %j", (kdfIterations) => {
-    expectHttpError(() => parseSaveBody({ encrypted: true, salt: SALT, kdfIterations }), 400);
-  });
-
-  it("drops the salt of an unencrypted clip", () => {
-    expect(parseSaveBody({ encrypted: false, salt: SALT }).salt).toBeUndefined();
+  it("drops the key id of an unencrypted clip", () => {
+    expect(parseSaveBody({ encrypted: false, keyId: KEY_ID }).keyId).toBeUndefined();
   });
 
   it("rejects non-string content", () => expectHttpError(() => parseSaveBody({ content: 1 }), 400));
@@ -144,16 +127,16 @@ describe("parseSaveBody", () => {
   });
 
   it.each([undefined, "short", "not base64!!!!!!!!!!"])(
-    "rejects encryption with salt %j",
-    (salt) => {
+    "rejects encryption with key id %j",
+    (keyId) => {
       expectHttpError(
         () =>
           parseSaveBody({
             encrypted: true,
-            salt,
-            keyKind: "passphrase",
-            kdfIterations: 600_000,
-            keyCheck: SAVE_CASE.keyCheck,
+            keyId,
+            keySlots: [PASSPHRASE_SLOT],
+            keyProof: SAVE_CASE.keyProof,
+            entryKey: SAVE_CASE.entryKey,
           }),
         400,
       );
@@ -165,12 +148,12 @@ describe("parseSaveBody", () => {
     (key) => expectHttpError(() => parseSaveBody({ [key]: "yes" }), 400),
   );
 
-  it.each([null, "AAAAAAAAAAAAAAAAAAAAAA=="])("parses expectSalt %j", (expectSalt) => {
-    expect(parseSaveBody({ expectSalt })).toMatchObject({ expectSalt });
+  it.each([null, "AAAAAAAAAAAAAAAAAAAAAA=="])("parses expectKeyId %j", (expectKeyId) => {
+    expect(parseSaveBody({ expectKeyId })).toMatchObject({ expectKeyId });
   });
 
-  it.each(["short", 1, true])("rejects expectSalt %j", (expectSalt) => {
-    expectHttpError(() => parseSaveBody({ expectSalt }), 400);
+  it.each(["short", 1, true])("rejects expectKeyId %j", (expectKeyId) => {
+    expectHttpError(() => parseSaveBody({ expectKeyId }), 400);
   });
 
   it.each([0, -1, 1.5, SITE_LIMIT_BOUNDS.lifetimeMinutes.max + 1, "60"])(
@@ -219,18 +202,19 @@ describe("parseExtendBody", () => {
 
 describe("parseNewFileBody", () => {
   it("accepts a valid file and defaults an empty mime type", () => {
-    expect(parseNewFileBody({ name: "a.png", mime: "", size: 10, salt: null })).toEqual({
+    expect(parseNewFileBody({ name: "a.png", mime: "", size: 10, keyId: null })).toEqual({
       name: "a.png",
       mime: "application/octet-stream",
       size: 10,
-      salt: null,
+      keyId: null,
+      wrappedKey: null,
     });
   });
 
-  it("requires the salt the file was encrypted with, or null", () => {
+  it("requires the key id the file was encrypted with, or null", () => {
     expectHttpError(() => parseNewFileBody({ name: "a", mime: "x", size: 1 }), 400);
-    expectHttpError(() => parseNewFileBody({ name: "a", mime: "x", size: 1, salt: 1 }), 400);
-    expectHttpError(() => parseNewFileBody({ name: "a", mime: "x", size: 1, salt: "!" }), 400);
+    expectHttpError(() => parseNewFileBody({ name: "a", mime: "x", size: 1, keyId: 1 }), 400);
+    expectHttpError(() => parseNewFileBody({ name: "a", mime: "x", size: 1, keyId: "!" }), 400);
   });
 
   it.each([
@@ -238,23 +222,26 @@ describe("parseNewFileBody", () => {
     { name: "a", size: 1 },
     { name: "a", mime: "x" },
   ])("says what a file must be sent with when %j leaves something out", (file) => {
-    expectHttpError(() => parseNewFileBody({ ...file, salt: null }), 400, /name, type and size/);
+    expectHttpError(() => parseNewFileBody({ ...file, keyId: null }), 400, /name, type and size/);
   });
 
   it.each(["", 5, "x".repeat(2049)])("rejects name %j", (name) => {
-    expectHttpError(() => parseNewFileBody({ name, mime: "text/plain", size: 1, salt: null }), 400);
+    expectHttpError(
+      () => parseNewFileBody({ name, mime: "text/plain", size: 1, keyId: null }),
+      400,
+    );
   });
 
   it("rejects an overly long mime type", () => {
     expectHttpError(
-      () => parseNewFileBody({ name: "a", mime: "x".repeat(201), size: 1, salt: null }),
+      () => parseNewFileBody({ name: "a", mime: "x".repeat(201), size: 1, keyId: null }),
       400,
     );
   });
 
   it.each(["a\u0000b", "a\ud800b"])("rejects the file name %j, which can't be stored", (name) => {
     expectHttpError(
-      () => parseNewFileBody({ name, mime: "text/plain", size: 1, salt: null }),
+      () => parseNewFileBody({ name, mime: "text/plain", size: 1, keyId: null }),
       400,
       /^Invalid file name$/,
     );
@@ -262,12 +249,13 @@ describe("parseNewFileBody", () => {
 
   it("allows the encryption overhead on top of the 10 MB limit", () => {
     const size = MAX_STORED_FILE_BYTES;
-    expect(parseNewFileBody({ name: "a", mime: "x", size, salt: SALT }).size).toBe(size);
+    const file = { name: "a", mime: "x", size, keyId: KEY_ID, wrappedKey: SAVE_CASE.wrappedKey };
+    expect(parseNewFileBody(file).size).toBe(size);
   });
 
   it("says an empty file can't be attached, instead of calling it too big", () => {
     expectHttpError(
-      () => parseNewFileBody({ name: "a", mime: "text/plain", size: 0, salt: null }),
+      () => parseNewFileBody({ name: "a", mime: "text/plain", size: 0, keyId: null }),
       400,
       undefined,
       "emptyFile",
@@ -277,7 +265,7 @@ describe("parseNewFileBody", () => {
   it("rejects a size past any site's largest file with 413", () => {
     const size = MAX_STORED_FILE_BYTES + 1;
     expectHttpError(
-      () => parseNewFileBody({ name: "a", mime: "text/plain", size, salt: null }),
+      () => parseNewFileBody({ name: "a", mime: "text/plain", size, keyId: null }),
       413,
       undefined,
       "fileTooLarge",
@@ -286,7 +274,7 @@ describe("parseNewFileBody", () => {
 
   it.each([-1, 1.5, "10"])("rejects size %j, no size a file has, as a plain 400", (size) => {
     expectHttpError(
-      () => parseNewFileBody({ name: "a", mime: "text/plain", size, salt: null }),
+      () => parseNewFileBody({ name: "a", mime: "text/plain", size, keyId: null }),
       400,
       /size must be a whole number of bytes/,
       undefined,

@@ -8,7 +8,7 @@ export const BADGE_RETRY_MS = 15_000;
 
 /**
  * Has `channel` carry this device's owner badge while `isOwner`, fetching it again every
- * `BADGE_RETRY_MS` until it lands: a device that joined before creating the clip got its grant
+ * `BADGE_RETRY_MS` until it arrives: a device that joined before creating the clip got its grant
  * without one.
  */
 export function useOwnerBadge(channel: ClipChannel | null, isOwner: boolean) {

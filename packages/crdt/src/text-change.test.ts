@@ -2,7 +2,7 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { changeBetween } from "./text-change.ts";
 
-/** Where a selection in `before` lands once the text becomes `after`. */
+/** Where a selection in `before` ends up once the text becomes `after`. */
 function selectionAfter(before: string, after: string, [from, to]: [number, number]) {
   const state = EditorState.create({ doc: before, selection: EditorSelection.range(from, to) });
   const next = state.update({ changes: changeBetween(before, after) }).state;

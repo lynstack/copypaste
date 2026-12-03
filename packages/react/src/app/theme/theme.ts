@@ -10,7 +10,7 @@ export const THEME_STORAGE_KEY = appStorageKey("theme");
  * The browser chrome's color (e.g. the mobile address bar) in each theme: the values of the
  * `--background` token, which a meta can't read from CSS (a test keeps them equal).
  */
-export const THEME_COLORS = { light: "#f8f9fd", dark: "#0c0d1b" };
+export const THEME_COLORS = { light: "#f9fafb", dark: "#0f0f12" };
 
 /**
  * The only theme-color meta, set by this module. Not metadata: React would claim this element for

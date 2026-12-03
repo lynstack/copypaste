@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { setClientConfig } from "#/shared/config";
 import { eventually, openTab, setupClipEditorTests, setupUser } from "../test/clip-editor-tabs";
@@ -27,7 +27,8 @@ describe("the clip's link", () => {
       const [share] = tab.shareButtons().filter((button) => button.textContent === "Share");
       if (!share) throw new Error("No Share button");
       await user.click(share);
-      expect(await screen.findAllByText(link)).toHaveLength(1);
+      const menu = await screen.findByRole("dialog", { name: "Share this clip" });
+      expect(within(menu).getAllByText(link)).toHaveLength(1);
     },
   );
 });

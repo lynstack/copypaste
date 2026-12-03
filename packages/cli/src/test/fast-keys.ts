@@ -1,16 +1,16 @@
-import type * as Cipher from "@copypaste/crypto/cipher";
+import type * as ClipKeys from "@copypaste/crypto/clip-keys";
+import { vi } from "vitest";
 
-const keys = new Map<string, Promise<CryptoKey>>();
+/** The PBKDF2 iterations a test's passphrase slot is derived with: few, to stay fast. */
+const FEW_ITERATIONS = 1_000;
 
 /**
- * `deriveKey` for a test: the same key for the same passphrase, salt and iterations, made at
- * once. PBKDF2's slow iterations are paid only by @copypaste/crypto's own test of them.
+ * `passphraseSlotKeys` for a test, made from `real`, `@copypaste/crypto/clip-keys`'s own: the
+ * same keys for the same passphrase and salt, derived at `FEW_ITERATIONS` whatever the count
+ * asked, which its calls record. PBKDF2's slow iterations are paid only by @copypaste/crypto's own
+ * test of them.
  */
-export const fastDeriveKey: typeof Cipher.deriveKey = (passphrase, salt, iterations) => {
-  const id = `${iterations}:${salt}:${passphrase}`;
-  const key =
-    keys.get(id) ??
-    crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  keys.set(id, key);
-  return key;
-};
+export const fastSlotKeys = (real: typeof ClipKeys.passphraseSlotKeys) =>
+  vi.fn((passphrase: string, salt: string, _iterations: number) =>
+    real(passphrase, salt, FEW_ITERATIONS),
+  );

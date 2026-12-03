@@ -7,8 +7,11 @@ import {
   clipLink,
   clipName,
   editor,
+  encryptClip,
   expectPreview,
   getClipApi,
+  giveLink,
+  giveReadLink,
   saved,
   typeAt,
   typeInEditor,
@@ -22,7 +25,7 @@ import { SITE_PASSWORD_ENV } from "../src/site-pass-file.ts";
 import { LIVE_SYNC_DOWN, WAITING_FOR_CLIP } from "../src/watch.ts";
 
 // The CLI as published (its build, `dist/`) against the host's build on the local stack: what
-// one writes the other reads, plain and encrypted, live and as files.
+// one writes the other reads, unencrypted and encrypted, live and as files.
 
 const CLI = path.resolve(import.meta.dirname, "../dist/copypaste.mjs");
 
@@ -131,7 +134,8 @@ test.describe("the CLI", () => {
     const put = await cli.run(["put", name, "--encrypt"], { input: "secret words", passphrase });
     expect(put.code).toBe(0);
     const stored = await (await getClipApi(request, name)).json();
-    expect(stored.clip).toMatchObject({ encrypted: true });
+    // Locked to a request proving none of its key.
+    expect(stored.clip).toMatchObject({ locked: true });
     expect(JSON.stringify(stored)).not.toContain("secret words");
 
     await page.goto(clipLink(name));
@@ -152,6 +156,55 @@ test.describe("the CLI", () => {
     expect(await cli.run(["get", name])).toMatchObject({
       code: EXIT_CODES.passphrase,
       stderr: "copypaste: This clip is encrypted. Set COPYPASTE_PASSPHRASE to its passphrase.\n",
+    });
+  });
+
+  test("reads an encrypted clip by a read-only link a page gave, asking no passphrase", async ({
+    page,
+    baseURL,
+  }) => {
+    const cli = await cliDevice(baseURL ?? "");
+    const name = clipName();
+    await page.goto(clipLink(name));
+    await typeInEditor(page, "words for readers");
+    await expect(saved(page)).toBeAttached();
+    await encryptClip(page, "correct horse");
+    const link = await giveReadLink(page);
+
+    expect(await cli.run(["get", link])).toMatchObject({
+      code: 0,
+      stdout: "words for readers",
+      stderr: "",
+    });
+    const json = JSON.parse((await cli.run(["get", link, "--json"])).stdout) as object;
+    expect(json).toMatchObject({ slug: null, url: link, encrypted: true });
+    expect(await cli.run(["put", link], { input: "no" })).toMatchObject({
+      code: EXIT_CODES.usage,
+      stderr: "copypaste: That is a read-only link: only copypaste get reads it.\n",
+    });
+  });
+
+  test("sends into an encrypted clip by a write-only link a page gave, which the page merges", async ({
+    page,
+    baseURL,
+  }) => {
+    const cli = await cliDevice(baseURL ?? "");
+    const name = clipName();
+    await page.goto(clipLink(name));
+    await typeInEditor(page, "kept words");
+    await expect(saved(page)).toBeAttached();
+    await encryptClip(page, "correct horse");
+    const link = await giveLink(page, "write");
+
+    expect(await cli.run(["send", link], { input: "sent by the cli" })).toMatchObject({
+      code: 0,
+      stdout: "",
+      stderr: "Sent.\n",
+    });
+    await expect(editor(page)).toHaveText(/kept words\s*sent by the cli/);
+    expect(await cli.run(["get", link])).toMatchObject({
+      code: EXIT_CODES.usage,
+      stderr: "copypaste: That is a write-only link: only copypaste send sends by it.\n",
     });
   });
 

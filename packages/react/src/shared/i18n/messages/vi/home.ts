@@ -30,6 +30,8 @@ export const home: Messages["home"] = {
     expiresAfter: (span: string) => `Hết hạn sau ${span}`,
     passphraseSet: "Có mật khẩu",
     passphrase: "Mật khẩu (không bắt buộc)",
+    secretLink: "Link bí mật",
+    secretLinkHint: "Mã hoá bằng một khoá nằm trong link của clip: chỉ link đầy đủ mới mở được.",
     create: "Tạo clip",
     creating: "Đang tạo…",
     retrying: "Máy chủ chưa tạo xong clip. Đang thử lại…",

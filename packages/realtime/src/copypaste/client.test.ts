@@ -476,7 +476,7 @@ describe("copypasteRealtimeClient", () => {
     await settle();
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
     expect(healthy.of("heartbeat")).toHaveLength(1);
-    // A second timer would find that heartbeat unanswered, and drop a healthy connection.
+    // A second timer would find that heartbeat without a reply, and drop a healthy connection.
     expect(healthy.closedWith).toBeNull();
   });
 

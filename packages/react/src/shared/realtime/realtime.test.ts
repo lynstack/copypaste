@@ -28,9 +28,9 @@ const SUPABASE = {
 /** The fake transport's one connection, and what the code under test did on its channels. */
 const fake = {
   tracked: [] as Record<string, unknown>[],
-  /** What the next `track` calls answer; accepted once this runs out. */
+  /** What the next `track` calls resolve with; accepted once this runs out. */
   trackResults: [] as boolean[],
-  /** While set, `track` answers only once this settles, as a server slow to answer does. */
+  /** While set, `track` resolves only once this settles, as with a server slow to respond. */
   trackHeld: null as Promise<boolean> | null,
   sent: [] as string[],
   /** The clip's channel's join callback: the channel with a presence key. */
@@ -118,7 +118,12 @@ const EVERY_CLIENT: InstalledRealtimeClients = {
 const grant = (ownerBadge: RealtimeGrant["ownerBadge"]): RealtimeGrant => ({
   topic: "clip-abc",
   eventsTopic: "clip-events-abc",
-  forClip: { createdAt: "2026-01-01T00:00:00.000Z", burnAfterRead: false },
+  forClip: {
+    createdAt: "2026-01-01T00:00:00.000Z",
+    burnAfterRead: false,
+    keyId: null,
+    channel: "0123456789abcdef",
+  },
   token: "token",
   expiresAt: Math.floor(Date.now() / 1000) + 3600,
   ownerKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
@@ -179,14 +184,16 @@ beforeEach(() => {
 
 describe("connectClipChannel", () => {
   it("hears the server's messages only on the events channel, which devices can't send to", async () => {
-    const { onMessage } = await connect([grant(null)]);
+    const { channel, onMessage } = await connect([grant(null)]);
+    expect(channel.noticesAlone).toBe(false);
     const peer = fake.heard["clip-abc"] ?? {};
     const server = fake.heard["clip-events-abc"] ?? {};
     expect(Object.keys(peer)).toEqual(
       expect.arrayContaining(["cursor", "cursors-wanted", "update"]),
     );
-    for (const event of ["changed", "deleted", "saved"]) expect(peer).not.toHaveProperty(event);
-    expect(Object.keys(server).sort()).toEqual(["changed", "deleted", "saved"]);
+    const fromServer = ["changed", "deleted", "entries-changed", "saved"];
+    for (const event of fromServer) expect(peer).not.toHaveProperty(event);
+    expect(Object.keys(server).sort()).toEqual(fromServer);
     server.deleted?.({});
     expect(onMessage).toHaveBeenCalledWith({ event: "deleted", payload: {} });
   });
@@ -364,6 +371,52 @@ async function live(grants: RealtimeGrant[] = [grant(null)]) {
 
 const statusCount = (onStatus: ReturnType<typeof vi.fn>, status: string) =>
   onStatus.mock.calls.filter(([reported]) => reported === status).length;
+
+describe("connectClipChannel granted the events channel alone", () => {
+  /** A grant naming no channel of the clip's: a device proving no key of an encrypted clip. */
+  const eventsAlone = (): RealtimeGrant => ({ ...grant(null), topic: null });
+
+  it("joins the events channel alone, hearing the server, and sends nothing", async () => {
+    const { channel, onMessage, onStatus, onEventsJoined, requested } = await connect([
+      eventsAlone(),
+    ]);
+    // The clip's notices alone: the page joins again once it may sync.
+    expect(channel.noticesAlone).toBe(true);
+    expect(Object.keys(fake.heard)).toEqual(["clip-events-abc"]);
+    expect(fake.tracked).toEqual([]);
+    expect(onEventsJoined).toHaveBeenCalledOnce();
+    expect(onStatus).toHaveBeenLastCalledWith("live");
+    fake.heard["clip-events-abc"]?.deleted?.({});
+    expect(onMessage).toHaveBeenCalledWith({ event: "deleted", payload: {} });
+    expect(channel.send({ event: "changed", payload: {} })).toBe(false);
+    // No device on the clip's channel: no typing to show, no badge to ask a grant for.
+    channel.noteTyping();
+    await channel.ensureOwnerBadge();
+    expect(fake.sent).toEqual([]);
+    expect(requested).toHaveLength(1);
+  });
+
+  it("reports offline while the events channel is down, and live once it joins again", async () => {
+    const { onStatus, onEventsJoined } = await connect([eventsAlone()], { eventsJoin: false });
+    expect(onStatus).toHaveBeenLastCalledWith("connecting");
+    fake.joined["clip-events-abc"]?.("ended");
+    expect(onStatus).toHaveBeenLastCalledWith("offline");
+    fake.joined["clip-events-abc"]?.("joined");
+    expect(onStatus).toHaveBeenLastCalledWith("live");
+    expect(onEventsJoined).toHaveBeenCalledOnce();
+  });
+
+  it("stops hearing once closed, and asks the next token of a grant running low", async () => {
+    const low = { ...eventsAlone(), expiresAt: Math.floor(Date.now() / 1000) };
+    const { channel, onStatus, requested } = await connect([low, eventsAlone()]);
+    await fake.token?.();
+    expect(requested).toHaveLength(2);
+    channel.close();
+    expect(fake.closed).toBe(1);
+    fake.joined["clip-events-abc"]?.("ended");
+    expect(onStatus).not.toHaveBeenCalledWith("offline");
+  });
+});
 
 describe("connectClipChannel's transport", () => {
   it("starts loading the transport before it asks for the first grant", async () => {

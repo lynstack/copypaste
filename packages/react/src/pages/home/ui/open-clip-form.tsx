@@ -49,7 +49,7 @@ export function OpenClipForm() {
             className="w-full bg-transparent py-2 pr-3 pl-1 outline-none pointer-coarse:min-h-11"
           />
         </div>
-        <Button type="submit" variant="outline" disabled={!valid}>
+        <Button type="submit" variant="secondary" disabled={!valid}>
           {t.open}
         </Button>
       </div>

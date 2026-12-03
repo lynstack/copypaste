@@ -43,19 +43,37 @@ never retries, still saves, and catches up whenever its tab is looked at.
 
 ## Channels
 
-Each clip has two private channels, named by an HMAC so a channel name can't be traced back to
+Each clip has three private channels, named by an HMAC so a channel name can't be traced back to
 its clip:
 
 - `clip-<HMAC>`: devices talk here (typed changes, carets, presence);
-- `clip-events-<HMAC>`: devices only listen here; the server announces saves and changes.
+- `clip-events-<HMAC>`: devices only listen here; the server announces saves and changes;
+- a notice channel, `clip-events-<HMAC>` too: of an encrypted clip, the server announces the same
+  there without its text (`noticeOf`), for the devices proving none of its key.
 
-The HMAC is keyed by `REALTIME_TOPIC_SECRET` over the clip's ID, its burn-after-read setting and
-its name. A name with no clip yet has a channel of its own, keyed by the name alone.
+The HMAC is keyed by `REALTIME_TOPIC_SECRET` over the clip's ID, its burn-after-read setting, its
+key's ID (or that it has none) and its name; the notice channel's over its ID and name alone, the
+same whether it burns and under every key. A name with no clip yet has a channel of its own, keyed
+by the name alone.
 
 `POST /api/clip/realtime` grants a one-hour ES256 token, signed with
 `REALTIME_SIGNING_KEY`, whose claims name the one channel it may talk on and the one events
-channel it may listen on. The realtime server enforces both on join. Ours verifies tokens with
+channel it may listen on. A token without the first claim admits the events channel alone, to
+follow what happens to a clip without reading or writing it: the grant gives one (`topic: null`)
+to a device proving no key of an encrypted clip (a page locked on it), which may sync only
+with that key. Its events channel is the clip's notice channel, one per clip whether or not it
+burns after reading, which the grant doesn't tell either (`forClip.burnAfterRead` null): it
+hears the clip saved, changed or ended (`noticeOf` in `@copypaste/protocol/api`), never a
+save's update or snapshot, whether a reveal ended it, nor its devices' typing. Once it holds the
+key, it joins again with a token for the clip's channel and its events. The realtime server
+enforces both on join. Ours verifies tokens with
 the key's public half alone (`REALTIME_PUBLIC_KEY`), so it can't sign one.
+
+A token may also name a clip's channel it may only watch (`clip_watch_topic`, a read-only link's):
+it hears the broadcasts there (typed changes, carets), never the channel's presence, and sends
+nothing, so its holder follows the clip live unseen. Supabase's policies admit it to broadcasts
+alone; ours tells it no presence state or change (`mayReceive` in `@copypaste/protocol/claims`,
+by the shared `TOPIC_CASES`).
 
 On Supabase, the token's role is `copypaste_live_sync`, not `authenticated`: Realtime runs the
 policies on `realtime.messages` as that role, which holds nothing else. Anyone can get a token,
@@ -63,10 +81,22 @@ so it must never pass a host's own `to authenticated` policies (Storage's among 
 project the app shares. `authenticated` may take the role on, as whatever role Supabase's
 Realtime logs in as can only through it, but inherits none of its rights.
 
-A token admits only the channels of what the name held when it was granted. A token taken on a
-free name, on a clip deleted since, or on a normal clip that then turns burn-after-read never
-admits what the name holds after. A device joins again, with a new token and a catch-up load,
-when the clip it knows of changes.
+A token admits only the channels of what the name held when it was granted. A token taken on a free
+name, on a clip deleted since, on a normal clip that then turns burn-after-read, or on a clip whose
+key changed since (turned on, changed, removed, or a secret link revoked), or whose read-only links
+changed since (one given, replaced or turned off) never admits what the name holds after: each key
+of a clip, the clip while unencrypted, and each set of its read-only links has channels of its own
+(`clipTopics`). A device a new key cut off, or a read-only link's holder once the link is turned
+off or replaced, hears nothing sent on the new channels, its token unexpired or not. A device joins
+again, with a new token and a catch-up load, when the clip it knows of changes (its key included),
+when a clip it was granted the notices of alone turns unencrypted, and when the clip, as loaded,
+names other channels (`channel`) than those it joined (`forClip.channel`): a load after the
+change's announcement, or the response to its own save, tells it. Until it has, what it types
+still goes over the channels it is on, which the cut-off device may still hear: a moment, the
+announcement's way to it and a load, or, with the announcement lost, until its next save's
+response. A read-only link's holder watches again when a load names other channels. The notice
+channel is the same under every key and set of links, so a device waiting for one hears each
+change.
 
 ## What goes over it
 
@@ -76,11 +106,16 @@ when the clip it knows of changes.
 - **Burn-after-read clips** send no text over a channel. Their tabs treat every message as a
   notice to load the clip through the API.
 - **Announcements.** After each write, the server announces it on the events channel of the clip
-  as it was before the change: a text save with its version, an append with the update it
+  as it was when the write committed, before the change
+  ([Concurrency](concurrency.md)): a text save with its version, an append with the update it
   stored, and a whole save with its snapshot (each left out past 200 KB, and on a
   burn-after-read clip); any other change (burn, encryption, expiry, files, deletion, a new clip)
-  as a notice to load. A device that can apply a save moves to its version without a load; one
-  that missed something loads the clip, as every device does each time it joins.
+  as a notice to load; and a change of the entries write-only links' holders sent in (one sent,
+  some merged or dropped) as `entries-changed`, a notice to fetch them, as sending one moves no
+  version a load would show. An encrypted clip's announcement goes to its notice channel too, stripped
+  of its update, its snapshot and a reveal's `opened` (`noticeOf`). A device that can apply a
+  save moves to its version without a load; one that missed something loads the clip, as every
+  device does each time it joins.
 
 ## Carets
 
@@ -88,6 +123,9 @@ While its editor has focus, each device sends where its caret and selection are 
 positions, encrypted like the text). Other devices draw it in the device's color, with its name
 above for 2 s after it moves (below it on the first line). Screen readers skip carets and hear who
 is here from the devices list. On a free name's channel, which anyone may join, no caret is sent.
+A device sends its caret again when another joins, and asks the others for theirs when it joins
+itself, again too: a page that unlocks the clip joins again with its key, which no other device
+sees as a device joining.
 
 ## Presence and the owner
 
@@ -105,7 +143,16 @@ At most `LIVE_SYNC_MAX_DEVICES` devices stay, ordered by the join time the serve
 their tokens. On every sync, the newest past the limit leaves: it shows "Live sync full", sends
 nothing, loads the clip when its tab is looked at, and while shown tries again after 15–30 s,
 doubling up to 5 minutes. A device whose channel dropped or never joined ("Live sync off") does
-the same, and also rejoins at once when its tab is looked at.
+the same, and also rejoins at once when its tab is looked at. Either badge shows in the warning's
+color and opens what it means; once live sync has been down for 5 seconds
+(`LIVE_SYNC_RETRY_AFTER_MS`) Try again beside it joins at once. Both stay beside the clip's name,
+so the text below never moves while the person types. A server without live sync gets the muted
+badge and its hint alone, as nothing the person does brings it. On a phone the badge is a chip in
+the header's one row of chips, its hint and Try again only in what it opens, so the row never
+wraps.
+
+While live sync runs, the header says so quietly ("Live · 2 devices", on a phone "Live · 2"), so
+its going down is seen as a change; pressing it shows the devices in the clip's panel.
 
 Clients enforce the limit, on either server. It keeps one clip from using up a Supabase project's
 connections.
@@ -117,7 +164,7 @@ connections.
   through the save.
 - Devices send the typing indicator at most every 2 s, as a broadcast rather than presence,
   which Supabase Free caps at 20 messages per second per project.
-- A tab shown again sends a heartbeat and reconnects if none is answered within 3 s. A hidden,
+- A tab shown again sends a heartbeat and reconnects if none gets a reply within 3 s. A hidden,
   frozen or back-forward-cached tab's connection can die silently, which Realtime alone notices
   only after 25–50 s.
 - A tab put to sleep (Edge's sleeping tabs, after 15 minutes by default) has its socket closed

@@ -1,6 +1,6 @@
 import { ApiError } from "@copypaste/client/api";
 import { randomUuid } from "@copypaste/client/http";
-import { needsFold } from "@copypaste/client/sealing";
+import { type HeldKey, needsFold } from "@copypaste/client/sealing";
 import { lifetimeName, offersLifetime } from "@copypaste/core/limits";
 import { textFits } from "@copypaste/core/text-size";
 import {
@@ -16,7 +16,20 @@ import {
 import type { ClipPayload } from "@copypaste/protocol/api";
 import * as Y from "yjs";
 import { CliError } from "./cli-error.ts";
-import { assertMay, type Cli, keyFor, loadClip, readClip, untilAnswered } from "./clips.ts";
+import {
+  assertMay,
+  type Cli,
+  holdKey,
+  isLocked,
+  type AnsweredClip,
+  keyFor,
+  loadAnswer,
+  loadClip,
+  mayWithoutKey,
+  readClip,
+  unlockedClip,
+  untilAnswered,
+} from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
 import { newPassphrase } from "./passphrase.ts";
 
@@ -34,8 +47,12 @@ export type NewClip = {
 /** How many times a write is taken again over what others saved meanwhile, as the page merges. */
 export const MAX_WRITE_ATTEMPTS = 3;
 
-/** Whether `err` says the clip moved or went since it was read: read it again, redo the change. */
-const movedOn = (err: unknown) => err instanceof ApiError && (err.clipMovedOn || err.clipGone);
+/**
+ * Whether `err` says the clip moved or went since it was read, or its key changed (`keyRequired`
+ * for the proof of the key it was read under): read it again, redo the change.
+ */
+const movedOn = (err: unknown) =>
+  err instanceof ApiError && (err.clipMovedOn || err.clipGone || err.code === "keyRequired");
 
 /** Origin of the CLI's own edits to a doc. */
 const CLI_EDIT = "cli";
@@ -60,29 +77,30 @@ async function assertOffered(cli: Cli, newClip: NewClip) {
 
 /**
  * Makes the clip `slug` holding `text` (`newClipRequest`, as the home page makes it): under
- * `newClip`'s settings, encrypted with a new passphrase or a secret link's key when asked, sent
- * again while its answer
- * may be lost. Returns the key it was sealed under (null: plain); null in place of that, changing
- * nothing, when the name holds a clip by then.
+ * `newClip`'s settings, encrypted when asked under a new key in one slot, a new passphrase's or a
+ * secret link's, retried while its response may be lost. Returns the key it was sealed under,
+ * held (`holdKey`), or null for an unencrypted clip; null in place of that, changing nothing, when
+ * the name holds a clip by then.
  */
 export async function createClip(
   cli: Cli,
   slug: string,
   text: string,
   newClip: NewClip,
-): Promise<{ key: CryptoKey | null } | null> {
-  const { api, io, sealing } = cli;
+): Promise<{ key: HeldKey | null } | null> {
+  const { api, io } = cli;
   await assertOffered(cli, newClip);
-  const { body, key } = await sealing.newClipRequest({
+  const { bodyFor, key } = await cli.newClipRequest({
     text,
     passphrase: newClip.encrypt ? await newPassphrase(io) : null,
     linkSecret: newClip.linkSecret,
     burnAfterRead: newClip.burnAfterRead,
     ttlMinutes: newClip.ttlMinutes,
   });
+  const body = await bodyFor(slug);
   try {
     await untilAnswered(cli, (idempotencyKey) => api.save(slug, body, { idempotencyKey }));
-    return { key };
+    return { key: key && holdKey(cli, slug, key) };
   } catch (err) {
     if (err instanceof ApiError && err.code === "nameTaken") return null;
     throw err;
@@ -108,11 +126,11 @@ export const removedUnstorable = (count: number) =>
  * each character no clip can store (`removeUnstorable`, a NUL another device appended) removed
  * first, which the server would otherwise refuse for good, said on stderr once saved.
  */
-async function saveWhole(cli: Cli, clip: ClipPayload, key: CryptoKey | null, text: string) {
+async function saveWhole(cli: Cli, clip: ClipPayload, key: HeldKey | null, text: string) {
   const { doc } = await readClip(cli, clip, key);
   replaceText(doc, text, CLI_EDIT);
   const removed = removeUnstorable(doc, CLI_EDIT);
-  const sealed = await cli.sealing.sealText(key, clip.salt, {
+  const sealed = await cli.sealing.sealText(key, {
     text: textOf(doc).toString(),
     state: encodeState(doc),
     snapshot: Y.encodeSnapshotV2(Y.snapshot(doc)),
@@ -131,9 +149,10 @@ async function saveWhole(cli: Cli, clip: ClipPayload, key: CryptoKey | null, tex
 }
 
 /**
- * The words an append adds, across every try of the command. `update` is the Yjs update that
- * added them on `madeFor` (a clip's `createdAt`); `mayHaveLanded` once a copy of it went
- * unanswered, so only merging that same update in, never inserting the words again, is safe.
+ * The text an append adds, across every try of the command. `update` is the Yjs update that
+ * added it on `madeFor` (a clip's `createdAt`); `mayHaveLanded` once a try of it failed in a way
+ * that is retried (`retrying`), so only merging that same update in, never inserting the text
+ * again, is safe.
  */
 export type Appending = {
   added: string;
@@ -142,26 +161,26 @@ export type Appending = {
   mayHaveLanded: boolean;
 };
 
-/** What an append that may have landed says when the clip changed past telling whether it did. */
+/** What an append that may have committed says once the clip changed past telling if it did. */
 export const APPEND_MAY_HAVE_LANDED =
   "The words may have been added before the clip changed. Read it before appending again.";
 
-/** The append that may have landed, past telling whether it did. */
+/** The append that may have committed, past telling whether it did. */
 const mayHaveLanded = () => new CliError("offline", APPEND_MAY_HAVE_LANDED, "mayHaveLanded");
 
 /**
- * Adds `appending`'s words to `doc`, read from the clip made at `createdAt`, and returns the
- * update that adds them. Once a copy may have landed on this clip, merges that same update in:
- * null when `doc` holds it already (it landed), and throws `mayHaveLanded` when `doc` can't take
- * it (the clip was re-keyed or rebuilt since), which leaves no way to tell. Otherwise inserts
- * the words at its end afresh, keeping that update in `appending`.
+ * Adds `appending`'s text to `doc`, read from the clip made at `createdAt`, and returns the
+ * update that adds it. Once a copy may have committed on this clip, merges that same update in:
+ * null when `doc` holds it already (it committed), and throws `mayHaveLanded` when `doc` can't
+ * take it (the clip was re-keyed or rebuilt since), which leaves no way to tell. Otherwise
+ * inserts the text at its end afresh, keeping that update in `appending`.
  */
 export function addWordsTo(doc: Y.Doc, createdAt: string, appending: Appending) {
   const before = Y.encodeStateVector(doc);
   if (appending.update && appending.mayHaveLanded && appending.madeFor === createdAt) {
     const raw = updateFromStored(appending.update);
     if (raw === null) throw new Error("An append's update isn't in its stored form");
-    // The changes the update makes: `doc` holding them all is the append having landed.
+    // The changes the update makes: `doc` holding them all means the append committed.
     const itsChanges = Y.parseUpdateMetaV2(raw).to;
     if (holdsAll(doc, itsChanges)) return null;
     applyStored(doc, [appending.update], CLI_EDIT);
@@ -177,19 +196,19 @@ export function addWordsTo(doc: Y.Doc, createdAt: string, appending: Appending) 
 }
 
 /**
- * Appends `appending`'s words to `clip`'s text as one update, as the page appends what it types,
- * sent again while its answer may be lost (`untilAnswered`): a copy of an update merges into
+ * Appends `appending`'s text to `clip`'s text as one update, as the page appends what it types,
+ * retried while its response may be lost (`untilAnswered`): a copy of an update merges into
  * the text once. Past what an update may hold, or once the clip's log is full (`needsFold`),
  * saves the whole text instead. Sends nothing when the clip already holds the update.
  */
-async function appendTo(cli: Cli, clip: ClipPayload, key: CryptoKey | null, appending: Appending) {
+async function appendTo(cli: Cli, clip: ClipPayload, key: HeldKey | null, appending: Appending) {
   const { doc } = await readClip(cli, clip, key);
   const update = addWordsTo(doc, clip.createdAt, appending);
   if (update === null) return;
   const whole = textOf(doc).toString();
   await assertFits(cli, whole);
   try {
-    const sealed = await cli.sealing.sealAppend(key, clip.salt, {
+    const sealed = await cli.sealing.sealAppend(key, {
       update,
       snapshot: Y.encodeSnapshotV2(Y.snapshot(doc)),
       version: clip.version,
@@ -217,10 +236,10 @@ async function writeClip(
   slug: string,
   created: string,
   newClip: NewClip,
-  change: (clip: ClipPayload, key: CryptoKey | null) => Promise<void>,
+  change: (clip: ClipPayload, key: HeldKey | null) => Promise<void>,
 ): Promise<boolean> {
   await assertFits(cli, created);
-  let key: CryptoKey | null = null;
+  let key: HeldKey | null = null;
   let keyedFor: string | null = null;
   for (let attempt = 1; ; attempt++) {
     const clip = await clipToChange(cli, slug);
@@ -233,7 +252,7 @@ async function writeClip(
         continue;
       }
       // A clip re-keyed meanwhile asks for its passphrase again.
-      if (keyedFor !== clip.salt) [key, keyedFor] = [await keyFor(cli, clip), clip.salt];
+      if (keyedFor !== clip.keyId) [key, keyedFor] = [await keyFor(cli, clip), clip.keyId];
       await change(clip, key);
       return false;
     } catch (err) {
@@ -263,29 +282,49 @@ export async function appendText(
   text: string,
   newClip: NewClip,
 ): Promise<boolean> {
-  // One append across every try, so a try after one that landed adds the words no more.
+  // One append across every try, so a try after one that committed adds the text no more.
   const appending: Appending = { added: text, update: null, madeFor: null, mayHaveLanded: false };
   try {
     return await writeClip(cli, slug, text, newClip, (clip, key) =>
       appendTo(cli, clip, key, appending),
     );
   } catch (err) {
-    // Out of tries with a copy that may have landed: refused or not, the words may be there.
+    // Out of tries with a copy that may have committed: refused or not, the text may be there.
     if (appending.mayHaveLanded && movedOn(err)) throw mayHaveLanded();
     throw err;
   }
 }
 
 /**
- * Deletes the clip `slug` names for everyone, once the person says so at the terminal or the
- * script passes `confirmed`: anyone with its link may (`canDo`), but only the device that made a
- * burn-after-read clip. Throws when there is none, it isn't agreed, or the server refuses.
+ * `answered` opened as `removeClip` needs it of anyone but its creator: its key opened when locked
+ * (`unlockedClip`), and proved when its delete needs it (`keyFor`). Throws when the name holds
+ * none, or this device may not delete it, before anything is asked.
  */
-export async function removeClip(cli: Cli, slug: string, confirmed: boolean): Promise<void> {
-  const clip = await loadClip(cli, slug);
+async function deletableClip(cli: Cli, slug: string, answered: AnsweredClip) {
+  const clip = await unlockedClip(cli, slug, answered);
   if (!clip) throw new CliError("notFound", REFUSAL_WORDS.notFound);
   // Refused before asking, which would agree to nothing.
   assertMay("delete", clip);
+  // An encrypted clip that anyone but its creator deletes needs its key's proof.
+  if (!mayWithoutKey("delete", clip)) await keyFor(cli, clip);
+  return clip;
+}
+
+/**
+ * Deletes the clip `slug` names for everyone, once the person says so at the terminal or the
+ * script passes `confirmed`: anyone with its link may (`canDo`), but only the device that made a
+ * burn-after-read clip; anyone else than its creator opens an encrypted clip's key first, to prove
+ * it. One locked to this device (`isLocked`) is opened first unless this device holds an owner
+ * token for the name, as its creator would, which the server then judges: refused as needing the
+ * key (a token of an earlier clip under the name), it is opened then, and deleted proving it.
+ * Throws when there is none, its key doesn't open, it isn't agreed, or the server refuses.
+ */
+export async function removeClip(cli: Cli, slug: string, confirmed: boolean): Promise<void> {
+  const answered = await loadAnswer(cli, slug);
+  if (!answered) throw new CliError("notFound", REFUSAL_WORDS.notFound);
+  // Its creator needs no key: its locked form, which tells no creator, is the server's to judge.
+  const asCreator = isLocked(answered) && cli.ownerTokens.get(slug) !== null;
+  const clip = asCreator ? answered : await deletableClip(cli, slug, answered);
   const agreed =
     confirmed ||
     (cli.io.interactive && (await cli.io.confirm("Delete this clip for everyone? [y/N] ")));
@@ -296,5 +335,18 @@ export async function removeClip(cli: Cli, slug: string, confirmed: boolean): Pr
     );
   }
   const ref = { slug, createdAt: clip.createdAt };
-  await untilAnswered(cli, (idempotencyKey) => cli.api.remove(ref, { idempotencyKey }));
+  const remove = () =>
+    untilAnswered(cli, (idempotencyKey) => cli.api.remove(ref, { idempotencyKey }));
+  try {
+    await remove();
+  } catch (err) {
+    const notItsCreator = asCreator && err instanceof ApiError && err.code === "keyRequired";
+    if (!notItsCreator) throw err;
+    // Opened as anyone else's: the clip, made again meanwhile, is not the one agreed for.
+    const opened = await unlockedClip(cli, slug, clip);
+    if (opened?.createdAt !== clip.createdAt) {
+      throw new CliError("refused", REFUSAL_WORDS.replaced, "replaced");
+    }
+    await remove();
+  }
 }

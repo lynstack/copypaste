@@ -3,6 +3,7 @@ import "../test/mock-clip-modules";
 import { fireEvent, render, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
+import { MESSAGES } from "#/shared/i18n";
 import { ClipEditor } from "./clip-editor";
 import {
   broadcast,
@@ -12,9 +13,18 @@ import {
   openTab,
   setupClipEditorTests,
   setupUser,
+  openPanelRows,
 } from "../test/clip-editor-tabs";
-import { handOverKey, newTab } from "../test/fake-crypto";
-import { clipFixture, world, encryptedClip, storedClip } from "../test/fake-world";
+import { handOverKey, linkClip, newTab } from "../test/fake-crypto";
+import { PASSPHRASE_SALT } from "../test/fake-keys";
+import {
+  clipFixture,
+  encryptedClip,
+  LINK_SECRET,
+  newPassphraseFor,
+  storedClip,
+  world,
+} from "../test/fake-world";
 import { holdAt } from "../test/held-requests";
 import { aMillisecondLater, flushPending } from "../test/waits";
 
@@ -56,7 +66,22 @@ function keptAMinuteAgo(slug: string) {
   const stored = world.storedKeys.get(slug);
   if (stored) world.storedKeys.set(slug, { ...stored, keptAt: stored.keptAt - 60_000 });
 }
-const rememberSwitch = () => body().getByRole<HTMLInputElement>("switch", { name: REMEMBER });
+/** A passphrase slot's key, salted `salt`, kept on this device at `keptAt` for the clip. */
+const keptSlot = (salt: string, keptAt: number) => ({
+  slot: { kind: "passphrase" as const, salt, unwrap: {} as CryptoKey },
+  createdAt: CREATED_AT,
+  keptAt,
+  until: Date.now() + DAY_MS,
+});
+
+/** A new passphrase the clip's creator chose on another device, in a slot of its own. */
+const NEW_PASSPHRASE = newPassphraseFor("keyid2keyid2key2", "a new passphrase");
+
+/** The panel's switch, its devices' row opened first. */
+const rememberSwitch = () => {
+  openPanelRows("Devices");
+  return body().getByRole<HTMLInputElement>("switch", { name: REMEMBER });
+};
 
 describe("ClipEditor remembering an encrypted clip's key", () => {
   it("opens the clip after a reload without its passphrase, when asked to remember it", async () => {
@@ -64,8 +89,11 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     const first = await unlock({ remember: true });
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
     const stored = world.storedKeys.get("my-clip");
-    expect(stored?.salt).toBe("saltsaltsaltsalt");
-    expect(stored?.until).toBe(Date.now() + REMEMBERED_KEY_DAYS * DAY_MS);
+    // The key of the slot it was opened through, which opens nothing else.
+    expect(stored?.slot).toMatchObject({ kind: "passphrase", salt: PASSPHRASE_SALT });
+    // Kept from when the unlock took it, after the load proving the key.
+    expect(stored?.until).toBe((stored?.keptAt ?? 0) + REMEMBERED_KEY_DAYS * DAY_MS);
+    expect(stored?.keptAt).toBeLessThanOrEqual(Date.now());
     expect(rememberSwitch().checked).toBe(true);
     first.unmount();
 
@@ -73,6 +101,56 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     await eventually(() => expect(tab.text()).toBe("hello"));
     expect(rememberSwitch().checked).toBe(true);
     expect(world.derivedWith).toHaveLength(1);
+  });
+
+  it("asks for the passphrase when the load proving the key kept here fails, then opens", async () => {
+    world.clip = encryptedClip();
+    (await unlock({ remember: true })).unmount();
+    await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
+    newTab();
+    // Its first load returns the clip locked: the tab proves no key yet.
+    const firstLoad = holdAt("getGate");
+    const gets = world.gets;
+    const tab = openTab();
+    await eventually(() => expect(world.gets).toBe(gets + 1));
+    world.failGet = 503;
+    await firstLoad();
+    // The load proving the key kept here failed: locked, not left loading.
+    await tab.findText(/enter the passphrase/i);
+    world.failGet = null;
+    await tab.unlock("s3cret");
+    await eventually(() => expect(tab.text()).toBe("hello"));
+  });
+
+  it("copies no clip opened by a remembered key, which can't seal a copy's slot, saying so", async () => {
+    world.clip = encryptedClip();
+    (await unlock({ remember: true })).unmount();
+    await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
+    const tab = await reopen();
+    await eventually(() => expect(tab.text()).toBe("hello"));
+    world.clip = null; // expired
+    tab.type("hello, unsaved");
+    await tab.findText(/expired or was deleted/i);
+    const saves = world.saveAttempts;
+
+    fireEvent.click(body().getByRole("button", { name: "Save as a new clip" }));
+    await tab.findText(MESSAGES.en.clip.notice.copyNeedsUnlock);
+    expect(world.saveAttempts).toBe(saves);
+    expect(tab.text()).toBe("hello, unsaved");
+  });
+
+  it("opens a secret link's clip after a reload at its link without the secret, once remembered", async () => {
+    world.clip = linkClip();
+    const first = openTab("my-clip", LINK_SECRET);
+    await eventually(() => expect(first.text()).toBe("hello"));
+    await setupUser().click(rememberSwitch());
+    await eventually(() => expect(world.storedKeys.get("my-clip")?.slot.kind).toBe("link"));
+    first.close();
+
+    newTab();
+    const tab = openTab();
+    await eventually(() => expect(tab.text()).toBe("hello"));
+    expect(rememberSwitch().checked).toBe(true);
   });
 
   it("keeps nothing unless asked", async () => {
@@ -96,12 +174,27 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     expect(tab.queryText(/enter the passphrase/i)).not.toBeNull();
   });
 
+  it("opens the clip after a reload once it has a new key that kept its passphrase", async () => {
+    world.clip = encryptedClip();
+    (await unlock({ remember: true })).unmount();
+    await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
+    keptAMinuteAgo("my-clip");
+    // Another link revoked elsewhere: a new key, the passphrase's slot wrapped again under it.
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), version: 2 };
+
+    const tab = await reopen();
+    await eventually(() => expect(tab.text()).toBe("hello"));
+    expect(world.storedKeys.has("my-clip")).toBe(true);
+    expect(world.derivedWith).toHaveLength(1);
+  });
+
   it("asks for the new passphrase after the clip was re-encrypted, never using the old key", async () => {
     world.clip = encryptedClip();
     (await unlock({ remember: true })).unmount();
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
     keptAMinuteAgo("my-clip");
-    world.clip = { ...encryptedClip("salt2salt2salt22"), version: 2 }; // re-keyed elsewhere
+    // Its passphrase changed elsewhere: a new key, in a slot of a salt of its own.
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), ...NEW_PASSPHRASE, version: 2 };
 
     const tab = await reopen();
     expect(tab.queryText(/enter the passphrase/i)).not.toBeNull();
@@ -114,15 +207,10 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     (await unlock({ remember: true })).unmount();
     const tab = await reopen();
     await eventually(() => expect(tab.text()).toBe("hello"));
-    const newer = {
-      key: {} as CryptoKey,
-      salt: "salt2salt2salt22",
-      createdAt: CREATED_AT,
-      keptAt: Date.now(),
-      until: Date.now() + DAY_MS,
-    };
+    const newer = keptSlot(NEW_PASSPHRASE.keySlots[0]?.salt ?? "", Date.now());
     world.storedKeys.set("my-clip", newer);
-    world.clip = { ...encryptedClip("salt2salt2salt22"), version: 2 }; // re-keyed elsewhere
+    // Its passphrase changed elsewhere, which another tab then kept.
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), ...NEW_PASSPHRASE, version: 2 };
     broadcast({ event: "changed", payload: {} });
 
     await tab.findText(/enter the passphrase/i);
@@ -143,13 +231,7 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
   });
 
   it("drops a kept key when the name holds a plain clip, or none", async () => {
-    const kept = () => ({
-      key: {} as CryptoKey,
-      salt: "saltsaltsaltsalt",
-      createdAt: CREATED_AT,
-      keptAt: 0,
-      until: Date.now() + DAY_MS,
-    });
+    const kept = () => keptSlot(PASSPHRASE_SALT, 0);
     world.storedKeys.set("my-clip", kept());
     const plain = openTab();
     await eventually(() => expect(plain.text()).toBe("hello"));
@@ -172,13 +254,7 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     const tab = openTab();
     await eventually(() => expect(world.gets).toBe(1));
     await aMillisecondLater(); // kept after the load was asked for
-    const newer = {
-      key: {} as CryptoKey,
-      salt: "saltsaltsaltsalt",
-      createdAt: CREATED_AT,
-      keptAt: Date.now(),
-      until: Date.now() + DAY_MS,
-    };
+    const newer = keptSlot(PASSPHRASE_SALT, Date.now());
     world.storedKeys.set("my-clip", newer);
     await answer();
 
@@ -225,7 +301,10 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     const b = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     await eventually(() => expect(b.text()).toBe("hello"));
-    const switches = () => body().getAllByRole<HTMLInputElement>("switch", { name: REMEMBER });
+    const switches = () => {
+      openPanelRows("Devices");
+      return body().getAllByRole<HTMLInputElement>("switch", { name: REMEMBER });
+    };
 
     fireEvent.click(switches()[0] as HTMLElement);
     await eventually(() => expect(switches().map((s) => s.checked)).toEqual([true, true]));
@@ -245,19 +324,23 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     expect(body().queryByRole("switch", { name: REMEMBER })).toBeNull();
   });
 
-  it("remembers and forgets the key from the clip's panel", async () => {
+  it("remembers and forgets the key from the clip's panel, its devices' row saying which", async () => {
     handOverKey();
     world.clip = encryptedClip();
     const tab = openTab();
     await eventually(() => expect(tab.text()).toBe("hello"));
+    const devicesLine = () => body().getByRole("button", { name: /^Devices/ });
+    expect(devicesLine().textContent).toContain("Key not remembered");
 
     fireEvent.click(rememberSwitch());
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
     expect(rememberSwitch().checked).toBe(true);
+    expect(devicesLine().textContent).toContain("Key remembered");
 
     fireEvent.click(rememberSwitch());
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(false));
     expect(rememberSwitch().checked).toBe(false);
+    expect(devicesLine().textContent).toContain("Key not remembered");
   });
 
   it("says so, and stays off, when the browser refuses to keep the key", async () => {
@@ -265,7 +348,7 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     world.keyStoreFails = true;
     await unlock({ remember: true });
 
-    await eventually(() => body().getByText(/couldn't remember the passphrase/i));
+    await eventually(() => body().getByText(/couldn't remember the key/i));
     expect(rememberSwitch().checked).toBe(false);
   });
 
@@ -276,7 +359,7 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     world.keyStoreFails = true;
 
     fireEvent.click(rememberSwitch());
-    await eventually(() => body().getByText(/couldn't forget the passphrase/i));
+    await eventually(() => body().getByText(/couldn't forget the key/i));
     expect(rememberSwitch().checked).toBe(true);
   });
 
@@ -291,14 +374,17 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(false));
   });
 
-  it("offers no switch on the passphrase screen of a clip that ended", async () => {
+  it("says a clip locked on that ended is gone, asking no passphrase and offering no switch", async () => {
     world.clip = encryptedClip();
     const tab = await reopen();
     expect(body().queryByRole("switch", { name: REMEMBER })).not.toBeNull();
+    // Locked on its locked form, the page trusts no message: the load the hint asks for tells.
+    world.clip = null;
     broadcast({ event: "deleted", payload: {} });
 
-    await eventually(() => expect(body().queryByRole("switch", { name: REMEMBER })).toBeNull());
-    expect(tab.queryText(/enter the passphrase/i)).not.toBeNull();
+    await tab.findText(MESSAGES.en.clip.ended.deleted);
+    expect(body().queryByRole("switch", { name: REMEMBER })).toBeNull();
+    expect(tab.queryText(/enter the passphrase/i)).toBeNull();
   });
 
   it("keeps no key once the clip ended while it was being kept", async () => {
@@ -316,5 +402,25 @@ describe("ClipEditor remembering an encrypted clip's key", () => {
 
     await flushPending();
     expect(world.storedKeys.size).toBe(0);
+  });
+
+  it("keeps no key once the clip was re-encrypted elsewhere while it was being kept", async () => {
+    handOverKey();
+    world.clip = encryptedClip();
+    const tab = openTab();
+    await eventually(() => expect(tab.text()).toBe("hello"));
+    const release = holdAt("keyStoreGate");
+
+    fireEvent.click(rememberSwitch());
+    await eventually(() => expect(world.keyStoresBegun).toBe(1));
+    // Its passphrase changed elsewhere: a new key, in a slot of a salt of its own.
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), ...NEW_PASSPHRASE, version: 2 };
+    broadcast({ event: "changed", payload: {} });
+    await tab.findText(/enter the passphrase/i);
+    await release();
+
+    await flushPending();
+    expect(world.storedKeys.size).toBe(0);
+    expect(tab.queryText(/enter the passphrase/i)).not.toBeNull();
   });
 });

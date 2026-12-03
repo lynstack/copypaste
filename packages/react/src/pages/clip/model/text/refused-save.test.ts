@@ -6,8 +6,8 @@ import { ClipState } from "../session/clip-state";
 describe("catchUpApplies", () => {
   const key = {} as CryptoKey;
   const clip = "2026-01-01T00:00:00.000Z";
-  const now = { key, salt: "salt", writable: true, generation: 2, createdAt: clip };
-  const from = { key, salt: "salt" };
+  const now = { key, keyId: "keyid", writable: true, generation: 2, createdAt: clip };
+  const from = { key, keyId: "keyid" };
   const refused = { generation: 2, createdAt: clip };
   const catchUp = { createdAt: clip };
 
@@ -17,7 +17,7 @@ describe("catchUpApplies", () => {
 
   it.each([
     ["another key since", { ...now, key: {} as CryptoKey }, catchUp],
-    ["another salt since", { ...now, salt: "other" }, catchUp],
+    ["another key id since", { ...now, keyId: "other" }, catchUp],
     ["text no longer writable (locked, sealed, ended)", { ...now, writable: false }, catchUp],
     ["a doc replaced since", { ...now, generation: 3 }, catchUp],
     ["another clip shown since", { ...now, createdAt: "2026-02-01T00:00:00.000Z" }, catchUp],
@@ -28,7 +28,7 @@ describe("catchUpApplies", () => {
 });
 
 describe("mergeAfterStale", () => {
-  const from = { key: null, salt: null };
+  const from = { key: null, keyId: null };
   const sent = { version: 3, createdAt: "2026-01-01T00:00:00.000Z", generation: 0 };
   const stale = () => new ApiError(409, "refused", { code: "stale" });
 
@@ -46,7 +46,7 @@ describe("mergeAfterStale", () => {
   it("loads after a stale refusal with rounds left, then says whether to send again", async () => {
     const reload = vi.fn(() => Promise.resolve(null));
     const round = { attempt: MAX_MERGE_ATTEMPTS - 1, from, sent };
-    // Still loading after the load: no writable text to send again.
+    // Still loading after the load: no writable text to save again.
     const sendAgain = await mergeAfterStale(new ClipState("my-clip"), reload, stale(), round);
     expect(sendAgain).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);

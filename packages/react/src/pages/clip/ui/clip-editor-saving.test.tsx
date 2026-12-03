@@ -36,7 +36,7 @@ describe("ClipEditor saving", () => {
 
   it("appends over the version it merged, merging what another device appended meanwhile", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     await flushPending();
@@ -45,7 +45,7 @@ describe("ClipEditor saving", () => {
     a.type("mine, hello");
 
     await eventually(() => expect(serverContent()).toBe("enc:mine, hello, theirs"));
-    // The answer brought the other device's words: nothing was refused, nothing fetched again.
+    // The response brought the other device's text: nothing was refused, nothing fetched again.
     await eventually(() => expect(a.text()).toBe("mine, hello, theirs"));
     expect(world.bodies.map((b) => b.update !== undefined)).toEqual([true]);
     expect(world.gets).toBe(gets);
@@ -55,7 +55,7 @@ describe("ClipEditor saving", () => {
   it("appends over the version it had merged when it took the text, merging a save landed meanwhile", async () => {
     handOverKey();
     world.slowEncryptMs = 1_000;
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     a.type("slow, hello");

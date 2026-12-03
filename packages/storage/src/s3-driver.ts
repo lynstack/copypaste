@@ -8,7 +8,7 @@ import type { StorageDriver } from "./storage-driver.ts";
 export const DELETE_BATCH = 1_000;
 
 /**
- * How long a request the server makes to the store waits for its answer: a store that hangs
+ * How long a request the server makes to the store waits for its response: a store that hangs
  * would otherwise hold the request, or the cleanup, until the host's own limit. A HEAD's.
  */
 export const S3_REQUEST_TIMEOUT_MS = 10_000;
@@ -27,8 +27,8 @@ const xmlUnescape = (text: string) =>
   );
 
 /**
- * A DeleteObjects body naming `keys`, answered only with the ones that failed (`Quiet`). The keys
- * must be text XML can carry (no control characters): the app's are `<uuid>/<uuid>.upload` and
+ * A DeleteObjects body naming `keys`, whose response names only those that failed (`Quiet`). The
+ * keys must be text XML can carry (no control characters): the app's are `<uuid>/<uuid>.upload` and
  * `<uuid>/<uuid>.<uuid>` (`uploadPathOf`, `copyPathOf` in `@copypaste/core`).
  */
 export const deleteObjectsBody = (keys: string[]) =>
@@ -38,9 +38,9 @@ export const deleteObjectsBody = (keys: string[]) =>
   "</Delete>";
 
 /**
- * The keys a DeleteObjects answer says it couldn't delete; one already gone (`NoSuchKey`, which
- * S3 itself never reports) counts as deleted. Null for an answer that isn't a `DeleteResult`:
- * S3, or a proxy before it, may answer 200 with an error or a page, which deleted nothing known.
+ * The keys a DeleteObjects response says it couldn't delete; one already gone (`NoSuchKey`, which
+ * S3 itself never reports) counts as deleted. Null for a response that isn't a `DeleteResult`:
+ * S3, or a proxy before it, may return 200 with an error or a page, which deleted nothing known.
  */
 export function failedDeletes(answer: string): string[] | null {
   if (!/^\s*(<\?xml[^>]*\?>\s*)?<DeleteResult[\s/>]/.test(answer)) return null;
@@ -131,7 +131,7 @@ export function createS3Driver(config: S3Config): StorageDriver {
         signal: AbortSignal.timeout(S3_COPY_TIMEOUT_MS),
       });
       if (!res.ok) throw new Error(`Storage copy failed (${res.status})`);
-      // S3 may answer 200 and then report an error in the body, once a long copy has begun.
+      // S3 may return 200 and then report an error in the body, once a long copy has begun.
       if (!/<CopyObjectResult[\s/>]/.test(await res.text())) {
         throw new Error("Storage copy answered no CopyObjectResult");
       }
@@ -158,7 +158,7 @@ export function createS3Driver(config: S3Config): StorageDriver {
           const reported = res.ok ? failedDeletes(await res.text()) : null;
           failed.push(...(reported ?? batch));
         } catch {
-          // No answer: any of them may be deleted, or none; each is tried again later.
+          // No response: any of them may be deleted, or none; each is tried again later.
           failed.push(...batch);
         }
       }

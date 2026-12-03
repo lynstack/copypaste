@@ -9,6 +9,7 @@ export {
   type ClipChannel,
 } from "./realtime";
 export type { ChannelDevice } from "./device-tracker";
+export { watchAsReader, type ReaderWatch, type WatchStatus } from "./watch-as-reader";
 export { LiveSyncSetupError } from "@copypaste/client/live-sync-settings";
 /**
  * The clip messages devices send each other, beside the device tracker's own events (owner

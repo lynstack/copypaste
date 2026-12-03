@@ -7,8 +7,15 @@ import { cardVariants } from "./card.ts";
 import { copyLabel } from "./copy-button.tsx";
 import { inputVariants } from "./input.ts";
 import { noticeStack, toast } from "./notices.tsx";
+import { reveal } from "./reveal.tsx";
 import { skeletonVariants } from "./skeleton.ts";
 import { screenIcon } from "./status-screen.tsx";
+import {
+  summaryRowBlock,
+  summaryRowChevron,
+  summaryRowIcon,
+  summaryRowLine,
+} from "./summary-rows.tsx";
 import { switchThumb, switchTrack } from "./switch.tsx";
 import { recipeConflicts } from "./testing/recipe-conflicts.ts";
 import { unlistedRecipes } from "./testing/unlisted-recipes.ts";
@@ -23,8 +30,13 @@ const RECIPES = {
   inputVariants,
   noticeStack,
   toast,
+  reveal,
   screenIcon,
   skeletonVariants,
+  summaryRowBlock,
+  summaryRowChevron,
+  summaryRowIcon,
+  summaryRowLine,
   switchThumb,
   switchTrack,
 };

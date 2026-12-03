@@ -112,7 +112,7 @@ describe("ClipEditor, with a character no clip can store", () => {
     appendedElsewhere("hel\u0000lo");
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hel\u0000lo"));
-    vi.spyOn(api, "save").mockRejectedValueOnce(
+    vi.spyOn(api, "rekey").mockRejectedValueOnce(
       new ApiError(409, "refused", { code: "encryption" }),
     );
     await a.encrypt("s3cret");

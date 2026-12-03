@@ -4,10 +4,23 @@ import { fireEvent, render, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ClipEditor } from "./clip-editor";
 import { broadcast, eventually, openTab, setupClipEditorTests } from "../test/clip-editor-tabs";
-import { handOverKey, tabKeysHere } from "../test/fake-crypto";
-import { clipFixture, encryptedClip, PASSPHRASE_SOURCE, world } from "../test/fake-world";
+import { handOverKey, heldKeyOf, tabKeysHere } from "../test/fake-crypto";
+import { PASSPHRASE_SALT } from "../test/fake-keys";
+import {
+  CLIP_PASSPHRASE,
+  clipFixture,
+  encryptedClip,
+  newPassphraseFor,
+  storedClip,
+  world,
+} from "../test/fake-world";
 import { holdAt } from "../test/held-requests";
-import { aMillisecondLater, flushPending, untilSaveAttempted } from "../test/waits";
+import {
+  aMillisecondLater,
+  flushPending,
+  untilJoinedAndCaughtUp,
+  untilSaveAttempted,
+} from "../test/waits";
 
 setupClipEditorTests();
 
@@ -16,15 +29,17 @@ async function openUnlocked() {
   const tab = openTab();
   await tab.unlock("s3cret");
   await eventually(() => expect(tab.text()).toBe("hello"));
+  await untilJoinedAndCaughtUp();
   return tab;
 }
 
-/** A key under `salt` held in this tab from now, as another editor here would hold it. */
-const holdHere = (salt: string) =>
+/**
+ * A key under `keyId` held in this tab from now, as another editor here would hold it, opened
+ * through a passphrase slot of `passphrase`.
+ */
+const holdHere = (keyId: string, passphrase = CLIP_PASSPHRASE) =>
   tabKeysHere().hold("my-clip", {
-    key: {} as CryptoKey,
-    salt,
-    source: PASSPHRASE_SOURCE,
+    ...heldKeyOf(keyId, passphrase),
     createdAt: clipFixture().createdAt,
     keptAt: Date.now(),
   });
@@ -63,7 +78,11 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     world.clip = encryptedClip();
     const a = await openUnlocked();
     a.close();
-    world.clip = { ...encryptedClip("salt2salt2salt22"), version: 2 };
+    world.clip = {
+      ...encryptedClip("keyid2keyid2key2"),
+      ...newPassphraseFor("keyid2keyid2key2", "a new passphrase"),
+      version: 2,
+    };
     const back = await leaveAndReturn({ close: () => {} });
 
     await back.findText(/enter the passphrase/i);
@@ -95,12 +114,13 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     const a = await openUnlocked();
     await a.turnEncryptionOff();
     await eventually(() => expect(world.clip?.encrypted).toBe(false));
-    expect(tabKeysHere().held("my-clip")).toBeNull();
-    await eventually(() => within(document.body).getByRole("button", { name: /encrypt with/i }));
+    // Forgotten once the page applies the server's response, sent after the server changed.
+    await eventually(() => expect(tabKeysHere().held("my-clip")).toBeNull());
+    await eventually(() => within(document.body).getByRole("button", { name: /^Encryption/ }));
     await a.encrypt("an0ther");
     await eventually(() => expect(world.clip?.encrypted).toBe(true));
 
-    await eventually(() => expect(tabKeysHere().held("my-clip")?.salt).toBe(world.clip?.salt));
+    await eventually(() => expect(tabKeysHere().held("my-clip")?.keyId).toBe(world.clip?.keyId));
   });
 
   it("forgets the key of a clip deleted here", async () => {
@@ -133,17 +153,18 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     expect(tabKeysHere().held("my-clip")).toBeNull();
   });
 
-  it("never unlocks with, nor forgets, a key held under another salt", async () => {
+  it("never unlocks with, nor forgets, a key held under another key id", async () => {
     world.clip = encryptedClip();
     const a = openTab();
     await a.findText(/enter the passphrase/i);
-    holdHere("othersaltothersa");
+    // Its slot key opens no slot of this clip's key.
+    holdHere("otherkeyidotherk", "another passphrase");
     world.clip = { ...encryptedClip(), version: 2 };
     broadcast({ event: "changed", payload: {} });
     await flushPending();
 
     expect(a.queryText(/enter the passphrase/i)).not.toBeNull();
-    expect(tabKeysHere().held("my-clip")?.salt).toBe("othersaltothersa");
+    expect(tabKeysHere().held("my-clip")?.keyId).toBe("otherkeyidotherk");
   });
 
   it("forgets the key once a load finds no clip where the key's clip was made", async () => {
@@ -158,17 +179,17 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     expect(tabKeysHere().held("my-clip")).toBeNull();
   });
 
-  it("keeps a key held after the load that found the clip under another salt was sent", async () => {
+  it("keeps a key held after the load that found the clip under another key id was sent", async () => {
     world.clip = encryptedClip();
     const answer = holdAt("getGate");
     const a = openTab();
     await eventually(() => expect(world.gets).toBe(1));
     await flushPending();
-    holdHere("newersaltnewersa");
+    holdHere("newerkeyidnewerk", "another passphrase");
     await answer();
 
     await a.findText(/enter the passphrase/i);
-    expect(tabKeysHere().held("my-clip")?.salt).toBe("newersaltnewersa");
+    expect(tabKeysHere().held("my-clip")?.keyId).toBe("newerkeyidnewerk");
   });
 
   it("forgets the key held for a sealed clip deleted before it was revealed", async () => {
@@ -186,7 +207,9 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     world.clip = encryptedClip();
     const a = openTab();
     await a.findText(/enter the passphrase/i);
-    holdHere("othersaltothersa");
+    holdHere("otherkeyidotherk");
+    // Locked on its locked form, the page trusts no message: the load the hint asks for tells.
+    world.clip = null;
     broadcast({ event: "deleted", payload: {} });
 
     await eventually(() => expect(tabKeysHere().held("my-clip")).toBeNull());
@@ -195,13 +218,27 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
   it("opens the clip under its new key held in this tab, once re-keyed by another editor here", async () => {
     world.clip = encryptedClip();
     const a = await openUnlocked();
-    holdHere("salt2salt2salt22");
-    world.clip = { ...encryptedClip("salt2salt2salt22"), version: 2 };
+    holdHere("keyid2keyid2key2");
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), version: 2 };
     broadcast({ event: "changed", payload: {} });
     await flushPending();
 
     expect(a.queryText(/enter the passphrase/i)).toBeNull();
     expect(a.text()).toBe("hello");
+    expect(world.derivedWith).toHaveLength(1);
+  });
+
+  it("stays open once another device gives the clip a new key that kept this tab's slot", async () => {
+    world.clip = encryptedClip();
+    const a = await openUnlocked();
+    // A link removed elsewhere: a new key, its passphrase's slot wrapped again under it.
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), version: 2 };
+    broadcast({ event: "changed", payload: {} });
+    await flushPending();
+
+    expect(a.queryText(/enter the passphrase/i)).toBeNull();
+    expect(a.text()).toBe("hello");
+    expect(tabKeysHere().held("my-clip")?.keyId).toBe("keyid2keyid2key2");
     expect(world.derivedWith).toHaveLength(1);
   });
 
@@ -212,8 +249,8 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     const attempts = world.saveAttempts;
     a.type("hello, mine");
     await untilSaveAttempted(attempts);
-    holdHere("salt2salt2salt22");
-    world.clip = { ...encryptedClip("salt2salt2salt22"), version: 2 };
+    holdHere("keyid2keyid2key2");
+    world.clip = { ...encryptedClip("keyid2keyid2key2"), version: 2 };
     broadcast({ event: "changed", payload: {} });
     await flushPending();
 
@@ -234,6 +271,10 @@ describe("ClipEditor holding an encrypted clip's key for the tab", () => {
     await eventually(() => expect(world.saves).toBe(1));
     const copy = world.slugs.at(-1) ?? "";
     expect(copy).not.toBe("my-clip");
-    expect(tabKeysHere().held(copy)?.salt).toBe("saltsaltsaltsalt");
+    // A key of its own, opened through a slot of the same passphrase.
+    const held = tabKeysHere().held(copy);
+    expect(held?.keyId).toBe(storedClip().keyId);
+    expect(held?.keyId).not.toBe("keyidkeyidkeyid0");
+    expect(held?.opener).toMatchObject({ kind: "passphrase", salt: PASSPHRASE_SALT });
   });
 });

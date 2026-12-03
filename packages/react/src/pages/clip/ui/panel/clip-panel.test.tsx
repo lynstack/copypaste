@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { announcedLines } from "@copypaste/ui/live-announcer";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider } from "#/shared/i18n";
-import { ClipPanel, ClipPanelButton, PanelSection, useClipPanel, WIDE_SCREEN } from "./clip-panel";
+import { LocaleProvider, verbatim } from "#/shared/i18n";
+import { Notices, SummaryRow, SummaryRows, type Notice } from "#/shared/ui";
+import { ClipPanel, ClipPanelButton, useClipPanel, WIDE_SCREEN } from "./clip-panel";
 import { EncryptionControl } from "./encryption-control";
+import { NoticeHostContext } from "./notice-host";
 
 let wide = false;
 const widthListeners = new Set<() => void>();
@@ -37,36 +40,53 @@ function resize(isWide: boolean) {
   act(() => widthListeners.forEach((listener) => listener()));
 }
 
-function Page({ shown = true }: { shown?: boolean }) {
+function Page({
+  shown = true,
+  notices = [],
+  onDismiss = () => {},
+  hostsNotices = true,
+}: {
+  shown?: boolean;
+  notices?: Notice[];
+  onDismiss?: (id: number) => void;
+  /** The page takes the sheet's element for its notices, as the clip page does. */
+  hostsNotices?: boolean;
+}) {
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const panel = useClipPanel(editorRef);
-  return (
-    <LocaleProvider locale="en">
+  // As the clip page does: its notices show in the sheet while it is open.
+  const [noticeHost, setNoticeHost] = useState<HTMLElement | null>(null);
+  const page = (
+    <>
       <textarea ref={editorRef} aria-label="Editor" />
       {!panel.wide && <ClipPanelButton state={panel} />}
+      {/* As the expiry's chip does, from outside the panel. */}
+      <button type="button" onClick={panel.open}>
+        Expiry chip
+      </button>
       {shown && (
         <ClipPanel state={panel}>
-          <PanelSection title="Expiry">
-            <button type="button">+1h</button>
-          </PanelSection>
-          <PanelSection title="Privacy">
-            <EncryptionControl
-              encrypted={false}
-              disabledReason={null}
-              onEnable={async () => true}
-              onEnableSecretLink={async () => true}
-              onDisable={async () => true}
-            />
-          </PanelSection>
+          <button type="button">+1h</button>
+          <EncryptionControl
+            disabledReason={null}
+            onEnable={async () => true}
+            onEnableSecretLink={async () => true}
+          />
         </ClipPanel>
       )}
+      <Notices notices={notices} onDismiss={onDismiss} inside={noticeHost} />
+    </>
+  );
+  return (
+    <LocaleProvider locale="en">
+      {hostsNotices ? <NoticeHostContext value={setNoticeHost}>{page}</NoticeHostContext> : page}
     </LocaleProvider>
   );
 }
 
 // Hidden from the accessibility tree while the modal sheet is open, as the page behind it is.
-const openButton = () => screen.getByRole("button", { name: "This clip", hidden: true });
-const sheet = () => screen.queryByRole("dialog", { name: "This clip" });
+const openButton = () => screen.getByRole("button", { name: "Clip settings", hidden: true });
+const sheet = () => screen.queryByRole("dialog", { name: "Clip settings" });
 const editor = () => screen.getByRole("textbox", { name: "Editor" });
 
 /** Opens the sheet and waits until it holds focus, as it does once it's ready for keys. */
@@ -97,12 +117,19 @@ it("takes a wide screen to start where Tailwind's lg: classes do", () => {
 });
 
 describe("ClipPanel on a wide screen", () => {
-  it("is a column beside the text, named with its sections, with no button to open it", () => {
+  it("is a column beside the text, holding its contents, with no button to open it", () => {
     stubScreen(true);
     render(<Page />);
-    screen.getByRole("complementary", { name: "This clip" });
-    screen.getByRole("region", { name: "Expiry" });
-    expect(screen.queryByRole("button", { name: "This clip" })).toBeNull();
+    const column = screen.getByRole("complementary", { name: "Clip settings" });
+    within(column).getByRole("button", { name: "+1h" });
+    expect(screen.queryByRole("button", { name: "Clip settings" })).toBeNull();
+    expect(sheet()).toBeNull();
+  });
+
+  it("opens no sheet from elsewhere on the page, the column showing already", async () => {
+    stubScreen(true);
+    render(<Page />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Expiry chip" }));
     expect(sheet()).toBeNull();
   });
 
@@ -116,6 +143,15 @@ describe("ClipPanel on a wide screen", () => {
 });
 
 describe("ClipPanel on a narrow screen", () => {
+  it("opens the sheet from elsewhere on the page, as the expiry's chip does", async () => {
+    stubScreen(false);
+    layOutBoxes();
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.click(screen.getByRole("button", { name: "Expiry chip" }));
+    await waitFor(() => expect(sheet()?.contains(document.activeElement)).toBe(true));
+  });
+
   it("stays closed until its button opens it as a modal sheet", async () => {
     stubScreen(false);
     const user = userEvent.setup();
@@ -146,14 +182,53 @@ describe("ClipPanel on a narrow screen", () => {
     await waitFor(() => expect(sheet()).toBeNull());
   });
 
-  it("lets Escape in the passphrase form cancel only the form", async () => {
+  it("shows a notice raised while it is open in it, read, and reached by keyboard", async () => {
+    stubScreen(false);
+    layOutBoxes();
+    const user = userEvent.setup();
+    const onDismiss = vi.fn();
+    const failed: Notice[] = [{ id: 1, tone: "error", text: verbatim("Failed") }];
+    const { rerender } = render(<Page onDismiss={onDismiss} />);
+    await openSheet(user);
+    rerender(<Page onDismiss={onDismiss} notices={failed} />);
+    // In the sheet, which keeps focus and screen readers, not on the page it hides.
+    const inSheet = within(screen.getByRole("dialog", { name: "Clip settings" }));
+    expect(inSheet.getByText("Failed")).toBeInstanceOf(HTMLParagraphElement);
+    expect(announcedLines("assertive")).toEqual(["Failed"]);
+    const dismiss = inSheet.getByRole("button", { name: "Dismiss" });
+    // The last of the sheet's controls, so a Tab from the close button wraps to it.
+    inSheet.getByRole("button", { name: "Close" }).focus();
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(dismiss);
+    await user.keyboard("{Enter}");
+    expect(onDismiss).toHaveBeenCalledExactlyOnceWith(1);
+    expect(sheet()).not.toBeNull();
+
+    // Closed, the notice is back over the page, not read again.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(sheet()).toBeNull());
+    expect(screen.getByText("Failed", { selector: "p" })).toBeInstanceOf(HTMLParagraphElement);
+    expect(announcedLines("assertive")).toEqual(["Failed"]);
+  });
+
+  it("opens on a page that takes no element for its notices, which stay on the page", async () => {
+    stubScreen(false);
+    const user = userEvent.setup();
+    const failed: Notice[] = [{ id: 1, tone: "error", text: verbatim("Failed") }];
+    render(<Page hostsNotices={false} notices={failed} />);
+    await openSheet(user);
+    const notice = screen.getByText("Failed", { selector: "p" });
+    expect(sheet()?.contains(notice)).toBe(false);
+  });
+
+  it("lets Escape in the secret link's confirm cancel only the confirm", async () => {
     stubScreen(false);
     const user = userEvent.setup();
     render(<Page />);
     await openSheet(user);
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
-    await user.type(screen.getByPlaceholderText("Passphrase"), "half typed{Escape}");
-    await waitFor(() => expect(screen.queryByPlaceholderText("Passphrase")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
     expect(sheet()).not.toBeNull();
   });
 
@@ -174,7 +249,7 @@ describe("ClipPanel on a narrow screen", () => {
     await openSheet(user);
     resize(true);
     await waitFor(() => expect(document.activeElement).toBe(editor()));
-    screen.getByRole("complementary", { name: "This clip" });
+    screen.getByRole("complementary", { name: "Clip settings" });
     resize(false);
     expect(sheet()).toBeNull();
   });
@@ -199,6 +274,59 @@ describe("ClipPanel on a narrow screen", () => {
   });
 });
 
+/** A page that shows the panel's row "b" from a button of its own, as the header does. */
+function RowsPage() {
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const panel = useClipPanel(editorRef);
+  return (
+    <LocaleProvider locale="en">
+      <textarea ref={editorRef} aria-label="Editor" />
+      <button type="button" onClick={() => panel.showRow("b")}>
+        Show B
+      </button>
+      {!panel.wide && <ClipPanelButton state={panel} />}
+      <ClipPanel state={panel}>
+        <SummaryRows open={panel.openRow} onOpenChange={panel.setOpenRow}>
+          <SummaryRow value="a" icon="A" title="Alpha">
+            <button type="button">First control</button>
+          </SummaryRow>
+          <SummaryRow value="b" icon="B" title="Beta">
+            <button type="button">Second control</button>
+          </SummaryRow>
+        </SummaryRows>
+      </ClipPanel>
+    </LocaleProvider>
+  );
+}
+
+describe("ClipPanel showing a row", () => {
+  const betaLine = () => screen.getByRole("button", { name: /^Beta/ });
+
+  it("opens it in the column and focuses its line", async () => {
+    stubScreen(true);
+    const user = userEvent.setup();
+    render(<RowsPage />);
+    await user.click(screen.getByRole("button", { name: "Show B" }));
+    expect(betaLine().getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(betaLine());
+  });
+
+  it("opens the sheet with it open and its line focused, all closed once the user closes it", async () => {
+    stubScreen(false);
+    layOutBoxes();
+    const user = userEvent.setup();
+    render(<RowsPage />);
+    await user.click(screen.getByRole("button", { name: "Show B" }));
+    await waitFor(() => expect(document.activeElement).toBe(betaLine()));
+    expect(betaLine().getAttribute("aria-expanded")).toBe("true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(sheet()).toBeNull());
+    await openSheet(user);
+    expect(betaLine().getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
 describe("ClipPanel crossing `lg`", () => {
   const field = () => screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
 
@@ -207,7 +335,6 @@ describe("ClipPanel crossing `lg`", () => {
     const user = userEvent.setup();
     render(<Page />);
     await openSheet(user);
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
     await user.type(field(), "half typed");
     field().setSelectionRange(4, 4);
     resize(true);
@@ -221,7 +348,6 @@ describe("ClipPanel crossing `lg`", () => {
     layOutBoxes();
     const user = userEvent.setup();
     render(<Page />);
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
     await user.type(field(), "half typed");
     field().setSelectionRange(4, 4);
     resize(false);
@@ -237,11 +363,10 @@ describe("ClipPanel crossing `lg`", () => {
     const user = userEvent.setup();
     render(<Page />);
     await openSheet(user);
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
     await user.type(field(), "half typed");
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(sheet()).toBeNull());
     await openSheet(user);
-    expect(screen.queryByPlaceholderText("Passphrase")).toBeNull();
+    expect(field().value).toBe("");
   });
 });

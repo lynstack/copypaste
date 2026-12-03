@@ -1,8 +1,14 @@
-import { type ClipMeta, OWNER_TOKEN_HEADER } from "@copypaste/protocol/api";
+import {
+  CLIP_KEY_PROOF_HEADER,
+  type ClipFile,
+  type ClipMeta,
+  OWNER_TOKEN_HEADER,
+} from "@copypaste/protocol/api";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setClientConfig } from "#/shared/config";
+import { tabKeys } from "#/shared/crypto";
 import { MESSAGES, say } from "#/shared/i18n";
 import { clipStorageKey, errorMessage, serverNow } from "#/shared/lib";
 import { onServerMayBeNewer } from "./app-version";
@@ -11,9 +17,9 @@ import { api, siteLimits } from "./clip-api";
 const meta: ClipMeta = {
   slug: "some-clip",
   encrypted: false,
-  salt: null,
-  keyKind: null,
-  kdfIterations: null,
+  keyId: null,
+  pendingEntries: 0,
+  keySlots: [],
   burnAfterRead: false,
   version: 2,
   burnVersion: 0,
@@ -24,8 +30,55 @@ const meta: ClipMeta = {
   expiresAt: null,
   isOwner: true,
   files: [],
+  channel: "0123456789abcdef",
+  links: [],
 };
 const payload = { ...meta, content: "", state: null, updates: [] };
+
+describe("the proofs of the keys this tab proves", () => {
+  it("go with every call about the clip they are proved for, and no other", async () => {
+    const proofs: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        proofs.push(new Headers(init?.headers).get(CLIP_KEY_PROOF_HEADER));
+        return Response.json({ clip: payload });
+      }),
+    );
+    const held = { createdAt: null, keptAt: 0, ...heldKey("proof-of-the-key") };
+    tabKeys().hold("held-clip", held);
+    onTestFinished(() => tabKeys().forget("held-clip", held.keyId));
+    await api.get("held-clip");
+    await api.get("some-clip");
+    // A key a change of the tab's gives the clip, with no response yet, beside the one held.
+    const onItsWay = { keyId: "b25pdHN3YXlvbml0c3dheQ==", proof: "proof-of-the-new-key" };
+    const answered = tabKeys().sending("held-clip", onItsWay);
+    await api.get("held-clip");
+    answered();
+    await api.get("held-clip");
+    expect(proofs).toEqual([
+      "proof-of-the-key",
+      null,
+      "proof-of-the-key, proof-of-the-new-key",
+      "proof-of-the-key",
+    ]);
+  });
+});
+
+/** A key held as a tab holds one, whose write proof is `proof`. */
+const heldKey = (proof: string) => ({
+  key: {} as CryptoKey,
+  keyId: "c2FsdHNhbHRzYWx0c2FsdA==",
+  root: new Uint8Array(),
+  secrets: {} as CryptoKey,
+  proof,
+  opener: {
+    kind: "passphrase" as const,
+    salt: "c2FsdHNhbHRzYWx0c2FsdA==",
+    keys: { unwrap: {} as CryptoKey, wrap: null },
+  },
+  slots: [],
+});
 
 describe("this browser's owner tokens", () => {
   const ownerKey = () => clipStorageKey("owner", "some-clip");
@@ -40,7 +93,7 @@ describe("this browser's owner tokens", () => {
     });
   });
 
-  /** Answers every save with `answer`, recording the owner token each request carried. */
+  /** Responds to every save with `answer`, recording the owner token each request carried. */
   function answerSaves(answer: () => Response) {
     const sent: (string | null)[] = [];
     vi.stubGlobal(
@@ -107,7 +160,8 @@ describe("an upload to storage", () => {
     size: 2,
     createdAt: "",
     expiresAt: "",
-  };
+    wrappedKey: null,
+  } satisfies ClipFile;
 
   /** Fakes the API's registration and confirmation of the file. */
   function fakeApi(uploadHeaders: Record<string, string> = {}) {
@@ -126,8 +180,8 @@ describe("an upload to storage", () => {
   }
 
   /**
-   * Fakes the browser's XMLHttpRequest to storage: answers with `status`, fails as offline
-   * (`"offline"`), or never answers until aborted (`"hang"`). Returns each upload's headers and
+   * Fakes the browser's XMLHttpRequest to storage: responds with `status`, fails as offline
+   * (`"offline"`), or never responds until aborted (`"hang"`). Returns each upload's headers and
    * the progress it reported.
    */
   function fakeXhr(status: number | "offline" | "hang") {
@@ -162,9 +216,14 @@ describe("an upload to storage", () => {
   }
 
   const upload = (options: { signal?: AbortSignal; onProgress?: (n: number) => void } = {}) =>
-    api.uploadFile(clip, { name: "a.txt", mime: "text/plain", salt: null }, new Blob(["hi"]), {
-      ...options,
-    });
+    api.uploadFile(
+      clip,
+      { name: "a.txt", mime: "text/plain", keyId: null, wrappedKey: null },
+      new Blob(["hi"]),
+      {
+        ...options,
+      },
+    );
 
   it("sets each header once, the store's over the file's type, and reports progress", async () => {
     fakeApi({ "content-type": "application/octet-stream", "x-ms-blob-type": "BlockBlob" });

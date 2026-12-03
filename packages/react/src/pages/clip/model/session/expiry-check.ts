@@ -24,11 +24,12 @@ export class ExpiryCheck {
     this.checking = at;
     try {
       const { clip } = await api.get(session.slug);
-      if ("sealed" in clip || clip.createdAt !== state.clip?.createdAt) {
-        // Sealed since, or made again under the name: the loader shows it as it shows any change.
+      if ("sealed" in clip || "locked" in clip || clip.createdAt !== state.clip?.createdAt) {
+        // Sealed or locked since, or made again under the name: the loader shows it as it shows
+        // any change.
         void session.loader.reload();
       } else {
-        // In the queue, so no save's answer lands between; an older read changes nothing.
+        // In the queue, so no save's response is applied between; an older read changes nothing.
         void state.serialize(async () => {
           if (state.isOlderThanShown(clip)) return;
           state.patchClip({ expiresAt: clip.expiresAt, version: clip.version });

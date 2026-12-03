@@ -2,7 +2,7 @@
 
 import { cva } from "@lynstack/class-recipe";
 import { useEffect, useState, type ReactNode } from "react";
-import { Button, type ButtonSize, type ButtonVariant } from "./button.tsx";
+import { Button, type ButtonShape, type ButtonSize, type ButtonVariant } from "./button.tsx";
 import { AlertIcon, CheckIcon } from "./icons.tsx";
 
 export const copyLabel = cva({
@@ -21,8 +21,9 @@ export function CopyButton({
   failedLabel,
   value,
   icon,
-  variant = "outline",
+  variant = "secondary",
   size,
+  shape,
   labelShown,
   className,
 }: {
@@ -33,6 +34,7 @@ export function CopyButton({
   icon: ReactNode;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  shape?: ButtonShape;
   /** "from-sm" shows only the icon on phones, for a toolbar a long label would wrap. */
   labelShown?: "always" | "from-sm";
   className?: string;
@@ -48,6 +50,7 @@ export function CopyButton({
     <Button
       variant={variant}
       size={size}
+      shape={shape}
       className={className}
       onClick={async () => {
         try {

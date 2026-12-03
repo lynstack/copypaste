@@ -15,7 +15,7 @@ import type { ShellConfig } from "../config";
  * What the site lock makes of a request (`siteLock`):
  * - `open`: no lock applies; the request goes on with the app's own headers;
  * - `pass`: it goes on, but with `headers` in place of the app's;
- * - `answer`: `response` is the request's answer, the app never reached.
+ * - `answer`: `response` is the request's response; the app is never reached.
  */
 export type SiteLockVerdict =
   | { kind: "open" }
@@ -27,11 +27,11 @@ const answer = (response: Response): SiteLockVerdict => ({ kind: "answer", respo
 /**
  * With a site password (`config.password`), what a request without a valid pass (the unlock
  * cookie, or `SITE_PASS_HEADER`) gets instead of the app (`place` "app"): the password page, or a
- * 401 from the API. A POST to `SITE_UNLOCK_PATH` gets `clientUnlock`'s answer, locked or not. An
+ * 401 from the API. A POST to `SITE_UNLOCK_PATH` gets `clientUnlock`'s response, locked or not. An
  * unlocked endpoint (`place` "endpoint", whose caller can't hold a pass and which checks its own
  * secret) still passes, but with the lock's headers, whose CSP names none of the app's hosts. A
- * form-encoded POST to any other path is an unlock attempt: the right password answers 303 to the
- * same address with the unlock cookie, a wrong one the locked answer after
+ * form-encoded POST to any other path is an unlock attempt: the right password gets a 303 to the
+ * same address with the unlock cookie, a wrong one the locked response after
  * `WRONG_PASSWORD_DELAY_MS`. Without a password, or with a valid pass, `open`.
  */
 export async function siteLock(
@@ -86,7 +86,7 @@ async function tryUnlock(
   });
 }
 
-/** The locked answer to a request for `below`, the path past the base path. */
+/** The locked response to a request for `below`, the path past the base path. */
 function locked(request: Request, below: string, wrongAttempt: boolean): Response {
   // In any case, as the API's rewrites match it; any path in its folder gets the API's refusal.
   if (below.toLowerCase().startsWith(`/${API_FOLDER}`)) {

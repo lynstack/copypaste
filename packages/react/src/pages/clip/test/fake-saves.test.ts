@@ -8,6 +8,7 @@ import {
 } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SharedApi from "#/shared/api";
+import { caseClipKey, holdCaseProof } from "./case-keys";
 import { fakeSaves } from "./fake-saves";
 import { appendedElsewhere, savedElsewhere } from "./fake-server-text";
 import { clipFixture, resetWorld, world } from "./fake-world";
@@ -22,8 +23,7 @@ function clipOf(clip: SaveCaseClip) {
     isOwner: clip.owner,
     burnAfterRead: clip.burnAfterRead ?? false,
     burnVersion: clip.burnVersion ?? 0,
-    encrypted: clip.encrypted ?? false,
-    salt: clip.encrypted ? SAVE_CASE.salt : null,
+    ...caseClipKey(clip),
     files: Array.from({ length: clip.files ?? 0 }, (_, i) => ({
       id: `00000000-0000-4000-9000-${String(i).padStart(12, "0")}`,
       name: "a.txt",
@@ -31,11 +31,12 @@ function clipOf(clip: SaveCaseClip) {
       size: 1,
       createdAt: SAVE_CASE.createdAt,
       expiresAt: "2099-01-01T00:00:00.000Z",
+      wrappedKey: null,
     })),
   });
 }
 
-/** What the fake server answered, as the cases name it. */
+/** The fake server's response, as the cases name it. */
 async function outcomeOf(saving: Promise<unknown>): Promise<SaveCaseOutcome> {
   try {
     await saving;
@@ -51,6 +52,7 @@ async function outcomeOf(saving: Promise<unknown>): Promise<SaveCaseOutcome> {
 describe("the fake server by the save cases", () => {
   it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, outcome }) => {
     world.clip = clip && clipOf(clip);
+    holdCaseProof(clip);
     const { saveText } = fakeSaves(SharedApi);
     expect(await outcomeOf(saveText("my-clip", body))).toBe(outcome);
   });

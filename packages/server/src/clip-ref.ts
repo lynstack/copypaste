@@ -20,12 +20,14 @@ export async function requireClip(deps: ServerDeps, ref: ClipRef): Promise<ClipW
 }
 
 /**
- * Deletes the clip under the name if it expired; otherwise renews the clip `ref` names, and
- * returns it whole, text included (`findAndRenewActiveClip`).
+ * Deletes the clip under the name if it expired; otherwise renews the clip `ref` names, for a
+ * request proving its key if it has one (`proofHashes`), and returns it whole, text included
+ * (`findAndRenewActiveClip`).
  */
 export async function requireAndRenewWholeClip(
   deps: ServerDeps,
   ref: ClipRef,
+  proofHashes: readonly string[],
 ): Promise<ClipWithFiles> {
-  return named(ref, await findAndRenewActiveClip(deps, ref.slug));
+  return named(ref, await findAndRenewActiveClip(deps, ref.slug, { proofHashes }));
 }

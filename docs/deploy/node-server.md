@@ -56,6 +56,6 @@ To run every part on one machine, see [Self-hosting](self-hosting.md) instead.
   aren't offered a reload.
 - Several containers of one image can run behind a load balancer with no shared cache handler:
   the app caches nothing at run time (no `use cache`, revalidation or Server Actions), so each
-  answers from its own copy of the build. Give each build its own `NEXT_DEPLOYMENT_ID`: during a
+  serves from its own copy of the build. Give each build its own `NEXT_DEPLOYMENT_ID`: during a
   rolling deploy, Next.js reloads a tab that reaches a container of another build.
-- Vercel Web Analytics loads only on Vercel.
+- Vercel Web Analytics and Speed Insights load only on Vercel.

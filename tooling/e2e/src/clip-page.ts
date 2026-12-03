@@ -1,7 +1,9 @@
+// Its helpers run code in the page too (`page.evaluate`).
+/// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
 import { clipLinkPath } from "@copypaste/core/clip-link";
 import { API_PATHS } from "@copypaste/core/paths";
-import { CLIP_NAME_HEADER } from "@copypaste/protocol/api";
+import { CLIP_KEY_PROOF_HEADER, CLIP_NAME_HEADER } from "@copypaste/protocol/api";
 import {
   expect,
   type APIRequestContext,
@@ -20,12 +22,25 @@ export const clipLink = (name: string) => sitePath(clipLinkPath(name));
 
 /**
  * GETs the API's route about the clip `name`, as the page asks it: at `route` (`""` the clip's
- * own, else one of `CLIP_SUBROUTES`) below `API_PATHS.clip`, the name in its header.
+ * own, else one of `CLIP_SUBROUTES`) below `API_PATHS.clip`, the name in its header, proving the
+ * clip's key with `keyProof` when given (`keyProofOf`).
  */
-export const getClipApi = (request: APIRequestContext, name: string, route = "") =>
+export const getClipApi = (
+  request: APIRequestContext,
+  name: string,
+  route = "",
+  keyProof: string | null = null,
+) =>
   request.get(sitePath(`${API_PATHS.clip}${route}`), {
-    headers: { [CLIP_NAME_HEADER]: encodeURIComponent(name) },
+    headers: {
+      [CLIP_NAME_HEADER]: encodeURIComponent(name),
+      ...(keyProof === null ? {} : { [CLIP_KEY_PROOF_HEADER]: keyProof }),
+    },
   });
+
+/** The proof of a clip's key the page's call `req` sent; null: none. */
+export const keyProofOf = (req: Request): string | null =>
+  req.headers()[CLIP_KEY_PROOF_HEADER] ?? null;
 
 /** Whether `req` is the page's `method` call about the clip `name` at `route`, as `getClipApi`. */
 export const isClipApiCall = (req: Request, method: string, name: string, route = "") =>
@@ -46,7 +61,8 @@ export const editor = (page: Page) => page.getByRole("textbox", { name: "Clip co
  * Replaces the editor's text by selecting all with the keyboard and typing. Not `fill`: it
  * selects through the DOM and types in the same instant, and CodeMirror reads a DOM selection
  * a moment late on Android, so text arriving from another device in between redraws the line
- * and the words land beside the old text instead of over it. No words are lost either way.
+ * and the typed text is inserted beside the old text instead of over it. No text is lost either
+ * way.
  */
 export async function typeInEditor(page: Page, text: string, name = "Clip content") {
   await page.getByRole("textbox", { name }).click();
@@ -60,18 +76,35 @@ export async function typeAt(page: Page, key: string, text: string) {
   await page.keyboard.insertText(text);
 }
 
+/**
+ * That the clip shows as encrypted: its badge from `lg`, its mark by the name on phones, found
+ * too while the panel's sheet over the page hides it from the accessibility tree.
+ */
+export const encryptedShown = (page: Page, name = "Encrypted") =>
+  page
+    .getByText(name, { exact: true })
+    .or(page.getByRole("img", { name, exact: true, includeHidden: true }));
+
 /** Encrypts the clip with `passphrase` from its panel, which it closes after. */
 export async function encryptClip(page: Page, passphrase: string) {
-  await openClipPanel(page);
-  await page.getByRole("button", { name: /encrypt with passphrase/i }).click();
+  await openPanelRow(page, "Encryption");
   await page.getByRole("textbox", { name: "Passphrase" }).fill(passphrase);
-  await page.getByRole("button", { name: "Encrypt" }).click();
-  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Encrypt", exact: true }).click();
+  await expect(encryptedShown(page)).toBeVisible();
+  await closeClipPanel(page);
+}
+
+/**
+ * Closes the clip's panel where it is a sheet (phones), as a person would to type again, and waits
+ * until it left the page: asked for while it slides closed, it would be taken for open.
+ */
+async function closeClipPanel(page: Page, name = "Clip settings") {
   await page.keyboard.press("Escape");
+  if (isPhone(page)) await expect(page.getByRole("dialog", { name })).toHaveCount(0);
 }
 
 /** Opens the clip's panel where it is a sheet (phones); from `lg` it is a column, shown. */
-export async function openClipPanel(page: Page, name = "This clip") {
+export async function openClipPanel(page: Page, name = "Clip settings") {
   const button = page.getByRole("button", { name, exact: true });
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     await expect(button).toHaveCount(0);
@@ -80,8 +113,36 @@ export async function openClipPanel(page: Page, name = "This clip") {
   await button.click();
 }
 
-/** The live region that tells screen readers the text is saved. */
-export const saved = (page: Page) => page.getByRole("status").filter({ hasText: /^Saved$/ });
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
+
+/**
+ * Opens the clip's panel and, in it, the row whose line starts with `title` ("Encryption",
+ * "Devices", or the page's language's), unless it is open already.
+ */
+export async function openPanelRow(page: Page, title: string, panelName = "Clip settings") {
+  if (isPhone(page) && (await page.getByRole("dialog", { name: panelName }).count()) === 0) {
+    await openClipPanel(page, panelName);
+  }
+  const line = page.getByRole("button", { name: new RegExp(`^${title}`) });
+  if ((await line.getAttribute("aria-expanded")) !== "true") await line.click();
+}
+
+/** Waits until the panel's devices row counts `count` devices, closing a phone's sheet after. */
+export async function expectDevices(page: Page, count: number) {
+  await openClipPanel(page);
+  await expect(page.getByRole("button", { name: /^Devices/ })).toContainText(`${count} devices`);
+  if (isPhone(page)) await page.keyboard.press("Escape");
+}
+
+/** The time the expiry's card says the clip is deleted at; a phone's sheet must be open. */
+export async function expiryShown(page: Page): Promise<string> {
+  const card = page.getByRole("region", { name: "Expiry" });
+  const words = (await card.getByText(/deleted at /).textContent()) ?? "";
+  return /deleted at (.+)$/.exec(words)?.[1] ?? "";
+}
+
+/** The status line's word that the text is saved (in `main`: the announcer reads it too). */
+export const saved = (page: Page) => page.getByRole("main").getByText("Saved", { exact: true });
 
 /** A second device: its own browser context, so its own storage and owner tokens. */
 export async function otherDevice(browser: Browser, url: string) {
@@ -115,3 +176,29 @@ export async function download(page: Page, name: string): Promise<{ name: string
   const file = await started;
   return { name: file.suggestedFilename(), text: await readFile(await file.path(), "utf8") };
 }
+
+/** How the panel names each kind of link a clip's creator gives. */
+const LINK_NAMES = { read: "Read-only link", write: "Write-only link" } as const;
+
+/**
+ * Gives the clip a link of `kind` from its panel, resolving its full link as its Copy button gives
+ * it: on an encrypted clip the server holds its secret sealed alone.
+ */
+export async function giveLink(page: Page, kind: keyof typeof LINK_NAMES): Promise<string> {
+  const named = LINK_NAMES[kind];
+  await openPanelRow(page, named);
+  await page.getByRole("button", { name: `Create ${named.toLowerCase()}` }).click();
+  const copy = page
+    .getByRole("group", { name: `${named} 1` })
+    .getByRole("button", { name: "Copy", exact: true });
+  await expect(copy).toBeVisible();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await copy.click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  // A phone's panel is a sheet over the text.
+  if (isPhone(page)) await closeClipPanel(page);
+  return link;
+}
+
+/** `giveLink`, of a read-only link. */
+export const giveReadLink = (page: Page) => giveLink(page, "read");

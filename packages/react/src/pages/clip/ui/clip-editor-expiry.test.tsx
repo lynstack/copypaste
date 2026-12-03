@@ -15,7 +15,7 @@ import {
 } from "../test/clip-editor-tabs";
 import { handOverKey } from "../test/fake-crypto";
 import { appendedElsewhere, savedElsewhere, serverText } from "../test/fake-server-text";
-import { clipFixture, world, storedClip } from "../test/fake-world";
+import { CLIP_PASSPHRASE, clipFixture, world, storedClip } from "../test/fake-world";
 import { holdAt, holdMarked } from "../test/held-requests";
 import { flushPending, pastResend } from "../test/waits";
 
@@ -35,14 +35,14 @@ describe("ClipEditor expiry", () => {
     const again = openTab(); // the same tab, as after a language switch
     await eventually(() => expect(again.text()).toBe("hello"));
     world.announcementsLost = true; // only the tab itself tells its pages
-    // The other page's queue is held: its text save landed, its answer on its way.
+    // The other page's queue is held: its text save committed, its response on its way.
     const answerSave = holdMarked("slow", "held words");
     again.type("held words");
     await eventually(() => expect(world.savesInFlight).toBe(1));
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
     await again.addTime("+1h"); // waiting its page's turn, behind the save
-    // Answered now: that page takes the answer only after its change, in its turn.
+    // Responded to now: that page applies the response only after its change, in its turn.
     act(() => defined(world.expiryRequests[0]).answer(inHours(2)));
     await flushPending();
     await answerSave();
@@ -60,7 +60,7 @@ describe("ClipEditor expiry", () => {
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
     act(() => defined(world.expiryRequests[0]).answer(inHours(2)));
     await eventually(async () =>
-      expect(await again.expiryShown()).toBe(`Expires at ${formatExpiry(inHours(2), "en")}`),
+      expect(await again.expiryShown()).toBe(formatExpiry(inHours(2), "en")),
     );
   });
 
@@ -107,7 +107,7 @@ describe("ClipEditor expiry", () => {
     await flushPending();
     // Never the old text under the new clip's expiry: the other page loads the clip instead.
     expect(old.text()).toBe("hello");
-    expect(await old.expiryShown()).not.toBe(`Expires at ${formatExpiry(inHours(2), "en")}`);
+    expect(await old.expiryShown()).not.toBe(formatExpiry(inHours(2), "en"));
     await answerLoads();
     await eventually(() => expect(old.text()).toBe("made again"));
   });
@@ -123,7 +123,7 @@ describe("ClipEditor expiry", () => {
     await eventually(() => expect(world.expiryRequests).toHaveLength(2));
     act(() => defined(world.expiryRequests[1]).answer(inHours(3)));
     await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(inHours(3), "en")}`),
+      expect(await a.expiryShown()).toBe(formatExpiry(inHours(3), "en")),
     );
   });
 
@@ -143,13 +143,14 @@ describe("ClipEditor expiry", () => {
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
     act(() => defined(world.expiryRequests[0]).loseAnswer(inHours(2)));
-    // Sent again, the server answers it as it was carried out; only then the next goes.
+    // Retried, the server recognizes it as committed and responds with the clip as it is now;
+    // only then is the next sent.
     await pastResend(0);
     await eventually(() => expect(world.expiryRequests).toHaveLength(2));
     expect(world.expiryRequests.map((r) => r.base)).toEqual([0, 1]);
     act(() => defined(world.expiryRequests[1]).answer(inHours(3)));
     await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(inHours(3), "en")}`),
+      expect(await a.expiryShown()).toBe(formatExpiry(inHours(3), "en")),
     );
     expect(world.clip?.expiryVersion).toBe(2);
     expect(a.queryText(/changed on another device/i)).toBeNull();
@@ -163,9 +164,7 @@ describe("ClipEditor expiry", () => {
     await a.addTime("+1h");
     await a.findText(/changed on another device/i);
     expect(world.expiryRequests).toHaveLength(0);
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(theirs, "en")}`),
-    );
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(theirs, "en")));
   });
 
   it("goes back to the first expiry when every change is refused", async () => {
@@ -177,25 +176,25 @@ describe("ClipEditor expiry", () => {
     act(() => defined(world.expiryRequests[0]).refuse(409));
     // The newer change still waits, so its guess stays on screen meanwhile.
     await eventually(() => expect(world.expiryRequests).toHaveLength(2));
-    expect(await a.expiryShown()).not.toBe(`Expires at ${formatExpiry(original, "en")}`);
+    expect(await a.expiryShown()).not.toBe(formatExpiry(original, "en"));
 
     act(() => defined(world.expiryRequests[1]).refuse(409));
     await flushPending();
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(original, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(original, "en"));
   });
 
   it("falls back to the expiry the server last confirmed when a later change is refused", async () => {
     const a = await openWithExpiry();
     await a.addTime("+1h");
-    await a.addTime("+1h"); // chosen before the first answer arrives
+    await a.addTime("+1h"); // chosen before the first response arrives
     await eventually(() => expect(world.expiryRequests.length).toBeGreaterThan(0));
-    const confirmed = inHours(5); // the server's own answer, unlike either guess
+    const confirmed = inHours(5); // the server's own response, unlike either guess
     act(() => defined(world.expiryRequests[0]).answer(confirmed));
     await eventually(() => expect(world.expiryRequests).toHaveLength(2));
     act(() => defined(world.expiryRequests[1]).refuse(409));
 
     await a.findText(MESSAGES.en.api.failed(409));
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(confirmed, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(confirmed, "en"));
   });
 
   it("ignores a load read before an expiry change that answers after it", async () => {
@@ -209,14 +208,12 @@ describe("ClipEditor expiry", () => {
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
     act(() => defined(world.expiryRequests[0]).answer(extended));
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`),
-    );
-    world.getGate = new Promise(() => {}); // the next load never answers
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(extended, "en")));
+    world.getGate = new Promise(() => {}); // the next load never gets a response
     await answerOld();
     await flushPending();
 
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(extended, "en"));
   });
 
   it("keeps showing a pending change's expiry when a load lands meanwhile", async () => {
@@ -231,7 +228,7 @@ describe("ClipEditor expiry", () => {
     await flushPending();
 
     const guess = new Date(Date.parse(original) + 60 * 60_000).toISOString();
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(guess, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(guess, "en"));
   });
 
   it("saves the text whole over its own expiry change without a refusal to merge", async () => {
@@ -249,22 +246,26 @@ describe("ClipEditor expiry", () => {
 
   it("keeps another device's words when an expiry answer lands while locked, then unlocked", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
-    world.clip = { ...savedElsewhere("hello"), salt: "salt2salt2salt22" };
+    world.clip = savedElsewhere("hello", "keyid2keyid2key2");
     broadcast({ event: "changed", payload: {} });
     await a.findText(/this clip is encrypted/i);
     appendedElsewhere("hello, theirs"); // while this tab is locked
-    world.announcementsLost = true; // the answer alone tells this tab of a newer clip
+    world.announcementsLost = true; // the response alone tells this tab of a newer clip
     act(() => defined(world.expiryRequests[0]).answer(inHours(3)));
     await flushPending();
 
-    await setupUser().type(within(document.body).getByLabelText("Passphrase"), "new{Enter}");
-    await eventually(() => expect(a.text()).toBe("hello"));
-    a.type("hello, mine");
+    await setupUser().type(
+      within(document.body).getByLabelText("Passphrase"),
+      `${CLIP_PASSPHRASE}{Enter}`,
+    );
+    // Unlocked, it joins the clip's channel with its key, and catches up on what it missed.
+    await eventually(() => expect(a.text()).toBe("hello, theirs"));
+    a.type("hello, mine, theirs");
     const merged = /^hello(, mine, theirs|, theirs, mine)$/;
     await eventually(() => expect(serverText()).toMatch(merged));
     await eventually(() => expect(a.text()).toBe(serverText()));
@@ -280,9 +281,7 @@ describe("ClipEditor expiry", () => {
     world.clip = { ...clip, expiresAt: theirs, version: clip.version + 1 };
     act(() => defined(world.expiryRequests[0]).refuse(409));
 
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(theirs, "en")}`),
-    );
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(theirs, "en")));
   });
 });
 
@@ -319,13 +318,11 @@ describe("ClipEditor expiry checks", () => {
     const extended = new Date(Date.now() + 60 * 60_000).toISOString();
     world.clip = { ...world.clip, expiresAt: extended, version: world.clip.version + 1 };
     await pastCountdown();
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`),
-    );
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(extended, "en")));
 
     await answerOld();
     await flushPending();
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(extended, "en"));
   });
 
   it("shows the clip made again under the name that the countdown's check finds", async () => {
@@ -355,13 +352,11 @@ describe("ClipEditor expiry checks", () => {
     const extended = new Date(Date.now() + 60 * 60_000).toISOString();
     world.clip = { ...world.clip, expiresAt: extended, version: world.clip.version + 1 };
     broadcast({ event: "changed", payload: {} });
-    await eventually(async () =>
-      expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`),
-    );
+    await eventually(async () => expect(await a.expiryShown()).toBe(formatExpiry(extended, "en")));
 
     await answerOld();
     await flushPending();
-    expect(await a.expiryShown()).toBe(`Expires at ${formatExpiry(extended, "en")}`);
+    expect(await a.expiryShown()).toBe(formatExpiry(extended, "en"));
   });
 
   it("shows the clip sealed since, which the countdown's check finds", async () => {

@@ -22,7 +22,7 @@ const CONFIG: S3Config = {
 };
 const driver = (overrides: Partial<S3Config> = {}) => createS3Driver({ ...CONFIG, ...overrides });
 
-/** Answers every request with `status`, recording the method and URL of each. */
+/** Responds to every request with `status`, recording the method and URL of each. */
 function stubFetch(status: number | ((url: URL) => number), headers: Record<string, string> = {}) {
   const calls: { method: string; url: URL }[] = [];
   vi.stubGlobal(
@@ -109,7 +109,7 @@ describe("S3 driver requests", () => {
   });
 
   it("asks for the size as stored, which a store compressing a HEAD leaves out", async () => {
-    // As R2 answers a HEAD of a JSON object: gzip, with no content-length, unless asked not to.
+    // As R2 responds to a HEAD of a JSON object: gzip, with no content-length, unless asked not to.
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: string, init?: RequestInit) => {
@@ -137,7 +137,7 @@ describe("S3 driver requests", () => {
     await expect(driver().objectSize("clip/file")).rejects.toThrow("Storage HEAD failed (403)");
   });
 
-  /** Answers every DeleteObjects with `answer`, recording what each request sent. */
+  /** Responds to every DeleteObjects with `answer`, recording what each request sent. */
   function stubDeletes(answer: (keys: string[]) => Response | Promise<Response>) {
     const sent: {
       url: URL;
@@ -247,7 +247,7 @@ describe("S3 driver requests", () => {
   });
 
   describe("copyObject", () => {
-    /** Answers the copy with `status` and `body`, recording the URL and headers it sent. */
+    /** Responds to the copy with `status` and `body`, recording the URL and headers it sent. */
     function stubCopy(status: number, body: string) {
       const sent: { method: string; url: URL; source: string | null }[] = [];
       vi.stubGlobal(
@@ -319,7 +319,7 @@ describe("S3 driver requests", () => {
 
 describe("S3_COPY_TIMEOUT_MS", () => {
   it("gives up on a copy well before its key's tombstone may fall due", () => {
-    // A copy the store finishes after the request gave up still lands under its tombstone.
+    // A copy the store finishes after the request gave up is still written under its tombstone.
     expect(S3_COPY_TIMEOUT_MS * 10).toBeLessThanOrEqual(COPY_LANDS_WITHIN_SECONDS * 1000);
   });
 });

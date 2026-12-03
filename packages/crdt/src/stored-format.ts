@@ -7,9 +7,9 @@ import * as Y from "yjs";
 const FORMAT_UPDATE_V2 = 1;
 
 /**
- * The whole doc as stored on the server, before any encryption, without the words deleted from
- * it: an undo history keeps them in the doc, and a state that left with them would leak them.
- * Words typed and deleted in one transaction a peer missed the start of stay in; the editor
+ * The whole doc as stored on the server, before any encryption, without the text deleted from
+ * it: an undo history keeps it in the doc, and a state that left with it would leak it.
+ * Text typed and deleted in one transaction a peer missed the start of stays in; the editor
  * never makes such a transaction.
  */
 export function encodeState(doc: Y.Doc): Uint8Array<ArrayBuffer> {
@@ -18,7 +18,7 @@ export function encodeState(doc: Y.Doc): Uint8Array<ArrayBuffer> {
 
 /**
  * The changes `doc` holds beyond `vector` (an encoded state vector), with its deletes, as stored
- * on the server beside its state: like `encodeState`, without the words deleted from it.
+ * on the server beside its state: like `encodeState`, without the text deleted from it.
  */
 export function encodeChangesSince(doc: Y.Doc, vector: Uint8Array): Uint8Array<ArrayBuffer> {
   // Changes that wait on others the doc lacks are their author's to save, with what they wait on:
@@ -36,8 +36,8 @@ export function encodeChangesSince(doc: Y.Doc, vector: Uint8Array): Uint8Array<A
 }
 
 /**
- * Whether either of two stored updates deletes words the other inserts: merged, those words are
- * gone from the text but still held, as content, by the update that inserted them.
+ * Whether either of two stored updates deletes text the other inserts: merged, that text is
+ * gone from the doc's text but still held, as content, by the update that inserted it.
  */
 export function eitherDeletesOthersWords(a: Uint8Array, b: Uint8Array): boolean {
   const ua = updateFromStored(a);

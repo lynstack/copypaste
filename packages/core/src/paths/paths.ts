@@ -5,7 +5,7 @@ const ROUTES_FOLDER = "copypaste-app";
  * Where the app's routes are in the host's `app/`: one folder of their own, so a host's own
  * dynamic segments (`app/[slug]`, `app/api/[...x]`) sit beside them. Rewrites send the app's
  * public paths there (`localeRewrites`, `mountRewrites` in `@copypaste/next`), and the proxy
- * answers 404 to a request that names it.
+ * responds with a 404 to a request that names it.
  */
 export const APP_ROUTES = `/${ROUTES_FOLDER}` as const;
 
@@ -65,15 +65,34 @@ export const CLIP_SUBROUTES = {
   files: "/files",
   reveal: "/open",
   realtime: "/realtime",
+  keySlots: "/key-slots",
+  rekey: "/key",
+  links: "/links",
+  /** A clip as a read-only or write-only link's holder reaches it, by the link alone. */
+  byLink: "/by-link",
+  byLinkRealtime: "/by-link/realtime",
+  /** What a write-only link's holder is told of the clip, and where it sends its entries. */
+  byLinkInbox: "/by-link/inbox",
+  byLinkEntries: "/by-link/entries",
+  /** The entries a clip holds unmerged, to a device holding its name. */
+  entries: "/entries",
 } as const;
 
 /** The route of the clip's file `fileId`, after the clip's own, as `CLIP_SUBROUTES` are. */
 export const clipFileRoute = <I extends string>(fileId: I) =>
   `${CLIP_SUBROUTES.files}/${fileId}` as const;
 
+/** The route of a clip's file `fileId` by a link, after the clip's own, as `CLIP_SUBROUTES` are. */
+export const byLinkFileRoute = <I extends string>(fileId: I) =>
+  `${CLIP_SUBROUTES.byLink}/files/${fileId}` as const;
+
+/** The route of the clip's link `linkId`, after the clip's own, as `CLIP_SUBROUTES` are. */
+export const clipLinkRoute = <I extends string>(linkId: I) =>
+  `${CLIP_SUBROUTES.links}/${linkId}` as const;
+
 /**
  * Where a client that can't hold the unlock cookie (the CLI) trades the site password for a pass,
- * below the base path. The proxy answers it, on a locked site and an open one: no route is there.
+ * below the base path. The proxy handles it, on a locked site and an open one: no route is there.
  */
 export const SITE_UNLOCK_PATH = "/api/site-unlock";
 
@@ -85,8 +104,8 @@ export const CLEANUP_PATH = "/api/cron/cleanup";
 
 /**
  * Whether the server reaches its database and file store, which a host's or a container's health
- * check calls at the host's root whatever the base path, with no password: it answers a status
- * only.
+ * check calls at the host's root whatever the base path, with no password: it responds with a
+ * status only.
  */
 export const API_HEALTH_PATH = "/api/health";
 

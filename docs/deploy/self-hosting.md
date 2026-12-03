@@ -63,7 +63,7 @@ hold more than the cap for a while ([Configuration](../configuration.md#limits))
 ## Rate limit
 
 The stack has none: Caddy passes every request on. Without one, anyone can guess clip names and
-`SITE_PASSWORD` as fast as the server answers (a wrong password waits a second, but per
+`SITE_PASSWORD` as fast as the server responds (a wrong password waits a second, but per
 request, not per client), and make clips and upload files with no bound. Put one in front
 before opening the site to the public, at least as loose as
 [Operations](../operations.md#rate-limiting) says:

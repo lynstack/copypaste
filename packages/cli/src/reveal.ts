@@ -1,32 +1,17 @@
-import { access, constants, stat } from "node:fs/promises";
 import { CliError, describeFailure } from "./cli-error.ts";
-import { type Cli, type OpenedClip, openClip, readClip } from "./clips.ts";
-import { saveFile, shownFile, type ShownFile } from "./files.ts";
+import { type Cli, type ContentKey, type OpenedClip, openClip, readClip } from "./clips.ts";
+import { makeSaveFolder, saveFile, shownFile, type ShownFile } from "./files.ts";
 import { printable } from "./terminal.ts";
 
 /** Where the files of a clip a command burns are saved, and whether over files already there. */
 export type Saving = { folder: string; overwrite: boolean };
 
 /**
- * Throws unless `folder` is a folder this process may write into: asked before a reveal, which
- * leaves no second try at saving what it returned.
- */
-async function assertFolder(folder: string): Promise<void> {
-  const writable = await access(folder, constants.W_OK).then(
-    async () => (await stat(folder)).isDirectory(),
-    () => false,
-  );
-  if (!writable) {
-    throw new CliError("usage", `${printable(folder)} isn't a folder this can save into.`);
-  }
-}
-
-/**
- * The clip `slug` names, opened as `openClip` does, once `saving.folder` is known to take the
- * files its reveal would return (`assertFolder`): a sealed clip is revealed only then.
+ * The clip `slug` names, opened as `openClip` does, once `saving.folder` is made and known to
+ * take the files its reveal would return (`makeSaveFolder`): a sealed clip is revealed only then.
  */
 export const openToSave = (cli: Cli, slug: string, reveal: boolean, saving: Saving) =>
-  openClip(cli, slug, reveal, () => assertFolder(saving.folder));
+  openClip(cli, slug, reveal, () => makeSaveFolder(saving.folder));
 
 /** All a burned clip held, as `deliverBurned` gave it out. */
 type Delivered = {
@@ -82,17 +67,30 @@ function assertAllSaved({ unsaved }: Delivered): void {
   );
 }
 
-/** A clip as `get --json` writes it, and every command that burns one. */
+/**
+ * A clip as `get --json` writes it, and every command that burns one: `slug` null for one read by
+ * a read-only link, which never names it; `encrypted` says whether its text was opened under a
+ * key (`key`; null: read as written), so a clip read by a link is never said to be other than
+ * what its text was read as.
+ */
 export function clipJson(
-  { slug, url }: { slug: string; url: string },
-  { clip, burned }: OpenedClip,
+  { slug, url }: { slug: string | null; url: string },
+  {
+    clip,
+    key,
+    burned,
+  }: {
+    clip: Pick<OpenedClip["clip"], "burnAfterRead" | "expiresAt">;
+    key: OpenedClip["key"] | ContentKey | null;
+    burned: boolean;
+  },
   shown: { text: string; files: ShownFile[]; saved: string[] },
 ) {
   return {
     slug,
     url,
     text: shown.text,
-    encrypted: clip.encrypted,
+    encrypted: key !== null,
     burnAfterRead: clip.burnAfterRead,
     expiresAt: clip.expiresAt,
     burned,

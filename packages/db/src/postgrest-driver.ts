@@ -5,7 +5,7 @@ import type { PostgrestConnection } from "./settings.ts";
 import { tracedDriver } from "./traced-driver.ts";
 
 /**
- * postgrest-js gives every error it makes a `code`, empty for a request that got no answer; a
+ * postgrest-js gives every error it makes a `code`, empty for a request that got no response; a
  * body it passes on without one came from a gateway, whose page can echo what the request named.
  */
 const UNSTRUCTURED_RESPONSE = {

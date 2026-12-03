@@ -50,11 +50,11 @@ beforeEach(() => {
 });
 
 /**
- * Each request that answers without the clip's text, and the status it answers with: it reads the
+ * Each request whose response omits the clip's text, and the status it returns: it reads the
  * clip without its text, which may be megabytes, never whole.
  */
 const WITHOUT_TEXT: [string, () => Promise<Response>, number][] = [
-  ["an append", () => putClip({ ...at, update: "AAAA", baseVersion: 3, expectSalt: null }), 200],
+  ["an append", () => putClip({ ...at, update: "AAAA", baseVersion: 3, expectKeyId: null }), 200],
   ["a setting change", () => putClip({ ...at, burnAfterRead: true, baseBurnVersion: 0 }), 200],
   // What the device lacks is read alone: the snapshot and the updates on top of the state.
   ["a whole save behind the clip", () => putClip({ ...at, content: "x", baseVersion: 2 }), 409],
@@ -73,7 +73,7 @@ const WITHOUT_TEXT: [string, () => Promise<Response>, number][] = [
     "an upload's registration",
     () =>
       callRoute(startFileUpload, slug, {
-        body: { name: "a.txt", mime: "text/plain", size: 5, salt: null },
+        body: { name: "a.txt", mime: "text/plain", size: 5, keyId: null },
         headers: SHOWN,
       }),
     201,
@@ -105,7 +105,10 @@ describe("a request answering without the text", () => {
 describe("a request answering with the text", () => {
   it.each([
     ["a load", () => callRoute(getClip, slug, { method: "GET" })],
-    ["a reveal", () => callRoute(revealClip, slug, { body: { expectSalt: null }, headers: SHOWN })],
+    [
+      "a reveal",
+      () => callRoute(revealClip, slug, { body: { expectKeyId: null }, headers: SHOWN }),
+    ],
   ])("%s reads the clip whole, once", async (_request, send) => {
     world.current = clipRow({ content: "words" });
     const res = await send();

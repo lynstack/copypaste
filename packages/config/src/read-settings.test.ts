@@ -42,7 +42,7 @@ describe("readSettings", () => {
   });
 
   it("says a check without words of its own finds the value malformed, never quoting it", () => {
-    // Valibot's own words would be: Invalid regex: Received "hunter2"
+    // Valibot's own message would be: Invalid regex: Received "hunter2"
     const bare = v.pipe(v.string(), v.regex(/^\d+$/));
     expect(() => readSettings({ pin: required(named("PIN", "hunter2"), bare) })).toThrow(
       /^PIN is malformed$/,

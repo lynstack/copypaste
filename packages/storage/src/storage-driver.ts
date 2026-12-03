@@ -39,8 +39,8 @@ export type StorageDriver = {
   copyObject(from: string, to: string): Promise<void>;
   /**
    * Deletes objects; a key already gone counts as deleted. Resolves with the keys it couldn't
-   * delete (the store refused them, or didn't answer), for the caller to try again later; never
-   * rejects.
+   * delete (the store reported them failed, returned an error or a body it can't read, or didn't
+   * respond), for the caller to try again later; never rejects.
    */
   deleteObjects(keys: string[]): Promise<string[]>;
   /**

@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import {
   CLIP_EVENTS_TOPIC_CLAIM,
+  CLIP_WATCH_TOPIC_CLAIM,
   CLIP_TOPIC_CLAIM,
   LIVE_SYNC_ROLE,
   REALTIME_TOKEN_ISSUER,
@@ -12,6 +13,7 @@ import {
   signingKeyFrom,
   signRealtimeToken,
 } from "@copypaste/protocol/server";
+import type { CaseClaims } from "@copypaste/protocol/topic-cases";
 import { BROADCAST_PATH, type ServerFrame } from "@copypaste/protocol/wire";
 import { copypasteRealtimeServer } from "@copypaste/realtime/copypaste/server";
 import { SignJWT } from "jose";
@@ -54,8 +56,8 @@ export function freshClip() {
   const id = randomUUID();
   const other = randomUUID();
   return {
-    topics: { topic: `clip-${id}`, eventsTopic: `clip-events-${id}` },
-    other: { topic: `clip-${other}`, eventsTopic: `clip-events-${other}` },
+    topics: { topic: `clip-${id}`, eventsTopic: `clip-events-${id}`, watchTopic: null },
+    other: { topic: `clip-${other}`, eventsTopic: `clip-events-${other}`, watchTopic: null },
   };
 }
 
@@ -73,17 +75,18 @@ export async function tokenFor(
 }
 
 /**
- * A token the app's server never signs: `claims` in place of both topics' (null: neither). Else
+ * A token the app's server never signs: `claims` in place of its topics' (null: none). Else
  * as `signRealtimeToken` signs one, whose claims and header it mirrors: a change there changes it.
  */
 export async function tokenWithClaims(
   server: RunningServer,
-  claims: Partial<TokenTopics> | null,
+  claims: CaseClaims | null,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const topics = {
     ...(claims?.topic === undefined ? {} : { [CLIP_TOPIC_CLAIM]: claims.topic }),
     ...(claims?.eventsTopic === undefined ? {} : { [CLIP_EVENTS_TOPIC_CLAIM]: claims.eventsTopic }),
+    ...(claims?.watchTopic === undefined ? {} : { [CLIP_WATCH_TOPIC_CLAIM]: claims.watchTopic }),
   };
   const jwt = new SignJWT({ role: LIVE_SYNC_ROLE, ...topics })
     .setProtectedHeader({ alg: "ES256", kid: server.signingKey.jwk.kid, typ: "JWT" })
@@ -91,7 +94,8 @@ export async function tokenWithClaims(
     .setAudience(LIVE_SYNC_ROLE)
     .setIssuedAt(now)
     .setExpirationTime(now + REALTIME_TOKEN_TTL_SECONDS);
-  if (claims?.topic !== undefined) jwt.setSubject(claims.topic);
+  const subject = claims?.topic ?? claims?.watchTopic ?? claims?.eventsTopic;
+  if (subject !== undefined) jwt.setSubject(subject);
   return jwt.sign(server.signingKey.key);
 }
 
@@ -166,7 +170,7 @@ export async function openSocket(server: RunningServer): Promise<RawSocket> {
 let refs = 0;
 
 /**
- * Sends a heartbeat on `socket` and waits for its answer: by then the server has handled every
+ * Sends a heartbeat on `socket` and waits for the reply: by then the server has handled every
  * frame `socket` sent before, as it handles a connection's frames in order.
  */
 export async function heartbeatRoundTrip(socket: RawSocket): Promise<void> {
@@ -201,7 +205,7 @@ export const announce = (
 
 /**
  * Posts `body` to the server's announcements with `secret`, as `copypasteRealtimeServer`'s
- * `broadcast` posts one (a change there changes it), answering what the server answered: for
+ * `broadcast` posts one (a change there changes it), returning the server's response: for
  * what the app's server never sends.
  */
 export function postAnnouncement(

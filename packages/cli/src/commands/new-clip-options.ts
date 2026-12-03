@@ -1,10 +1,9 @@
-import { keyLockOf } from "@copypaste/client/sealing";
 import { KEPT_WHILE_USED_NAME, parseLifetime, type Lifetime } from "@copypaste/core/limits";
 import { newLinkSecret } from "@copypaste/crypto/link-key";
 import { type Command, InvalidArgumentError, Option } from "commander";
 import type { CliIo } from "../cli-io.ts";
 import { clipUrl } from "../clip-target.ts";
-import { assertLinkCarriesKey, assertMay, type Cli, loadClip } from "../clips.ts";
+import { assertMay, type Cli, loadClip } from "../clips.ts";
 import { newPassphrase, passphrase, PASSPHRASE_ENV } from "../passphrase.ts";
 import type { NewClip } from "../writes.ts";
 import type { OnClip } from "./context.ts";
@@ -82,25 +81,26 @@ export function withNewClipOptions(command: Command): Command {
 /**
  * `cli` with the passphrase its write needs had first, as `PASSPHRASE_ENV`: before any text is
  * read from the terminal, which ends standard input, and once however many names `put` tries.
- * `slug`: the clip written to, null for a new name. Unchanged when the passphrase is set already
- * or the write needs none: a plain clip, one under a link's key, or a new one not asked for a
- * passphrase (`--encrypt`). Throws, before the text is read, when the clip may not be edited
- * (`assertMay`) or is under a link's key the command's link carries none of.
+ * `slug`: the clip written to, null for a new name. A clip's is the one asked as its load opened
+ * it (`loadClip`), kept to open it again once re-keyed meanwhile; a new clip's is asked now when
+ * it is encrypted (`--encrypt`). Unchanged when the passphrase is set already or the write needs
+ * none: an unencrypted clip, one opened by the secret the command's link carries, or a new one not
+ * encrypted. Throws, before the text is read, when the clip may not be edited (`assertMay`), and
+ * as `loadClip` does: for a clip encrypted in a form the CLI can't read, one with no passphrase's
+ * slot at a link without a secret, or a passphrase that doesn't open it.
  */
 export async function withPassphraseFirst(
   cli: Cli,
   slug: string | null,
   options: NewClipOptions,
 ): Promise<Cli> {
-  const clip = slug === null ? null : await loadClip(cli, slug);
+  let asked: string | null = null;
+  const ask = async () => (asked = await passphrase(cli.io));
+  const clip = slug === null ? null : await loadClip(cli, slug, ask);
   // Refused before the text is typed, which the clip couldn't take.
   if (clip) assertMay("edit", clip);
-  const lock = clip && keyLockOf(clip);
-  // A clip under a link's key opens with the link's secret alone, asking nothing: refused before
-  // the text is typed when the link carries none.
-  if (lock?.kind === "link") assertLinkCarriesKey(cli);
-  const needs = clip ? lock?.kind === "passphrase" : options.encrypt === true;
-  if (!needs || cli.io.env[PASSPHRASE_ENV]) return cli;
-  const given = clip ? await passphrase(cli.io) : await newPassphrase(cli.io);
-  return { ...cli, io: { ...cli.io, env: { ...cli.io.env, [PASSPHRASE_ENV]: given } } };
+  // Each reads `PASSPHRASE_ENV` first, so one set already is the one kept.
+  const had = clip ? asked : options.encrypt === true ? await newPassphrase(cli.io) : null;
+  if (had === null) return cli;
+  return { ...cli, io: { ...cli.io, env: { ...cli.io.env, [PASSPHRASE_ENV]: had } } };
 }

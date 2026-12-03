@@ -42,7 +42,7 @@ beforeEach(() => {
   world.beforeWrite = () => vi.setSystemTime(Date.parse(EXPIRES_AT) + 1_000);
 });
 
-/** Each write to a clip that exists, and the refusal it answers once the clip expired. */
+/** Each write to a clip that exists, and the refusal it gets once the clip expired. */
 const WRITES: Record<string, { send: () => Promise<Response>; status: number; code: string }> = {
   "a save": {
     send: () => putClip({ content: "late", baseVersion: 1, ...TO_CLIP_ROW }, { headers: SHOWN }),
@@ -57,7 +57,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
           baseVersion: 1,
           baseCreatedAt: clipRow().created_at,
           mustExist: true,
-          expectSalt: null,
+          expectKeyId: null,
         },
         { headers: SHOWN },
       ),
@@ -91,7 +91,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
         routes.revealClip,
         { slug: "my-clip" },
         {
-          body: { expectSalt: null },
+          body: { expectKeyId: null },
           headers: SHOWN,
         },
       );
@@ -104,7 +104,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
       callRoute(
         routes.startFileUpload,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, salt: null }, headers: SHOWN },
+        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: SHOWN },
       ),
     status: 404,
     code: "notFound",

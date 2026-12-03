@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import { format, getFileInfo, resolveConfig } from "prettier";
 import { afterEach, describe, expect, it } from "vitest";
 import { planHost, templateFolders, TEMPLATES_ROOT } from "./plan.ts";
@@ -195,23 +196,28 @@ describe("planHost", () => {
   });
 
   // Prettier's settings for the repository: apps/host-next's files are checked as they are.
-  it("writes every file of every selection as Prettier formats it", async () => {
-    const settings = await resolveConfig(import.meta.filename);
-    // Each text once, by its path: most are the same template in every selection.
-    const texts = new Map<string, { at: string; content: string; selection: string }>();
-    for (const selection of EVERY_SELECTION) {
-      for (const [at, content] of planHost(standaloneHost(selection), options)) {
-        if (typeof content !== "string") continue;
-        texts.set(`${at}\0${content}`, { at, content, selection: JSON.stringify(selection) });
+  // Formatting every file of every selection takes seconds under the full suite's load.
+  it(
+    "writes every file of every selection as Prettier formats it",
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      const settings = await resolveConfig(import.meta.filename);
+      // Each text once, by its path: most are the same template in every selection.
+      const texts = new Map<string, { at: string; content: string; selection: string }>();
+      for (const selection of EVERY_SELECTION) {
+        for (const [at, content] of planHost(standaloneHost(selection), options)) {
+          if (typeof content !== "string") continue;
+          texts.set(`${at}\0${content}`, { at, content, selection: JSON.stringify(selection) });
+        }
       }
-    }
-    const unformatted: string[] = [];
-    for (const { at, content, selection } of texts.values()) {
-      const { inferredParser } = await getFileInfo(at);
-      if (inferredParser === null) continue;
-      const text = await format(content, { ...settings, filepath: at });
-      if (text !== content) unformatted.push(`${at} (${selection})`);
-    }
-    expect(unformatted).toEqual([]);
-  });
+      const unformatted: string[] = [];
+      for (const { at, content, selection } of texts.values()) {
+        const { inferredParser } = await getFileInfo(at);
+        if (inferredParser === null) continue;
+        const text = await format(content, { ...settings, filepath: at });
+        if (text !== content) unformatted.push(`${at} (${selection})`);
+      }
+      expect(unformatted).toEqual([]);
+    },
+  );
 });

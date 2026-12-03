@@ -1,21 +1,40 @@
+import { channelLinks } from "@copypaste/core/access";
 import { isExpired } from "@copypaste/core/expiry";
 import type { DbDriver } from "@copypaste/db/driver";
 import type * as DbModule from "@copypaste/db/queries";
-import type { AppendResult, AppliedRequest, BurnResult } from "@copypaste/db/queries";
-import { clipRow } from "./clip-fixtures.ts";
+import type {
+  AppendResult,
+  AppliedRequest,
+  BurnResult,
+  RenewedBy,
+  TakenEntries,
+} from "@copypaste/db/queries";
+import { clipRow, slotRows } from "./clip-fixtures.ts";
 import { refused } from "../http.ts";
+import type { ChannelSubject } from "../live-sync/channel-topics.ts";
 import type { ServerDeps } from "../server-deps.ts";
-import { catchUpOf, foundClip, metaOf, withLoadedFiles, withoutText } from "./clip-read-shapes.ts";
+import {
+  catchUpOf,
+  channelSubjectOf,
+  foundClip,
+  metaOf,
+  withLoadedFiles,
+  withoutText,
+} from "./clip-read-shapes.ts";
 import {
   deleteClip,
   keepWhileUsed,
   locked,
+  lockedUnderKey,
   moveOn,
   runBeforeWrite,
   world,
   type ClipChanged,
 } from "./clip-route-state.ts";
+import { entryDoubles, takeEntries } from "./entry-doubles.ts";
 import { fileDoubles } from "./file-doubles.ts";
+import { keyDoubles } from "./key-doubles.ts";
+import { linkDoubles } from "./link-doubles.ts";
 import { storageQueueDoubles } from "./storage-queue-doubles.ts";
 
 // The doubles below read and record `world` (./clip-route-state.ts), so a clip route's own rules
@@ -33,8 +52,9 @@ const liveClip = () =>
   world.current && !isExpired(world.current.expires_at) ? withLoadedFiles(world.current) : null;
 
 export const activeClipDoubles = {
-  findAndRenewActiveClip: async () => {
+  findAndRenewActiveClip: async (_deps: ServerDeps, _slug: string, renewedBy: RenewedBy) => {
     world.wholeReads++;
+    world.renewedFor.push(renewedBy.proofHashes);
     return liveClip();
   },
   findActiveClipWithoutText: async () => {
@@ -46,8 +66,10 @@ export const activeClipDoubles = {
     _deps: ServerDeps,
     _slug: string,
     held: { createdAt: string; version: number },
+    renewedBy: RenewedBy,
   ) => {
     world.heldLookups++;
+    world.renewedFor.push(renewedBy.proofHashes);
     const current = liveClip();
     if (!current) return null;
     const found = foundClip(current, held);
@@ -70,7 +92,7 @@ export const dbDoubles = {
   appendClipUpdateAsAuthorized: async (
     _db: DbDriver,
     clip: { id: string; burn_after_read: boolean },
-    append: object,
+    append: { entries: TakenEntries | null },
   ): Promise<AppendResult> => {
     runBeforeWrite();
     world.appends.push({ clip, append });
@@ -78,23 +100,27 @@ export const dbDoubles = {
     if (typeof row === "string") return { status: row };
     const scripted = world.appendResults.shift();
     if (scripted) return scripted;
-    // Like `append_clip_update_as_authorized`: the clip without its text, with its files.
-    const moved = moveOn(row);
+    // Like `append_clip_update_as_authorized`: the entries its update merges taken as it is
+    // stored, or nothing stored; then the clip without its text, with its files.
+    if (append.entries && !takeEntries(append.entries)) return { status: "entriesChanged" };
+    // As the take left it: the clip holds fewer entries.
+    const moved = moveOn(world.current ?? row);
     const answered = { ...metaOf(moved), clip_files: withLoadedFiles(moved).clip_files };
     return { status: "ok", clip: answered, missed: [], log: { updates: 1, bytes: 4 } };
   },
-  // Like `burn_clip`: answers the clip as it was, but what its reader isn't shown, deleting it
+  // Like `burn_clip`: returns the clip as it was, but what its reader isn't shown (its write
+  // proof's hash), deleting it
   // only while burn-after-read is on, refusing as "notFound" one expired under its lock, and as
-  // "encryption" a clip under another key than the one the reader checked (`expectSalt`).
+  // "encryption" a clip under another key than the one the reader checked (`expectKeyId`).
   burnClip: async (
     _db: DbDriver,
     clipId: string,
-    expectSalt: string | null,
+    expectKeyId: string | null,
     deleteAfter: Date,
     key: string | null,
   ): Promise<BurnResult> => {
     runBeforeWrite();
-    world.burns.push({ clipId, expectSalt, deleteAfter, key });
+    world.burns.push({ clipId, expectKeyId, deleteAfter, key });
     const found = world.current;
     if (found?.id !== clipId) return { status: "gone" };
     if (isExpired(found.expires_at)) {
@@ -104,10 +130,12 @@ export const dbDoubles = {
       owner_token_hash: _token,
       last_save_id: _saveId,
       crdt_snapshot: _snapshot,
-      ...burned
+      write_proof_hash: _proofHash,
+      ...rest
     } = withLoadedFiles(found);
+    const burned = rest;
     if (!found.burn_after_read) return { status: "ok", clip: burned };
-    if (found.salt !== expectSalt) {
+    if (found.key_id !== expectKeyId) {
       return { status: "refused", reason: "key changed", code: "encryption" };
     }
     deleteClip(found, deleteAfter);
@@ -116,20 +144,25 @@ export const dbDoubles = {
       clip: { ...burned, files_deleted_after: deleteAfter.toISOString() },
     };
   },
+  // Like `delete_clip_as_authorized`: only under the key it was authorized under
+  // (`lockedUnderKey`), returning the clip as deleted (`announce_on`).
   deleteClipAsAuthorized: async (
     _db: DbDriver,
-    clip: { id: string; burn_after_read: boolean },
+    clip: { id: string; burn_after_read: boolean; key_id: string | null },
     key: string | null,
   ) => {
     runBeforeWrite();
     world.authorized.push({ write: "delete", burn: clip.burn_after_read, key });
-    const row = locked(clip);
-    if (typeof row === "string") return row;
+    const row = lockedUnderKey(clip);
+    if (typeof row === "string") return { status: row };
     // As `delete_clip` does, through `queue_removed_file_object`.
     deleteClip(row);
-    return "ok" as const;
+    return { status: "ok" as const, announce_on: channelSubjectOf(row) };
   },
   ...fileDoubles,
+  ...keyDoubles,
+  ...linkDoubles,
+  ...entryDoubles,
   findAppliedRequest: async (_db: DbDriver, key: string): Promise<AppliedRequest | null> => {
     if (!world.databaseReachable) throw new Error("connect ECONNREFUSED");
     return world.appliedLookups.length > 0
@@ -137,27 +170,37 @@ export const dbDoubles = {
       : (world.applied.get(key) ?? null);
   },
   // Like `create_clip`: refused while the name holds a clip (its unique slug), and otherwise the
-  // row as the table's defaults complete it, answered alone, without the file and update rows a
-  // clip read joins, its key kept with it.
+  // row as the table's defaults complete it, its slots stored under its key id
+  // (`insert_key_slots`), returned alone, without the file, slot and update rows a clip read
+  // joins, its key kept with it.
   createClip: async (...[, values, key]: Parameters<typeof DbModule.createClip>) => {
     runBeforeWrite();
     world.inserts.push(values);
     if (world.current) return null;
     const now = new Date().toISOString();
-    const sent = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
+    const { key_slots: slots, entry_key: entryKey, ...columns } = values;
+    const sent = Object.fromEntries(Object.entries(columns).filter(([, v]) => v !== undefined));
+    const keyId = values.key_id ?? "";
     world.current = keepWhileUsed({
       ...clipRow(),
       ...INSERT_DEFAULTS,
       ...sent,
+      entry_public_key: entryKey?.public_key ?? null,
       version: 1,
       created_at: now,
       updated_at: now,
       clip_files: [],
+      clip_key_slots: slotRows(slots ?? [], keyId, now),
       clip_updates: [],
     });
     if (key !== null)
       world.applied.set(key, { clipId: world.current.id, version: 1, answer: null });
-    const { clip_files: _files, clip_updates: _updates, ...row } = world.current;
+    const {
+      clip_files: _files,
+      clip_key_slots: _slots,
+      clip_updates: _updates,
+      ...row
+    } = world.current;
     return row;
   },
   // Like `reclaim_expired` for the one clip: deletes it once expired, queuing its files'
@@ -182,6 +225,7 @@ export const dbDoubles = {
   findAndRenewClip: async (
     _db: DbDriver,
     _slug: string,
+    _renewedBy: RenewedBy,
     held?: { createdAt: string; version: number },
   ) => {
     const { current } = world;
@@ -198,7 +242,7 @@ export const dbDoubles = {
   },
   ...storageQueueDoubles,
 
-  // Like `update_clip_at_version`: lands only on the clip it read, at the version it read, still
+  // Like `update_clip_at_version`: commits only on the clip it read, at the version it read, still
   // live (`lock_live_clip`), its key kept with the version it moved the clip to.
   updateClipAtVersion: async (
     _db: DbDriver,
@@ -217,10 +261,6 @@ export const dbDoubles = {
     ) {
       return { status: "notAtVersion" as const };
     }
-    // The database's triggers refuse only a row the update still matches.
-    const refusal = world.updateRefusal;
-    world.updateRefusal = null;
-    if (refusal) return { status: "refused" as const, ...refusal };
     const moved = moveOn(current, change);
     if (key !== null)
       world.applied.set(key, { clipId: clip.id, version: moved.version, answer: null });
@@ -235,7 +275,7 @@ const INSERT_DEFAULTS = {
   crdt_snapshot: null,
   last_save_id: null,
   encrypted: false,
-  salt: null,
+  key_id: null,
   burn_after_read: false,
   expires_at: null,
   kept_while_used: false,
@@ -245,13 +285,16 @@ const INSERT_DEFAULTS = {
 } satisfies Partial<ClipChanged>;
 
 export const announceDoubles = {
-  announce: (
-    _deps: ServerDeps,
-    slug: string,
-    clip: { id: string; burn_after_read: boolean } | null,
-    message: unknown,
-  ) => {
-    world.announcedTo.push({ slug, clip: clip && { id: clip.id, burn: clip.burn_after_read } });
+  announce: (_deps: ServerDeps, slug: string, clip: ChannelSubject["clip"], message: unknown) => {
+    // Its read links name its channels too (`clipTopics`): named when it holds any.
+    const readLinks = channelLinks(clip?.clip_links ?? []).map((l) => l.link_id);
+    const subject = clip && {
+      id: clip.id,
+      burn: clip.burn_after_read,
+      encrypted: clip.encrypted,
+      ...(readLinks.length > 0 ? { readLinks } : {}),
+    };
+    world.announcedTo.push({ slug, clip: subject });
     world.announced.push(message);
   },
 };

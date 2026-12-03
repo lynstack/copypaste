@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { act } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { MESSAGES } from "#/shared/i18n";
 import {
   broadcast,
   eventually,
@@ -22,6 +24,9 @@ describe("ClipEditor ending", () => {
 
     await a.findText(/this clip has expired/i);
     expect(a.text()).toBe("hello");
+    // Read past a modal sheet over the page, which would hide an alert in it.
+    const { editor, ended } = MESSAGES.en.clip;
+    expect(announcedLines("assertive")).toEqual([editor.endedTextKept(ended.expired)]);
   });
 
   it("tells the creator when someone opens their burn-after-read clip, keeping the text", async () => {
@@ -48,7 +53,8 @@ describe("ClipEditor ending", () => {
 
   it("deletes the clip and tells the other devices, which keep the text", async () => {
     const { a, b } = await openTwoTabs();
-    expect(b.shareButtons()).toHaveLength(4);
+    // The link card's Copy link (its QR code and share sheet aside), and the bottom bar's two.
+    expect(b.shareButtons()).toHaveLength(3);
     await a.deleteClip();
 
     await a.findText(/you deleted this clip/i);

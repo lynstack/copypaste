@@ -98,7 +98,7 @@ const TEARDOWN_GIVES_UP_MS = 150 + 300 + 450 + 600;
 /** realtime-js's default `heartbeatIntervalMs`, which the transport keeps. */
 const HEARTBEAT_MS = 25_000;
 
-// A client whose socket is left closing still answers pageshow on the window: each test's
+// A client whose socket is left closing still handles pageshow on the window: each test's
 // client lets go of its sockets, so the next test's events reach only its own.
 afterEach(async () => {
   connection?.close();
@@ -145,7 +145,7 @@ describe("supabaseRealtimeClient, when a socket is replaced before its close arr
     await settle();
     const neverOpened = defined(FakeSocket.made[0]);
 
-    // Hidden before the first socket opened: it failed, and its close is still on its way.
+    // Hidden before the first socket opened: it failed, and its close is still in flight.
     setVisibility("hidden");
     neverOpened.dropWhileFrozen();
     setVisibility("visible");

@@ -6,7 +6,7 @@ import { BURN_FILE_GRACE_MINUTES } from "#/shared/config";
 import { newTabKeys } from "#/shared/crypto";
 import { verbatim } from "#/shared/i18n";
 import { ClipInTab } from "./clip-in-tab";
-import { clipFixture, PASSPHRASE_SOURCE } from "../../test/fake-world";
+import { clipFixture, heldOf } from "../../test/fake-world";
 import { leavingAsks } from "../../test/leaving";
 import { flushPending } from "../../test/timers";
 import { rescue } from "../text/rescued";
@@ -89,7 +89,7 @@ describe("ClipInTab, encryption turned on", () => {
 
   it("holds the key its own encryption landed under, until the tab forgets it, and says so", () => {
     const { keys, clip, member } = clipWithMember();
-    const landed = { salt: "new", source: PASSPHRASE_SOURCE, createdAt, version: 2 };
+    const landed = { held: heldOf(key, "new"), createdAt, version: 2 };
     clip.encryptedHere(key, landed);
     expect(keys.held("my-clip")?.key).toBe(key);
     expect(clip.lastEncryption).toEqual({ key, landed });
@@ -102,9 +102,9 @@ describe("ClipInTab, encryption turned on", () => {
   // Kept when first held, so a load asked since still drops it if it opens nothing.
   it("leaves a key the tab already holds as it was kept", () => {
     const { keys, clip } = clipWithMember();
-    const held = { key, salt: "new", source: PASSPHRASE_SOURCE, createdAt, keptAt: 1 };
+    const held = { ...heldOf(key, "new"), createdAt, keptAt: 1 };
     keys.hold("my-clip", held);
-    clip.encryptedHere(key, { salt: "new", source: PASSPHRASE_SOURCE, createdAt, version: 2 });
+    clip.encryptedHere(key, { held: heldOf(key, "new"), createdAt, version: 2 });
     expect(keys.held("my-clip")).toEqual(held);
   });
 });
@@ -114,7 +114,7 @@ describe("ClipInTab, the writes its sessions send", () => {
 
   beforeEach(() => void vi.useFakeTimers());
 
-  /** A write the test answers, through `clip`'s outbox, and every send of it. */
+  /** A write the test responds to, through `clip`'s outbox, and every send of it. */
   function pendingWrite(clip: ClipInTab, tag: Parameters<ClipInTab["send"]>[0]) {
     const sends: { fail: (err: unknown) => void; answer: () => void }[] = [];
     const done = clip.send(
@@ -145,7 +145,7 @@ describe("ClipInTab, the writes its sessions send", () => {
     await flushPending();
     expect(clip.stuckWrite).toBe("delete");
     await vi.advanceTimersByTimeAsync(longestResendWait(0));
-    // Sent again, it may reach the server: no longer stuck, though its first answer was lost.
+    // Retried, it may reach the server: not stuck, though its first response was lost.
     expect(write.sends).toHaveLength(2);
     expect(clip.stuckWrite).toBeNull();
     write.sends[1]?.answer();
@@ -159,8 +159,8 @@ describe("ClipInTab, the writes its sessions send", () => {
     await flushPending();
     expect(clip.turnOnAnswerLost).toBe(false);
     on.sends[0]?.fail(lost());
-    await vi.advanceTimersByTimeAsync(longestResendWait(0)); // sent again
-    // Sent again: it may have landed all the same.
+    await vi.advanceTimersByTimeAsync(longestResendWait(0)); // retried
+    // Retried: it may have committed all the same.
     expect(clip.turnOnAnswerLost).toBe(true);
     on.sends[1]?.answer();
     await on.done;
@@ -256,7 +256,7 @@ describe("ClipInTab, the writes its sessions send", () => {
       const { burn, writeFailed } = tabChoosing(null, { createSent: false });
       burn.settle(older);
       burn.chooseForNewClip(true, burn.newestFoundBy(Date.now()));
-      expect(burn.settle(older)).toBeNull(); // a late answer about it
+      expect(burn.settle(older)).toBeNull(); // a late response about it
       expect(burn.forNewClip).toBe(true);
       burn.settle({ ...older, createdAt: LATER });
       expect(burn.forNewClip).toBe(false);
@@ -346,7 +346,7 @@ describe("ClipInTab, the writes its sessions send", () => {
     expect(told).toEqual([answer]);
     expect(clip.burn.answeredVersion(CREATED)).toBe(4);
     expect(clip.burn.answeredVersion("2026-02-01T00:00:00.000Z")).toBeNull();
-    // Before any session takes the answer in its queue, text stays off the channel.
+    // Before any session applies the response in its queue, text stays off the channel.
     expect(clip.burn.mayTurnOn(CREATED)).toBe(true);
   });
 });
@@ -360,7 +360,7 @@ describe("ClipInTab, the expiry answered to its sessions' changes", () => {
     const told: unknown[] = [];
     clip.join({ encryptedHere: () => {}, changed: () => {}, settingAnswered: (c) => told.push(c) });
     clip.expiry.answered(meta(CREATED, 2));
-    clip.expiry.answered(meta(CREATED, 1)); // an answer from before
+    clip.expiry.answered(meta(CREATED, 1)); // a response from before
     expect(clip.expiry.answeredVersion(CREATED)).toBe(2);
     expect(told).toHaveLength(2);
     clip.expiry.answered(meta(LATER, 0));
@@ -373,7 +373,7 @@ describe("ClipInTab, the clip a session revealed", () => {
   it("holds it for a page opened later until the clip's files can't be fetched", () => {
     vi.useFakeTimers({ now: 1_000_000 });
     const clip = new ClipInTab("my-clip", newTabKeys());
-    const revealed = { clip: clipFixture(), key: null, salt: null, burnedAt: Date.now() };
+    const revealed = { clip: clipFixture(), key: null, keyId: null, burnedAt: Date.now() };
     clip.shareRevealed(revealed);
     vi.advanceTimersByTime(BURN_FILE_GRACE_MINUTES * 60_000 - 1);
     expect(clip.forgetRevealedIfStale()).toBe(revealed);

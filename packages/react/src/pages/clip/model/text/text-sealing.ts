@@ -1,11 +1,11 @@
-import { type KeyLock, sealText, type SealedText } from "#/entities/clip";
-import { lockOf, type SourcedKey } from "#/shared/crypto";
+import { sealText, type SealedText } from "#/entities/clip";
+import type { HeldKey } from "#/shared/crypto";
 import type { TextToSave } from "./clip-text.types";
 import { EncryptionChanged, EncryptionPending, TextNotShown } from "./save-errors";
 import type { ClipState } from "../session/clip-state";
 import type { KeptBack } from "../session/encryption-changes";
 
-/** The error a save of words kept back throws, by why (`KeptBack`). */
+/** The error a save of text held back throws, by why (`KeptBack`). */
 const KEPT_BACK_ERROR: Record<KeptBack, () => Error> = {
   changed: () => new EncryptionChanged(),
   unshown: () => new TextNotShown(),
@@ -13,43 +13,40 @@ const KEPT_BACK_ERROR: Record<KeptBack, () => Error> = {
 };
 
 /**
- * Throws rather than let words sealed under `key`, whose salt is `salt`, leave for the clip, as
+ * Throws rather than let text sealed under `key`, whose key id is `keyId`, leave for the clip, as
  * `keptBack` says.
  */
-export function assertMayLeave(state: ClipState, key: CryptoKey | null, salt: string | null) {
-  const kept = state.encryption.keptBack(key, salt);
+export function assertMayLeave(state: ClipState, key: CryptoKey | null, keyId: string | null) {
+  const kept = state.encryption.keptBack(key, keyId);
   if (kept) throw KEPT_BACK_ERROR[kept]();
 }
 
-/** Text sealed for the clip, and the lock of the key it was sealed under (null: plain). */
-export type SealedForClip = SealedText & { lock: KeyLock | null };
+/**
+ * Text sealed for the clip, and the key it was sealed under (null: unencrypted), whose slots
+ * and proof a create sends.
+ */
+export type SealedForClip = SealedText & { held: HeldKey | null };
 
 /**
- * `sent` encrypted with `held`, or plain for none, without asking `keptBack`: for text that holds
- * no words (an empty start) or a change of key, which `keptBack` would refuse until it lands.
- * With the lock of its key, and its key check with `options.keyCheck`. Words: `sealForClip`.
+ * `sent` encrypted with `held`, or unencrypted for none, without asking `keptBack`: for a save
+ * that holds no text (an empty start) or a change of key, which `keptBack` would refuse until it
+ * commits. With the key it was sealed under. For any other save of the text: `sealForClip`.
  */
 export async function sealWithoutKeptBack(
-  held: SourcedKey | null,
+  held: HeldKey | null,
   sent: TextToSave,
-  options: { keyCheck?: boolean } = {},
 ): Promise<SealedForClip> {
-  const sealed = await sealText(held?.key ?? null, held?.salt ?? null, sent, options);
-  return { ...sealed, lock: held && lockOf(held.salt, held.source) };
+  return { ...(await sealText(held, sent)), held };
 }
 
 /**
- * `sent` as it may be sent, encrypted with the tab's key or plain for a plain clip, with the key
- * the server must find, its lock, and its key check with `options.keyCheck`
- * (`sealWithoutKeptBack`). The key is read once: it may change while encrypting. Throws rather
- * than send it under another key (`assertMayLeave`).
+ * `sent` as it may be sent, encrypted with the tab's key or unencrypted for an unencrypted clip,
+ * with the key the server must find and the key it was sealed under (`sealWithoutKeptBack`). The
+ * key is read once: it may change while encrypting. Throws rather than send it under another key
+ * (`assertMayLeave`).
  */
-export async function sealForClip(
-  state: ClipState,
-  sent: TextToSave,
-  options: { keyCheck?: boolean } = {},
-): Promise<SealedForClip> {
-  const held = state.sourcedKey;
-  assertMayLeave(state, held?.key ?? null, held?.salt ?? null);
-  return sealWithoutKeptBack(held, sent, options);
+export async function sealForClip(state: ClipState, sent: TextToSave): Promise<SealedForClip> {
+  const held = state.heldKey;
+  assertMayLeave(state, held?.key ?? null, held?.keyId ?? null);
+  return sealWithoutKeptBack(held, sent);
 }

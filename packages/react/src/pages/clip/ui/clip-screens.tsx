@@ -30,7 +30,7 @@ export function LoadErrorScreen({ message, children }: { message: Message; child
       title={m.clip.screens.loadFailed}
       description={say(message)}
       actions={
-        <Button variant="outline" onClick={() => window.location.reload()}>
+        <Button variant="secondary" onClick={() => window.location.reload()}>
           {m.common.tryAgain}
         </Button>
       }
@@ -60,46 +60,24 @@ export function GoneScreen({ reason, children }: { reason: Message; children?: R
 }
 
 /**
- * A burn-after-read clip waiting to be revealed (which deletes it). `askPassphrase`: an
- * encrypted one whose key this tab doesn't hold says it needs its passphrase and asks for it
- * first, tried before the reveal (`onRevealWithPassphrase`, false when it's wrong), so a wrong one
- * deletes nothing.
+ * A burn-after-read clip waiting to be revealed (which deletes it): an encrypted one is shown so
+ * only once unlocked, as the server seals it to a reader proving its key alone.
  */
 export function SealedScreen({
-  askPassphrase,
   onReveal,
-  onRevealWithPassphrase,
   children,
 }: {
-  askPassphrase: boolean;
   onReveal: () => Promise<unknown>;
-  onRevealWithPassphrase: (passphrase: string) => Promise<boolean>;
   children?: ReactNode;
 }) {
   const t = useMessages().clip.sealed;
-  const id = useId();
-  const titleId = `${id}-title`;
-  const descriptionId = `${id}-description`;
   return (
     <StatusScreen
       icon={<FlameIcon />}
       tone="primary"
       title={t.title}
-      titleId={titleId}
-      description={`${t.body}${askPassphrase ? ` ${t.needPassphrase}` : ""}`}
-      descriptionId={descriptionId}
-      actions={
-        askPassphrase ? (
-          <PassphraseForm
-            submitLabel={t.reveal}
-            purpose="current"
-            onSubmit={onRevealWithPassphrase}
-            describedBy={`${titleId} ${descriptionId}`}
-          />
-        ) : (
-          <RevealButton onReveal={onReveal} />
-        )
-      }
+      description={t.body}
+      actions={<RevealButton onReveal={onReveal} />}
     >
       {children}
     </StatusScreen>
@@ -170,7 +148,7 @@ export function LinkKeyScreen({ wrong, children }: { wrong: boolean; children?: 
       title={t.title}
       description={t.body}
       actions={
-        <Link href={pagePath("/")} className={buttonVariants({ variant: "outline" })}>
+        <Link href={pagePath("/")} className={buttonVariants({ variant: "secondary" })}>
           {m.clip.screens.createNew}
         </Link>
       }

@@ -1,4 +1,5 @@
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { LIVE_ANNOUNCER_ATTRIBUTE } from "@copypaste/ui/live-announcer";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 // The real client the tab's record asks, which a test's double of `#/shared/api` leaves in place.
@@ -16,7 +17,7 @@ beforeEach(() => {
 
 /**
  * What React logs when it rendered outside act (an update, or a suspended action resolving):
- * work that lands at a moment of the event loop's choosing, where an effect's focus on a hidden
+ * work that runs at a moment of the event loop's choosing, where an effect's focus on a hidden
  * page nests user-event's act inside React's own work ("Should not already be working").
  */
 const OUTSIDE_ACT = "not wrapped in act";
@@ -31,6 +32,10 @@ beforeEach(() => {
 // that let React render outside act.
 afterEach(() => {
   cleanup();
+  // The live announcer outlives the components that spoke through it; each test starts without.
+  if (typeof document !== "undefined") {
+    document.querySelectorAll(`[${LIVE_ANNOUNCER_ATTRIBUTE}]`).forEach((el) => el.remove());
+  }
   // A page that moved within itself (`pushLocation`) leaves jsdom's URL there.
   if (typeof window !== "undefined") window.history.replaceState(null, "", "/");
   const outsideAct = (errorsLogged?.mock.calls ?? [])

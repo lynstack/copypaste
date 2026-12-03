@@ -10,7 +10,7 @@ export const UNSTORABLE_TEXT =
   "Text holds a character that can't be saved: a NUL, or half of a surrogate pair";
 
 /**
- * Every refusal a person can meet, by the code the API answers with beside an English `error`
+ * Every refusal a person can meet, by the code the API responds with beside an English `error`
  * meant for developers; the page shows its own words for the code. The status and the `error`
  * live here once, for every route that refuses with that code.
  */
@@ -19,7 +19,7 @@ export const REFUSALS = {
   alreadyOpened: { status: 404, error: "Clip was already opened" },
   fileNotFound: { status: 404, error: "File not found" },
   nameTaken: { status: 409, error: "That clip name is already taken" },
-  // Transient, so a write goes again under its key: a copy of it may still be landing.
+  // Transient, so a write is retried under its key: an earlier attempt may still be committing.
   busy: { status: 503, error: "This clip is being changed by someone else. Try again." },
   stale: { status: 409, error: "This clip changed since these words were typed" },
   replaced: { status: 409, error: "This clip was deleted and created again" },
@@ -40,7 +40,36 @@ export const REFUSALS = {
     error: "This clip's encryption changed. Attach the file again.",
   },
   filesFull: { status: 409, error: "This clip holds as many files as this site allows" },
-  // A 409, not a 5xx: a client sends a 5xx again for hours, and room comes back only as files
+  filesChanged: { status: 409, error: "This clip's files changed. Try again." },
+  slotsChanged: {
+    status: 409,
+    error: "This clip's passphrase or secret links changed. Try again.",
+  },
+  keySlotsFull: {
+    status: 409,
+    error: "This clip holds as many passphrases or secret links of this kind as it may",
+  },
+  linksFull: {
+    status: 409,
+    error: "This clip holds as many links of this kind as it may",
+  },
+  linksChanged: { status: 409, error: "This clip's links changed on another device" },
+  // A clip holding as many entries, sent by its write-only links, as one may until a device
+  // holding its name merges them.
+  entriesFull: { status: 409, error: "This clip holds as much sent into it as it may for now" },
+  // Entries a device read, which another merged or dropped first.
+  entriesChanged: { status: 409, error: "This clip's entries were taken on another device" },
+  // A change of the clip's key while it holds entries, which a device merges or drops first.
+  entriesPending: {
+    status: 409,
+    error: "This clip holds entries sent into it. Merge or drop them first.",
+  },
+  // A slot id another request gave the clip: a fault of the device, which retrying won't mend,
+  // but a slot made anew will.
+  slotTaken: { status: 409, error: "This clip already has a slot of that id" },
+  // A link id another request gave the clip, as a slot's: the link made anew mends it.
+  linkTaken: { status: 409, error: "This clip already has a link of that id" },
+  // A 409, not a 5xx: a client retries a 5xx for hours, and room comes back only as files
   // expire.
   storageFull: {
     status: 409,
@@ -60,16 +89,26 @@ export const REFUSALS = {
     error: "Only the creator can attach files to a burn-after-read clip",
   },
   deniedReadFiles: { status: 403, error: "This clip must be revealed first" },
+  // The same for a link never given, turned off, or of a clip that ended: none of them tells
+  // anyone trying links which once worked.
+  linkGone: { status: 404, error: "This link no longer works" },
   deniedLiveSync: {
     status: 403,
     error: "Live sync is only available to the creator of this clip",
   },
   liveSyncUnavailable: { status: 503, error: "Live sync is not set up on this server" },
+  keyRequired: { status: 403, error: "This clip's key is required" },
   deniedChangeBurn: { status: 403, error: "Only the creator can change burn-after-read" },
   deniedChangeEncryption: { status: 403, error: "Only the creator can change encryption" },
   deniedChangeLifetime: {
     status: 403,
     error: "Only the creator can change whether a clip expires",
+  },
+  // A read-only or write-only link's holder asking what its link doesn't grant.
+  deniedByLink: { status: 403, error: "This link doesn't allow that" },
+  deniedManageLinks: {
+    status: 403,
+    error: "Only the creator hands out a clip's links, and never on a burn-after-read clip",
   },
   siteLocked: { status: 401, error: "Site locked" },
   sitePasswordWrong: { status: 401, error: "Wrong site password" },
@@ -92,12 +131,14 @@ export const LIMIT_REFUSALS: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "fileTooLarge",
   "filesFull",
   "lifetimeNotOffered",
+  "linksFull",
 ]);
 
 /**
  * The refusals that say the clip is no longer as the request was checked against (a newer
- * version, key, setting or file list, or a clip under the name meanwhile): a client that meets one
- * loads the clip again before it tries again. Every other 409 is in `CONFLICTS_NOT_MOVED_ON`.
+ * version, key, setting, file, link or entry list, or a clip under the name meanwhile): a client
+ * that meets one loads the clip again before it tries again. Every other 409 is in
+ * `CONFLICTS_NOT_MOVED_ON`.
  */
 export const MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "nameTaken",
@@ -109,16 +150,27 @@ export const MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "neverExpires",
   "fileEncryptionChanged",
   "filesFull",
+  "filesChanged",
+  "slotsChanged",
+  "linksChanged",
+  "entriesChanged",
+  "entriesPending",
 ]);
 
 /**
  * The 409s a load mends nothing of: a log to fold (`logFull`, a whole save instead), a lifetime
  * the site stopped offering (`LIMIT_REFUSALS`), an upload storage never received, a site whose
- * files take all its room.
+ * files take all its room, a clip with no room for another key slot or link of that kind, or
+ * for another entry, or with a slot of the id sent already.
  */
 export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "logFull",
   "lifetimeNotOffered",
   "uploadMissing",
   "storageFull",
+  "keySlotsFull",
+  "linksFull",
+  "slotTaken",
+  "linkTaken",
+  "entriesFull",
 ]);

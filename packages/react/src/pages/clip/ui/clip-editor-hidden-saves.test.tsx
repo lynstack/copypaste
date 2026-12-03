@@ -43,7 +43,7 @@ describe("ClipEditor saving as the page hides", () => {
 
     hidePage();
     try {
-      // The save in flight hasn't answered: only the one sent beside it can have landed these.
+      // The save in flight has no response: only the one sent beside it can have committed these.
       await eventually(() => expect(serverText()).toBe("first and last"));
       expect(world.bodies.at(-1)).toMatchObject({ mustExist: true });
     } finally {
@@ -74,7 +74,7 @@ describe("ClipEditor saving as the page hides", () => {
     a.type("first");
     await eventually(() => expect(serverText()).toBe("first"));
     a.type("first and more");
-    // At the version the running save was typed on, which it hasn't heard of landing yet.
+    // At the running save's version, committed though its response hasn't arrived yet.
     world.clip = clipFixture({ content: "theirs", createdAt: "2026-02-01T00:00:00.000Z" });
     const sent = world.bodies.length;
 
@@ -88,8 +88,8 @@ describe("ClipEditor saving as the page hides", () => {
     }
   });
 
-  // Two guards keep these words in, each enough alone: the lock clears the doc
-  // (`ClipDisplay`), and `keptBack` refuses words for a clip shown encrypted. Fails with both off.
+  // Two guards keep this text in, each enough alone: the lock clears the doc
+  // (`ClipDisplay`), and `keptBack` refuses text for a clip shown encrypted. Fails with both off.
   it("sends nothing alongside a running save once the clip was encrypted elsewhere", async () => {
     const { a } = await openTwoTabs();
     const answerFirst = holdMarked("slow", "first");
@@ -98,7 +98,7 @@ describe("ClipEditor saving as the page hides", () => {
     a.type("first and more");
     world.clip = clipFixture({
       encrypted: true,
-      salt: "theirsalttheirsa",
+      keyId: "theirkeyidtheirk",
       content: "enc:x",
       version: 9,
     });
@@ -260,7 +260,7 @@ describe("ClipEditor saving as the page hides", () => {
       };
       typeInto(field(), "my words");
       view.rerender(editor("hidden"));
-      await pastLongestSaveRetry(); // refused as stale and given up, all while hidden
+      await pastLongestSaveRetry(); // its text refused as stale and rescued, all while hidden
       view.rerender(editor("visible"));
       await eventually(() => expect(editorText(field())).toBe("newer text"));
 
@@ -278,12 +278,12 @@ describe("ClipEditor saving as the page hides", () => {
       world.failSave = 400;
       typeInto(field(), "my words");
       view.rerender(editor("hidden"));
-      await eventually(() => expect(world.saveAttempts).toBe(1)); // refused, given up while hidden
+      await eventually(() => expect(world.saveAttempts).toBe(1)); // refused, its text rescued while hidden
       world.failSave = null;
       view.rerender(editor("visible"));
       await pastLongestSaveRetry();
 
-      // Handed on to copy, the words are no longer the editor's: it shows what the server holds.
+      // Rescued for copying, the text is no longer the editor's: it shows what the server holds.
       expect(editorText(field())).toBe("hello");
       expect(serverContent()).toBe("hello");
       await setupUser().click(
@@ -346,6 +346,40 @@ describe("ClipEditor saving as the page hides", () => {
 
       expect(serverContent()).toBe("newer: hello, my words");
       expect(editorText(field())).toBe("newer: hello, my words");
+    });
+
+    /** Renders the editor, deletes its clip from it, and hides it while `meanwhile` runs. */
+    async function hideAfterDeleting(meanwhile: () => void = () => {}) {
+      const view = render(editor("visible"));
+      const page = within(view.container);
+      await eventually(() => expect(editorText(editorField(view.container))).toBe("hello"));
+      const user = setupUser();
+      await user.click(page.getByRole("button", { name: "Delete clip" }));
+      await user.click(page.getByRole("button", { name: "Confirm delete" }));
+      await page.findByText(/you deleted this clip/i);
+      view.rerender(editor("hidden"));
+      await flushPending();
+      meanwhile();
+      view.rerender(editor("visible"));
+      return { page, field: () => editorField(view.container) };
+    }
+
+    it("opens the name afresh, unused, when shown again after its clip was deleted", async () => {
+      const { page, field } = await hideAfterDeleting();
+
+      await page.findByText(/not saved yet · type to create it/i);
+      expect(page.queryByText(/you deleted this clip/i)).toBeNull();
+      typeInto(field(), "a new clip");
+      await eventually(() => expect(serverText()).toBe("a new clip"));
+    });
+
+    it("shows the clip made under the name meanwhile when shown again after deleting", async () => {
+      const { page, field } = await hideAfterDeleting(() => {
+        world.clip = clipFixture({ content: "theirs", createdAt: "2026-02-01T00:00:00.000Z" });
+      });
+
+      await eventually(() => expect(editorText(field())).toBe("theirs"));
+      expect(page.queryByText(/you deleted this clip/i)).toBeNull();
     });
   });
 });

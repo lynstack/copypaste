@@ -65,14 +65,14 @@ export const UPLOAD_URL_TTL_SECONDS = 15 * 60;
  */
 export const UPLOAD_CONFIRM_SECONDS = UPLOAD_URL_TTL_SECONDS + 15 * 60;
 /**
- * How long past its `confirm_by` an upload may still land: the store checks a link only as an
+ * How long past its `confirm_by` an upload may still complete: the store checks a link only as an
  * upload starts, so one begun at the link's end may take this long (4 GB at about 0.4 Mbps), and
  * its key stays queued for deletion until then (`register_clip_file_as_authorized`).
  */
 export const UPLOAD_LANDS_WITHIN_SECONDS = 24 * 60 * 60;
 /**
- * How long after a confirmation begins copying an upload the copy may still land: the store may
- * finish one after the request gave up on it (`S3_COPY_TIMEOUT_MS`), so its key stays queued
+ * How long after a confirmation begins copying an upload the copy may still complete: the store
+ * may finish one after the request gave up on it (`S3_COPY_TIMEOUT_MS`), so its key stays queued
  * for deletion at least this long (`begin_clip_file_copy_as_authorized`).
  */
 export const COPY_LANDS_WITHIN_SECONDS = 60 * 60;
@@ -88,8 +88,8 @@ export const burnedFilesUntil = (burnedAt: number) => burnedAt + BURN_FILE_GRACE
 export const SHORT_SLUG_WARNING_LENGTH = 12;
 
 /**
- * How long the server keeps a write by its `Idempotency-Key`, to answer a copy sent again after a
- * lost answer; past it, a copy is handled as a new request. The database (`record_clip_request`)
+ * How long the server keeps a write by its `Idempotency-Key`, to respond to a retry sent after a
+ * lost response; past it, a retry is handled as a new request. The database (`record_clip_request`)
  * holds the same number.
  */
 export const IDEMPOTENCY_KEY_TTL_HOURS = 24;

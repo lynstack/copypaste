@@ -1,24 +1,28 @@
+import type { RefusableAction, Requester } from "@copypaste/core/access";
 import { extendedExpiry, initialExpiry } from "@copypaste/core/expiry";
 import { longestLifetime, offersLifetime, type SiteLimits } from "@copypaste/core/limits";
 import { updateClipAtVersion } from "@copypaste/db/queries";
-import { type ClipRow, uploadedFiles } from "@copypaste/db/rows";
+import { type ClipRow, type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
 import type { ChangeExpiryRequest, ClipRef } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
 import { announce } from "./announce.ts";
-import { assertCan } from "./clip-access.ts";
+import { assertCan, requesterAllowed } from "./clip-access.ts";
 import { lifetimeChange } from "./clip-lifetime.ts";
 import { toFile, toMeta } from "./clip-payloads.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
-import { handle, json, refused, refusedByDatabase } from "./http.ts";
+import { handle, json, refused } from "./http.ts";
 import { once } from "./idempotency.ts";
-import { isOwner } from "./owner-token.ts";
 import { parseExtendBody, readJson, parseClipRef } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
+/** What a change of the expiry is asked as: a new lifetime, as both. */
+const EXPIRY: RefusableAction[] = ["extend"];
+const EXPIRY_AND_LIFETIME: RefusableAction[] = ["extend", "changeLifetime"];
+
 /**
  * Adds time to a clip, or (creator only) gives it a new lifetime from now, moving its
- * version on like any other change, so a read from before it is told apart. A change sent again
- * under the `Idempotency-Key` it was carried out under is answered with the clip as it is now.
+ * version on like any other change, so a read from before it is told apart. A change retried
+ * under the `Idempotency-Key` it was carried out under gets the clip as it is now.
  */
 export const changeClipExpiry = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
@@ -30,8 +34,10 @@ export const changeClipExpiry = handle(async (deps: ServerDeps, req: Request) =>
     async (applied) => {
       const clip = await findActiveClipWithoutText(deps, ref.slug);
       if (!clip || clip.id !== applied.clipId) return null;
+      const actions = "ttlMinutes" in request ? EXPIRY_AND_LIFETIME : EXPIRY;
+      const { owner } = requesterAllowed(clip, req, ...actions);
       const files = uploadedFiles(clip).map((f) => toFile(f));
-      return json({ clip: toMeta(clip, files, isOwner(clip, req)) });
+      return json({ clip: toMeta(clip, files, owner) });
     },
   );
 });
@@ -44,11 +50,10 @@ async function carryOutExpiryChange(
   key: string | null,
 ) {
   // On a conflict, the rules and the new expiry are applied again to the clip as it is now.
-  const { outcome: meta, clip } = await changeFreshClip(deps, req, ref, "extend", async (clip) => {
-    const owner = isOwner(clip, req);
+  const extending = async (clip: ClipWithoutText, requester: Requester) => {
     const limits = deps.siteLimits();
-    const expiresAt = nextExpiry(clip, request, owner, limits);
-    // Every change counts, its value new or not, so an older one can't land after it.
+    const expiresAt = nextExpiry(clip, request, requester, limits);
+    // Every change counts, its value new or not, so an older one can't commit after it.
     const expiry_version = clip.expiry_version + 1;
     const result = await updateClipAtVersion(
       deps.db(),
@@ -56,22 +61,22 @@ async function carryOutExpiryChange(
       { ...lifetimeChange(expiresAt, limits), expiry_version },
       key,
     );
-    if (result.status === "refused") throw refusedByDatabase(result);
     if (result.status === "notAtVersion") return "changed";
     // The update doesn't touch files, so the rows loaded with the clip are still current.
     return toMeta(
       result.clip,
       uploadedFiles(clip).map((f) => toFile(f)),
-      owner,
+      requester.owner,
     );
-  });
+  };
+  const { outcome: meta, clip } = await changeFreshClip(deps, req, ref, "extend", extending);
   announce(deps, ref.slug, clip, { event: "changed", payload: {} });
   return json({ clip: meta });
 }
 
 type ExpiryOf = Pick<
   ClipRow,
-  "burn_after_read" | "expires_at" | "expiry_version" | "kept_while_used"
+  "burn_after_read" | "encrypted" | "expires_at" | "expiry_version" | "kept_while_used"
 >;
 
 /**
@@ -81,11 +86,11 @@ type ExpiryOf = Pick<
 function nextExpiry(
   clip: ExpiryOf,
   request: ChangeExpiryRequest,
-  owner: boolean,
+  requester: Requester,
   limits: SiteLimits,
 ): string | null {
   if ("ttlMinutes" in request) {
-    assertCan("changeLifetime", clip, owner);
+    assertCan("changeLifetime", clip, requester);
     assertExpiryUnchanged(clip, request);
     if (!offersLifetime(limits, request.ttlMinutes)) throw refused("lifetimeNotOffered");
     return initialExpiry(request.ttlMinutes);

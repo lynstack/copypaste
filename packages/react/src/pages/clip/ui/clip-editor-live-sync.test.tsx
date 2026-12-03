@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { docOneLine } from "@copypaste/vitest-config";
+import { defined, docOneLine } from "@copypaste/vitest-config";
 import "../test/mock-clip-modules";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
+import { sealBytes } from "#/entities/clip";
 import { BROADCAST_MAX_BYTES } from "#/shared/config";
 import { encodeChangesSince, encodeState, replaceText, seedClientId, seedDoc } from "#/shared/crdt";
 import { toBase64 } from "#/shared/lib";
@@ -25,14 +26,14 @@ import {
 } from "../test/clip-editor-tabs";
 import { siteTells } from "../test/fake-api";
 import { fakeOpen, fakeSeal, isFakeSealed, handOverKey } from "../test/fake-crypto";
-import { sendAsDevice } from "../test/fake-realtime";
+import { sendAsDevice, serverAnnounce } from "../test/fake-realtime";
 import {
   appendedElsewhere,
   savedElsewhere,
   serverText,
   serverContent,
 } from "../test/fake-server-text";
-import { ATTACHED_FILE, clipFixture, world } from "../test/fake-world";
+import { ATTACHED_FILE, CLIP_PASSPHRASE, clipFixture, world } from "../test/fake-world";
 import { holdAt } from "../test/held-requests";
 import { flushPending, pastLongestSaveRetry } from "../test/waits";
 
@@ -97,7 +98,7 @@ describe("ClipEditor live sync", () => {
     a.type("hello from A");
     b.type("hello from B");
 
-    // One save may hold both devices' words: the other then has nothing left to save.
+    // One save may hold both devices' text: the other then has nothing left to save.
     const saved = await eventually(() => {
       const content = serverContent() ?? "";
       expect(content).toMatch(/from A/);
@@ -150,7 +151,7 @@ describe("ClipEditor live sync", () => {
     a.type("hello 12"); // while "hello 1" is still saving
     await eventually(() => expect(b.text()).toBe("hello 12"));
 
-    await eventually(() => expect(world.savesInFlight).toBe(0)); // "hello 1" has answered
+    await eventually(() => expect(world.savesInFlight).toBe(0)); // "hello 1" has its response
     expect(world.saves).toBe(1);
     expect(b.text()).toBe("hello 12");
     await expectConverged("hello 12", a, b);
@@ -192,7 +193,7 @@ describe("ClipEditor live sync", () => {
 
   it("announces a save with what it holds, sealed like the save", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { a } = await openTwoTabs();
     a.type("hello, saved");
     await eventually(() => expect(serverContent()).toBe("enc:hello, saved"));
@@ -255,7 +256,7 @@ describe("ClipEditor live sync", () => {
 
   it("never sends in plain what was typed under a key, once another device decrypts the clip", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { a, b } = await openTwoTabs();
     a.type("hello secret"); // its broadcast waits a moment
     await b.turnEncryptionOff();
@@ -267,7 +268,7 @@ describe("ClipEditor live sync", () => {
 
   it("never sends in plain what was typed under a key, once this tab decrypts the clip", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { a, b } = await openTwoTabs();
     a.type("hello secret"); // its broadcast waits a moment
     await a.turnEncryptionOff();
@@ -275,7 +276,7 @@ describe("ClipEditor live sync", () => {
 
     await pastTypingBroadcast();
     expect(sentInPlain(" secret")).toBe(false);
-    // The decrypting save carried the words: the other tab loads them.
+    // The decrypting save carried the text: the other tab loads it.
     await expectConverged("hello secret", a, b);
   });
 
@@ -365,7 +366,7 @@ describe("ClipEditor live sync", () => {
     await expectConverged("hello, mine and theirs", a, b);
 
     expect(world.gets).toBe(gets);
-    // Every save sent landed: none was refused for being behind.
+    // Every save sent committed: none was refused for being behind.
     expect(world.saveAttempts - tried).toBe(world.saves - saved);
     expect(world.caughtUp).toBe(0);
   });
@@ -465,7 +466,7 @@ describe("ClipEditor live sync", () => {
     await eventually(() => expect(serverContent()).toBe("hello from B"));
     await eventually(() => expect(a.text()).toBe("hello from B"));
     await flushPending();
-    await answerOld(); // the fetches read before B saved answer now
+    await answerOld(); // the fetches read before B saved get their responses now
     await a.findText(/notes\.txt/);
 
     a.type("hello from B, and A");
@@ -499,7 +500,7 @@ describe("ClipEditor live sync", () => {
 
   it("merges what two devices type into an encrypted clip, sending none of it in plain", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { a, b } = await openTwoTabs();
     a.type("A: hello");
     b.type("hello :B");
@@ -512,10 +513,80 @@ describe("ClipEditor live sync", () => {
     expect([sentInPlain("A: "), sentInPlain(" :B")]).toEqual([false, false]);
   });
 
-  it("refetches a save too big to send while waiting for the passphrase", async () => {
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
-    render(<ClipEditor slug="my-clip" />); // no remembered key: locked
+  it("opens what another device types into an encrypted clip as it hears it, before it saves", async () => {
+    handOverKey();
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
+    const { a, b } = await openTwoTabs();
+    world.failSave = 503;
+    a.type("hello, typed");
+
+    await eventually(() => expect(b.text()).toBe("hello, typed"));
+    expect(serverContent()).toBe("enc:hello");
+  });
+
+  it("merges an announced append to an encrypted clip, sealed as the doc's, loading nothing", async () => {
+    handOverKey();
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
     await eventually(() => expect(world.members.size).toBe(1));
+    const gets = world.gets;
+    const theirs = seedDoc("hello", "enc:hello");
+    const before = Y.encodeStateVector(theirs);
+    replaceText(theirs, "hello, announced", "elsewhere");
+    const under = { key: defined(world.handedOver ?? undefined).key, keyId: "keyidkeyidkeyid0" };
+    const update = await sealBytes(under, "doc", encodeChangesSince(theirs, before));
+    const version = defined(world.clip).version + 1;
+    broadcast({
+      event: "saved",
+      payload: { createdAt: CREATED_AT, version, encrypted: true, update },
+    });
+
+    await eventually(() => expect(a.text()).toBe("hello, announced"));
+    expect(world.gets).toBe(gets);
+  });
+
+  it("joins the clip's channel again once it turns plain while locked out, hearing its saves", async () => {
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
+    const a = openTab();
+    await a.findText(/this clip is encrypted/i);
+    // Locked out: its notices alone.
+    await eventually(() => expect(world.eventListeners.size).toBe(1));
+    const encrypted = world.clip;
+    // Its creator turned encryption off on another device.
+    world.clip = clipFixture({ content: "plain now", version: 2 });
+    serverAnnounce({ event: "changed", payload: {} }, encrypted);
+    await eventually(() => expect(a.text()).toBe("plain now"));
+    await eventually(() => expect([world.members.size, world.eventListeners.size]).toEqual([1, 0]));
+    await flushPending();
+
+    world.clip = savedElsewhere("saved later");
+    serverAnnounce({
+      event: "saved",
+      payload: { createdAt: CREATED_AT, version: world.clip.version, encrypted: false },
+    });
+    await eventually(() => expect(a.text()).toBe("saved later"));
+  });
+
+  it("joins the channel of an encrypted clip once unlocked, with a grant for its key", async () => {
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
+    const a = openTab();
+    await a.findText(/this clip is encrypted/i);
+    // Asked for proving no key: the clip's channel admits none.
+    await eventually(() => expect(world.eventListeners.size).toBe(1));
+    expect([world.connects, world.members.size]).toEqual([1, 0]);
+
+    await a.unlock(CLIP_PASSPHRASE);
+    await eventually(() => expect(a.text()).toBe("hello"));
+    await eventually(() => expect(world.members.size).toBe(1));
+    expect([world.connects, world.eventListeners.size]).toEqual([2, 0]);
+  });
+
+  it("refetches a save too big to send while waiting for the passphrase", async () => {
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
+    render(<ClipEditor slug="my-clip" />); // no remembered key: locked
+    // On the events channel alone, proving no key.
+    await eventually(() => expect(world.eventListeners.size).toBe(1));
     await eventually(() => expect(world.gets).toBe(2)); // the load and the catch-up on join
 
     broadcast({ event: "saved", payload: { createdAt: CREATED_AT, version: 2, encrypted: true } });
@@ -569,7 +640,7 @@ describe("ClipEditor live sync", () => {
     a.type("plain words"); // the typing broadcast waits a moment
     world.clip = clipFixture({
       encrypted: true,
-      salt: "theirsalttheirsa",
+      keyId: "theirkeyidtheirk",
       content: "enc:x",
       version: 9,
     });

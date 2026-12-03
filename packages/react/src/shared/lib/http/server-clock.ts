@@ -3,7 +3,7 @@
 
 let offsetMs = 0;
 
-/** A slower round trip, e.g. one held open by a frozen page, says too little about its answer. */
+/** A slower round trip, e.g. one held open by a frozen page, says too little about its response. */
 const MAX_ROUND_TRIP_MS = 2_000;
 
 /**

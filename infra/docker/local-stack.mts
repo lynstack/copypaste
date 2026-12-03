@@ -22,7 +22,7 @@ export const STACK_PORTS = {
 /** The bucket files go to on either stack; on Supabase's, the schema's own. */
 export const FILES_BUCKET = "clip-files";
 
-/** The S3 region the stores answer for: Supabase Storage's `REGION`, any for SeaweedFS. */
+/** The S3 region the stores serve: Supabase Storage's `REGION`, any for SeaweedFS. */
 export const S3_REGION = "local";
 
 /** Where a stack's secrets live, made by `pnpm stack:up` on its first start. */

@@ -11,6 +11,22 @@ import { ClipRoute } from "./clip-route";
 vi.mock("./clip-editor", () => ({
   ClipEditor: ({ slug }: { slug: string }) => <p data-testid="editor">{slug}</p>,
 }));
+// A read-only link's view loads its clip by the link; here only that the route shows it matters.
+vi.mock("./reader-view", () => ({
+  ReaderView: ({ secret, encrypted }: { secret: string; encrypted: boolean }) => (
+    <p data-testid="shared" data-encrypted={encrypted}>
+      {secret}
+    </p>
+  ),
+}));
+// A write-only link's view asks the site how to seal; here only that the route shows it matters.
+vi.mock("./sender-view", () => ({
+  SenderView: ({ secret, encrypted }: { secret: string; encrypted: boolean }) => (
+    <p data-testid="sender" data-encrypted={encrypted}>
+      {secret}
+    </p>
+  ),
+}));
 
 const preconnects = () =>
   [...document.head.querySelectorAll('link[rel="preconnect"]')].map((link) =>
@@ -108,6 +124,42 @@ describe("the clip shown", () => {
     expect(screen.queryByTestId("editor")).toBeNull();
     expect(screen.getByRole("heading").textContent).toBe("That isn't a valid clip name");
   });
+
+  it("shows a read-only link's clip by its secret, never as a clip's name, and leaves it as written", () => {
+    setClientConfig({ basePath: "" });
+    window.history.replaceState(null, "", "/clip#.r1AbC_-9xyzXYZ0123456789");
+    renderRoute();
+    expect(screen.getByTestId("shared").textContent).toBe("AbC_-9xyzXYZ0123456789");
+    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(window.location.hash).toBe("#.r1AbC_-9xyzXYZ0123456789");
+  });
+
+  it("shows a write-only link's holder the page to send by, opening no clip, its link as written", () => {
+    setClientConfig({ basePath: "" });
+    window.history.replaceState(null, "", "/clip#.w1AbC_-9xyzXYZ0123456789");
+    renderRoute();
+    expect(screen.getByTestId("sender").textContent).toBe("AbC_-9xyzXYZ0123456789");
+    expect(screen.queryByTestId("shared")).toBeNull();
+    expect(screen.queryByTestId("editor")).toBeNull();
+    expect(window.location.hash).toBe("#.w1AbC_-9xyzXYZ0123456789");
+  });
+
+  it.each([
+    ["shared", "#.r1AbC_-9xyzXYZ0123456789", "false"],
+    ["shared", "#.r1AbC_-9xyzXYZ0123456789.e1", "true"],
+    ["sender", "#.w1AbC_-9xyzXYZ0123456789", "false"],
+    ["sender", "#.w1AbC_-9xyzXYZ0123456789.e1", "true"],
+  ])(
+    "tells the %s page of %s whether its link says the clip is encrypted: %s",
+    (view, hash, says) => {
+      setClientConfig({ basePath: "" });
+      window.history.replaceState(null, "", `/clip${hash}`);
+      renderRoute();
+      expect(screen.getByTestId(view).dataset.encrypted).toBe(says);
+      expect(screen.getByTestId(view).textContent).toBe("AbC_-9xyzXYZ0123456789");
+      expect(window.location.hash).toBe(hash);
+    },
+  );
 });
 
 describe("the address bar", () => {
@@ -202,7 +254,7 @@ describe("a URL that names no clip", () => {
     ["/clip#a_b", "That isn't a valid clip name", "Not a clip"],
     ["/clip#my-clip.k2abc", "This link needs a newer version of the site", "Link not supported"],
     ["/clip#my-clip.k1abc", "This link is incomplete", "Link incomplete"],
-    ["/clip#.w1abc", "This link needs a newer version of the site", "Link not supported"],
+    ["/clip#.w1abc", "This link is incomplete", "Link incomplete"],
   ])("at %s says %j", (url, heading, title) => {
     window.history.replaceState(null, "", url);
     render(

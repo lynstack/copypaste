@@ -20,7 +20,10 @@ import { useAttachments } from "../model/use-attachments";
 import { useCreateClip } from "../model/use-create-clip";
 import { useWarnBeforeLeaving } from "../model/warn-before-leaving";
 
-/** Creates a clip under a generated name, encrypted in the browser if given a passphrase. */
+/**
+ * Creates a clip under a generated name, encrypted in the browser if given a passphrase, or as a
+ * secret link.
+ */
 export function CreateClipForm() {
   const m = useMessages();
   const t = m.home.create;
@@ -29,6 +32,7 @@ export function CreateClipForm() {
   const [text, setText] = useState("");
   const [burn, setBurn] = useState(false);
   const [passphrase, setPassphrase] = useState("");
+  const [secretLink, setSecretLink] = useState(false);
   // Undefined: the site's default, which the server gives a clip asked for none.
   const [lifetime, setLifetime] = useState<Lifetime | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -72,7 +76,7 @@ export function CreateClipForm() {
     setBusy(true);
     setError(null);
     try {
-      const inputs = { text, passphrase, burn, lifetime: chosenLifetime };
+      const inputs = { text, passphrase, secretLink, burn, lifetime: chosenLifetime };
       await createClip(inputs, attachments.files, setRetrying);
       // The page is kept for coming back to, not unmounted: start the next clip fresh.
       startOver();
@@ -86,6 +90,7 @@ export function CreateClipForm() {
   function startOver() {
     setText("");
     setPassphrase("");
+    setSecretLink(false);
     setBurn(false);
     setLifetime(undefined);
     attachments.clear();
@@ -142,7 +147,7 @@ export function CreateClipForm() {
       {tooLarge && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2 pb-2 text-sm">
           <TextSize text={text} />
-          <Button variant="outline" onClick={moveTextToFile}>
+          <Button variant="secondary" onClick={moveTextToFile}>
             {m.clipCommon.moveToFile}
           </Button>
         </div>
@@ -160,6 +165,8 @@ export function CreateClipForm() {
             onBurn={setBurn}
             passphrase={passphrase}
             onPassphrase={setPassphrase}
+            secretLink={secretLink}
+            onSecretLink={setSecretLink}
             open={optionsOpen}
             onOpenChange={setOptionsOpen}
           />

@@ -138,7 +138,7 @@ describe("ClipEditor folds past the state's cap", () => {
   it("appends past the cap, keeping the state, until the updates are due to be folded", async () => {
     world.logCap = null;
     const { a, b } = await openTwoTabs();
-    // Words added, none deleted: each save appends them.
+    // Text added, none deleted: each save appends it.
     a.type(`hello ${long}`);
     await expectConverged(`hello ${long}`, a, b);
     a.type(`A: hello ${long}`);
@@ -153,7 +153,7 @@ describe("ClipEditor folds past the state's cap", () => {
   it("takes a newer text only once its own save without a state has answered", async () => {
     const answer = holdMarked("slow", "AAA");
     const { a, b } = await openTwoTabs();
-    a.type(`${long} AAA`); // lands at once, answers when let go
+    a.type(`${long} AAA`); // commits at once; its response waits until let go
     await eventually(() => expect(world.savesInFlight).toBe(1));
     const gets = world.gets;
     broadcast({ event: "changed", payload: {} });

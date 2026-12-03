@@ -4,10 +4,11 @@ import { api, ApiError, sendUntilAnswered } from "#/shared/api";
 import type { ClipSession } from "../session/clip-session";
 
 /**
- * Removes a file of the clip shown, going again while the answer may be lost
- * (`sendUntilAnswered`): a copy that finds the file gone after a lost answer found it removed by
- * the first, so the clip is loaded. Resolves whether it succeeded, a failure said on the page
- * (`ClipActions.act`); false, sending nothing, while no clip shows.
+ * Removes a file of the clip shown, retrying while the response may be lost
+ * (`sendUntilAnswered`). A retry that finds the file gone after a lost response means the first
+ * request removed it, so the file is dropped and the clip is loaded. Resolves whether it
+ * succeeded, a failure said on the page (`ClipActions.act`); false, sending nothing, while no clip
+ * shows.
  */
 export function useRemoveFile(session: ClipSession) {
   const { state, actions, loader } = session;

@@ -12,7 +12,7 @@ import { conflict, fake, fakeDb, resetFake } from "./test/fake-db.ts";
 
 beforeEach(resetFake);
 
-const clip = { id: "c1", burn_after_read: true };
+const clip = { id: "c1", burn_after_read: true, key_id: "k1" };
 const KEY = "66666666-6666-4666-8666-666666666666";
 
 describe("registerClipFileAsAuthorized", () => {
@@ -26,7 +26,8 @@ describe("registerClipFileAsAuthorized", () => {
     maxStoredBytes: 1000,
     linkWindowSeconds: 60,
     confirmBy: new Date(0),
-    salt: "s",
+    keyId: "s",
+    wrappedKey: "w",
     idempotencyKey: KEY,
   };
 
@@ -49,7 +50,8 @@ describe("registerClipFileAsAuthorized", () => {
           p_link_window: "60 seconds",
           p_confirm_by: new Date(0).toISOString(),
           p_upload_window: `${UPLOAD_LANDS_WITHIN_SECONDS} seconds`,
-          p_salt: "s",
+          p_key_id: "s",
+          p_wrapped_key: "w",
           p_max_stored_bytes: 1000,
           p_idempotency_key: KEY,
         },
@@ -88,15 +90,23 @@ describe("registerClipFileAsAuthorized", () => {
 
 describe("removeClipFileAsAuthorized", () => {
   it("removes the file from the clip as authorized", async () => {
-    fake.answer = { data: { status: "ok", version: 5 }, error: null };
+    const announceOn = {
+      id: "c1",
+      burn_after_read: true,
+      encrypted: true,
+      key_id: "k1",
+      clip_links: [{ link_id: "l1", kind: "read" as const }],
+    };
+    fake.answer = { data: { status: "ok", version: 5, announce_on: announceOn }, error: null };
     expect(await removeClipFileAsAuthorized(fakeDb, clip, "f")).toEqual({
       status: "ok",
       version: 5,
+      announce_on: announceOn,
     });
     expect(fake.rpcCalls).toEqual([
       [
         "remove_clip_file_as_authorized",
-        { p_clip_id: "c1", p_burn_after_read: true, p_file_id: "f" },
+        { p_clip_id: "c1", p_burn_after_read: true, p_key_id: "k1", p_file_id: "f" },
       ],
     ]);
   });
@@ -131,7 +141,7 @@ describe("removePendingClipFileAsAuthorized", () => {
     expect(fake.rpcCalls).toEqual([
       [
         "remove_pending_clip_file_as_authorized",
-        { p_clip_id: "c1", p_burn_after_read: true, p_file_id: "f" },
+        { p_clip_id: "c1", p_burn_after_read: true, p_key_id: "k1", p_file_id: "f" },
       ],
     ]);
   });
@@ -161,6 +171,7 @@ describe("beginClipFileCopyAsAuthorized", () => {
         {
           p_clip_id: "c1",
           p_burn_after_read: true,
+          p_key_id: "k1",
           p_file_id: "f",
           p_copy_path: "c1/f.attempt",
           p_copy_window: `${COPY_LANDS_WITHIN_SECONDS} seconds`,
@@ -196,6 +207,7 @@ describe("confirmClipFileAsAuthorized", () => {
         {
           p_clip_id: "c1",
           p_burn_after_read: true,
+          p_key_id: "k1",
           p_file_id: "f",
           p_storage_path: "c1/f.attempt",
           p_size: 7,

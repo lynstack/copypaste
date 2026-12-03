@@ -33,7 +33,7 @@ export function ErrorPage({
       actions={
         <>
           <Button onClick={() => retry()}>{m.common.tryAgain}</Button>
-          <Link href={pagePath("/")} className={buttonVariants({ variant: "outline" })}>
+          <Link href={pagePath("/")} className={buttonVariants({ variant: "secondary" })}>
             {m.common.createClip}
           </Link>
         </>

@@ -1,32 +1,37 @@
 "use client";
 
-import type { RefObject } from "react";
-import { textOverLimit } from "#/entities/clip";
-import { useSiteLimits } from "#/shared/api";
 import { burnedFilesUntil } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
-import { isNotLive } from "#/shared/realtime";
-import { Badge, ClockIcon } from "#/shared/ui";
-import { SaveIndicator } from "./controls";
-import { STATUS_LINE } from "./layout";
+import {
+  Badge,
+  badgeVariants,
+  Banner,
+  ClockIcon,
+  FlameIcon,
+  LockIcon,
+  Spinner,
+  useAnnouncement,
+} from "#/shared/ui";
+import { useLastWords } from "./last-words";
+import { liveSyncDown } from "./live-sync-status";
 import { Countdown } from "./panel/countdown";
-import { DevicesButton } from "./panel/devices-panel";
-import { ExpiryStatus } from "./panel/expiry";
 import { StatusChips } from "./status-chips";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
 
 /**
- * The line under the clip's name: when the clip expires (or, once burned, until when its files
- * download; or that it isn't saved yet), its `StatusChips`, and while it can be edited, the other
- * devices and the save's state.
+ * The clip's status: live sync joining or running (with the devices on it, which it shows), its
+ * `StatusChips`, and once burned, until when its files download. Beside the clip's name, or
+ * `compact` in a phone's row of chips, each a chip's height, with shorter words that truncate
+ * rather than push the row's expiry and button.
  */
-export function StatusLine({
+export function StatusPills({
   handle,
   burnOn,
   holdsFiles,
   burnGraceOver,
   onBurnGraceOver,
-  focusWhenGone,
+  onShowDevices,
+  compact = false,
 }: {
   handle: ClipSessionHandle;
   /** Burn after read is on, or chosen for the clip about to be made. */
@@ -36,55 +41,97 @@ export function StatusLine({
   /** The burned clip's files no longer download (`burnedFilesUntil` passed). */
   burnGraceOver: boolean;
   onBurnGraceOver: () => void;
-  /** Where focus goes when the devices' panel leaves with it. */
-  focusWhenGone: RefObject<HTMLElement | null>;
+  /** Shows the devices on the clip, in the panel. */
+  onShowDevices: () => void;
+  compact?: boolean;
 }) {
-  const t = useMessages().clip.editor;
-  const limits = useSiteLimits();
-  const { session, view, channel } = handle;
-  const { clip, burnedAt, burned, ended, readOnly } = view;
+  const m = useMessages();
+  const status = m.clip.status;
+  const { view, channel } = handle;
+  const { burnedAt, burned, readOnly } = view;
   const filesUntil = burnedAt !== null ? new Date(burnedFilesUntil(burnedAt)).toISOString() : null;
+  // On a clip, or on the free name a new one waits on.
+  const syncs = !readOnly;
+  const size = compact ? "chip" : "default";
+  const devices = channel.devices.length;
   return (
-    <div className={STATUS_LINE}>
-      {burned ? (
-        filesUntil &&
-        holdsFiles &&
-        !burnGraceOver && (
-          <Badge variant="muted">
-            <ClockIcon />
-            {t.filesDownloadableFor}
-            <Countdown expiresAt={filesUntil} onExpire={onBurnGraceOver} />
-          </Badge>
-        )
-      ) : ended ? null : clip ? (
-        <ExpiryStatus expiresAt={clip.expiresAt} onExpire={() => void session.expiry.confirm()} />
-      ) : (
-        <span className="text-sm text-muted-foreground">{t.notSavedYet}</span>
+    <div className="flex min-w-0 items-center gap-2 max-lg:flex-nowrap lg:flex-wrap">
+      {syncs && channel.status === "live" && (
+        <button
+          type="button"
+          className={badgeVariants({ variant: "success", size, asButton: true })}
+          onClick={onShowDevices}
+          aria-label={compact ? status.live(devices) : undefined}
+        >
+          <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
+          <span className="truncate">
+            {compact ? status.liveShort(devices) : status.live(devices)}
+          </span>
+        </button>
+      )}
+      {syncs && channel.status === "connecting" && (
+        <Badge variant="muted" size={size}>
+          <Spinner />
+          <span className="truncate">{status.connecting}</span>
+        </Badge>
       )}
       <StatusChips
-        encrypted={!!view.key}
+        encrypted={!!view.held}
         burnOn={burnOn}
-        stuckWrite={view.stuckWrite}
         burned={burned}
-        liveSync={readOnly || !clip || !isNotLive(channel.status) ? null : channel.status}
+        liveSync={liveSyncDown(handle)}
+        onRetryLiveSync={channel.rejoinNow}
+        compact={compact}
       />
-      {!readOnly && (
-        <div className="ml-auto flex items-center gap-2">
-          {channel.devices.length > 1 && (
-            <DevicesButton
-              devices={channel.devices}
-              selfKey={channel.presenceKey}
-              selfIsOwner={clip?.isOwner ?? false}
-              focusWhenGone={focusWhenGone}
-            />
-          )}
-          <SaveIndicator
-            state={view.saveState}
-            tooLarge={textOverLimit(view.text, limits) !== null}
-            onRetry={() => void session.autosave.retryNow()}
-          />
-        </div>
+      {burned && filesUntil && holdsFiles && !burnGraceOver && (
+        <Badge variant="muted" size={size}>
+          <ClockIcon />
+          {compact ? m.clip.editor.filesDownloadableShort : m.clip.editor.filesDownloadableFor}
+          <Countdown expiresAt={filesUntil} onExpire={onBurnGraceOver} />
+        </Badge>
       )}
     </div>
+  );
+}
+
+/**
+ * Encrypted and burn after read as marks after the clip's name, on a phone, where its row of
+ * chips has no room for their badges. Each is named for screen readers.
+ */
+export function ClipNameMarks({ encrypted, burnOn }: { encrypted: boolean; burnOn: boolean }) {
+  const t = useMessages().clip.status;
+  const marks = [
+    { on: encrypted, label: t.encrypted, icon: <LockIcon /> },
+    { on: burnOn, label: t.burnAfterRead, icon: <FlameIcon /> },
+  ];
+  return marks
+    .filter((mark) => mark.on)
+    .map((mark) => (
+      <span
+        key={mark.label}
+        role="img"
+        aria-label={mark.label}
+        title={mark.label}
+        className="inline-flex text-lg text-muted-foreground transition-opacity duration-150 starting:opacity-0"
+      >
+        {mark.icon}
+      </span>
+    ));
+}
+
+/**
+ * A strip under the clip's header while a change of the tab's can't reach the server yet, by its
+ * kind, read to screen readers. It slides open and closed; while closing it keeps its words.
+ */
+export function RetryingStrip({ handle }: { handle: ClipSessionHandle }) {
+  const m = useMessages();
+  const { stuckWrite } = handle.view;
+  const retrying = stuckWrite ? m.clip.status.retrying[stuckWrite] : "";
+  const shown = useLastWords(retrying);
+  useAnnouncement(retrying);
+  return (
+    <Banner tone="muted" layout="strip" open={retrying !== ""} icon={<Spinner />}>
+      {shown}
+    </Banner>
   );
 }

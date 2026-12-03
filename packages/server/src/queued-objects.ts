@@ -8,9 +8,9 @@ export const FAILED_DELETE_DELAY_S = 3_600;
  * Deletes queued objects (`storage_gc`) from the store, then forgets those deleted, so they stop
  * counting toward the site's file storage, and puts off those storage couldn't delete
  * (`FAILED_DELETE_DELAY_S`) for the cleanup. Only for keys no link may still write: an upload's
- * stays queued until none begun with its link can land. Answers how many it forgot (one another
- * write holds stays queued, its object deleted again next run) and the keys storage couldn't
- * delete.
+ * stays queued until no upload begun with its link can still arrive. Returns how many it forgot
+ * (one another write holds stays queued, its object deleted again next run) and the keys storage
+ * couldn't delete.
  */
 export async function deleteQueuedObjects(
   deps: Pick<ServerDeps, "db" | "storage">,

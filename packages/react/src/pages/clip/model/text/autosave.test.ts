@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.spyOn(Math, "random").mockReturnValue(1);
 });
 // Each autosave leaves the page and the leave guard alone once closed and settled; a test's
-// leftovers would otherwise answer the next test's page events.
+// leftovers would otherwise react to the next test's page events.
 afterEach(() => {
   for (const autosave of opened.splice(0)) {
     autosave.stop();
@@ -184,7 +184,7 @@ describe("Autosave", () => {
     expect(autosave.state).toBe("pending");
     expect(autosave.hasPendingSaves()).toBe(true);
 
-    // Nothing is sent again until it settles, however long that takes.
+    // Nothing is retried until it settles, however long that takes.
     await pastLongestSaveRetry();
     expect(save).toHaveBeenCalledTimes(1);
     settle();
@@ -634,7 +634,7 @@ describe("Autosave", () => {
     });
     visibility.mockRestore();
 
-    // The save that was running returns; the alongside one is still on its way.
+    // The save that was running returns; the alongside one is still in flight.
     defined(finishes[0])();
     await settle();
     expect(save).toHaveBeenCalledOnce();

@@ -3,9 +3,9 @@
 import { reportedPath, reportedUrl } from "@copypaste/host/privacy";
 import { usePathname } from "next/navigation";
 
-/** What a tracker may report of the page shown: never its clip name, query or hash. */
+/** What a tracker may report of the page shown: never a clip's name or key. */
 export type ReportedPage = {
-  /** The page's path, a clip page's as `/clip` (`reportedPath`): its route and its path alike. */
+  /** The page's path as `reportedPath` reports it: its route and its path alike. */
   path: string;
   /** `event` with its `url` as `reportedUrl` makes it: a tracker's last look before it sends. */
   hideClipName: <E extends { url: string }>(event: E) => E;

@@ -1,22 +1,32 @@
 import { isValidSlug } from "@copypaste/core/slug";
 import {
+  AddClipLinkRequest,
+  AddKeySlotRequest,
   CLIP_CREATED_AT_HEADER,
+  CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
   ChangeExpiryRequest,
   ClipCreatedAtHeader,
   type ClipRef,
+  DROP_ENTRIES_PARAMS,
   isFileId,
+  KeyProofHeader,
   NewFileRequest,
   RealtimeGrantRequest,
+  RekeyClipRequest,
   refusalOfIssue,
   RevealClipRequest,
   SaveClipRequest,
+  SendEntryRequest,
+  TakenEntries,
+  UUID_RE,
 } from "@copypaste/protocol/api";
 import * as v from "valibot";
+import { hashSecret } from "./hashed-secret.ts";
 import { HttpError, refused } from "./http.ts";
 
 // Every part of a request a route reads (its path's params, headers and body) is parsed here,
-// each problem answered as a 400 naming it, or as the refusal a person can meet.
+// each problem gets a 400 naming it, or the refusal a person can meet (`refusalOfIssue`).
 
 /**
  * Parses a request body with its schema from `@copypaste/protocol/api`, or throws HttpError
@@ -35,11 +45,38 @@ export const parseExtendBody = (body: unknown) => parseBody(ChangeExpiryRequest,
 export const parseNewFileBody = (body: unknown) => parseBody(NewFileRequest, body);
 export const parseRealtimeBody = (body: unknown) => parseBody(RealtimeGrantRequest, body);
 export const parseRevealBody = (body: unknown) => parseBody(RevealClipRequest, body);
+export const parseAddKeySlotBody = (body: unknown) => parseBody(AddKeySlotRequest, body);
+export const parseRekeyBody = (body: unknown) => parseBody(RekeyClipRequest, body);
+export const parseAddLinkBody = (body: unknown) => parseBody(AddClipLinkRequest, body);
+export const parseSendEntryBody = (body: unknown) => parseBody(SendEntryRequest, body);
+
+/**
+ * The entries `req` names in its query (`DROP_ENTRIES_PARAMS`), as `TakenEntries`; throws
+ * HttpError(400) naming the first problem when either is missing or not a number of its kind.
+ */
+export function parseTakenEntries(req: Request): TakenEntries {
+  const query = new URL(req.url).searchParams;
+  const numberOf = (name: string) => {
+    const raw = query.get(name);
+    return raw === null || raw === "" ? undefined : Number(raw);
+  };
+  return parseBody(TakenEntries, {
+    through: numberOf(DROP_ENTRIES_PARAMS.through),
+    count: numberOf(DROP_ENTRIES_PARAMS.count),
+  });
+}
 
 /** Normalizes a file id from the URL, or throws 400 if it isn't a UUID. */
 export function parseFileId(raw: string): string {
   const id = raw.toLowerCase();
   if (!isFileId(id)) throw new HttpError(400, "Invalid file id");
+  return id;
+}
+
+/** A link's id from a route's path, lower-cased; throws HttpError(400) unless it is a UUID. */
+export function parseLinkId(raw: string): string {
+  const id = raw.toLowerCase();
+  if (!UUID_RE.test(id)) throw new HttpError(400, "Invalid link id");
   return id;
 }
 
@@ -80,7 +117,7 @@ export async function readJson(req: Request): Promise<Record<string, unknown>> {
  * The header `name` of `req`, parsed with `schema`; null when the request sends none. Throws
  * HttpError(400) naming the first problem when it is malformed.
  */
-export function parseHeader<S extends v.GenericSchema<string>>(
+export function parseHeader<S extends v.GenericSchema<string, unknown>>(
   req: Request,
   name: string,
   schema: S,
@@ -90,6 +127,24 @@ export function parseHeader<S extends v.GenericSchema<string>>(
   const parsed = v.safeParse(schema, value);
   if (!parsed.success) throw new HttpError(400, parsed.issues[0].message);
   return parsed.output;
+}
+
+/**
+ * The keys' write proofs `req` carries (`CLIP_KEY_PROOF_HEADER`), up to `MAX_KEY_PROOFS`; none
+ * when the header is absent. Throws HttpError(400) for a header not of that form.
+ */
+export const parseKeyProofs = (req: Request): readonly string[] =>
+  parseHeader(req, CLIP_KEY_PROOF_HEADER, KeyProofHeader) ?? [];
+
+/**
+ * The hashes of the keys' write proofs `req` carries, as an encrypted clip stores its own
+ * (`hashSecret`): what loading the clip renews it for (`find_and_renew_clip`). None when it sends
+ * none, or a header not of their form, which proves no key: `requesterOf` refuses that one once
+ * the clip it is about is known.
+ */
+export function sentKeyProofHashes(req: Request): string[] {
+  const parsed = v.safeParse(KeyProofHeader, req.headers.get(CLIP_KEY_PROOF_HEADER));
+  return parsed.success ? parsed.output.map(hashSecret) : [];
 }
 
 /**

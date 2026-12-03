@@ -18,7 +18,7 @@ export const screenIcon = cva({
 /**
  * A full-screen state (not found, gone, sealed, locked, failed), centered on the page, laid out
  * alike: an icon, the heading, what happened, what to do, and below that anything kept for the
- * person (words that couldn't be saved).
+ * person (text that couldn't be saved).
  */
 export function StatusScreen({
   icon,

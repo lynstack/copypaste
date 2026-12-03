@@ -12,7 +12,7 @@ import {
   tokenFor,
 } from "./harness.ts";
 
-/** How long before `AUTH_WAIT_MS` a connection that sent no token must still be answered. */
+/** How long before `AUTH_WAIT_MS` a connection that sent no token must still get a reply. */
 const JUST_BEFORE_AUTH_WAIT_MS = AUTH_WAIT_MS - 1000;
 
 /** A token's life, in seconds: past a whole second, so it is valid when signed in any of one. */

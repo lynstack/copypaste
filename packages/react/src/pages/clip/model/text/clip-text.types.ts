@@ -38,19 +38,26 @@ export type TextToAppend = {
   generation: number;
 };
 
-/** This device's doc with unsaved words, kept to merge into the same clip later. */
+/**
+ * An append that also merges entries into the text, built apart from the doc: `sent`, what the
+ * doc holds beyond the server with the entries after it, and `merged`, the entries alone, which
+ * the doc takes only once the server stored `sent`.
+ */
+export type MergingAppend = { sent: TextToAppend; merged: Uint8Array<ArrayBuffer> };
+
+/** This device's doc with unsaved text, kept to merge into the same clip later. */
 export type DraftDoc = {
   text: string;
   state: Uint8Array;
   /** When the clip it was typed on was created; null for a clip that didn't exist yet. */
   createdAt: string | null;
-  /** The text its unsaved words were typed over (`ClipText.sharedText`); null if not kept. */
+  /** The text its unsaved changes were typed over (`ClipText.sharedText`); null if not kept. */
   base: string | null;
 };
 
 /**
  * A change this device made, with the doc it was made in, by `ClipText.generation`;
  * `heldBySave` when a whole save made it as it went (`SAVE_REMOVED`): sent with that save, and
- * left to the next if it doesn't land.
+ * left to the next if that save doesn't commit.
  */
 export type Typed = { update: Uint8Array; generation: number; heldBySave: boolean };

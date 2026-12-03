@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { defined, docOneLine } from "@copypaste/vitest-config";
 import "../test/mock-clip-modules";
-import { act } from "@testing-library/react";
+import { act, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ClipPayload } from "#/shared/api";
+import { MESSAGES } from "#/shared/i18n";
 import { setClientErrorReporter, type ClientErrorReport } from "#/shared/telemetry";
+import { LIVE_SYNC_RETRY_AFTER_MS } from "./live-sync-status";
 import { REJOIN_MAX_MS, REJOIN_MS } from "../model/session/use-clip-channel";
 import { BADGE_RETRY_MS } from "../model/session/use-owner-badge";
 import {
@@ -13,6 +16,7 @@ import {
   openTab,
   openTwoTabs,
   setupClipEditorTests,
+  setupUser,
   eventually,
   expectConverged,
 } from "../test/clip-editor-tabs";
@@ -46,7 +50,7 @@ describe("ClipEditor live sync channel", () => {
       onStatus: () => {},
     });
     await openJoin();
-    await a.findText(/2 devices/);
+    await a.findText(/Live · 2 devices/);
     a.type(" typed");
     await pastTypingBroadcast();
     expect(world.sent.filter((m) => m.event === "update" || m.event === "cursor")).toEqual([]);
@@ -113,6 +117,7 @@ describe("ClipEditor live sync channel", () => {
     world.channelFull = true;
     const a = openTab();
     await a.findText(/Live sync full/);
+    await a.openLiveSyncBadge();
     await a.findText(/4 devices are already syncing/);
 
     world.clip = clipFixture({ content: "changed elsewhere", version: 2 });
@@ -138,6 +143,16 @@ describe("ClipEditor live sync channel", () => {
     expect(a.queryText(/Live sync full/)).not.toBeNull(); // mid-retry
     await release();
     expect(a.queryText(/Live sync full/)).not.toBeNull();
+  });
+
+  it("says it is connecting until live sync runs or says why it doesn't", async () => {
+    world.channelFull = true;
+    const release = holdAt("fullGate");
+    const a = openTab();
+    await a.findText(/Connecting…/);
+    await release();
+    await a.findText(/Live sync full/);
+    expect(a.queryText(/Connecting…/)).toBeNull();
   });
 
   it("doesn't retry while the tab is hidden, and catches up when it is shown", async () => {
@@ -184,6 +199,96 @@ describe("ClipEditor live sync channel", () => {
     },
   );
 
+  // [how live sync goes down, its badge, its hint, whether the person can try again]
+  it.each([
+    ["a dropped channel", "drop", /Live sync off/, /^Edits still save\. Reconnecting/, true],
+    ["a full channel", "full", /Live sync full/, /already syncing/, true],
+    ["a server without it", "unavailable", /Live sync off/, /isn't set up on this server/, false],
+  ] as const)(
+    "says live sync is down on %s by its badge at once, offering Try again after a while",
+    async (_, how, badge, hint, retries) => {
+      if (how === "full") world.channelFull = true;
+      if (how === "unavailable") world.liveSyncUnavailable = true;
+      const a = openTab();
+      if (how === "drop") {
+        await eventually(() => expect(world.members.size).toBe(1));
+        world.joinFailures = 1;
+        act(() => defined([...world.members][0]).onStatus("offline"));
+      }
+      await a.findText(badge);
+      // What the person can try again keeps its hint behind its badge, in the header, so the
+      // text below never moves; the server's setup says it beside the badge.
+      expect(a.queryAllText(hint)).toHaveLength(retries ? 0 : 1);
+      await advance(LIVE_SYNC_RETRY_AFTER_MS - 1);
+      expect(a.offersLiveSyncRetry()).toBe(false);
+      await advance(1);
+      expect(a.offersLiveSyncRetry()).toBe(retries);
+      if (retries) await a.openLiveSyncBadge();
+      expect(a.queryAllText(hint)).toHaveLength(1);
+    },
+  );
+
+  it("joins again at once on Try again, which goes once live", async () => {
+    const a = openTab();
+    await eventually(() => expect(world.members.size).toBe(1));
+    act(() => defined([...world.members][0]).onStatus("offline"));
+    await a.findText(/Live sync off/);
+    await advance(LIVE_SYNC_RETRY_AFTER_MS);
+    // Before its first wait to join again (`REJOIN_MS`) is over.
+    expect(world.connects).toBe(1);
+
+    await a.retryLiveSync();
+    await eventually(() => expect(world.connects).toBe(2));
+    await eventually(() => expect(a.queryText(/Live sync off/)).toBeNull());
+    expect(a.offersLiveSyncRetry()).toBe(false);
+
+    // Down again: Try again waits its while again.
+    act(() => defined([...world.members].at(-1)).onStatus("offline"));
+    await a.findText(/Live sync off/);
+    await advance(LIVE_SYNC_RETRY_AFTER_MS - 1);
+    expect(a.offersLiveSyncRetry()).toBe(false);
+    await advance(1);
+    expect(a.offersLiveSyncRetry()).toBe(true);
+  });
+
+  it("says nothing of live sync on a clip that ended, which no longer joins it", async () => {
+    world.clip = clipFixture({ expiresAt: new Date(Date.now() + 1_000).toISOString() });
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    world.clip = null;
+    await a.findText(/this clip has expired/i);
+
+    await advance(LIVE_SYNC_RETRY_AFTER_MS);
+    expect(a.queryText(/Live sync/)).toBeNull();
+    expect(a.offersLiveSyncRetry()).toBe(false);
+    expect(a.text()).toBe("hello");
+  });
+
+  it("joins again from the badge's panel at once, as a phone offers it there alone", async () => {
+    const a = openTab();
+    await eventually(() => expect(world.members.size).toBe(1));
+    act(() => defined([...world.members][0]).onStatus("offline"));
+    await a.findText(/Live sync off/);
+    await a.openLiveSyncBadge();
+    const panel = within(document.body).getByRole("dialog", { name: "Live sync off" });
+    await setupUser().click(within(panel).getByRole("button", { name: "Try again" }));
+    await eventually(() => expect(world.connects).toBe(2));
+  });
+
+  it("offers no Try again for live sync back before it would", async () => {
+    const a = openTab();
+    await eventually(() => expect(world.members.size).toBe(1));
+    act(() => defined([...world.members][0]).onStatus("offline"));
+    await a.findText(/Live sync off/);
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await eventually(() => expect(world.members.size).toBe(1));
+    expect(a.queryText(/Live sync off/)).toBeNull();
+    await advance(LIVE_SYNC_RETRY_AFTER_MS);
+    expect(a.offersLiveSyncRetry()).toBe(false);
+  });
+
   it("rejoins live sync that failed to start as soon as the tab is looked at, and catches up", async () => {
     world.joinFailures = 1;
     const a = openTab();
@@ -205,6 +310,9 @@ describe("ClipEditor live sync channel", () => {
     world.joinFailures = 1;
     act(() => member.onStatus("offline"));
     await a.findText(/Live sync off/);
+    // Read as it dropped, a sheet over the page or not.
+    const t = MESSAGES.en.clip.status;
+    expect(announcedLines("polite")).toEqual([`${t.liveSyncOff}. ${t.liveSyncOffHint}`]);
 
     await advance(REJOIN_MS); // the longest the first try to join again waits
     await eventually(() => expect(world.connects).toBe(2));
@@ -213,6 +321,24 @@ describe("ClipEditor live sync channel", () => {
     await advance(2 * REJOIN_MS); // the longest the second waits
     await eventually(() => expect(world.connects).toBe(3));
     await eventually(() => expect(a.queryText(/Live sync off/)).toBeNull());
+  });
+
+  it("joins again once for a plain clip its grant names the notices of alone, until a load tells", async () => {
+    const a = openTab();
+    await eventually(() => expect(world.members.size).toBe(1));
+    const member = defined([...world.members][0]);
+    // Encrypted elsewhere, unheard: the page still shows it unencrypted, and its loads fail.
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", version: 2 });
+    world.failGet = 503;
+    act(() => member.onStatus("offline"));
+    await advance(REJOIN_MS);
+    await eventually(() => expect(world.eventListeners.size).toBe(1));
+
+    // Joined again once for the unencrypted clip it shows, granted only the notices again: no more.
+    await advance(REJOIN_MAX_MS);
+    await flushPending();
+    expect(world.connects).toBe(3);
+    expect(a.text()).toBe("hello");
   });
 
   it("has the server tell the live devices about a save from a device off the channel", async () => {
@@ -224,23 +350,49 @@ describe("ClipEditor live sync channel", () => {
 
     k.type("hello from K");
     await eventually(() => expect(serverContent()).toBe("hello from K"));
-    // A shows K's words, so its next edit builds on them instead of overwriting them.
+    // A shows K's text, so its next edit builds on it instead of overwriting it.
     await eventually(() => expect(a.text()).toBe("hello from K"));
     a.type("hello from K!");
     await expectConverged("hello from K!", a);
   });
   it("shows in the devices list that another device is typing", async () => {
     const { a, b } = await openTwoTabs();
-    await b.findText(/2 devices/);
+    await b.findText(/Live · 2 devices/);
     a.type("hello there");
     await b.openDevices();
-    await b.findText(/Typing…/);
-    await b.findText(/This device/);
+    await b.findText(/^typing… ·$/);
+    await b.findText(/^You$/);
+    expect(b.queryText(/^Open this clip on another device/)).toBeNull();
+  });
+
+  it("offers to open the clip on another device while this one is alone on it", async () => {
+    const a = openTab();
+    await a.findText(/^Live$/);
+    await a.openDevices();
+    await a.findText(/^Open this clip on another device/);
+  });
+
+  it("says live sync runs, with the devices on it, and shows them in the panel from there", async () => {
+    const a = openTab();
+    await a.findText(/^Live$/);
+    const b = openTab();
+    await b.findText(/Live · 2 devices/);
+    await setupUser().click(
+      within(document.body).getAllByRole("button", { name: /^Live · 2 devices/ })[1] as HTMLElement,
+    );
+    const devicesLine = within(document.body).getAllByRole("button", { name: /^Devices/ })[1];
+    expect(devicesLine?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(devicesLine);
+    await b.findText(/^You$/);
+
+    act(() => defined([...world.members][1]).onStatus("offline"));
+    await b.findText(/Live sync off/);
+    expect(b.queryText(/^Live( ·|$)/)).toBeNull();
   });
 
   it("hides the devices list once live sync drops, instead of showing who may have left", async () => {
     const { b } = await openTwoTabs();
-    await b.findText(/2 devices/);
+    await b.findText(/Live · 2 devices/);
     const memberB = defined([...world.members][1]);
     act(() => memberB.onStatus("offline"));
     await b.findText(/Live sync off/);

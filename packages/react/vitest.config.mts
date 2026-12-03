@@ -20,10 +20,10 @@ export default defineConfig({
       reporter: ["text-summary", "html"],
       // Just under the coverage reached, raised as it rises (KEEP_UNDER_COVERAGE); never lowered.
       thresholds: {
-        statements: 97.3,
-        branches: 93.7,
-        functions: 96.9,
-        lines: 99,
+        statements: 97.6,
+        branches: 94,
+        functions: 97.3,
+        lines: 99.2,
         autoUpdate: KEEP_UNDER_COVERAGE,
       },
     },

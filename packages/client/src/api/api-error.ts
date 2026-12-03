@@ -1,10 +1,11 @@
-import { MOVED_ON, type REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
-import type { CatchUp } from "@copypaste/protocol/api";
-import { isTransientStatus } from "../http/http-retry.ts";
+import { isRefusalCode, MOVED_ON, type REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
+import { type CatchUp, StaleRefusal } from "@copypaste/protocol/api";
+import * as v from "valibot";
+import { isTransientStatus, parseRetryAfter } from "../http/http-retry.ts";
 
 /**
- * How a call failed: no answer came (`offline`), none in time (`timedOut`), the API refused it
- * (`refused`), its answer broke the API's contract (`unreadable`), or file storage refused an
+ * How a call failed: no response came (`offline`), none in time (`timedOut`), the API refused it
+ * (`refused`), its response broke the API's contract (`unreadable`), or file storage refused an
  * upload (`storage`), whose status says nothing of the clip.
  */
 export type ApiFailure = "offline" | "timedOut" | "refused" | "unreadable" | "storage";
@@ -17,7 +18,7 @@ const DESCRIPTIONS: Record<ApiFailure, (status: number, code: RefusalCode | null
   storage: (status) => `File storage refused the upload (${status})`,
 };
 
-/** The refusals the API answers 404 with. */
+/** The refusals the API sends with a 404 status. */
 type NotFoundCode = {
   [C in RefusalCode]: (typeof REFUSALS)[C]["status"] extends 404 ? C : never;
 }[RefusalCode];
@@ -27,6 +28,8 @@ const SAYS_CLIP_GONE: Record<NotFoundCode, boolean> = {
   notFound: true,
   alreadyOpened: true,
   fileNotFound: false,
+  // To a link's holder, the clip is gone as far as it may know, whatever ended the link.
+  linkGone: true,
 };
 
 const isNotFoundCode = (code: RefusalCode): code is NotFoundCode =>
@@ -35,7 +38,7 @@ const isNotFoundCode = (code: RefusalCode): code is NotFoundCode =>
 /**
  * A failed call of the clip API, or a failed upload to storage. It carries no words for a
  * person: each interface words it by `failure`, `status` and `code`; `message` is for developers.
- * Status 0 means no answer arrived; 408, none in time.
+ * Status 0 means no response arrived; 408, none in time.
  */
 export class ApiError extends Error {
   readonly status: number;
@@ -45,8 +48,8 @@ export class ApiError extends Error {
   /** The server's name for this refusal, or null when it gave none this client knows. */
   readonly code: RefusalCode | null;
   /**
-   * Whether the answer named a refusal code at all, known to this client or not: false for one no
-   * route of the API answered (a path the site doesn't serve), or that never reached it.
+   * Whether the response named a refusal code at all, known to this client or not: false for one
+   * no route of the API returned (a path the site doesn't serve), or that never reached it.
    */
   readonly codeGiven: boolean;
   /** What a text save refused as "stale" lacks, to catch up without loading; null if not sent. */
@@ -74,16 +77,16 @@ export class ApiError extends Error {
   }
 
   /**
-   * Whether the same request may succeed later (`isTransientStatus`): no answer, none in time,
-   * rate limited or a server error.
+   * Whether the same request may succeed if retried (`isTransientStatus`): no response, none in
+   * time, rate limited or a server error.
    */
   get transient(): boolean {
     return isTransientStatus(this.status);
   }
 
   /**
-   * Whether the server may have carried the request out though no answer said so: none came, it
-   * timed out, a server or gateway error, or an answer this client can't read.
+   * Whether the request may have committed though no response said so: none came, it timed out,
+   * a server or gateway error, or a response this client can't read.
    */
   get mayHaveLanded(): boolean {
     return this.status < 300 || this.status === 408 || this.status >= 500;
@@ -100,7 +103,7 @@ export class ApiError extends Error {
   }
 
   /**
-   * Whether this client couldn't make the answer out: a refusal code it doesn't know, or a body
+   * Whether this client couldn't read the response: a refusal code it doesn't know, or a body
    * past the API's contract as it knows it. Its server may run a newer version than it.
    */
   get outOfStep(): boolean {
@@ -110,10 +113,32 @@ export class ApiError extends Error {
   /**
    * Whether the API refused the call as the clip itself gone (`notFound`: expired or deleted;
    * `alreadyOpened`: revealed). False for a file of it gone (`fileNotFound`), and for a 404
-   * naming no code this client knows: no route answered it (a path the site doesn't serve, a
+   * naming no code this client knows: no route returned it (a path the site doesn't serve, a
    * proxy's), or a newer server did (`outOfStep`), neither saying what became of the clip.
    */
   get clipGone(): boolean {
     return this.code !== null && isNotFoundCode(this.code) && SAYS_CLIP_GONE[this.code];
   }
+}
+
+/** The response's body checked against `schema`; a refusal throws as an ApiError. */
+export function answer<S extends v.GenericSchema>(
+  res: Response,
+  body: { code?: unknown },
+  schema: S,
+): v.InferOutput<S> {
+  if (!res.ok) {
+    const code = isRefusalCode(body.code) ? body.code : null;
+    const stale = code === "stale" ? v.safeParse(StaleRefusal, body) : null;
+    throw new ApiError(res.status, "refused", {
+      retryAfterMs: parseRetryAfter(res.headers.get("retry-after")),
+      code,
+      codeGiven: typeof body.code === "string",
+      catchUp: stale?.success ? stale.output.catchUp : null,
+    });
+  }
+  const parsed = v.safeParse(schema, body);
+  // A client older or newer than the server it talks to, e.g. across a deployment.
+  if (!parsed.success) throw new ApiError(res.status, "unreadable");
+  return parsed.output;
 }

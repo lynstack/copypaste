@@ -20,7 +20,7 @@ import {
   ServerFrame,
 } from "@copypaste/protocol/wire";
 
-/** How long a track waits for the server's answer before it counts as refused. */
+/** How long a track waits for the server's reply before it counts as refused. */
 export const TRACK_TIMEOUT_MS = 10_000;
 
 /** Closes that end every channel for good; any other close reconnects. */
@@ -31,7 +31,7 @@ type Channel = {
   presenceKey: string | null;
   /** Set by `join`: the channel is joined again after each reconnect. */
   onStatus: ((status: JoinStatus) => void) | null;
-  /** The status last reported; null while the first join is on its way. */
+  /** The status last reported; null while the first join is in flight. */
   status: JoinStatus | null;
   /** Ended by the server: never joined again on this connection. */
   over: boolean;
@@ -103,13 +103,13 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
 
   /**
    * Sends a heartbeat, then asks for the token and hands the server a new one (`sendToken`); or,
-   * while the last heartbeat is still unanswered, closes the socket to reconnect. Never rejects: a
+   * while the last heartbeat still has no reply, closes the socket to reconnect. Never rejects: a
    * token that can't be had now is asked for again at the next heartbeat.
    */
   const sendHeartbeat = async () => {
     const on = socket;
     if (on === null) return;
-    // One still unanswered means the connection is gone: drop it, and reconnect.
+    // One still without a reply means the connection is gone: drop it, and reconnect.
     if (pendingHeartbeatRef !== null) {
       on.close();
       return;

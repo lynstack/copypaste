@@ -4,13 +4,14 @@ import {
   type AppendCaseClip,
   type AppendCaseOutcome,
   loggedUpdate,
-  saltOf,
+  keyIdOf,
   seqOf,
   updateOf,
   SAVE_CASE,
 } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as SharedApi from "#/shared/api";
+import { caseClipKey, holdCaseProof } from "./case-keys";
 import { fakeSaves } from "./fake-saves";
 import { clipFixture, resetWorld, world } from "./fake-world";
 
@@ -21,8 +22,7 @@ function holdClip(clip: AppendCaseClip) {
   world.clip = clipFixture({
     version: clip.version,
     createdAt: SAVE_CASE.createdAt,
-    encrypted: clip.encrypted ?? false,
-    salt: clip.encrypted ? SAVE_CASE.salt : null,
+    ...caseClipKey(clip.encrypted ? { encrypted: true } : null),
     updates: clip.log.map(loggedUpdate),
   });
   world.log = clip.log.map((seq) => ({ seq, update: loggedUpdate(seq) }));
@@ -31,9 +31,11 @@ function holdClip(clip: AppendCaseClip) {
   world.stateWrite = { version: clip.foldedAt, content, state };
   world.logCap = APPEND_LIMITS.updates;
   world.logBytesCap = APPEND_LIMITS.bytes;
+  // An encrypted clip's appends come from one proving its key, as only one who holds it seals.
+  holdCaseProof({ provesKey: true });
 }
 
-/** What the fake server answered, as the cases name it. */
+/** The fake server's response, as the cases name it. */
 async function outcomeOf(
   appending: Promise<{ missed: readonly string[] }>,
 ): Promise<AppendCaseOutcome> {
@@ -55,7 +57,7 @@ describe("the fake server by the append cases", () => {
       update: updateOf(append.bytes),
       baseVersion: append.after,
       baseCreatedAt: SAVE_CASE.createdAt,
-      expectSalt: saltOf(append, clip),
+      expectKeyId: keyIdOf(append, clip),
       mustExist: true,
     });
     expect(await outcomeOf(sent)).toEqual(outcome);

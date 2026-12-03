@@ -5,7 +5,7 @@ import {
 } from "@copypaste/core/limits";
 import { NAME_CASE } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
-import { PEER_EVENTS, parseClipMessage, SERVER_EVENTS } from "./clip-message.ts";
+import { noticeOf, PEER_EVENTS, parseClipMessage, SERVER_EVENTS } from "./clip-message.ts";
 
 describe("parseClipMessage", () => {
   it("accepts typed changes and saves", () => {
@@ -86,7 +86,7 @@ it("spells every channel event in kebab-case", () => {
 
 it("hears what devices may send only from devices, and the rest only from the server", () => {
   expect([...PEER_EVENTS].sort()).toEqual(["cursor", "cursors-wanted", "update"]);
-  expect([...SERVER_EVENTS].sort()).toEqual(["changed", "deleted", "saved"]);
+  expect([...SERVER_EVENTS].sort()).toEqual(["changed", "deleted", "entries-changed", "saved"]);
 });
 
 it("carries an appended save's stored update, bounded as one message, of a clip it names", () => {
@@ -97,4 +97,31 @@ it("carries an appended save's stored update, bounded as one message, of a clip 
   const tooLarge = { ...saved, update: "A".repeat(BROADCAST_MAX_BYTES + 4) };
   expect(parseClipMessage("saved", tooLarge)).toBeNull();
   expect(parseClipMessage("saved", { encrypted: false, version: 4 })).toBeNull();
+});
+
+describe("noticeOf", () => {
+  const saved = { createdAt: "2026-01-01T00:00:00.000Z", version: 3, encrypted: true };
+
+  it.each([
+    ["a save's update", { event: "saved", payload: { ...saved, update: "AQ==" } }],
+    ["a whole save's snapshot", { event: "saved", payload: { ...saved, snapshot: "AQID" } }],
+  ] as const)("tells a save without %s, at its version", (_, message) => {
+    expect(noticeOf(message)).toEqual({ event: "saved", payload: saved });
+  });
+
+  it("tells a deletion without whether a reveal burned it", () => {
+    const opened = { event: "deleted", payload: { opened: true } } as const;
+    expect(noticeOf(opened)).toEqual({ event: "deleted", payload: {} });
+  });
+
+  it("tells that the clip's entries changed, as it is", () => {
+    const sent = { event: "entries-changed", payload: {} } as const;
+    expect(noticeOf(sent)).toEqual(sent);
+    expect(parseClipMessage("entries-changed", { seq: 4 })).toEqual(sent);
+  });
+
+  it("tells a change as it is", () => {
+    const changed = { event: "changed", payload: {} } as const;
+    expect(noticeOf(changed)).toEqual(changed);
+  });
 });

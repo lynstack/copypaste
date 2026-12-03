@@ -2,7 +2,14 @@
 
 import { type ReactNode, useSyncExternalStore } from "react";
 import { preconnect } from "react-dom";
-import { clipInLocation, clipTitle, type ClipLocation, type NoClipReason } from "#/entities/clip";
+import {
+  clipInLocation,
+  clipTitle,
+  type ClipLocation,
+  type HeldLink,
+  type LinkKind,
+  type NoClipReason,
+} from "#/entities/clip";
 import { pagePath, pageTitle } from "#/shared/config";
 import { richText, useMessages } from "#/shared/i18n";
 import { Link, subscribeToLocation } from "#/shared/navigation";
@@ -11,6 +18,8 @@ import { buttonVariants, StatusScreen, UnlinkIcon } from "#/shared/ui";
 import { ClipEditor } from "./clip-editor";
 import { ClipSkeleton } from "./clip-skeleton";
 import { useLocationLinkAsWritten } from "./link-in-address-bar";
+import { ReaderView } from "./reader-view";
+import { SenderView } from "./sender-view";
 
 /** The clip a page's URL names (`clipInLocation`). */
 function clipInHref(href: string): ClipLocation {
@@ -51,6 +60,19 @@ function NoClipScreen({ reason }: { reason: NoClipReason }) {
 }
 
 /**
+ * What a link's holder sees, by the link's kind: a read-only link's reader the clip; a write-only
+ * link's sender a page to send into it by.
+ */
+const HOLDER_VIEWS: Record<LinkKind, (link: HeldLink) => ReactNode> = {
+  read: ({ secret, encrypted }) => (
+    <ReaderView key={secret} secret={secret} encrypted={encrypted} />
+  ),
+  write: ({ secret, encrypted }) => (
+    <SenderView key={`${secret}.${encrypted}`} secret={secret} encrypted={encrypted} />
+  ),
+};
+
+/**
  * Shows the clip the URL names, read on the client: another clip's link differs only in its
  * fragment, so the route follows the location (`subscribeToLocation`) rather than remounting.
  */
@@ -69,6 +91,7 @@ export function ClipRoute() {
   if (href === null) return <ClipSkeleton />;
   const shown = clipInHref(href);
   if (shown.form === "invalid") return <NoClipScreen reason={shown.reason} />;
+  if (shown.form === "holder") return HOLDER_VIEWS[shown.kind](shown);
 
   return (
     <>

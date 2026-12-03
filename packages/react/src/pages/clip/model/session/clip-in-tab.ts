@@ -8,7 +8,7 @@ import {
   type Resending,
 } from "#/shared/api";
 import { burnedFilesUntil } from "#/shared/config";
-import { type KeySource, type SourcedKey, tabKeys, type TabKeys } from "#/shared/crypto";
+import { type HeldKey, tabKeys, type TabKeys } from "#/shared/crypto";
 import type { Message } from "#/shared/i18n";
 import { guardLeaving, serverNow } from "#/shared/lib";
 import { TabBurn } from "./tab-burn";
@@ -17,67 +17,66 @@ import type { TabWrite } from "./tab-write";
 import { type Rescued, joinWords } from "../text/rescued";
 
 /**
- * The encryption a session of the tab gave the clip made at `createdAt` (null: not created yet):
- * its key's salt and what it was made from, and the clip's version once it landed.
+ * The encryption a session in this tab gave the clip made at `createdAt` (null: not created
+ * yet): its key as the session held it, and the clip's version once the change committed.
  */
 export type LandedEncryption = {
-  salt: string;
-  source: KeySource;
+  held: HeldKey;
   createdAt: string | null;
   version: number;
 };
 
-/** A key a session of the tab encrypted the clip under, and the encryption it gave it. */
+/** A key a session in this tab encrypted the clip under, and the encryption it gave it. */
 export type TabEncryption = { key: CryptoKey; landed: LandedEncryption };
 
 /**
- * A burn-after-read clip a session of the tab revealed, and so burned: `clip` as the server
- * answered it, the key that opened it (null: none known yet, or a plain clip) and when it burned
- * (epoch ms, server clock).
+ * A burn-after-read clip a session in this tab revealed, and so burned: `clip` from the server's
+ * response, the key that opened it (null: none known yet, or an unencrypted clip) and when it
+ * burned (epoch ms, server clock).
  */
-export type RevealedInTab = { clip: ClipPayload; key: SourcedKey | null; burnedAt: number };
+export type RevealedInTab = { clip: ClipPayload; key: HeldKey | null; burnedAt: number };
 
-/** A session on the clip, as the others of the tab reach it. */
+/** A session on the clip, as the tab's other sessions reach it. */
 type ClipTabMember = {
-  /** A session of the tab turned encryption on, or re-keyed it, under `key`; it landed. */
+  /** A session in this tab turned encryption on, or re-keyed it, under `key`; it committed. */
   encryptedHere(key: CryptoKey, landed: LandedEncryption): void;
   /**
    * What `turningEncryptionOn`, `lastEncryption`, `outbox` or `burn` says may have changed.
    */
   changed(): void;
-  /** A session's change of a setting was answered with `clip`, as the server made it. */
+  /** The server responded to a session's change of a setting with `clip`, as it made it. */
   settingAnswered?(clip: ClipMeta): void;
   /** A write of the tab's (`TabWrite`) ended without doing what was asked, for `why`. */
   writeFailed?(why: Message): void;
-  /** A session of the tab did something the person should hear of, said as `news`. */
+  /** A session in this tab did something the person should hear of, said as `news`. */
   told?(news: Message): void;
-  /** A session of the tab revealed and burned the clip, as `revealed`. */
+  /** A session in this tab revealed and burned the clip, as `revealed`. */
   revealed?(revealed: RevealedInTab): void;
 };
 
 /**
  * What the sessions on one clip in this tab share, beside the key the tab holds (`tabKeys`): a
- * page Next.js keeps while showing the clip again under another path holds words too.
+ * page Next.js keeps while showing the clip again under another path holds text too.
  */
 export class ClipInTab {
-  // Changes turning encryption on, from when each is asked for until the server answers it.
+  // Changes turning encryption on, from when each is asked for until the server responds.
   private encrypting = 0;
   private readonly members = new Set<ClipTabMember>();
-  // Words closed editors gave up, held in memory, like the tab's keys, for the next editor.
+  // Text closed editors rescued, held in memory, like the tab's keys, for the next editor.
   private handedOver: Rescued | null = null;
   private readonly claimants = new Set<(words: Rescued) => void>();
   private releaseGuard: (() => void) | null = null;
   private last: TabEncryption | null = null;
   private revealedHere: RevealedInTab | null = null;
-  // The clip a reveal of the tab burned, from its answer, before the page that sent it shows it.
+  // The clip a reveal in this tab burned, from its response, before the page that sent it shows it.
   private burnedByReveal: string | null = null;
   // News for the page that next shows the clip made at `createdAt` (`holdNewsFor`).
   private held: { createdAt: string; news: Message[] } | null = null;
 
   /**
    * The writes the sessions send for the clip but its text (`TabWrite`), each in the lane of its
-   * kind: every session sees each until the server answers it, and what may still land holds
-   * back what depends on it.
+   * kind: every session sees each until the server responds to it, and a write that may still
+   * commit holds back what depends on it.
    */
   readonly outbox = new Outbox<TabWrite>();
 
@@ -92,7 +91,7 @@ export class ClipInTab {
     (why) => this.writeFailed(why),
   );
 
-  /** The expiry changes the sessions send, and the newest version answered to them. */
+  /** The expiry changes the sessions send, and the newest version in their responses. */
   readonly expiry = new TabSetting(
     this.outbox,
     "expiry",
@@ -114,16 +113,16 @@ export class ClipInTab {
   }
 
   /**
-   * Whether a session of the tab is turning encryption on, from when it is asked for until the
-   * server answers it: no word may leave any session in plain.
+   * Whether a session in this tab is turning encryption on, from when it is asked for until the
+   * server responds: no text may leave any session as plaintext.
    */
   get turningEncryptionOn() {
     return this.encrypting > 0;
   }
 
   /**
-   * Whether a change turning encryption on lost an answer and goes again: it may have landed, or
-   * still not, for as long as the server can't be reached.
+   * Whether a change turning encryption on lost a response and is being retried: it may have
+   * committed or not, for as long as the server can't be reached.
    */
   get turnOnAnswerLost(): boolean {
     return this.outbox.pending.some(
@@ -154,7 +153,7 @@ export class ClipInTab {
   }
 
   /**
-   * Holds the clip a session of the tab revealed and burned, as `revealed`, and tells every
+   * Holds the clip a session in this tab revealed and burned, as `revealed`, and tells every
    * session, which shows it; a page opened later finding the name empty, as after a language
    * switch, shows it too, for as long as the clip's files can still be fetched.
    */
@@ -163,13 +162,13 @@ export class ClipInTab {
     this.tell((m) => m.revealed?.(revealed));
   }
 
-  /** Notes that a reveal of the tab burned the clip made at `createdAt`, on the reveal's answer. */
+  /** Notes that a reveal in this tab burned the clip made at `createdAt`, on its response. */
   noteRevealBurned(createdAt: string) {
     this.burnedByReveal = createdAt;
   }
 
   /**
-   * Forgets the clip a session of the tab last revealed, and its key, once its files no longer
+   * Forgets the clip a session in this tab last revealed, and its key, once its files no longer
    * download (`burnedFilesUntil`); returns it while it is fresh, for a page opened since, else
    * null.
    */
@@ -179,14 +178,14 @@ export class ClipInTab {
     return this.revealedHere;
   }
 
-  /** Whether a reveal a session of the tab sent burned the clip made at `createdAt`. */
+  /** Whether a reveal a session in this tab sent burned the clip made at `createdAt`. */
   burnedHere(createdAt: string): boolean {
     return this.burnedByReveal === createdAt;
   }
 
   /**
-   * Hands `words` to the newest editor open on the clip, or holds them (after any held before)
-   * until one opens.
+   * Hands the rescued text `words` to the newest editor open on the clip, or holds it (after any
+   * held before) until one opens.
    */
   handOverWords(words: Rescued) {
     const newest = [...this.claimants].at(-1);
@@ -195,14 +194,14 @@ export class ClipInTab {
     this.releaseGuard ??= guardLeaving(() => this.handedOver !== null);
   }
 
-  /** The words handed over that no editor has claimed yet; null if none. */
+  /** The rescued text handed over that no editor has claimed yet; null if none. */
   get waitingWords(): Rescued | null {
     return this.handedOver;
   }
 
   /**
-   * Calls `onWords` with the words handed over now, and with words given up later while it is the
-   * newest claimant, until the returned cleanup.
+   * Calls `onWords` with the rescued text handed over now, and with text rescued later while it
+   * is the newest claimant, until the returned cleanup.
    */
   claimWords(onWords: (words: Rescued) => void): () => void {
     this.claimants.add(onWords);
@@ -234,12 +233,12 @@ export class ClipInTab {
     }
   }
 
-  /** A session's own encryption of the clip landed under `key`, which the tab holds from now. */
+  /** A session's own encryption of the clip committed under `key`, which the tab then holds. */
   encryptedHere(key: CryptoKey, landed: LandedEncryption) {
     this.last = { key, landed };
     if (this.keys.held(this.slug)?.key !== key) {
-      const { salt, source, createdAt } = landed;
-      this.keys.hold(this.slug, { key, salt, source, createdAt, keptAt: Date.now() });
+      const { held, createdAt } = landed;
+      this.keys.hold(this.slug, { ...held, createdAt, keptAt: Date.now() });
     }
     this.tell((m) => m.encryptedHere(key, landed));
   }
@@ -273,7 +272,7 @@ export class ClipInTab {
   }
 
   /**
-   * The encryption a session of the tab last gave the clip, while the tab still holds its key;
+   * The encryption a session in this tab last gave the clip, while the tab still holds its key;
    * null once it forgot it (the clip ended, a load found it opens nothing, encryption turned off
    * or re-keyed elsewhere), or if none did.
    */

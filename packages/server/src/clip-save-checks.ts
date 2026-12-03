@@ -1,9 +1,11 @@
-import { keyChangeBlockedByFiles } from "@copypaste/core/files";
+import type { Requester } from "@copypaste/core/access";
+import { sealedBase64Bytes, type SiteLimits } from "@copypaste/core/limits";
+import { textFits } from "@copypaste/core/text-size";
 import type { ClipCatchUpRow, ClipWithoutText } from "@copypaste/db/rows";
-import type { SaveClipBody } from "@copypaste/protocol/api";
+import { changesBurnAlone, type SaveClipBody } from "@copypaste/protocol/api";
 import { assertCan, canReadText } from "./clip-access.ts";
 import { toCatchUp } from "./clip-payloads.ts";
-import { HttpError, refused } from "./http.ts";
+import { refused } from "./http.ts";
 
 /**
  * Whether a whole save over `baseVersion` may replace `clip`'s text: still at it, or one past it
@@ -32,32 +34,16 @@ function isBasedOn(
  */
 export function refusedAsBehind(
   clip: ClipCatchUpRow | null,
-  body: Pick<SaveClipBody, "baseCreatedAt" | "expectSalt">,
-  owner: boolean,
+  body: Pick<SaveClipBody, "baseCreatedAt" | "expectKeyId">,
+  requester: Requester,
 ) {
   const readable =
     clip !== null &&
-    canReadText(clip, owner) &&
+    canReadText(clip, requester) &&
     body.baseCreatedAt === clip.created_at &&
-    body.expectSalt === clip.salt;
+    body.expectKeyId === clip.key_id;
   const catchUp = readable ? toCatchUp(clip) : undefined;
   return refused("stale", catchUp ? { catchUp } : {});
-}
-
-/**
- * Whether `body` changes `existing`'s key: turns encryption on or off, sends another salt, or
- * names another way the key is made (its kind). Only such a body, which needs the creator and
- * new content (`checkUpdate`), sets a key check, or how the key is made.
- */
-export function changesKey(
-  existing: Pick<ClipWithoutText, "encrypted" | "salt" | "key_kind">,
-  body: Pick<SaveClipBody, "encrypted" | "salt" | "keyKind">,
-): boolean {
-  const changingEncryption = body.encrypted !== undefined && body.encrypted !== existing.encrypted;
-  const changingSalt = body.salt !== undefined && body.salt !== existing.salt;
-  // A passphrase's count follows its kind: one count is allowed (`KDF_ITERATIONS`).
-  const changingKind = body.encrypted === true && body.keyKind !== existing.key_kind;
-  return changingEncryption || changingSalt || changingKind;
 }
 
 /**
@@ -68,12 +54,14 @@ export function changesKey(
 export function checkUpdate(
   existing: ClipWithoutText,
   body: SaveClipBody,
-  owner: boolean,
+  requester: Requester,
 ): "behind" | undefined {
-  // First, so a stranger on a sealed clip learns nothing of its version or key.
-  assertCan("edit", existing, owner);
+  // First, so a stranger on a sealed clip learns nothing of its version or key. A change of
+  // burn-after-read alone is that change, which the creator may make without the key's proof.
+  assertCan(changesBurnAlone(body) ? "changeBurn" : "edit", existing, requester);
   const savesText = body.content !== undefined || body.update !== undefined;
-  // Asked for on a clip since deleted: words are stale, so their device merges what is there now.
+  // Asked for on a clip since deleted: the text sent is stale, so the sender's device merges what
+  // is there now.
   if (body.baseCreatedAt !== undefined && body.baseCreatedAt !== existing.created_at) {
     throw refused(savesText ? "stale" : "replaced");
   }
@@ -88,28 +76,33 @@ export function checkUpdate(
   ) {
     return "behind";
   }
-  // The clip's salt is null exactly when it is plain (`clips_salt_iff_encrypted`).
-  if (body.expectSalt !== undefined && body.expectSalt !== existing.salt) {
+  // The clip's key id is null exactly when it is unencrypted (`clips_key_id_iff_encrypted`).
+  if (body.expectKeyId !== undefined && body.expectKeyId !== existing.key_id) {
     throw refused("encryption");
   }
   // Every change counts (`burn_version`), so only the creator may send one, its value new or not.
-  if (body.burnAfterRead !== undefined) assertCan("changeBurn", existing, owner);
+  if (body.burnAfterRead !== undefined) assertCan("changeBurn", existing, requester);
   // Chosen over a burn-after-read setting changed since: the device shows the clip as it is now.
   const burnBase = body.baseBurnVersion;
   if (burnBase !== undefined && burnBase !== existing.burn_version) {
     throw refused("settingChanged");
   }
-
-  // Otherwise anyone with the link could strip encryption or swap the salt, locking out editors.
-  if (changesKey(existing, body)) {
-    assertCan("changeEncryption", existing, owner);
-    // A new key makes the stored text and files unreadable unless they are replaced with it.
-    if (body.content === undefined) {
-      throw new HttpError(400, "Content is required when changing encryption");
-    }
-    if (keyChangeBlockedByFiles(existing.clip_files)) {
-      throw refused("filesBlockEncryption");
-    }
-  }
   return undefined;
+}
+
+/**
+ * The site's text limit is on the plaintext. The schema took content up to any site's most, so
+ * it is held here to this site's, as the plaintext or as its ciphertext once the clip's
+ * encryption is known.
+ */
+export function assertTextFits(
+  content: string | undefined,
+  encrypted: boolean,
+  limits: SiteLimits,
+) {
+  if (content === undefined) return;
+  const fits = encrypted
+    ? content.length <= sealedBase64Bytes(limits.maxTextBytes)
+    : textFits(content, limits.maxTextBytes);
+  if (!fits) throw refused("tooLarge");
 }

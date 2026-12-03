@@ -20,7 +20,7 @@ export type ApiHandlerOptions = {
   basePath?: string;
 };
 
-/** The methods a route answers: its own, HEAD wherever GET is, and OPTIONS. */
+/** The methods a route responds to: its own, HEAD wherever GET is, and OPTIONS. */
 function allowed(methods: Partial<Record<string, unknown>>): string {
   const own = Object.keys(methods);
   return [...own, ...(own.includes("GET") ? ["HEAD"] : []), "OPTIONS"].join(", ");
@@ -30,7 +30,7 @@ function allowed(methods: Partial<Record<string, unknown>>): string {
  * One handler for every API route (`ROUTE_TABLE`) and every method, for a host to mount at its
  * API's path: each route below `basePath` (`pathBelow`), but those `AT_HOST_ROOT`, at the root
  * alone. 404 for a path no route has; for one it has, HEAD as GET without the body, OPTIONS
- * answered with the methods allowed, and 405 naming them for any other it doesn't take. Each
+ * responded to with the methods allowed, and 405 naming them for any other it doesn't take. Each
  * request a route runs is a span named by the route's template (`inRouteSpan`).
  */
 export function createApiHandler(routes: ApiRoutes, { basePath = "" }: ApiHandlerOptions = {}) {

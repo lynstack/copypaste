@@ -1,15 +1,24 @@
 import type * as DbModule from "@copypaste/db/queries";
-import { clipEtag, HELD_CLIP_HEADER } from "@copypaste/protocol/api";
+import {
+  CLIP_KEY_PROOF_HEADER,
+  clipEtag,
+  HELD_CLIP_HEADER,
+  keyProofHeader,
+} from "@copypaste/protocol/api";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
+import { hashSecret } from "./hashed-secret.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
   callRoute,
   clipRow,
   expectRefusal,
   fileRow,
+  IN_SLOTS,
   pendingFileRow,
+  proofHeaders,
   SHOWN_FILE,
 } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
@@ -58,6 +67,117 @@ describe("GET /api/clip", () => {
     const body = await (await callRoute(getClip, route, { method: "GET" })).json();
     expect(body.clip).toEqual(expect.objectContaining({ sealed: true }));
     expect(JSON.stringify(body)).not.toContain("hello");
+  });
+
+  describe("of an encrypted clip", () => {
+    const LOCKED = { locked: true, keyId: SAVE_CASE.keyId, keySlots: [PASSPHRASE_SLOT, LINK_SLOT] };
+    const PROOF_HASH = hashSecret(SAVE_CASE.keyProof);
+    // Of a key proof's form, but another key's.
+    const OTHER = `${SAVE_CASE.keyProof.startsWith("A") ? "B" : "A"}${SAVE_CASE.keyProof.slice(1)}`;
+    const OTHER_PROOF = { [CLIP_KEY_PROOF_HEADER]: OTHER };
+    const SHORT_PROOF = { [CLIP_KEY_PROOF_HEADER]: SAVE_CASE.keyProof.slice(1) };
+
+    it("answers it whole to a device proving its key, renewing it for that proof", async () => {
+      world.current = clipRow({ ...IN_SLOTS, content: "c2VhbGVk" });
+      const res = await callRoute(getClip, route, { method: "GET", headers: proofHeaders(true) });
+      expect(res.status).toBe(200);
+      expect((await res.json()).clip).toMatchObject({
+        content: "c2VhbGVk",
+        keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+      });
+      expect(world.renewedFor).toEqual([[PROOF_HASH]]);
+    });
+
+    it("answers it whole to a device sending its key's proof beside another's, renewing it for both", async () => {
+      world.current = clipRow({ ...IN_SLOTS, content: "c2VhbGVk" });
+      const both = { [CLIP_KEY_PROOF_HEADER]: keyProofHeader([OTHER, SAVE_CASE.keyProof]) };
+      const res = await callRoute(getClip, route, { method: "GET", headers: both });
+      expect(res.status).toBe(200);
+      expect((await res.json()).clip).toMatchObject({ content: "c2VhbGVk" });
+      expect(world.renewedFor).toEqual([[hashSecret(OTHER), PROOF_HASH]]);
+    });
+
+    it.each([
+      { who: "a stranger", owner: false, headers: {} },
+      { who: "its creator", owner: true, headers: {} },
+      { who: "a device sending another key's proof", owner: false, headers: OTHER_PROOF },
+    ])("answers its slots alone, no ciphertext, to $who", async ({ owner, headers }) => {
+      const row = clipRow({ ...IN_SLOTS, content: "c2VhbGVk", crdt_state: "c3RhdGU=" });
+      world.current = row;
+      world.owner = owner;
+      const res = await callRoute(getClip, route, { method: "GET", headers });
+      expect(res.status).toBe(200);
+      const { clip } = await res.json();
+      expect(clip).toEqual({
+        ...LOCKED,
+        slug: "my-clip",
+        createdAt: row.created_at,
+        version: row.version,
+        expiresAt: row.expires_at,
+      });
+      expect(world.renewedFor).toEqual([headers === OTHER_PROOF ? [hashSecret(OTHER)] : []]);
+    });
+
+    it("refuses a proof not of a key proof's form, renewing nothing", async () => {
+      world.current = clipRow(IN_SLOTS);
+      const res = await callRoute(getClip, route, { method: "GET", headers: SHORT_PROOF });
+      expect(res.status).toBe(400);
+      expect(world.renewedFor).toEqual([[]]);
+    });
+
+    it("answers 304 to a device holding it that proves its key, and its slots to one that doesn't", async () => {
+      world.current = clipRow(IN_SLOTS);
+      const held = { createdAt: world.current.created_at, version: 1, isOwner: false };
+      const etag = { [HELD_CLIP_HEADER]: clipEtag(held) };
+      const proving = await callRoute(getClip, route, {
+        method: "GET",
+        headers: { ...etag, ...proofHeaders(true) },
+      });
+      expect(proving.status).toBe(304);
+      const res = await callRoute(getClip, route, { method: "GET", headers: etag });
+      expect(res.status).toBe(200);
+      expect((await res.json()).clip).toEqual(expect.objectContaining(LOCKED));
+      expect(world.renewedFor).toEqual([[PROOF_HASH], []]);
+    });
+  });
+
+  describe("of an encrypted burn-after-read clip", () => {
+    const sealedInSlots = () => clipRow({ ...IN_SLOTS, burn_after_read: true });
+    const SEALED_IN_SLOTS = {
+      sealed: true,
+      encrypted: true,
+      keyId: SAVE_CASE.keyId,
+      keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+    };
+
+    it("seals it for a stranger proving its key, with its slots", async () => {
+      world.current = sealedInSlots();
+      const res = await callRoute(getClip, route, { method: "GET", headers: proofHeaders(true) });
+      expect(res.status).toBe(200);
+      const { clip } = await res.json();
+      expect(clip).toMatchObject(SEALED_IN_SLOTS);
+      expect(clip).not.toHaveProperty("content");
+    });
+
+    it("answers a stranger proving none of its key its locked form, as of a clip that doesn't burn", async () => {
+      world.current = sealedInSlots();
+      const res = await callRoute(getClip, route, { method: "GET" });
+      expect(res.status).toBe(200);
+      const { clip } = await res.json();
+      world.current = clipRow(IN_SLOTS);
+      const notBurning = (await (await callRoute(getClip, route, { method: "GET" })).json()).clip;
+      expect(clip).toEqual(notBurning);
+      expect(clip).toMatchObject({ locked: true, keyId: SAVE_CASE.keyId });
+    });
+
+    it("seals it for a stranger holding it, answering no 304", async () => {
+      world.current = sealedInSlots();
+      const held = { createdAt: world.current.created_at, version: 1, isOwner: false };
+      const headers = { [HELD_CLIP_HEADER]: clipEtag(held), ...proofHeaders(true) };
+      const res = await callRoute(getClip, route, { method: "GET", headers });
+      expect(res.status).toBe(200);
+      expect((await res.json()).clip).toMatchObject(SEALED_IN_SLOTS);
+    });
   });
 
   it("404s for a missing clip", async () => {

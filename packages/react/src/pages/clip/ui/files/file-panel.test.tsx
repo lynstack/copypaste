@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -15,7 +16,10 @@ const file: ClipFile = {
   size: 5,
   createdAt: "2026-01-01T00:00:00Z",
   expiresAt: "2099-01-01T00:00:00.000Z",
+  wrappedKey: null,
 };
+/** Attached after `file`. */
+const newer: ClipFile = { ...file, id: "f2", name: "later.txt", createdAt: "2026-01-02T00:00:00Z" };
 const upload: Upload = { id: "u1", name: "big.zip", size: 100, loaded: 10, state: "uploading" };
 
 function panel(props: {
@@ -34,9 +38,8 @@ function panel(props: {
       slots={fileSlots(heldFiles(files, expiredFiles), uploads.length)}
       clipExpiresAt={props.clipExpiresAt ?? null}
       uploads={uploads}
-      cryptoKey={null}
+      clipKey={null}
       canEdit
-      onPick={vi.fn()}
       onRetryUpload={props.onRetryUpload ?? vi.fn()}
       onCancelUpload={vi.fn()}
       onDelete={vi.fn()}
@@ -47,29 +50,29 @@ function panel(props: {
 describe("FilePanel focus", () => {
   it("keeps focus in the panel when a removed file takes its row away", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(panel({ files: [file] }));
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const { rerender } = render(panel({ files: [file, newer] }));
+    await user.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
     await user.click(screen.getByRole("button", { name: "Confirm" }));
-    rerender(panel({ files: [] }));
+    rerender(panel({ files: [file] }));
 
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: /files/i }));
   });
 
   it("keeps focus in the panel when a canceled upload's row goes", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(panel({ uploads: [upload] }));
+    const { rerender } = render(panel({ files: [file], uploads: [upload] }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    rerender(panel({ uploads: [] }));
+    rerender(panel({ files: [file], uploads: [] }));
 
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: /files/i }));
   });
 
   it("doesn't take focus when a file goes after the user moved on", async () => {
     const user = userEvent.setup();
-    const { rerender } = render(panel({ files: [file] }));
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const { rerender } = render(panel({ files: [file, newer] }));
+    await user.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
     await user.click(document.body); // clicked away; focus left the panel for the page
-    rerender(panel({ files: [] })); // removed on another device
+    rerender(panel({ files: [file] })); // removed on another device
 
     expect(document.activeElement).toBe(document.body);
   });
@@ -79,7 +82,7 @@ describe("FilePanel focus", () => {
     const { rerender } = render(
       <>
         <button type="button">Elsewhere</button>
-        {panel({ uploads: [upload] })}
+        {panel({ files: [file], uploads: [upload] })}
       </>,
     );
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -87,11 +90,25 @@ describe("FilePanel focus", () => {
     rerender(
       <>
         <button type="button">Elsewhere</button>
-        {panel({ uploads: [] })}
+        {panel({ files: [file], uploads: [] })}
       </>,
     );
 
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+  });
+});
+
+describe("FilePanel", () => {
+  it("lists the newest file first", () => {
+    render(panel({ files: [file, newer] }));
+    const names = screen.getAllByRole("listitem").map((row) => row.textContent);
+    expect(names[0]).toContain("later.txt");
+    expect(names[1]).toContain("notes.txt");
+  });
+
+  it("shows nothing while the clip holds no file and no upload", () => {
+    const { container } = render(panel({}));
+    expect(container.textContent).toBe("");
   });
 });
 
@@ -101,8 +118,11 @@ describe("FilePanel failed uploads", () => {
   it("says why an upload failed and offers to retry it", async () => {
     const user = userEvent.setup();
     const onRetryUpload = vi.fn();
-    const { rerender } = render(panel({ uploads: [failed], onRetryUpload }));
-    expect(screen.getByRole("alert").textContent).toBe("Upload failed: Network error");
+    const { rerender } = render(panel({ uploads: [upload], onRetryUpload }));
+    rerender(panel({ uploads: [failed], onRetryUpload }));
+    // Shown beside the file, and read wherever focus is.
+    screen.getByText("Upload failed: Network error", { selector: "p" });
+    expect(announcedLines("assertive")).toEqual(["Upload failed: Network error"]);
 
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetryUpload).toHaveBeenCalledOnce();

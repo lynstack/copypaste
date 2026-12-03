@@ -1,7 +1,13 @@
-import { CLIP_NAME_HEADER } from "@copypaste/protocol/api";
+import {
+  CLIP_KEY_PROOF_HEADER,
+  CLIP_LINK_HEADER,
+  CLIP_NAME_HEADER,
+  OWNER_TOKEN_HEADER,
+} from "@copypaste/protocol/api";
+import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
-import { handle, HttpError, json } from "./http.ts";
+import { handle, HttpError, json, refusedByDatabase } from "./http.ts";
 import { testDeps } from "./test/test-deps.ts";
 
 const deps = testDeps();
@@ -15,8 +21,28 @@ describe("json", () => {
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toBe("noindex");
-    expect(res.headers.get("vary")).toBe(CLIP_NAME_HEADER);
+    expect(res.headers.get("vary")).toBe(`${CLIP_NAME_HEADER}, ${CLIP_LINK_HEADER}`);
     expect(await res.json()).toEqual({ ok: true });
+  });
+});
+
+describe("refusedByDatabase", () => {
+  it("answers a refusal the database names by its code, as REFUSALS words it", () => {
+    const refusal = refusedByDatabase({ reason: "Files block it", code: "filesBlockEncryption" });
+    expect([refusal.status, refusal.code, refusal.message]).toEqual([
+      409,
+      "filesBlockEncryption",
+      "Remove attached files before changing encryption",
+    ]);
+  });
+
+  it("answers one it names no code this server knows a bare 409, in its own words", () => {
+    const refusal = refusedByDatabase({ reason: "Something else", code: "unknown" });
+    expect([refusal.status, refusal.code, refusal.message]).toEqual([
+      409,
+      undefined,
+      "Something else",
+    ]);
   });
 });
 
@@ -67,6 +93,32 @@ describe("handle", () => {
       "error.type": "Error",
     });
     expect(defined(log.mock.calls[0])[0]).not.toContain("secret-name");
+  });
+});
+
+describe("handle's log of a request carrying its secrets", () => {
+  it.each([
+    ["an unexpected error", new Error("failed")],
+    ["a server's refusal", new HttpError(503, "Busy", "busy")],
+  ])("never writes the key's proof nor the owner token, on %s", async (_, failure) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await handle(async () => {
+      throw failure;
+    })(deps)(
+      new Request("http://x/api/clip", {
+        headers: {
+          [CLIP_NAME_HEADER]: "my-clip",
+          [CLIP_KEY_PROOF_HEADER]: SAVE_CASE.keyProof,
+          [OWNER_TOKEN_HEADER]: "owner-token-secret",
+        },
+      }),
+      ctx,
+    );
+    const written = [...warn.mock.calls, ...error.mock.calls].map((call) => String(call[0]));
+    expect(written).toHaveLength(1);
+    expect(written[0]).not.toContain(SAVE_CASE.keyProof);
+    expect(written[0]).not.toContain("owner-token-secret");
   });
 });
 

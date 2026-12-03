@@ -1,14 +1,23 @@
-import { keyLockOf, openText } from "#/entities/clip";
-import type { ClipGetResponse, ClipPayload } from "#/shared/api";
+import { clipKeyLockOf, loadSeen, openText, type SealKey } from "#/entities/clip";
+import type { ClipGetResponse, ClipLocked, ClipPayload } from "#/shared/api";
 import type { Message } from "#/shared/i18n";
 import { mergeText } from "#/shared/lib";
 import type { ClipSession } from "./clip-session";
+import type { LockedOn } from "./clip-state.types";
 import { sealedPhase } from "./sealed-phase";
 import type { DraftDoc, Incoming } from "../text/clip-text.types";
 import { rescuedWords } from "../text/rescued";
 import { ENCRYPTION_CHANGED } from "../text/save-errors";
 
 const NEWER_FIRST: Message = (m) => m.clip.unsaved.newerFirst;
+
+/** The clip a locked form (`ClipLocked`) is of, and the key and slots that open it. */
+export const lockedOnOf = (c: ClipLocked): LockedOn => ({
+  keyId: c.keyId,
+  slots: c.keySlots,
+  createdAt: c.createdAt,
+  version: c.version,
+});
 
 /** Shows a clip the server sent: sealed, its text decrypted, or locked for the passphrase. */
 export class ClipDisplay {
@@ -18,22 +27,25 @@ export class ClipDisplay {
   constructor(private readonly session: ClipSession) {}
 
   /**
-   * Shows a clip loaded from the server, asked for at `requestedAt` (epoch ms), unlocked with the
-   * key this device keeps, this tab holds or the page's link makes for it (`keyAtHandFor`).
+   * Shows a clip loaded from the server, asked for at `requestedAt` (epoch ms): sealed for its
+   * reveal, or its text unlocked with the key this device keeps, this tab holds or the page's link
+   * makes for it (`keyAtHandFor`), else locked on it.
    */
   async open(c: ClipGetResponse["clip"], requestedAt: number) {
     const { state } = this.session;
     await this.session.keys.ready();
-    await this.session.keys.link.take(c);
+    if ("locked" in c) {
+      // Its slots tell which kept keys open nothing of it.
+      const seen = { encrypted: true, keySlots: c.keySlots };
+      this.session.keys.forgetKeysOpeningNothing(loadSeen(seen, requestedAt));
+      return this.showLocked(lockedOnOf(c));
+    }
     if ("sealed" in c) {
       this.session.actions.settleBurnChoice(c);
-      state.setPhase(sealedPhase(c, this.session.keys.keyAtHandFor(keyLockOf(c)) !== null));
+      state.setPhase(sealedPhase(c));
       return;
     }
-    this.session.keys.forgetKeysOpeningNothing({
-      found: { salt: c.encrypted ? c.salt : null },
-      requestedAt,
-    });
+    this.session.keys.forgetKeysOpeningNothing(loadSeen(c, requestedAt));
     await this.apply(c);
   }
 
@@ -44,70 +56,93 @@ export class ClipDisplay {
    */
   async apply(c: ClipPayload) {
     const { state, inTab } = this.session;
-    await this.session.keys.link.take(c);
     state.takeWholeClip(c);
     for (const news of inTab.takeNewsFor(c.createdAt)) state.notify(news, "info");
     if (!c.encrypted) {
-      // Words typed while locked out of an encrypted clip never join it as plain text.
+      // Text typed while locked out of an encrypted clip never joins it as plaintext.
       this.lockedOut = null;
       if (state.key) state.notify((m) => m.clip.notice.encryptionOff, "info");
-      // Before the key goes: words typed under it never sit in a plain clip's editor.
+      // Before the key goes: text typed under it never sits in an unencrypted clip's editor.
       await this.showText(c, null, { replace: true });
       state.setKey(null);
       state.setPhase({ kind: "ready" });
       return;
     }
-    const lock = keyLockOf(c);
-    if (!state.key && lock) this.session.keys.restore(lock);
+    const lock = clipKeyLockOf(c);
+    if (!state.key && lock) await this.session.keys.restore(lock);
     const { key } = state;
-    const triedClipKey = key !== null && state.salt === c.salt;
-    if (triedClipKey && (await this.openUnderKey(c))) {
-      this.lockedOut = null;
-      return;
-    }
-    // Words typed under the lost key leave the editor, offered to copy: kept on, they would be
-    // sent in plain, or stored, if the clip turned plain later.
-    if (key) this.session.words.rescueUnsaved(ENCRYPTION_CHANGED);
-    if (state.doc.unsaved) this.lockedOut = state.doc.toDraft(state.clip?.createdAt ?? null);
-    state.doc.clear();
-    state.setKey(null);
-    // Re-keyed elsewhere: the new key, at hand (`keyAtHandFor`), opens it as an unlock does,
-    // merging the words typed under the old one.
+    // The slot the key held opened through, which may open the clip's new key too.
+    const formerOpener = state.heldKey?.opener;
+    const triedClipKey = key !== null && state.keyId === c.keyId;
+    // Opened under the key it was locked out of, as an unlock: text typed before merges in.
+    if (triedClipKey && (await this.openUnderKey(c))) return this.mergeLockedOut();
+    this.lockOut();
+    // Re-keyed elsewhere: the new key, at hand (`keyAtHandFor`) or opened through the slot the
+    // old one was, opens it as an unlock does, merging the text typed under the old one.
     const heldOlderKey = key !== null && !triedClipKey;
     if (heldOlderKey && lock) {
-      this.session.keys.restore(lock);
+      await this.session.keys.restore(lock, formerOpener ? [formerOpener] : []);
       if (state.key && (await this.openUnderKey(c))) return this.mergeLockedOut();
       state.setKey(null);
     }
-    const { phase } = state;
-    const interrupted = state.textShown || (phase.kind === "locked" && phase.interrupted);
-    state.setPhase({ kind: "locked", interrupted });
+    const { createdAt, version } = c;
+    this.showLockedOn({ keyId: c.keyId ?? "", slots: [], ...lock, createdAt, version });
   }
 
   /**
-   * Shows the clip waiting on a link's key again, under the key the link now makes: the sealed
-   * clip shown, offered for a reveal if it opens its key check; the locked one, opened if it
-   * opens it. Any other phase stays as it is.
+   * Shows an encrypted clip locked on `on`, as its locked form (`ClipLocked`) says: the text leaves
+   * the editor (`lockOut`), then the key at hand for it (`KeyMemory.restore`, with the slot the
+   * session's key was opened through) is taken and the clip loaded again proving it, which shows
+   * it opened, or sealed for its reveal; with none, or should that load fail, it waits locked for
+   * its passphrase or its full link.
+   */
+  async showLocked(on: LockedOn) {
+    const { state, keys, loader } = this.session;
+    const formerOpener = state.heldKey?.opener;
+    this.lockOut();
+    if (!(await keys.restore(on, formerOpener ? [formerOpener] : []))) return this.showLockedOn(on);
+    // Locked meanwhile, unless the page still loads: the load then asks for the whole clip.
+    if (state.phase.kind !== "loading") this.showLockedOn(on);
+    if ((await loader.reloadHoldingQueue()) !== null) this.showLockedOn(on);
+  }
+
+  /**
+   * Takes the clip's text out of the editor as the session loses its key: text typed under it is
+   * rescued, offered to copy (left in the editor, it would be sent or stored as plaintext if the
+   * clip turned unencrypted later), and kept to merge once the clip opens again (`mergeLockedOut`).
+   */
+  private lockOut() {
+    const { state } = this.session;
+    if (state.key) this.session.words.rescueUnsaved(ENCRYPTION_CHANGED);
+    if (state.doc.unsaved) this.lockedOut = state.doc.toDraft(state.clip?.createdAt ?? null);
+    state.doc.clear();
+    state.setKey(null);
+  }
+
+  /** Shows the clip locked on `on`, asking for its passphrase or its full link. */
+  private showLockedOn(on: LockedOn) {
+    const { state } = this.session;
+    const { phase } = state;
+    const interrupted = state.textShown || (phase.kind === "locked" && phase.interrupted);
+    state.setPhase({ kind: "locked", interrupted, on });
+  }
+
+  /**
+   * Shows the clip locked on, waiting on a link's key, again under the key the link now opens:
+   * opened if it does (`showLocked`). Any other phase stays as it is.
    */
   async showAgainForLink() {
-    const { state, keys } = this.session;
-    const { phase } = state;
-    if (phase.kind === "sealed") {
-      await keys.link.take(phase.clip);
-      state.setPhase(sealedPhase(phase.clip, keys.keyAtHandFor(keyLockOf(phase.clip)) !== null));
-      return;
-    }
-    const stored = state.storedClip();
-    if (phase.kind === "locked" && stored) await this.apply(stored);
+    const { phase } = this.session.state;
+    if (phase.kind === "locked") await this.showLocked(phase.on);
   }
 
   /** Shows `c`'s text under the session's key; resolves whether it opened it. */
   private async openUnderKey(c: ClipPayload): Promise<boolean> {
     const { state } = this.session;
-    const { key } = state;
-    if (!key) return false;
+    const held = state.heldKey;
+    if (!held) return false;
     try {
-      await this.showText(c, key, { replace: true });
+      await this.showText(c, held, { replace: true });
     } catch {
       return false;
     }
@@ -116,10 +151,10 @@ export class ClipDisplay {
   }
 
   /**
-   * Unlocked under the clip's key: merges the words this device had unsaved when it was locked
-   * out on the same clip, by their CRDT or else as text, and withdraws the offer to copy them,
-   * made or waiting on a save (`WordRescue.rescueOnceSaved`), offering only what didn't merge.
-   * Words whose offer was dismissed are not wanted, and stay out.
+   * Unlocked under the clip's key: merges the text this device had unsaved when it was locked
+   * out on the same clip, by its CRDT or else as text, and withdraws the rescued text offered to
+   * copy, shown or waiting on a save (`WordRescue.rescueOnceSaved`), offering only what didn't
+   * merge. Rescued text the person dismissed is not wanted, and stays out.
    */
   mergeLockedOut() {
     const held = this.lockedOut;
@@ -137,18 +172,18 @@ export class ClipDisplay {
   }
 
   /**
-   * Shows the server's text under `key` (null for a plain clip), merged with the text here: by
-   * its CRDT when both grew from the same seed, else as text (`takeMerged`). With `replace`, it
-   * takes the place of the text here. Words that didn't merge are offered to copy, saying
-   * `unmerged` when given. Throws, changing nothing, if it can't decrypt.
+   * Shows the server's text under `under` (null for an unencrypted clip), merged with the text
+   * here: by its CRDT when both grew from the same seed, else as text (`takeMerged`). With
+   * `replace`, it takes the place of the text here. Text that didn't merge is offered to copy,
+   * saying `unmerged` when given. Throws, changing nothing, if it can't decrypt.
    */
   async showText(
     c: ClipPayload,
-    key: CryptoKey | null,
+    under: SealKey | null,
     { replace, unmerged }: { replace: boolean; unmerged?: Message },
   ) {
     const { doc } = this.session.state;
-    const opened = await openText(c, key);
+    const opened = await openText(c, under);
     const incoming = doc.read({ ...opened, version: c.version, createdAt: c.createdAt });
     if (replace) doc.clear();
     else if (!doc.fits(incoming)) return this.takeMerged(incoming, unmerged);
@@ -157,9 +192,9 @@ export class ClipDisplay {
 
   /**
    * Takes the server's text grown from another seed, with this device's unsaved changes made
-   * again on it, as edits of its own. Its words where the server's text changed the same part are
-   * offered to copy, and its other changes there are said to be lost; all of them, when the merge
-   * gives up.
+   * again on it, as edits of its own. Its text where the server's text changed the same part is
+   * offered to copy, and its other changes there are said to be lost. When they can't merge, all
+   * of its unsaved text is offered to copy.
    */
   private takeMerged(incoming: Incoming, unmerged: Message | undefined) {
     const { state, words } = this.session;

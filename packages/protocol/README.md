@@ -1,6 +1,6 @@
 # @copypaste/protocol
 
-What the server and its clients agree on: the HTTP API's requests and answers, the live-sync
+What the server and its clients agree on: the HTTP API's requests and responses, the live-sync
 token's claims and the channels it admits, and the messages of CopyPaste's realtime server.
 
 > Internal to the CopyPaste monorepo: `private`, not published on its own:
@@ -19,20 +19,20 @@ import { signRealtimeToken } from "@copypaste/protocol/server"; // Node only
 
 | Import                                 | Runs     | Contents                                                                               |
 | -------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `@copypaste/protocol/api`              | Anywhere | The API's requests, answers and headers, as Valibot schemas                            |
+| `@copypaste/protocol/api`              | Anywhere | The API's requests, responses and headers, as Valibot schemas                          |
 | `@copypaste/protocol/claims`           | Anywhere | The live-sync token's claims, and which channels a token may use                       |
 | `@copypaste/protocol/wire`             | Anywhere | The realtime server's wire messages, port and paths                                    |
 | `@copypaste/protocol/realtime-drivers` | Anywhere | The realtime servers live sync can use, the default, and the schema of a driver's name |
 | `@copypaste/protocol/server`           | Node     | Signing the live-sync token                                                            |
 | `@copypaste/protocol/secret`           | Node     | `sameSecret`: a constant-time comparison                                               |
 | `@copypaste/protocol/settings`         | Anywhere | Rules for the live-sync settings both servers read (`SigningJwk`, `ServerSecret`, …)   |
-| `@copypaste/protocol/cases`            | Tests    | What the server answers each request in each state, as shared case tables              |
-| `@copypaste/protocol/topic-cases`      | Tests    | Channel-admission cases both realtime servers run                                      |
+| `@copypaste/protocol/cases`            | Tests    | How the server responds to each request in each state, as shared case tables           |
+| `@copypaste/protocol/topic-cases`      | Tests    | Channel-admission cases both realtime servers run, and each subject's channels         |
 
 ## Notes
 
 - Validate everything from the network with these schemas: the server parses requests with them
-  and clients check answers.
+  and clients check responses.
 - Names no environment variable: a host's config does (`@copypaste/config`).
 
 ## See also

@@ -18,17 +18,25 @@ import {
 } from "../test/clip-editor-tabs";
 import { siteTells } from "../test/fake-api";
 import { handOverKey } from "../test/fake-crypto";
+import { PASSPHRASE_SALT } from "../test/fake-keys";
+import { serverAnnounce } from "../test/fake-realtime";
 import { savedElsewhere, serverContent } from "../test/fake-server-text";
 import {
   ATTACHED_FILE,
   CLIP_PASSPHRASE,
   clipFixture,
   encryptedClip,
+  newPassphraseFor,
   world,
   storedClip,
 } from "../test/fake-world";
 import { holdAt, holdMarked } from "../test/held-requests";
-import { flushPending, pastLongestSaveRetry, pastResend } from "../test/waits";
+import {
+  flushPending,
+  pastLongestSaveRetry,
+  pastResend,
+  untilListeningAndCaughtUp,
+} from "../test/waits";
 
 setupClipEditorTests();
 
@@ -45,7 +53,7 @@ describe("ClipEditor actions", () => {
 
   it("shows an encrypted upload's progress against the file's own size", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     a.paste(new File(["hi"], "a.txt", { type: "text/plain" }));
@@ -239,17 +247,30 @@ describe("ClipEditor actions", () => {
   });
 
   describe("revealing an encrypted burn-after-read clip", () => {
-    /** The clip sealed to this tab, encrypted under `salt`; its page and the passphrase field. */
-    async function openSealedEncrypted(salt = "saltsaltsaltsalt") {
-      world.clip = { ...encryptedClip(salt), burnAfterRead: true, isOwner: false };
+    /** The clip sealed to this tab, encrypted under `keyId`; its page and the passphrase field. */
+    async function openSealedEncrypted(keyId = "keyidkeyidkeyid0") {
+      world.clip = { ...encryptedClip(keyId), burnAfterRead: true, isOwner: false };
       const view = render(<ClipEditor slug="my-clip" />);
       const page = within(view.container);
       const field = await page.findByLabelText("Passphrase");
+      // Told nothing of burning without the key: it hears the clip's events as any locked page.
+      await untilListeningAndCaughtUp();
       const shown = () => editorText(editorField(view.container));
       return { page, field, shown, user: setupUser() };
     }
 
-    it("tries a wrong passphrase on its key check, revealing nothing", async () => {
+    it("hears it revealed elsewhere while locked, told only that it was deleted", async () => {
+      const { page } = await openSealedEncrypted();
+      const revealed = storedClip();
+      world.clip = null;
+      serverAnnounce({ event: "deleted", payload: { opened: true } }, revealed);
+      await flushPending();
+
+      await page.findByText(MESSAGES.en.clip.ended.deleted);
+      expect(page.queryByText(MESSAGES.en.clip.ended.opened)).toBeNull();
+    });
+
+    it("tries a wrong passphrase on its slot, revealing nothing", async () => {
       const { page, field, user } = await openSealedEncrypted();
       const opensBefore = world.opens;
       await user.type(field, "not it{Enter}");
@@ -271,9 +292,13 @@ describe("ClipEditor actions", () => {
       expect(page.queryByText(MESSAGES.en.clip.encryption.wrong)).toBeNull();
     });
 
-    it("reveals it under the right one, showing its text without asking again", async () => {
+    it("unlocks it under the right one, then reveals it, showing its text without asking again", async () => {
       const { page, field, shown, user } = await openSealedEncrypted();
       await user.type(field, `${CLIP_PASSPHRASE}{Enter}`);
+      // Its locked form doesn't say it burns: proving the key, the page learns it, and asks.
+      const reveal = await page.findByRole("button", { name: MESSAGES.en.clip.sealed.reveal });
+      expect(world.clip).not.toBeNull();
+      await user.click(reveal);
 
       await eventually(() => expect(shown()).toBe("hello"));
       expect(world.clip).toBeNull();
@@ -281,17 +306,26 @@ describe("ClipEditor actions", () => {
     });
 
     it("burns nothing under a key changed since, and asks again for the new one", async () => {
-      const { page, field, shown, user } = await openSealedEncrypted("saltsaltsaltsalt");
-      // Its creator changed its passphrase (to the same one, under a new salt).
-      world.clip = { ...encryptedClip("salt2salt2salt22"), burnAfterRead: true, isOwner: false };
+      const { page, field, shown, user } = await openSealedEncrypted("keyidkeyidkeyid0");
+      // Its creator changed its passphrase (to the same one: a new slot, under a new key id).
+      world.clip = {
+        ...encryptedClip("keyid2keyid2key2"),
+        ...newPassphraseFor("keyid2keyid2key2", CLIP_PASSPHRASE),
+        burnAfterRead: true,
+        isOwner: false,
+      };
       const loadsBefore = world.gets;
       await user.type(field, `${CLIP_PASSPHRASE}{Enter}`);
 
-      await page.findByText(MESSAGES.en.clip.sealed.keyChanged);
-      expect(world.clip?.salt).toBe("salt2salt2salt22");
-      await eventually(() => expect(world.gets).toBe(loadsBefore + 1));
+      await page.findByText(MESSAGES.en.api.refusals.encryption);
+      await untilListeningAndCaughtUp();
+      expect(world.clip?.keyId).toBe("keyid2keyid2key2");
+      // The unlock's load, which finds the new key, the catch-up of the channel joined meanwhile
+      // with the key typed, and that of the new key's events heard again.
+      expect(world.gets).toBe(loadsBefore + 3);
 
       await user.type(await page.findByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
+      await user.click(await page.findByRole("button", { name: MESSAGES.en.clip.sealed.reveal }));
       await eventually(() => expect(shown()).toBe("hello"));
       expect(world.clip).toBeNull();
     });
@@ -308,6 +342,41 @@ describe("ClipEditor actions", () => {
     broadcast({ event: "changed", payload: {} });
     await flushPending();
     expect(world.uploadBodies).toHaveLength(1);
+  });
+
+  it("loads the clip on news of a change, and nothing on news of its entries, which no load shows", async () => {
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    await flushPending();
+    const loads = world.gets;
+    broadcast({ event: "entries-changed", payload: {} });
+    await flushPending();
+    expect(world.gets).toBe(loads);
+    broadcast({ event: "changed", payload: {} });
+    await eventually(() => expect(world.gets).toBe(loads + 1));
+  });
+
+  it("offers to attach from the editor's toolbar, its section showing only with files", async () => {
+    world.clip = clipFixture({ files: [] });
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    const page = within(document.body);
+    expect(page.queryByRole("heading", { name: /^Files/ })).toBeNull();
+    page.getByText(/^Drop or paste files to attach/);
+    page.getByRole("button", { name: "Attach files" });
+  });
+
+  it("gives focus to Attach once the last file removed takes the files' section away", async () => {
+    world.clip = clipFixture({ files: [ATTACHED_FILE] });
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    await a.removeFile();
+    await eventually(() => expect(world.clip?.files).toEqual([]));
+    await eventually(() =>
+      expect(document.activeElement).toBe(
+        within(document.body).getByRole("button", { name: "Attach files" }),
+      ),
+    );
   });
 
   it("keeps the clip open when the file removed was already gone", async () => {
@@ -341,7 +410,7 @@ describe("ClipEditor actions", () => {
     world.announcementsLost = true;
     world.loseNextAnswer = true;
     await a.removeFile();
-    // Another device's words land before the copy sent again.
+    // Another device's text commits before the removal is retried.
     world.clip = savedElsewhere("hello, theirs");
     const gets = world.gets;
     await pastResend(0);
@@ -432,7 +501,7 @@ describe("ClipEditor actions", () => {
   });
 
   it("says why unlocking failed, without blaming the passphrase, when no key can be derived", async () => {
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     world.deriveFails = true;
     const { container } = render(<ClipEditor slug="my-clip" />);
     const user = setupUser();
@@ -447,7 +516,7 @@ describe("ClipEditor actions", () => {
   });
 
   it("puts the caret in the passphrase field of a clip opened locked, read with why it's asked", async () => {
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const { container } = render(<ClipEditor slug="my-clip" />);
     const input = await eventually(() => within(container).getByLabelText("Passphrase"));
 
@@ -465,7 +534,7 @@ describe("ClipEditor actions", () => {
     // Another device, not a tab here: tabs in one document would share its focus.
     world.clip = clipFixture({
       encrypted: true,
-      salt: "saltsaltsaltsalt",
+      keyId: "keyidkeyidkeyid0",
       content: "enc:hello",
       version: 2,
     });
@@ -476,14 +545,9 @@ describe("ClipEditor actions", () => {
     expect(document.activeElement?.tagName).toBe("H1");
   });
 
-  it("copies an ended clip into a new one under its own key's iteration count", async () => {
+  it("copies an ended clip into a new one under a key of its own, opened by the same passphrase", async () => {
     handOverKey();
-    world.clip = clipFixture({
-      encrypted: true,
-      salt: "saltsaltsaltsalt",
-      kdfIterations: 600_000,
-      content: "enc:hello",
-    });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     world.clip = null; // expired
@@ -496,8 +560,16 @@ describe("ClipEditor actions", () => {
       ),
     );
     await eventually(() => expect(storedClip().content).toMatch(/^enc#\d+:hello, unsaved$/));
-    expect(storedClip().kdfIterations).toBe(600_000);
-    expect(world.bodies.at(-1)?.kdfIterations).toBe(600_000);
+    expect(storedClip().keyId).not.toBe("keyidkeyidkeyid0");
+    // The slot of the passphrase it was opened with, sealed again for the copy's key.
+    expect(storedClip().keySlots).toEqual([
+      expect.objectContaining({
+        kind: "passphrase",
+        salt: PASSPHRASE_SALT,
+        kdfIterations: 600_000,
+      }),
+    ]);
+    expect(world.derivedWith).toEqual([]);
   });
 
   it("sends a copy into a new clip again unchanged while its answer is lost, making one", async () => {
@@ -547,7 +619,7 @@ describe("ClipEditor refetching", () => {
 
     a.toggleBurn(); // saved as version 2 while that load waits
     await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-    world.getGate = new Promise(() => {}); // the next load never answers
+    world.getGate = new Promise(() => {}); // the next load never gets a response
     await answerOld();
     await flushPending();
 

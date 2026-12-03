@@ -2,7 +2,7 @@ import { cva } from "@lynstack/class-recipe";
 
 /** A card's classes: a raised surface with a border that can show focus or a drop target. */
 export const cardVariants = cva({
-  base: "rounded-xl border bg-card",
+  base: "rounded-2xl border bg-card",
   variants: {
     // Only a border that changes fades, so a theme change repaints the page in one step.
     border: {

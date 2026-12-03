@@ -1,7 +1,7 @@
 # @copypaste/client
 
-How a client talks to a CopyPaste server: the HTTP API client, the outbox that resends writes
-until they are answered, encryption of clip content, and what a live-sync transport implements.
+How a client talks to a CopyPaste server: the HTTP API client, the outbox that retries writes until
+the server responds to them for good, encryption of clip content, and what a live-sync transport implements.
 Used by the web pages and the CLI. Runs in a browser and in Node.
 
 > Internal to the CopyPaste monorepo: `private`, not published to npm on its own.
@@ -30,15 +30,15 @@ in [`@copypaste/realtime`](../realtime).
 
 ## Exports
 
-| Import                                 | Contents                                                                                                                                                             |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@copypaste/client/api`                | `createClipApi`, `ApiError`, upload helpers                                                                                                                          |
-| `@copypaste/client/outbox`             | `sendUntilAnswered` and `Outbox`: resend a write until answered                                                                                                      |
-| `@copypaste/client/sealing`            | `createSealing`: encrypt and decrypt a clip's text, doc and files; `KeyLock` and `keyLockOf`: how a clip's key is made again, from a passphrase or its link's secret |
-| `@copypaste/client/http`               | Retry helpers: backoff, transient statuses, `Retry-After`                                                                                                            |
-| `@copypaste/client/realtime`           | The `RealtimeTransport` interface, reconnect waits, the shown-tab check                                                                                              |
-| `@copypaste/client/live-sync-settings` | Works out live-sync settings from a host's public values                                                                                                             |
-| `@copypaste/client/client-config`      | `ClientConfig`: what a host gives its pages, its base path and live sync                                                                                             |
+| Import                                 | Contents                                                                                                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/client/api`                | `createClipApi`, `ApiError`, upload helpers                                                                                                                                      |
+| `@copypaste/client/outbox`             | `sendUntilAnswered` and `Outbox`: retry a write until the server responds for good                                                                                               |
+| `@copypaste/client/sealing`            | `createSealing`: encrypt and decrypt a clip's text, doc and files; `createClipKeys`: a clip key, its slots and its files' keys; `keyedClipRequester`, `clipKeyLockOf`, `HeldKey` |
+| `@copypaste/client/http`               | Retry helpers: backoff, transient statuses, `Retry-After`                                                                                                                        |
+| `@copypaste/client/realtime`           | The `RealtimeTransport` interface, reconnect waits, the shown-tab check                                                                                                          |
+| `@copypaste/client/live-sync-settings` | Works out live-sync settings from a host's public values                                                                                                                         |
+| `@copypaste/client/client-config`      | `ClientConfig`: what a host gives its pages, its base path and live sync                                                                                                         |
 
 ## Notes
 

@@ -16,6 +16,7 @@ export const SiteLimits = v.pipe(
     keptWhileUsedDays: count,
     fileLifetimeDays: count,
     maxLiveDevices: count,
+    maxLinksPerKind: count,
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;
@@ -27,7 +28,7 @@ export const SiteLimits = v.pipe(
 export const SITE_SETTINGS_PATH = API_PATHS.settings;
 
 /**
- * How long an HTTP cache may keep the answer. A page's tab keeps the limits it was told until a
+ * How long an HTTP cache may keep the response. A page's tab keeps the limits it was told until a
  * refusal over one (`LIMIT_REFUSALS`) has it ask again, past any cache, or it reloads.
  */
 export const SITE_SETTINGS_MAX_AGE_SECONDS = 60;

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import "../test/mock-clip-modules";
 import { act, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -22,12 +23,11 @@ import {
   inAnotherTab,
   fakeOpen,
   isFakeSealed,
-  HANDED_PASSPHRASE,
   linkClip,
   newTab,
 } from "../test/fake-crypto";
 import { savedElsewhere, serverContent } from "../test/fake-server-text";
-import { clipFixture, LINK_SECRET, world } from "../test/fake-world";
+import { CLIP_PASSPHRASE, clipFixture, LINK_SECRET, storedClip, world } from "../test/fake-world";
 import { holdAt, holdMarked } from "../test/held-requests";
 import { hidePage, showPage } from "../test/page-visibility";
 import {
@@ -54,7 +54,7 @@ setupDraftTests();
 /**
  * Hides the page and has the phone discard it: what the tab kept is all the next load finds,
  * on the clip as it is then, `clip`. The tab's own session is closed and settled first, so
- * nothing of it is left to save the words.
+ * nothing of it is left to save the text.
  */
 async function discardAndReload(a: Tab, clip: ClipPayload | null) {
   hidePage();
@@ -79,7 +79,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
      */
     async function typeEncryptedOffline(words: string) {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       world.failSave = 503;
@@ -95,11 +99,8 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       hidePage();
       expect(stored()).toBeNull();
       const [kept] = sealedDrafts();
-      expect(kept?.lock).toEqual({
-        kind: "passphrase",
-        salt: "saltsaltsaltsalt",
-        kdfIterations: 600_000,
-      });
+      // A copy of the slots of the key, which open the draft though the clip's key changes.
+      expect(kept?.lock).toEqual({ keyId: "keyidkeyidkeyid0", slots: storedClip().keySlots });
       expect(isFakeSealed(kept?.sealed ?? "")).toBe(true);
       expect(inStorage("secret")).toBe(false);
     });
@@ -121,7 +122,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       const a = await typeEncryptedOffline("hello, secret words");
       await discardAndReload(
         a,
-        clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" }),
+        clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" }),
       );
       const b = inAnotherTab(openTab);
       await eventually(() => expect(serverContent()).toBe("enc:hello, secret words"));
@@ -133,7 +134,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       const a = await typeEncryptedOffline("hello, secret words");
       await discardAndReload(
         a,
-        clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" }),
+        clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" }),
       );
       world.clip = savedElsewhere("hello there");
       // The clip's state opens slowly; the kept draft, which lacks "there", at once.
@@ -150,7 +151,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       const a = await typeEncryptedOffline("hello, secret words");
       await discardAndReload(
         a,
-        clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" }),
+        clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" }),
       );
       const open = holdMarked("decryptHold", "secret");
       const b = inAnotherTab(openTab);
@@ -173,28 +174,35 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
     it("sealed under a key the clip no longer uses, open with that key's passphrase", async () => {
       const a = await typeEncryptedOffline("hello, secret words");
       // The passphrase changed elsewhere meanwhile.
-      const rekeyed = clipFixture({ encrypted: true, salt: "newsaltnewsaltns", content: "enc:hi" });
+      const rekeyed = clipFixture({
+        encrypted: true,
+        keyId: "newkeyidnewkeyid",
+        content: "enc:hi",
+      });
       await discardAndReload(a, rekeyed);
       world.handedOver = null;
       const b = inAnotherTab(openTab);
       await eventually(() => expect(b.lockedDraftShown()).toBe(true));
-      // A region isn't announced as it shows: the page's status says it.
-      const said = () => [...document.querySelectorAll("[role=status]")].map((s) => s.textContent);
-      expect(said().join()).toMatch(/encrypted with an earlier passphrase/);
-      await b.unlockDraft(HANDED_PASSPHRASE);
+      // A region isn't announced as it shows: the page's status says it, through the announcer.
+      expect(announcedLines("polite")).toContain(MESSAGES.en.clip.lockedDraft.body);
+      await b.unlockDraft(CLIP_PASSPHRASE);
       expect(await b.copyRescued()).toBe("hello, secret words");
       expect(b.lockedDraftShown()).toBe(false);
     });
 
     it("sealed under a key the clip no longer uses, stay sealed under a wrong passphrase", async () => {
       const a = await typeEncryptedOffline("hello, secret words");
-      const rekeyed = clipFixture({ encrypted: true, salt: "newsaltnewsaltns", content: "enc:hi" });
+      const rekeyed = clipFixture({
+        encrypted: true,
+        keyId: "newkeyidnewkeyid",
+        content: "enc:hi",
+      });
       await discardAndReload(a, rekeyed);
       world.handedOver = null;
       const b = inAnotherTab(openTab);
       await eventually(() => expect(b.lockedDraftShown()).toBe(true));
       const saves = world.saveAttempts;
-      await b.unlockDraft("not the old passphrase");
+      await b.unlockDraft("not the passphrase");
       await pastSaveDebounce();
 
       expect(b.lockedDraftShown()).toBe(true);
@@ -220,7 +228,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("typed while it was encrypted, when encryption is turned off elsewhere", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       world.failSave = 503;
@@ -238,7 +250,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("typed under a key the clip lost, when encryption is then turned off elsewhere", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       world.failSave = 503;
@@ -248,7 +264,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       // Another device sets a new passphrase: this tab can't read the clip any more.
       world.clip = clipFixture({
         encrypted: true,
-        salt: "othersaltothersa",
+        keyId: "otherkeyidotherk",
         content: "enc:x",
         version: 9,
       });
@@ -267,7 +283,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("typed under the key, not even for a moment when encryption is turned off while hidden", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       world.failSave = 503;
@@ -287,7 +307,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("handed to the next editor, hidden before its clip loads", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const old = openTab();
       await eventually(() => expect(old.text()).toBe("hello"));
       world.failSave = 503;
@@ -297,7 +321,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       world.failSave = null;
       world.clip = clipFixture({
         encrypted: true,
-        salt: "othersaltothersa",
+        keyId: "otherkeyidotherk",
         content: "enc:x",
         version: 9,
       });
@@ -315,7 +339,11 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("handed to a next editor locked out, kept sealed under the key they were typed under", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const old = openTab();
       await eventually(() => expect(old.text()).toBe("hello"));
       world.failSave = 503;
@@ -323,7 +351,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       old.type("secret words");
       await untilSaveAttempted(attempts);
       world.failSave = null;
-      const rekeyed = clipFixture({ encrypted: true, salt: "othersaltothersa", content: "enc:x" });
+      const rekeyed = clipFixture({ encrypted: true, keyId: "otherkeyidotherk", content: "enc:x" });
       world.clip = { ...rekeyed, version: 9 };
       broadcast({ event: "changed", payload: {} });
       await eventually(() => expect(old.hasRescueBanner()).toBe(true));
@@ -335,24 +363,24 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       hidePage();
       expect(stored()).toBeNull();
       expect(inStorage("secret")).toBe(false);
-      expect(sealedDrafts().map((d) => d.lock?.salt)).toEqual(["saltsaltsaltsalt"]);
+      expect(sealedDrafts().map((d) => d.lock?.keyId)).toEqual(["keyidkeyidkeyid0"]);
 
       // A discarded tab's next load opens them with the passphrase they were typed under.
       showPage();
       await discardAndReload(next, rekeyed);
       world.handedOver = null;
       const reloaded = inAnotherTab(openTab);
-      await reloaded.unlockDraft(HANDED_PASSPHRASE);
+      await reloaded.unlockDraft(CLIP_PASSPHRASE);
       expect(await reloaded.copyRescued()).toBe("secret words");
     });
 
     it("typed after the tab last sealed them, kept sealed once the passphrase changes elsewhere", async () => {
       const a = await typeEncryptedOffline("hello first");
       a.type("hello first second");
-      await flushPending(); // before the seal of the words typed
+      await flushPending(); // before the typed text is sealed
       world.clip = clipFixture({
         encrypted: true,
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         content: "enc:x",
         version: 9,
       });
@@ -361,7 +389,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       await flushPending();
       hidePage();
       expect(inStorage("second")).toBe(false);
-      const kept = sealedDrafts().filter((d) => d.lock?.salt === "saltsaltsaltsalt");
+      const kept = sealedDrafts().filter((d) => d.lock?.keyId === "keyidkeyidkeyid0");
       expect(kept.map((d) => opened(d))).toEqual(["hello first second"]);
     });
 
@@ -372,14 +400,14 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       a.type("hello first slow");
       world.clip = clipFixture({
         encrypted: true,
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         content: "enc:x",
         version: 9,
       });
       broadcast({ event: "changed", payload: {} });
       await a.findText(/enter the passphrase/i);
       const keptUnderOldKey = () =>
-        sealedDrafts().filter((d) => d.lock?.salt === "saltsaltsaltsalt");
+        sealedDrafts().filter((d) => d.lock?.keyId === "keyidkeyidkeyid0");
       expect(keptUnderOldKey()).toEqual([]);
       // Written once the copy is sealed, though nothing else changed since.
       await advance(world.slowEncryptMs);
@@ -391,7 +419,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       const a = await typeEncryptedOffline("hello, secret words");
       world.clip = clipFixture({
         encrypted: true,
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         content: "enc:x",
         version: 9,
       });
@@ -411,7 +439,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       const a = await typeEncryptedOffline("hello, secret words");
       world.clip = clipFixture({
         encrypted: true,
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         content: "enc:hello",
         version: 9,
       });
@@ -419,22 +447,18 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       await a.findText(/enter the passphrase/i);
       await flushPending();
       hidePage();
-      expect(sealedDrafts().map((d) => d.lock?.salt)).toContain("saltsaltsaltsalt");
-      await a.unlock("new passphrase");
+      expect(sealedDrafts().map((d) => d.lock?.keyId)).toContain("keyidkeyidkeyid0");
+      await a.unlock(CLIP_PASSPHRASE);
       await eventually(() => expect(a.text()).toBe("hello, secret words"));
       await pastDraftSeal();
-      expect(sealedDrafts().map((d) => d.lock?.salt)).not.toContain("saltsaltsaltsalt");
+      expect(sealedDrafts().map((d) => d.lock?.keyId)).not.toContain("keyidkeyidkeyid0");
     });
 
     it("handed over with their own sealed copy, kept beside the tab's sealed draft", async () => {
       const a = await typeEncryptedOffline("hello, secret words");
       await pastDraftSeal();
       hidePage();
-      const lock = {
-        kind: "passphrase",
-        salt: "saltsaltsaltsalt",
-        kdfIterations: 600_000,
-      } as const;
+      const lock = { keyId: "keyidkeyidkeyid0", slots: storedClip().keySlots };
       const copy = { lock, sealed: "copy" };
       const handed = rescue("handed", verbatim("r"), sealedAs(copy));
       a.handWords(handed);
@@ -444,16 +468,20 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
 
     it("kept apart from plain words offered beside them", async () => {
       const a = await typeEncryptedOffline("hello, secret words");
-      const rekeyed = clipFixture({ encrypted: true, salt: "newsaltnewsaltns", content: "enc:hi" });
+      const rekeyed = clipFixture({
+        encrypted: true,
+        keyId: "newkeyidnewkeyid",
+        content: "enc:hi",
+      });
       await discardAndReload(a, rekeyed);
       world.handedOver = null;
       const b = inAnotherTab(openTab);
-      await b.unlockDraft(HANDED_PASSPHRASE);
+      await b.unlockDraft(CLIP_PASSPHRASE);
       b.handWords(rescue("plain words", verbatim("r"), "plain"));
       expect(await b.copyRescued()).toBe("hello, secret words\n\nplain words");
       hidePage();
       expect(stored()).toBe("plain words");
-      expect(sealedDrafts().map((d) => d.lock?.salt)).toEqual(["saltsaltsaltsalt"]);
+      expect(sealedDrafts().map((d) => d.lock?.keyId)).toEqual(["keyidkeyidkeyid0"]);
       expect(inStorage("secret")).toBe(false);
     });
 
@@ -466,14 +494,12 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       await flushPending();
       world.clip = clipFixture({
         encrypted: true,
-        salt: "othersaltothersa",
+        keyId: "otherkeyidotherk",
         content: "enc:x",
         version: 20,
       });
       broadcast({ event: "changed", payload: {} });
       await a.findText(/enter the passphrase/i);
-      // Sent again, the change is answered as it landed.
-      await pastResend(0);
       hidePage();
       expect(inStorage("plain words")).toBe(false);
       expect(sealedDrafts()).toHaveLength(1);
@@ -493,13 +519,13 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       expect(a.queryText(/this clip is encrypted/i)).toBeNull();
       world.clip = clipFixture({
         encrypted: true,
-        salt: "othersaltothersa",
+        keyId: "otherkeyidotherk",
         content: "enc:x",
         version: 20,
       });
       broadcast({ event: "changed", payload: {} });
       await a.findText(/enter the passphrase/i);
-      // Sent again, the change is answered as it landed.
+      // Retried, the change is recognized as committed and answered with the clip as it is now.
       await pastResend(0);
       hidePage();
       expect(inStorage("plain words")).toBe(false);
@@ -533,7 +559,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       await old.encrypt("correct horse");
       await eventually(() => expect(world.clip?.encrypted).toBe(true));
       old.close();
-      // Turned plain elsewhere before the next editor opens: it never holds the key.
+      // Its encryption turned off elsewhere before the next editor opens: it never holds the key.
       world.clip = clipFixture({ content: "plain now", version: 20 });
 
       const next = openTab();
@@ -541,7 +567,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       expect(await next.copyRescued()).toBe("plain words");
       hidePage();
       expect(inStorage("plain words")).toBe(false);
-      expect(sealedDrafts().map((d) => d.lock?.salt)).toHaveLength(1);
+      expect(sealedDrafts().map((d) => d.lock?.keyId)).toHaveLength(1);
     });
 
     it("kept in plain while this tab's encryption goes unanswered, dropped once it is answered", async () => {
@@ -557,7 +583,7 @@ describe("ClipEditor keeping an encrypted clip's words in the tab, sealed", () =
       expect(stored()).toBe("slow plain words");
       world.slowEncryptMs = 5_000;
       world.failSave = null;
-      // Sent again and answered, before the first seal under the key ends.
+      // Retried, and its response arrives before the first seal under the key ends.
       await pastResend(0);
       expect(inStorage("slow plain words")).toBe(false);
       await advance(world.slowEncryptMs);
@@ -645,7 +671,7 @@ describe("ClipEditor keeping words typed under a secret link's key", () => {
     a.type("first words");
     await untilSaveAttempted(attempts);
     await pastDraftSeal();
-    // No create landed: a reload finds the name free, and the tab no longer holds the key.
+    // No create committed: a reload finds the name free, and the tab no longer holds the key.
     await discardAndReload(a, null);
     const saves = world.saves;
     const b = inAnotherTab(() => openTab("my-clip", secret));

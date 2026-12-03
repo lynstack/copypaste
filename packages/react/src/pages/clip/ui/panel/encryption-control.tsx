@@ -1,176 +1,169 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
-import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, PasswordInput, Spinner } from "#/shared/ui";
+import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
 
-/** What the control has open: the passphrase's form, or the secret link's or removal's confirm. */
-type Opened = "passphrase" | "secretLink" | "remove";
+/** One way to encrypt, as a card: its icon and name, what it means, and its controls. */
+function ChoiceBlock({
+  icon,
+  title,
+  description,
+  descriptionId,
+  children,
+  ...focus
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  descriptionId: string;
+  children: ReactNode;
+  onFocus?: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-3" {...focus}>
+      <span className="flex items-center gap-2 text-sm font-semibold">
+        <span className="text-primary">{icon}</span>
+        {title}
+      </span>
+      <p id={descriptionId} className="text-xs text-muted-foreground">
+        {description}
+      </p>
+      {children}
+    </div>
+  );
+}
 
 /**
- * Turns encryption on, under a passphrase or as a secret link, or off, after a form or
- * confirmation; refocuses the button that opened it.
+ * Turns encryption on: a passphrase typed in its card, or a secret link after a confirm in its
+ * card, which hands focus back to its button when canceled. When encryption can't change, only
+ * why shows; focus held in a card then goes to why (`useBlockedReason`).
  */
 export function EncryptionControl({
-  encrypted,
   disabledReason,
   onEnable,
   onEnableSecretLink,
-  onDisable,
 }: {
-  encrypted: boolean;
-  /** When set, encryption can't be changed right now; shown as the reason. */
+  /** When set, encryption can't be turned on right now; shown as the reason. */
   disabledReason: string | null;
   /** Each resolves whether the change was made; on failure the form stays open. */
   onEnable: (passphrase: string) => Promise<boolean>;
   onEnableSecretLink: () => Promise<boolean>;
-  onDisable: () => Promise<boolean>;
 }) {
   const m = useMessages();
   const t = m.clip.encryption;
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const open = opened !== null;
+  const [confirming, setConfirming] = useState(false);
+  /**
+   * Focus went to the passphrase's card: as good as an open form, for `useBlockedReason`, which
+   * moves focus to why only from the body, so it needn't be unset as focus leaves.
+   */
+  const [typing, setTyping] = useState(false);
   const [busy, startTransition] = useTransition();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const secretLinkRef = useRef<HTMLButtonElement>(null);
-  // What was opened last, whose button takes focus back when it closes; null: the first one's.
-  const lastOpened = useRef<Opened | null>(null);
+  const linkButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
-  const [shownReason, setShownReason] = useState(disabledReason);
-  /** The form closed because encryption stopped being changeable: focus goes to why. */
-  const [reasonTakesFocus, setReasonTakesFocus] = useState(false);
-  // Closed for good, not hidden: reopened later, the form would take focus from wherever it is.
-  if (disabledReason !== shownReason) {
-    setShownReason(disabledReason);
-    if (disabledReason && open) {
-      setOpened(null);
-      setReasonTakesFocus(true);
-    }
-  }
+  const passphraseId = useId();
+  const linkId = useId();
+  const blocked = useBlockedReason(disabledReason, confirming || typing, () => {
+    setConfirming(false);
+    setTyping(false);
+  });
 
-  // After the form or confirmation closes, put focus back on the button that opened it.
+  // The confirm takes the focus its button had as it opens; once it closes, the button takes it
+  // back.
   useEffect(() => {
-    if (!open && restoreFocus.current) {
+    if (confirming) confirmRef.current?.focus();
+    else if (restoreFocus.current) {
       restoreFocus.current = false;
-      const opener = lastOpened.current === "secretLink" ? secretLinkRef : triggerRef;
-      opener.current?.focus();
+      linkButtonRef.current?.focus();
     }
-  }, [open, encrypted]);
+  }, [confirming]);
 
-  const close = () => {
+  const cancel = () => {
     restoreFocus.current = true;
-    setOpened(null);
+    setConfirming(false);
   };
-  const cancelsConfirm = useCancelOnEscape(close);
+  const cancelsConfirm = useCancelOnEscape(cancel);
 
-  if (disabledReason) {
-    return (
-      <span
-        tabIndex={-1}
-        ref={(element) => {
-          // Only focus the form took with it, never focus the user has elsewhere.
-          if (!element || !reasonTakesFocus) return;
-          if (document.activeElement === document.body) element.focus();
-          setReasonTakesFocus(false);
-        }}
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground outline-none"
+  if (blocked.element) return blocked.element;
+  return (
+    <div className="flex flex-col gap-2">
+      <ChoiceBlock
+        icon={<LockIcon />}
+        title={t.passphrase}
+        description={t.passphraseChoice}
+        descriptionId={passphraseId}
+        onFocus={() => setTyping(true)}
       >
-        <LockIcon />
-        {disabledReason}
-      </span>
-    );
-  }
-  const openAs = (what: Opened) => {
-    lastOpened.current = what;
-    setOpened(what);
-    setReasonTakesFocus(false);
-  };
-  if (!open) {
-    return (
-      <div className="flex flex-wrap gap-2">
-        <Button
-          ref={triggerRef}
-          variant="outline"
-          onClick={() => openAs(encrypted ? "remove" : "passphrase")}
-        >
-          <LockIcon />
-          {encrypted ? t.remove : t.encrypt}
-        </Button>
-        {!encrypted && (
-          <Button ref={secretLinkRef} variant="outline" onClick={() => openAs("secretLink")}>
-            <LinkIcon />
-            {t.secretLink}
+        <PassphraseForm
+          purpose="new"
+          submitLabel={t.encryptShort}
+          describedBy={passphraseId}
+          onSubmit={async (p) => {
+            // Encryption on, the control leaves; its row keeps the focus (`SummaryRow`).
+            await onEnable(p);
+            return true;
+          }}
+        />
+      </ChoiceBlock>
+      <ChoiceBlock
+        icon={<LinkIcon />}
+        title={t.secretLink}
+        description={t.secretLinkChoice}
+        descriptionId={linkId}
+      >
+        {confirming ? (
+          <div className="flex flex-col gap-2 text-sm" role="group" {...cancelsConfirm}>
+            <p>{t.secretLinkConfirm}</p>
+            <div className="flex gap-2">
+              <Button
+                ref={confirmRef}
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  startTransition(async () => {
+                    if (await onEnableSecretLink()) setConfirming(false);
+                  })
+                }
+              >
+                {busy && <Spinner />}
+                {t.secretLinkShort}
+              </Button>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={cancel}>
+                {m.common.cancel}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            ref={linkButtonRef}
+            variant="secondary"
+            size="sm"
+            className="self-start"
+            aria-describedby={linkId}
+            onClick={() => {
+              setConfirming(true);
+              blocked.clear();
+            }}
+          >
+            {t.secretLinkShort}
           </Button>
         )}
-      </div>
-    );
-  }
-  if (opened === "secretLink") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm" role="group" {...cancelsConfirm}>
-        <span>{t.secretLinkConfirm}</span>
-        <Button
-          disabled={busy}
-          onClick={() =>
-            startTransition(async () => {
-              if (!(await onEnableSecretLink())) return;
-              // Its button leaves with encryption on: the one that stays takes focus.
-              lastOpened.current = null;
-              close();
-            })
-          }
-        >
-          {busy && <Spinner />}
-          {t.secretLinkShort}
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={close}>
-          {m.common.cancel}
-        </Button>
-      </div>
-    );
-  }
-  if (opened === "remove") {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm" role="group" {...cancelsConfirm}>
-        <span>{t.removeConfirm}</span>
-        <Button
-          variant="destructive-outline"
-          disabled={busy}
-          onClick={() =>
-            startTransition(async () => {
-              if (await onDisable()) close();
-            })
-          }
-        >
-          {busy && <Spinner />}
-          {t.removeShort}
-        </Button>
-        <Button variant="outline" disabled={busy} onClick={close}>
-          {m.common.cancel}
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <PassphraseForm
-      layout="inline"
-      purpose="new"
-      takeFocus
-      submitLabel={t.encryptShort}
-      onCancel={close}
-      onSubmit={async (p) => {
-        if (await onEnable(p)) close();
-        return true;
-      }}
-    />
+      </ChoiceBlock>
+    </div>
   );
 }
 
-/** Inline beside the clip's controls, or a block of its own (a screen or a banner). */
+/**
+ * Inline beside the clip's controls, or a block of its own (a screen or a banner). A container:
+ * its field and buttons share a row from 22rem of its own width, not the window's: a block's
+ * 24rem on a wide screen, not the panel's column nor a phone's.
+ */
 export const passphraseForm = cva({
-  base: "flex w-full flex-col gap-2",
+  base: "@container flex w-full flex-col gap-2",
   variants: { layout: { inline: "sm:w-auto", block: "max-w-sm text-left" } },
   defaultVariants: { layout: "block" },
 });
@@ -242,7 +235,7 @@ export function PassphraseForm({
         });
       }}
     >
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="flex flex-col gap-2 @min-[22rem]:flex-row">
         <PasswordInput
           ref={inputRef}
           value={value}
@@ -260,7 +253,7 @@ export function PassphraseForm({
             {submitLabel}
           </Button>
           {onCancel && (
-            <Button variant="outline" onClick={onCancel}>
+            <Button variant="secondary" onClick={onCancel}>
               {m.common.cancel}
             </Button>
           )}

@@ -11,7 +11,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, pendingFileRow, UNDER_PASSPHRASE } from "./test/clip-fixtures.ts";
+import { clipRow, IN_SLOTS, pendingFileRow, proofHeaders } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 
@@ -38,12 +38,12 @@ function rowOf(clip: SaveCaseClip) {
     created_at: SAVE_CASE.createdAt,
     burn_after_read: clip.burnAfterRead ?? false,
     burn_version: clip.burnVersion ?? 0,
-    ...(clip.encrypted ? UNDER_PASSPHRASE : {}),
+    ...(clip.encrypted ? IN_SLOTS : {}),
     clip_files: Array.from({ length: clip.files ?? 0 }, () => pendingFileRow()),
   });
 }
 
-/** What the route answered, as the cases name it. */
+/** What the route responded with, as the cases name it. */
 async function outcomeOf(res: Response): Promise<SaveCaseOutcome> {
   if (res.ok) return "saved";
   const { code } = (await res.json()) as { code?: SaveCaseOutcome };
@@ -52,9 +52,10 @@ async function outcomeOf(res: Response): Promise<SaveCaseOutcome> {
   return "invalid";
 }
 
-/** Asserts the save landed once, over the version it found, and was announced on its channel. */
+/** Asserts the save committed once, over the version it found, and was announced on its channel. */
 function expectSaved(clip: SaveCaseClip, body: SaveCase["body"]) {
   const row = rowOf(clip);
+  if (body.update !== undefined) return expectAppended(row);
   expect(world.updateFilters).toEqual([{ id: row.id, version: clip.version }]);
   expect(world.current).toMatchObject({
     version: clip.version + 1,
@@ -64,7 +65,7 @@ function expectSaved(clip: SaveCaseClip, body: SaveCase["body"]) {
       : { burn_after_read: body.burnAfterRead, burn_version: row.burn_version + 1 }),
     ...(body.encrypted === undefined
       ? {}
-      : { encrypted: body.encrypted, salt: body.encrypted ? body.salt : null }),
+      : { encrypted: body.encrypted, key_id: body.encrypted ? body.keyId : null }),
   });
   const changesSetting = body.burnAfterRead !== undefined || body.encrypted !== undefined;
   expect(world.announced).toEqual([
@@ -72,8 +73,19 @@ function expectSaved(clip: SaveCaseClip, body: SaveCase["body"]) {
       ? { event: "changed", payload: {} }
       : { event: "saved", payload: expect.objectContaining({ version: clip.version + 1 }) },
   ]);
-  const channel = { id: row.id, burn: row.burn_after_read };
+  const channel = { id: row.id, burn: row.burn_after_read, encrypted: row.encrypted };
   expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: channel }]);
+}
+
+/** Asserts the update was appended once to the clip it found, and announced on its channel. */
+function expectAppended(row: ReturnType<typeof rowOf>) {
+  expect(world.appends).toEqual([
+    { clip: expect.objectContaining({ id: row.id }), append: expect.anything() },
+  ]);
+  expect(world.current).toMatchObject({ version: row.version + 1 });
+  expect(world.announced).toEqual([
+    { event: "saved", payload: expect.objectContaining({ version: row.version + 1 }) },
+  ]);
 }
 
 describe("PUT /api/clip by the save cases", () => {
@@ -81,11 +93,12 @@ describe("PUT /api/clip by the save cases", () => {
     const found = clip && rowOf(clip);
     world.current = found;
     world.owner = clip?.owner ?? false;
-    const res = await putClip(body);
+    const res = await putClip(body, { headers: proofHeaders(clip?.provesKey) });
     expect(await outcomeOf(res)).toBe(outcome);
     if (outcome === "saved" && clip) return expectSaved(clip, body);
     // Refused before any write: the clip is as it was, and no device hears of it.
     expect(world.updates).toEqual([]);
+    expect(world.appends).toEqual([]);
     expect(world.inserts).toEqual([]);
     expect(world.current).toEqual(found);
     expect(world.announced).toEqual([]);

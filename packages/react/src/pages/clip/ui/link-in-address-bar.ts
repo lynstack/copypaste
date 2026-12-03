@@ -20,13 +20,15 @@ function showLinkInAddressBar(link: string) {
 /**
  * Writes the link the address bar names, with its own secret, as the app writes it: in place of
  * a fragment, page segment or base path in capitals, or an escaped fragment, so it is copied and
- * bookmarked as one. Does nothing where the location names no clip. `rerunOnHref` only reruns it:
- * it reads the location when it runs, as a page the router shows again runs it with a stale one.
+ * bookmarked as one. Does nothing where the location names no clip, or names it by a read-only
+ * link. `rerunOnHref` only reruns it: it reads the location when it runs, as a page the router
+ * shows again runs it with a stale one.
  */
 export function useLocationLinkAsWritten(rerunOnHref: string | null) {
   useEffect(() => {
     const shown = clipInLocation(window.location.pathname, window.location.hash);
-    if (shown.form === "invalid") return;
+    // A read-only link is as it was written: it names no clip to write the link of.
+    if (shown.form !== "link") return;
     showLinkInAddressBar(pagePath(clipLinkPath(shown.name, shown.secret)));
   }, [rerunOnHref]);
 }

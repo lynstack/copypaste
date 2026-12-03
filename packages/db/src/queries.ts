@@ -11,12 +11,43 @@ export {
   type RemovePendingFileResult,
 } from "./clip-files.ts";
 export {
+  dropClipEntriesAsAuthorized,
+  findClipEntries,
+  sendClipEntryAsAuthorized,
+  type ClipEntries,
+  type ClipEntryRow,
+  type DropClipEntriesResult,
+  type SendClipEntryResult,
+  type TakenEntries,
+} from "./clip-entries.ts";
+export {
+  addKeySlotAsAuthorized,
+  rekeyClipAsAuthorized,
+  type AddKeySlotResult,
+  type NewClipKey,
+  type RekeyResult,
+  type RekeyText,
+} from "./clip-key-writes.ts";
+export {
+  addClipLinkAsAuthorized,
+  findAndRenewClipByLink,
+  removeClipLinkAsAuthorized,
+  type AddClipLinkResult,
+  type ClipLinkKind,
+  type ClipLinkRow,
+  type ClipByLink,
+  type FoundLink,
+  type NewClipLink,
+  type RemoveClipLinkResult,
+} from "./clip-links.ts";
+export {
   findAndRenewClip,
   findAndRenewWholeClip,
   findClipCatchUp,
   findClipWithoutText,
   type FoundClip,
   type HeldClipVersion,
+  type RenewedBy,
 } from "./clip-reads.ts";
 export { findAppliedRequest, type AppliedRequest } from "./clip-requests.ts";
 export {
@@ -27,6 +58,8 @@ export {
   updateClipAtVersion,
   type BurnResult,
   type ExpiryChange,
+  type NewEntryKey,
+  type NewKeySlot,
 } from "./clip-writes.ts";
 export {
   reclaimExpired,

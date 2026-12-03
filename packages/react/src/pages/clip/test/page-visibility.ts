@@ -1,7 +1,8 @@
 import { act } from "@testing-library/react";
 import { type MockInstance, vi } from "vitest";
 
-// The page's visibility, which decides when a tab keeps words and saves beside a running save.
+// The page's visibility, which decides when a tab keeps unsaved text and saves beside a
+// running save.
 
 let visibility: MockInstance<() => DocumentVisibilityState> | null = null;
 
@@ -13,7 +14,7 @@ export const showPage = () => setVisibility("visible");
 
 /**
  * Gives the page its own visibility back, untold, as `setupClipEditorTests` does before it
- * closes a test's editors: closed while hidden, they would keep words for the next test.
+ * closes a test's editors: closed while hidden, they would keep unsaved text for the next test.
  */
 export function restoreVisibility() {
   visibility?.mockRestore();

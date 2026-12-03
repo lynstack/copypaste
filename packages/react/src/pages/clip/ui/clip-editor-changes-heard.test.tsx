@@ -9,7 +9,7 @@ import { ATTACHED_FILE, clipFixture, world } from "../test/fake-world";
 
 setupClipEditorTests();
 
-/** Each change a device makes but its text, which reaches the others by the server's word. */
+/** Each change a device makes but its text, which reaches the others through the server. */
 describe("ClipEditor, hearing another device's change", () => {
   it("shows the expiry another device added time to", async () => {
     const { a, b } = await openTwoTabs();
@@ -17,9 +17,7 @@ describe("ClipEditor, hearing another device's change", () => {
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
     act(() => defined(world.expiryRequests[0]).answer(later));
-    await eventually(async () =>
-      expect(await b.expiryShown()).toBe(`Expires at ${formatExpiry(later, "en")}`),
-    );
+    await eventually(async () => expect(await b.expiryShown()).toBe(formatExpiry(later, "en")));
   });
 
   it("shows the file another device attached", async () => {

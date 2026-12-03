@@ -41,13 +41,13 @@ const keptSealed = (words: string) =>
 
 describe("ClipEditor keeping words in the tab while the clip's key changes", () => {
   describe("words a closed editor holds, while another editor of the tab encrypts the clip", () => {
-    /** When the closed editor tries its save again. */
+    /** When the closed editor retries its save. */
     const RETRY_MS = 5 * 60_000;
 
     /**
-     * Leaves an editor with words it couldn't save, its saves still retrying, and opens another
+     * Leaves an editor with text it couldn't save, its saves still retrying, and opens another
      * editor of the clip in the tab (Next.js keeping a page while showing it again), which
-     * starts turning encryption on; the server applies it, the answer waits for `land`.
+     * starts turning encryption on; the server commits it, and its response waits for `land`.
      */
     async function encryptBesideClosedEditor() {
       // Its next try comes long after the encryption change is sent.
@@ -77,7 +77,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
         expect(inStorage("plain words")).toBe(false);
         const sentInPlain = world.bodies
           .slice(sentBefore)
-          .filter((b) => b.encrypted === undefined && b.expectSalt === null);
+          .filter((b) => b.encrypted === undefined && b.expectKeyId === null);
         expect(sentInPlain).toEqual([]);
       } finally {
         await landed();
@@ -87,7 +87,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
     it("are kept only sealed under its key once it lands", async () => {
       const { landed } = await encryptBesideClosedEditor();
       await landed();
-      // The hide's save lands them under its key; until then they are kept sealed.
+      // The hide's save commits them under its key; until then they are kept sealed.
       hidePage();
       expect(keptSealed("plain words")).toBe(true);
       expect(inStorage("plain words")).toBe(false);
@@ -118,7 +118,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       await eventually(() => expect(serverContent()).toBe("enc:hello, plain words"));
       const sentInPlain = world.bodies
         .slice(sentBefore)
-        .filter((b) => b.encrypted === undefined && b.expectSalt === null);
+        .filter((b) => b.encrypted === undefined && b.expectKeyId === null);
       expect(sentInPlain).toEqual([]);
       expect(a.hasRescueBanner()).toBe(false);
     });
@@ -136,7 +136,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       world.failSave = null;
       const land = holdAt("settingGate");
       const encrypting = a.encrypt("correct horse");
-      // Long before the closed editor tries again, which changes its state.
+      // Long before the closed editor retries, which changes its state.
       await flushPending();
       expect(world.clip?.encrypted).toBe(true);
       try {
@@ -219,7 +219,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       world.failSave = null;
       world.clip = clipFixture({
         encrypted: true,
-        salt: "saltsaltsaltsalt",
+        keyId: "keyidkeyidkeyid0",
         content: "enc:other",
         version: 9,
       });
@@ -240,7 +240,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       expect(stored()).toBe("plain words");
       world.clip = clipFixture({
         encrypted: true,
-        salt: "othersaltothersa",
+        keyId: "otherkeyidotherk",
         content: "enc:x",
         version: 9,
       });
@@ -273,7 +273,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       world.failSave = null;
       world.clip = clipFixture({
         encrypted: true,
-        salt: "saltsaltsaltsalt",
+        keyId: "keyidkeyidkeyid0",
         content: "enc:other",
         version: 9,
       });
@@ -306,7 +306,11 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
 
     it("are kept sealed under the key they were typed under once the clip was re-keyed", async () => {
       handOverKey();
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await eventually(() => expect(a.text()).toBe("hello"));
       const release = holdNextAppend();
@@ -314,7 +318,7 @@ describe("ClipEditor keeping words in the tab while the clip's key changes", () 
       await pastSaveDebounce();
       world.clip = {
         ...storedClip(),
-        salt: "newsaltnewsaltns",
+        keyId: "newkeyidnewkeyid",
         version: storedClip().version + 1,
       };
       broadcast({ event: "changed", payload: {} });

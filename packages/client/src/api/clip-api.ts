@@ -1,6 +1,32 @@
-import { API_PATHS, CLIP_SUBROUTES, clipFileRoute } from "@copypaste/core/paths";
-import { isRefusalCode, type RefusalCode } from "@copypaste/core/refusals";
+import type { LinkKind } from "@copypaste/core/access";
 import {
+  API_PATHS,
+  CLIP_SUBROUTES,
+  clipFileRoute,
+  clipLinkRoute,
+  byLinkFileRoute,
+} from "@copypaste/core/paths";
+import { isRefusalCode } from "@copypaste/core/refusals";
+import {
+  type AddClipLinkRequest,
+  AddClipLinkResponse,
+  ClipEntriesResponse,
+  ClipInboxResponse,
+  DROP_ENTRIES_PARAMS,
+  DropEntriesResponse,
+  type SendEntryRequest,
+  SendEntryResponse,
+  type TakenEntries,
+  CLIP_LINK_HEADER,
+  clipLinkHeader,
+  ClipLinksResponse,
+  LinkedClipResponse,
+  LinkRealtimeGrant,
+  type AddKeySlotRequest,
+  ClipKeyResponse,
+  type RekeyClipRequest,
+  CLIP_KEY_PROOF_HEADER,
+  keyProofHeader,
   CLIP_NAME_HEADER,
   ClipAppendResponse,
   clipEtag,
@@ -24,97 +50,29 @@ import {
   type SaveClipRequest,
   SITE_SETTINGS_PATH,
   SiteSettingsResponse,
-  SITE_PASS_HEADER,
   SITE_UNLOCK_PATH,
   SiteUnlockResponse,
-  StaleRefusal,
 } from "@copypaste/protocol/api";
-import * as v from "valibot";
-import { ApiError } from "./api-error.ts";
+import type * as v from "valibot";
+import { answer, ApiError } from "./api-error.ts";
 import { apiSender, type Sent } from "./api-sender.ts";
+import type { ClipApiDeps } from "./clip-api.types.ts";
 import { naming, type Named, onClip } from "./clip-headers.ts";
 import { keepaliveBudget } from "./keepalive-budget.ts";
-import { passingSiteLock, type SitePass } from "./site-pass.ts";
-import { uploadFile, type UploadFileOptions } from "./upload-file.ts";
-import { fetchUpload, type Upload } from "./upload.ts";
-import { parseRetryAfter } from "../http/http-retry.ts";
+import { passingSiteLock, withPass } from "./site-pass.ts";
+import { type FileToRegister, uploadFile, type UploadFileOptions } from "./upload-file.ts";
+import { fetchUpload } from "./upload.ts";
 import type { IdempotencyKey } from "../outbox/outbox.ts";
 
 /**
- * The owner tokens this device holds, one per clip: the only proof of ownership, which leaves the
- * device only as a request header. Each method may find storage unavailable: `get` and `claim`
- * then answer null, and `set` and `drop` do nothing.
- */
-export type OwnerTokens = {
-  /** The token held for `slug`; it proves nothing until the server answers `isOwner`. */
-  get(slug: string): string | null;
-  /**
-   * The token a create of `slug` claims ownership with: the one held when well formed, else a new
-   * one, stored before the create goes out so that a retry sends the same.
-   */
-  claim(slug: string): string | null;
-  set(slug: string, token: string): void;
-  /** Forgets `token` for `slug`, unless another one was stored since. */
-  drop(slug: string, token: string): void;
-};
-
-/** What a clip API client is made on: where the API is, and the device's own parts. */
-export type ClipApiDeps = {
-  /** The absolute or page-relative URL of the API's `path` (`/api/…`), base path included. */
-  url: (path: string) => string;
-  ownerTokens: OwnerTokens;
-  /** Puts a file's bytes to storage; `fetchUpload` by default, which reports no progress. */
-  upload?: Upload;
-  /** Told each answer's `Date` header with the round trip it came in, in epoch ms. */
-  onAnswer?: (date: string | null, sentAt: number, receivedAt: number) => void;
-  /**
-   * Told the code of each refusal a call ends with, before it throws it: not a `siteLocked` the
-   * site's lock sends the call again past (`sitePass`).
-   */
-  onRefused?: (code: RefusalCode) => void;
-  /** Told each answer this client can't make out (`ApiError.outOfStep`), before it throws. */
-  onOutOfStep?: () => void;
-  /** A locked site's pass, for a client that isn't a browser; a page's browser sends a cookie. */
-  sitePass?: SitePass;
-};
-
-/** The answer's body checked against `schema`; a refusal throws as an ApiError. */
-function answer<S extends v.GenericSchema>(
-  res: Response,
-  body: { code?: unknown },
-  schema: S,
-): v.InferOutput<S> {
-  if (!res.ok) {
-    const code = isRefusalCode(body.code) ? body.code : null;
-    const stale = code === "stale" ? v.safeParse(StaleRefusal, body) : null;
-    throw new ApiError(res.status, "refused", {
-      retryAfterMs: parseRetryAfter(res.headers.get("retry-after")),
-      code,
-      codeGiven: typeof body.code === "string",
-      catchUp: stale?.success ? stale.output.catchUp : null,
-    });
-  }
-  const parsed = v.safeParse(schema, body);
-  // A client older or newer than the server it talks to, e.g. across a deployment.
-  if (!parsed.success) throw new ApiError(res.status, "unreadable");
-  return parsed.output;
-}
-
-/** `init` carrying a locked site's `pass`, when there is one. */
-function withPass(init: RequestInit, pass: string | null): RequestInit {
-  if (pass === null) return init;
-  const headers = new Headers(init.headers);
-  headers.set(SITE_PASS_HEADER, pass);
-  return { ...init, headers };
-}
-
-/**
- * A clip API client on `deps`. Sends the device's owner token for the clip; failures throw
- * ApiError. A change to a clip that exists names it (`ClipRef`), as the caller was shown it.
+ * A clip API client on `deps`. Sends the device's owner token for the clip and the write proof of
+ * the key it holds for it; failures throw ApiError. A change to a clip that exists names it
+ * (`ClipRef`), as the caller was shown it.
  */
 export function createClipApi({
   url,
   ownerTokens,
+  keyProofs,
   upload = fetchUpload,
   onAnswer,
   onRefused,
@@ -124,8 +82,8 @@ export function createClipApi({
   const keepalives = keepaliveBudget();
 
   /**
-   * `answer`, telling `onRefused` of a refusal's code and `onOutOfStep` of an answer this client
-   * can't make out. Every call's answer goes through it.
+   * `answer`, telling `onRefused` of a refusal's code and `onOutOfStep` of a response this client
+   * can't read. Every call's response goes through it.
    */
   function checked<S extends v.GenericSchema>(
     res: Response,
@@ -141,28 +99,48 @@ export function createClipApi({
     }
   }
 
-  /** `sendWithOwnerToken`'s answer, checked against `schema`. */
+  /** `sendAboutClip`'s response, checked against `schema`. */
   async function clipCall<S extends v.GenericSchema>(
     slug: string,
     path: string,
     schema: S,
     init: RequestInit = {},
   ): Promise<v.InferOutput<S>> {
-    const { res, body } = await sendWithOwnerToken(slug, path, init);
+    const { res, body } = await sendAboutClip(slug, path, init);
     return checked(res, body, schema);
   }
 
   /**
-   * The answer of the clip API about `slug` at `path`, unchecked: `slug` named in its header, never
-   * the path, the device's owner token for it sent along, never cached, through the site's lock
-   * (`sendThroughSiteLock`).
+   * The response of the clip API about `slug` at `path`, unchecked: `slug` named in its header,
+   * never the path, the device's owner token and key proof for it sent along, never cached,
+   * through the site's lock (`sendThroughSiteLock`).
    */
-  function sendWithOwnerToken(slug: string, path: string, init: RequestInit) {
+  function sendAboutClip(slug: string, path: string, init: RequestInit) {
     const headers = new Headers(init.headers);
     headers.set(CLIP_NAME_HEADER, encodeURIComponent(slug));
     const token = ownerTokens.get(slug);
     if (token) headers.set(OWNER_TOKEN_HEADER, token);
+    const proofs = keyProofs?.get(slug) ?? [];
+    if (proofs.length > 0) headers.set(CLIP_KEY_PROOF_HEADER, keyProofHeader(proofs));
     return sendThroughSiteLock(`${API_PATHS.clip}${path}`, { ...init, headers, cache: "no-store" });
+  }
+
+  /**
+   * The response of the API to a link's holder at `path`, checked against `schema`: the link named
+   * in its header (`CLIP_LINK_HEADER`), never the clip's name, an owner token or a key's proof,
+   * never cached, through the site's lock.
+   */
+  async function sharedCall<S extends v.GenericSchema>(
+    link: HolderLink,
+    path: string,
+    schema: S,
+    init: RequestInit = {},
+  ): Promise<v.InferOutput<S>> {
+    const headers = new Headers(init.headers);
+    headers.set(CLIP_LINK_HEADER, clipLinkHeader(link.kind, link.token));
+    const url = `${API_PATHS.clip}${path}`;
+    const { res, body } = await sendThroughSiteLock(url, { ...init, headers, cache: "no-store" });
+    return checked(res, body, schema);
   }
 
   /**
@@ -185,7 +163,7 @@ export function createClipApi({
   const throughSiteLock = sitePass ? passingSiteLock(sitePass, unlock) : null;
 
   /**
-   * The answer of the API at `apiPath` and its JSON body (empty when it has none), unchecked:
+   * The response of the API at `apiPath` and its JSON body (empty when it has none), unchecked:
    * through the site's lock when this client holds a pass (`sitePass`); throws when none came.
    */
   function sendThroughSiteLock(apiPath: string, init: RequestInit): Promise<Sent> {
@@ -234,7 +212,7 @@ export function createClipApi({
   const api = {
     /**
      * What this site's clips may hold and how long they last. `fresh` asks past any cached
-     * answer: after a refusal over a limit, which the operator may have changed.
+     * response: after a refusal over a limit, which the operator may have changed.
      */
     async siteSettings({ fresh = false }: { fresh?: boolean } = {}): Promise<SiteSettingsResponse> {
       const { res, body } = await sendThroughSiteLock(SITE_SETTINGS_PATH, {
@@ -256,7 +234,7 @@ export function createClipApi({
 
     /** Like `get`, but null while the clip is still as this device holds it (a 304). */
     async getIfChanged(slug: string, held: HeldClip): Promise<ClipGetResponse | null> {
-      const { res, body } = await sendWithOwnerToken(slug, "", {
+      const { res, body } = await sendAboutClip(slug, "", {
         headers: { [HELD_CLIP_HEADER]: clipEtag(held) },
       });
       if (res.status === 304) return null;
@@ -265,7 +243,7 @@ export function createClipApi({
 
     /**
      * Reveals a burn-after-read clip, deleting it unless the caller may read its text already or
-     * burn-after-read was turned off meanwhile: the answer's `burned` says which happened. Only
+     * burn-after-read was turned off meanwhile: the response's `burned` says which happened. Only
      * under the key `request` names, the one the reader checked its passphrase against: refused as
      * "encryption", deleting nothing, once the clip is under another.
      */
@@ -285,7 +263,7 @@ export function createClipApi({
 
     /**
      * A save of the text, which names no key: its `saveId`, versions or `createOnly` keep it from
-     * landing twice. `keepalive` outlives the page; a body too big for it goes out as a normal
+     * committing twice. `keepalive` outlives the page; a body too big for it goes out as a normal
      * request. Only the text savers call it (ESLint `no-restricted-properties`).
      */
     saveText: (slug: string, body: SaveClipRequest, options: { keepalive?: boolean } = {}) =>
@@ -329,6 +307,93 @@ export function createClipApi({
         body: JSON.stringify({ ttlMinutes, baseExpiryVersion }),
       }),
 
+    /**
+     * Creator only: gives the clip a new key, or none, with its whole text sealed under it
+     * (`RekeyClipRequest`), proving the key it is under now (`keyProofs`), which the clip keeps
+     * until the response.
+     */
+    rekey: (clip: ClipRef, body: RekeyClipRequest, named: Named) =>
+      clipCall(clip.slug, CLIP_SUBROUTES.rekey, ClipKeyResponse, {
+        method: "POST",
+        headers: naming(clip, named),
+        body: JSON.stringify(body),
+      }),
+
+    /** Creator only: adds a slot wrapping the clip's key, proving it (`AddKeySlotRequest`). */
+    addKeySlot: (clip: ClipRef, body: AddKeySlotRequest, named: Named) =>
+      clipCall(clip.slug, CLIP_SUBROUTES.keySlots, ClipKeyResponse, {
+        method: "POST",
+        headers: naming(clip, named),
+        body: JSON.stringify(body),
+      }),
+
+    /** The clip's links, to one that may read its files: their secrets as the clip keeps them. */
+    links: (slug: string) => clipCall(slug, CLIP_SUBROUTES.links, ClipLinksResponse),
+
+    /**
+     * Creator only: gives the clip a read-only or write-only link, in place of one of its links
+     * when `body` names one (`AddClipLinkRequest`), under the key its `sendUntilAnswered` minted,
+     * which the route requires.
+     */
+    addLink: (clip: ClipRef, body: AddClipLinkRequest, named: Named) =>
+      clipCall(clip.slug, CLIP_SUBROUTES.links, AddClipLinkResponse, {
+        method: "POST",
+        headers: naming(clip, named),
+        body: JSON.stringify(body),
+      }),
+
+    /** Creator only: turns off the clip's link `linkId`; done when it is already off. */
+    removeLink: (clip: ClipRef, linkId: string) =>
+      clipCall(clip.slug, clipLinkRoute(linkId), ClipLinksResponse, {
+        method: "DELETE",
+        headers: onClip(clip),
+      }),
+
+    /**
+     * The clip's unmerged entries, what opens them and the links it held as they were read
+     * (`ClipEntriesResponse`), to one that may edit it.
+     */
+    entries: (slug: string) => clipCall(slug, CLIP_SUBROUTES.entries, ClipEntriesResponse),
+
+    /**
+     * Drops the entries `taken` names from the clip, unmerged; refused as "entriesChanged" once
+     * another request took any of them, a copy of this one among them, so it names no key.
+     */
+    dropEntries: (clip: ClipRef, taken: TakenEntries) => {
+      const query = new URLSearchParams({
+        [DROP_ENTRIES_PARAMS.through]: String(taken.through),
+        [DROP_ENTRIES_PARAMS.count]: String(taken.count),
+      });
+      return clipCall(clip.slug, `${CLIP_SUBROUTES.entries}?${query}`, DropEntriesResponse, {
+        method: "DELETE",
+        headers: onClip(clip),
+      });
+    },
+
+    /** What a link's holder reaches the clip by, naming the link alone (`HolderLink`). */
+    byLink: {
+      /** How a write-only link's holder seals what it sends into the clip (`ClipInbox`). */
+      inbox: (link: HolderLink) => sharedCall(link, CLIP_SUBROUTES.byLinkInbox, ClipInboxResponse),
+      /**
+       * Sends an entry into the clip by a write-only link (`SendEntryRequest`), under the key its
+       * `sendUntilAnswered` minted, which the route requires.
+       */
+      sendEntry: (link: HolderLink, body: SendEntryRequest, { idempotencyKey }: Named) =>
+        sharedCall(link, CLIP_SUBROUTES.byLinkEntries, SendEntryResponse, {
+          method: "POST",
+          headers: { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey },
+          body: JSON.stringify(body),
+        }),
+      /** The clip as a read-only link's holder reads it (`LinkedClip`). */
+      get: (link: HolderLink) => sharedCall(link, CLIP_SUBROUTES.byLink, LinkedClipResponse),
+      /** A token to watch the clip's channel and hear its events, unseen. */
+      realtimeGrant: (link: HolderLink) =>
+        sharedCall(link, CLIP_SUBROUTES.byLinkRealtime, LinkRealtimeGrant, { method: "POST" }),
+      /** A download link for the clip's file `fileId`. */
+      fileUrl: (link: HolderLink, fileId: string) =>
+        sharedCall(link, byLinkFileRoute(fileId), FileUrlResponse),
+    },
+
     remove: (clip: ClipRef, named: Named) =>
       clipCall(clip.slug, "", OkResponse, { method: "DELETE", headers: naming(clip, named) }),
 
@@ -343,13 +408,16 @@ export function createClipApi({
 
     uploadFile: (
       clip: ClipRef,
-      meta: { name: string; mime: string; salt: string | null },
+      meta: FileToRegister,
       body: Blob,
       options: UploadFileOptions = {},
     ) => uploadFile({ clipCall, removeFile: api.removeFile, upload }, clip, meta, body, options),
   };
   return api;
 }
+
+/** A read-only or write-only link as its holder names it: its kind and its token. */
+export type HolderLink = { kind: LinkKind; token: string };
 
 /** A clip API client, as `createClipApi` makes one. */
 export type ClipApi = ReturnType<typeof createClipApi>;

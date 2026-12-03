@@ -9,7 +9,7 @@ import {
 } from "@copypaste/core/limits";
 import { doc } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
-import settings, { vercelAnalytics } from "./copypaste.config";
+import settings, { vercelObservabilitySettings } from "./copypaste.config";
 
 // The rules of each setting are @copypaste/config's (its tests read them by these same names);
 // these are this app's own: which variable each setting comes from, and Vercel's fallbacks.
@@ -100,6 +100,10 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     table: [`${SITE.maxLiveDevices}`, range(BOUNDS.maxLiveDevices).join("–")],
     example: `${range(BOUNDS.maxLiveDevices).join(" to ")} [${SITE.maxLiveDevices}]`,
   },
+  CLIP_MAX_LINKS_PER_KIND: {
+    table: [`${SITE.maxLinksPerKind}`, range(BOUNDS.maxLinksPerKind).join("–")],
+    example: `${range(BOUNDS.maxLinksPerKind).join(" to ")} [${SITE.maxLinksPerKind}]`,
+  },
   DATABASE_SIZE_LIMIT_MB: {
     table: [
       `${DEFAULT_DATABASE_SIZE_LIMIT_BYTES / 1_000_000}`,
@@ -160,15 +164,15 @@ describe("this app's settings", () => {
     expect(settings.site.deploymentId()).toBe("3d03d09");
   });
 
-  it("gives Vercel Analytics' settings only on Vercel, each as set", () => {
+  it("gives Vercel's observability settings only on Vercel, each as set", () => {
     vi.stubEnv("VERCEL", "");
     vi.stubEnv("NEXT_PUBLIC_VERCEL_OBSERVABILITY_BASEPATH", "/_vercel");
-    expect(vercelAnalytics()).toBeNull();
+    expect(vercelObservabilitySettings()).toBeNull();
     vi.stubEnv("VERCEL", "1");
     vi.stubEnv("NEXT_PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG", "");
-    expect(vercelAnalytics()).toStrictEqual({ basePath: "/_vercel" });
+    expect(vercelObservabilitySettings()).toStrictEqual({ basePath: "/_vercel" });
     vi.stubEnv("NEXT_PUBLIC_VERCEL_OBSERVABILITY_BASEPATH", "");
     vi.stubEnv("NEXT_PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG", "{}");
-    expect(vercelAnalytics()).toStrictEqual({ configString: "{}" });
+    expect(vercelObservabilitySettings()).toStrictEqual({ configString: "{}" });
   });
 });

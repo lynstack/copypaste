@@ -1,11 +1,11 @@
 "use client";
 
-/** How long the heartbeat sent when the tab is shown again may go unanswered. */
+/** How long the heartbeat sent when the tab is shown again may go without a reply. */
 export const SHOWN_CHECK_MS = 3_000;
 
 /**
  * A transport's connection as the check drives it, as realtime-js's client is: `sendHeartbeat`
- * while one is still unanswered (`pendingHeartbeatRef` not null) drops it and reconnects.
+ * while one still has no reply (`pendingHeartbeatRef` not null) drops it and reconnects.
  */
 export type CheckedSocket = {
   isConnected: () => boolean;
@@ -18,7 +18,7 @@ export type CheckedSocket = {
 /**
  * Checks the connection each time the tab is shown again. A hidden, frozen or cached tab's
  * connection can die without a close reaching it, which Realtime notices only when a heartbeat
- * goes unanswered, up to two 25 s intervals later. Returns a function that stops the checks;
+ * gets no reply, up to two 25 s intervals later. Returns a function that stops the checks;
  * outside a page, it checks nothing.
  */
 export function checkConnectionWhenShown(socket: CheckedSocket): () => void {
@@ -36,7 +36,7 @@ export function checkConnectionWhenShown(socket: CheckedSocket): () => void {
     const sent = socket.pendingHeartbeatRef;
     check = setTimeout(() => {
       check = undefined;
-      // Sending while one is unanswered makes Realtime drop the connection and reconnect.
+      // Sending while one has no reply makes Realtime drop the connection and reconnect.
       if (sent !== null && socket.pendingHeartbeatRef === sent) void socket.sendHeartbeat();
     }, SHOWN_CHECK_MS);
   };

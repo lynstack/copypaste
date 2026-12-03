@@ -8,7 +8,7 @@ const askBeforeLeaving = (e: BeforeUnloadEvent) => {
 
 /**
  * Asks before the tab closes or reloads whenever `wouldLoseWork` says leaving loses something
- * only this tab holds (words the server lacks), until the returned cleanup. One listener asks
+ * only this tab holds (text the server lacks), until the returned cleanup. One listener asks
  * every holder in the tab.
  */
 export function guardLeaving(wouldLoseWork: () => boolean): () => void {

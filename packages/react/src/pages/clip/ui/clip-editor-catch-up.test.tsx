@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
 import { describe, expect, it } from "vitest";
+import { encodeState, seedDoc } from "#/shared/crdt";
 import { MESSAGES } from "#/shared/i18n";
 import {
   eventually,
@@ -9,13 +10,25 @@ import {
   openTwoTabs,
   setupClipEditorTests,
 } from "../test/clip-editor-tabs";
-import { fakeOpen } from "../test/fake-crypto";
-import { serverText, clipWithState } from "../test/fake-server-text";
-import { world } from "../test/fake-world";
+import { fakeOpen, fakeSeal, handOverKey } from "../test/fake-crypto";
+import {
+  appendedElsewhere,
+  clipWithState,
+  serverContent,
+  serverText,
+} from "../test/fake-server-text";
+import { clipFixture, world } from "../test/fake-world";
 import { holdMarked } from "../test/held-requests";
 import { hidePage } from "../test/page-visibility";
 
 setupClipEditorTests();
+
+/** An encrypted clip under the handed-over key, its text "hello" with a state sealed beside it. */
+function encryptedWithState() {
+  handOverKey();
+  const state = fakeSeal(encodeState(seedDoc("hello", "enc:hello")), true);
+  return clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello", state });
+}
 
 const kinds = () => world.bodies.map((b) => (b.update ? "append" : "whole"));
 
@@ -36,12 +49,41 @@ describe("ClipEditor catching up from a refused save", () => {
     await expectConverged("hello, mine", a, b);
     expect(world.gets).toBe(gets);
     expect(world.caughtUp).toBe(1);
-    // It deletes words it can't know the server dropped: a whole save, refused, then what is left.
+    // It deletes text it can't know the server dropped: a whole save, refused, then what is left.
     expect(kinds().slice(sentBefore)).toEqual(["whole", "append"]);
     // Nothing deleted stayed readable beside the state.
     expect(
       world.clip?.updates.map((u) => new TextDecoder().decode(fakeOpen(u, false))),
     ).not.toEqual(expect.arrayContaining([expect.stringContaining("there")]));
+  });
+
+  it("catches up on an encrypted clip, opening the updates it lacks, without loading it", async () => {
+    world.clip = encryptedWithState();
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    const gets = world.gets;
+    // Appended on the server alone: this tab hears of it only from its save's refusal.
+    appendedElsewhere("hello, theirs");
+
+    a.type("hell");
+    await eventually(() => expect(serverContent()).toBe("enc:hell, theirs"));
+    expect(a.text()).toBe("hell, theirs");
+    expect(world.caughtUp).toBe(1);
+    expect(world.gets).toBe(gets);
+  });
+
+  it("merges what another device appended to an encrypted clip from its own append's answer", async () => {
+    world.clip = encryptedWithState();
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    const gets = world.gets;
+    appendedElsewhere("hello, theirs");
+
+    a.type("mine, hello");
+    await eventually(() => expect(a.text()).toBe("mine, hello, theirs"));
+    expect(world.bodies.map((b) => (b.update ? "append" : "whole"))).toEqual(["append"]);
+    expect(serverText()).toBe("mine, hello, theirs");
+    expect(world.gets).toBe(gets);
   });
 
   it("saves its deletion again over a setting changed elsewhere, without loading the clip", async () => {
@@ -82,7 +124,7 @@ describe("ClipEditor saving beside a save in flight as the page hides", () => {
     world.clip = clipWithState("hello world");
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello world"));
-    // No announcement reaches the tab: only the save beside the first can land its words.
+    // No announcement reaches the tab: only the save beside the first can commit its text.
     world.announcementsLost = true;
     const answerFirst = holdMarked("slow", "hello");
     a.type("hello");
@@ -91,7 +133,7 @@ describe("ClipEditor saving beside a save in flight as the page hides", () => {
 
     hidePage();
     try {
-      // The page may be frozen from here: the save sent beside the first must land on its own.
+      // The page may be frozen from here: the save sent beside the first must commit on its own.
       await eventually(() => expect(serverText()).toBe("hello again"));
       expect(world.bodies.at(-1)).toMatchObject({ besideSaveId: world.bodies[0]?.saveId });
     } finally {
@@ -105,7 +147,7 @@ describe("ClipEditor saving beside a save in flight as the page hides", () => {
     world.clip = clipWithState("hello");
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
-    // No announcement reaches the tab: only the save beside the first can land its words.
+    // No announcement reaches the tab: only the save beside the first can commit its text.
     world.announcementsLost = true;
     const answerFirst = holdMarked("slow", "secret");
     a.type("hello secret");

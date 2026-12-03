@@ -48,7 +48,7 @@ export const REFERENCE_HOST: WorkspaceSpec = {
       "@vitejs/plugin-react": "^6.3.0",
       "@vitest/coverage-v8": "catalog:",
       eslint: "catalog:",
-      "eslint-config-next": "16.4.6",
+      "eslint-config-next": "16.5.0",
       "eslint-plugin-jsx-a11y": "^6.10.2",
       jsdom: "^31.0.1",
       vitest: "catalog:",

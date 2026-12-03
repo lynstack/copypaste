@@ -1,25 +1,72 @@
-import { canDo, DENIED_CODE, type ClipAction, type RefusableAction } from "#/entities/clip";
+import {
+  canDoWithKey,
+  clipKindOf,
+  ownDeniedCode,
+  deniedCode,
+  tabMay,
+  tabRequester,
+  type ClipAction,
+  type RefusableAction,
+} from "#/entities/clip";
 import type * as SharedApi from "#/shared/api";
-import { world, type CarriedOut } from "./fake-world";
+import { tabKeysHere } from "./fake-crypto";
+import { asServerHolds, proofFor, world, type CarriedOut } from "./fake-world";
 import { fileExpired } from "../model/files/file-expiry";
 
-/** Whether this tab may do `action` to `clip`, whose `isOwner` says whether the tab created it. */
-export const tabCan = (action: ClipAction, clip: SharedApi.ClipPayload | null) =>
-  canDo(action, clip, clip?.isOwner ?? false);
+/**
+ * The write proofs a request of this tab about `slug` carries now, as its client sends them: those
+ * of the keys the tab proves for the name (`TabKeys.proven`), or the test's own (`tabProof`).
+ */
+export function proofsSent(slug: string): readonly string[] {
+  const { tabProof } = world;
+  if (tabProof !== undefined) return tabProof === null ? [] : [tabProof];
+  return tabKeysHere()
+    .proven(slug)
+    .map((key) => key.proof);
+}
+
+/**
+ * The key a request proves of `clip`, as the server's `requesterOf` finds it: the clip's, when one
+ * of the write proofs it carries (`sent`, by default those the tab sends now) is its; null: none.
+ */
+export function provenKey(clip: SharedApi.ClipPayload | null, sent?: readonly string[]) {
+  if (!clip?.encrypted || clip.keyId === null) return null;
+  const carried = sent ?? proofsSent(clip.slug);
+  return carried.includes(proofFor(clip.keyId)) ? { keyId: clip.keyId } : null;
+}
+
+/** How a check asks who the tab is: `sent`, the proofs a request carried as it was sent. */
+type Asked = { sent?: readonly string[] };
+
+/** The key the tab proves of `clip` as `asked` asks it (`provenKey`). */
+const keyAsked = (clip: SharedApi.ClipPayload | null, { sent }: Asked) => provenKey(clip, sent);
+
+/**
+ * Whether this tab may do `action` to `clip`, whose `isOwner` says whether the tab created it,
+ * proving its key as `provenKey` finds.
+ */
+export const tabCan = (
+  action: ClipAction,
+  clip: SharedApi.ClipPayload | null,
+  asked: Asked = {},
+) => {
+  const held = clip && asServerHolds(clip);
+  return tabMay(action, held, keyAsked(held, asked));
+};
 
 /**
  * The code the server names a refusal of `status` with, where the status alone tells the page what
- * happened: every 404 a clip's routes answer names its code, `notFound` for a clip gone.
+ * happened: every 404 a clip's routes respond with names its code, `notFound` for a clip gone.
  */
 const CODE_OF_STATUS: Partial<Record<number, SharedApi.RefusalCode>> = { 404: "notFound" };
 
-/** What every route of the fake server answers with, its errors built from the real ApiError. */
+/** What every route of the fake server responds with, its errors built from the real ApiError. */
 export function fakeServer(actual: typeof SharedApi) {
   const notFound = () => refuse("notFound");
   /** Like `clip_files_of`: a file at its expiry is gone (`isLiveFile`), whatever the clip's. */
   const current = () => {
     if (!world.clip) throw notFound();
-    const clip = structuredClone(world.clip);
+    const clip = asServerHolds(structuredClone(world.clip));
     return { ...clip, files: clip.files.filter((f) => !fileExpired(f, Date.now())) };
   };
   /** The server's refusal `code`, at the status `REFUSALS` gives it. */
@@ -33,16 +80,32 @@ export function fakeServer(actual: typeof SharedApi) {
     if (!world.clip || world.clip.createdAt === createdAt) return;
     throw refuse("replaced");
   };
-  /** Like the server's `assertCan`, by the same action table and refusals. */
-  const assertCan = (action: RefusableAction) => {
-    if (tabCan(action, world.clip)) return;
-    const code = DENIED_CODE[action];
-    throw refuse(code);
+  /**
+   * Like the server's `assertCan`, by the same action table and refusals (`deniedCode`), for the
+   * requester `requesterOf` finds, as `asked` asks it.
+   */
+  const assertCan = (action: RefusableAction, asked: Asked = {}) => {
+    const { clip } = world;
+    if (tabCan(action, clip, asked)) return;
+    const held = clip && asServerHolds(clip);
+    const requester = tabRequester(held, keyAsked(held, asked));
+    throw refuse(deniedCode(action, held && clipKindOf(held), requester));
   };
   /**
-   * Like the server's `once` (`packages/server/src/idempotency.ts`): a write sent again under a
-   * key it was carried out under is answered by `replay`, which answers null to handle it as new;
-   * a refusal is checked against the record again. A lost answer is no refusal: it goes on.
+   * Like the server's `assertCanWithKey`, by the same table (`canDoWithKey`): refused with the
+   * action's own code unless the tab could do it proving the key, told nothing of burning without.
+   */
+  const assertCanWithKey = (action: RefusableAction) => {
+    const held = world.clip && asServerHolds(world.clip);
+    const kind = held && clipKindOf(held);
+    const requester = tabRequester(held, provenKey(held));
+    if (!canDoWithKey(action, kind, requester)) throw refuse(ownDeniedCode(action, requester));
+  };
+  /**
+   * Like the server's `once` (`packages/server/src/idempotency.ts`): a write retried under a key
+   * it was carried out under gets the response `replay` returns; `replay` returns null to have it
+   * carried out as new. A refusal is checked against the record again. A lost response is no
+   * refusal: it is rethrown.
    */
   const once = async <T>(
     key: string | undefined,
@@ -68,5 +131,15 @@ export function fakeServer(actual: typeof SharedApi) {
   const carriedOut = (key: string | undefined, done: CarriedOut) => {
     if (key !== undefined) world.carriedOut.set(key, done);
   };
-  return { notFound, current, refuse, failWith, assertSameClip, assertCan, once, carriedOut };
+  return {
+    notFound,
+    current,
+    refuse,
+    failWith,
+    assertSameClip,
+    assertCan,
+    assertCanWithKey,
+    once,
+    carriedOut,
+  };
 }

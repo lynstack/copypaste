@@ -2,18 +2,23 @@ import { copyPathOf, uploadPathOf } from "@copypaste/core/files";
 import { SITE_LIMIT_BOUNDS, IDEMPOTENCY_KEY_TTL_HOURS } from "@copypaste/core/limits";
 import { LIVE_FILE_CASES, type LiveFileCase } from "@copypaste/core/live-file-cases";
 import {
-  saltOf,
+  keyIdOf,
   SAVE_CASE,
   UPLOAD_CASES,
   UPLOAD_LIMITS,
   REGISTER_AGAIN_CASES,
+  AUTHORIZED_KEY_CASES,
+  KEYED_WRITES,
+  type KeyedWrite,
 } from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
+import { addLink, link } from "./link-db.ts";
 import {
   COPY_WINDOW,
   FILE_DAYS,
   db,
   one,
+  maybeOne,
   createClip,
   addFile,
   beginCopy,
@@ -26,7 +31,12 @@ import {
   UPLOAD_OBJECT_DUE,
   keptRequest,
   REQUEST_KEY,
-  UNDER_PASSPHRASE,
+  atCommit,
+  createClipInSlots,
+  IN_SLOTS,
+  keySlot,
+  subjectOf,
+  WRAPPED_KEY,
 } from "./test-db.ts";
 
 setupMigratedDb();
@@ -42,16 +52,17 @@ const burn = (clipId: string) =>
   db.query("update clips set burn_after_read = true where id = $1", [clipId]);
 
 describe("register_clip_file_as_authorized", () => {
-  const encrypt = (clipId: string, salt: string) =>
-    db.query(`update clips set ${UNDER_PASSPHRASE}, salt = $2 where id = $1`, [clipId, salt]);
+  const encrypt = (clipId: string, keyId: string) =>
+    db.query(`update clips set ${IN_SLOTS}, key_id = $2 where id = $1`, [clipId, keyId]);
 
   it("accepts only files encrypted with the clip's key, or plain files for a plain clip", async () => {
     const clipId = await createClip();
-    expect(await registerFile(clipId, { salt: "salt-1" })).toBe("encryption");
-    await encrypt(clipId, "salt-1");
-    expect(await registerFile(clipId, { salt: null })).toBe("encryption");
-    expect(await registerFile(clipId, { salt: "salt-2" })).toBe("encryption");
-    expect(await registerFile(clipId, { salt: "salt-1" })).toBe("ok");
+    const under = (keyId: string) => ({ keyId, wrappedKey: WRAPPED_KEY });
+    expect(await registerFile(clipId, under("keyid-1"))).toBe("encryption");
+    await encrypt(clipId, "keyid-1");
+    expect(await registerFile(clipId, { keyId: null })).toBe("encryption");
+    expect(await registerFile(clipId, under("keyid-2"))).toBe("encryption");
+    expect(await registerFile(clipId, under("keyid-1"))).toBe("ok");
   });
 
   it("registers uploads up to the limit, each to be confirmed by its deadline", async () => {
@@ -59,7 +70,7 @@ describe("register_clip_file_as_authorized", () => {
     const fileId = crypto.randomUUID();
     expect(await registerFile(clipId, { fileId })).toBe("ok");
     // The object its upload link writes goes once an upload begun by that deadline can no longer
-    // land, whatever happens; the file's key names none until a confirmation copies one there.
+    // complete, whatever happens; the file's key names none until a confirmation copies one there.
     expect(await dueAt(uploadPathOf(`${clipId}/${fileId}`), UPLOAD_OBJECT_DUE)).toBe(true);
     expect(await queued(`${clipId}/${fileId}`)).toBeUndefined();
     expect(
@@ -87,7 +98,7 @@ describe("register_clip_file_as_authorized", () => {
     const clipId = await createClip();
     const file = await addFile(clipId, { size: 100 });
     expect(await registerFile(clipId, { maxStoredBytes: 100 })).toBe("storageFull");
-    await db.query("select copypaste.remove_clip_file_as_authorized($1, false, $2)", [
+    await db.query("select copypaste.remove_clip_file_as_authorized($1, false, null, $2)", [
       clipId,
       file.id,
     ]);
@@ -126,17 +137,95 @@ describe("register_clip_file_as_authorized", () => {
   });
 });
 
+describe("register_clip_file_as_authorized of a file's own key", () => {
+  /** A clip of each kind: unencrypted (`plain`), or encrypted under "key-1". */
+  const CLIP = {
+    plain: () => createClip(),
+    encrypted: () => createClipInSlots(),
+  } as const;
+
+  const NONE = { key_id: null, wrapped_key: null };
+  const UNDER_KEY_1 = { key_id: "key-1", wrapped_key: WRAPPED_KEY };
+  // `stored`: the row's key columns once registered; undefined when refused, registering none.
+  it.each([
+    { clip: "plain", keyId: null, wrappedKey: null, outcome: "ok", stored: NONE },
+    { clip: "plain", keyId: null, wrappedKey: WRAPPED_KEY, outcome: "encryption" },
+    {
+      clip: "encrypted",
+      keyId: "key-1",
+      wrappedKey: WRAPPED_KEY,
+      outcome: "ok",
+      stored: UNDER_KEY_1,
+    },
+    { clip: "encrypted", keyId: "key-1", wrappedKey: null, outcome: "encryption" },
+    { clip: "encrypted", keyId: "key-2", wrappedKey: WRAPPED_KEY, outcome: "encryption" },
+    { clip: "encrypted", keyId: null, wrappedKey: null, outcome: "encryption" },
+  ] as const)(
+    "a $clip clip's file under key $keyId, wrapped key $wrappedKey: $outcome",
+    async ({ clip, keyId, wrappedKey, outcome, ...expected }) => {
+      const clipId = await CLIP[clip]();
+      const fileId = crypto.randomUUID();
+      expect(await registerFile(clipId, { fileId, keyId, wrappedKey })).toBe(outcome);
+      await atCommit();
+      expect(
+        await maybeOne("select key_id, wrapped_key from clip_files where id = $1", [fileId]),
+      ).toEqual("stored" in expected ? expected.stored : undefined);
+    },
+  );
+});
+
+describe("clips_encryption_changes_without_files", () => {
+  /** Sets the clip's key columns as `set` gives them, for the clip `clipId`, which has a file. */
+  const rekeyWithAFile = async (clipId: string, set: string) => {
+    await addFile(clipId);
+    return db.query(`update clips set ${set} where id = $1`, [clipId]);
+  };
+  const OFF =
+    "encrypted = false, key_id = null, write_proof_hash = null, " +
+    "entry_public_key = null, entry_private_key = null";
+
+  it.each([
+    ["turning off an encrypted clip", () => createClipInSlots(), OFF],
+    ["encrypting a plain clip", () => createClip(), `${IN_SLOTS}, key_id = 'key-2'`],
+  ])("refuses %s while it has live files", async (_case, clip, set) => {
+    await expect(rekeyWithAFile(await clip(), set)).rejects.toMatchObject({
+      code: "PT409",
+      hint: "filesBlockEncryption",
+    });
+  });
+
+  it("lets an encrypted clip take another such key with live files", async () => {
+    const clipId = await createClipInSlots();
+    await rekeyWithAFile(clipId, "key_id = 'key-2'");
+    await db.query("delete from clip_key_slots where clip_id = $1", [clipId]);
+    await db.query(
+      `insert into clip_key_slots (clip_id, key_id, slot_id, kind, salt, wrapped_root, sealed_secret)
+       select $1, 'key-2', s.slot_id, s.kind, s.salt, s.wrapped_root, s.sealed_secret
+       from jsonb_populate_record(null::clip_key_slots, $2::jsonb) s`,
+      [clipId, JSON.stringify(keySlot("link"))],
+    );
+    await atCommit();
+    expect(await one("select key_id from clips where id = $1", [clipId])).toEqual({
+      key_id: "key-2",
+    });
+  });
+});
+
 describe("remove_clip_file_as_authorized", () => {
   const removeAs = (clipId: string, burnAfterRead: boolean, fileId: string) =>
-    one<{ result: { status: string; version?: number } }>(
-      "select copypaste.remove_clip_file_as_authorized($1, $2, $3) as result",
+    one<{ result: { status: string; version?: number; announce_on?: unknown } }>(
+      "select copypaste.remove_clip_file_as_authorized($1, $2, null, $3) as result",
       [clipId, burnAfterRead, fileId],
     ).then((r) => r.result);
 
   it("removes the file of a clip as authorized, queues its object, and moves the version on", async () => {
     const clipId = await createClip();
     const file = await addFile(clipId);
-    expect(await removeAs(clipId, false, file.id)).toEqual({ status: "ok", version: 2 });
+    expect(await removeAs(clipId, false, file.id)).toEqual({
+      status: "ok",
+      version: 2,
+      announce_on: subjectOf(clipId),
+    });
     expect(await versionOf(clipId)).toBe(2);
     expect(await dueAt(file.storage_path, "now()")).toBe(true);
     expect(await removeAs(clipId, false, file.id)).toEqual({ status: "gone" });
@@ -147,12 +236,25 @@ describe("remove_clip_file_as_authorized", () => {
     const clipId = await createClip();
     const file = await addFile(clipId, { uploaded: false });
     const { copyPath } = await beginCopy(clipId, file.id);
-    expect(await removeAs(clipId, false, file.id)).toEqual({ status: "ok", version: 1 });
+    expect(await removeAs(clipId, false, file.id)).toEqual({
+      status: "ok",
+      version: 1,
+      announce_on: subjectOf(clipId),
+    });
     expect(await versionOf(clipId)).toBe(1);
     // No object is at its key; its upload's and its copy's go as queued.
     expect(await queued(file.storage_path)).toBeUndefined();
     expect(await dueAt(uploadPathOf(file.storage_path), UPLOAD_OBJECT_DUE)).toBe(true);
     expect(await dueAt(copyPath, `now() + interval '${COPY_WINDOW}'`)).toBe(true);
+  });
+
+  it("returns the channels the clip's devices are on, its read links' included", async () => {
+    const clipId = await createClip();
+    const { link_id } = await addLink(clipId, link("read"));
+    const file = await addFile(clipId);
+    expect((await removeAs(clipId, false, file.id)).announce_on).toEqual(
+      subjectOf(clipId, { clip_links: [{ link_id: String(link_id), kind: "read" }] }),
+    );
   });
 
   it("keeps the file once burn-after-read changed", async () => {
@@ -177,7 +279,7 @@ const pendingUpload = (clipId: string, confirmBy = "now() + interval '30 minutes
 describe("remove_pending_clip_file_as_authorized", () => {
   const removePendingAs = (clipId: string, burnAfterRead: boolean, fileId: string) =>
     one<{ result: string }>(
-      "select copypaste.remove_pending_clip_file_as_authorized($1, $2, $3) as result",
+      "select copypaste.remove_pending_clip_file_as_authorized($1, $2, null, $3) as result",
       [clipId, burnAfterRead, fileId],
     ).then((r) => r.result);
   const fileIds = (clipId: string) =>
@@ -288,7 +390,7 @@ describe("begin_clip_file_copy_as_authorized", () => {
     const file = await pendingUpload(clipId);
     const other = await addFile(clipId);
     await expect(
-      db.query("select copypaste.begin_clip_file_copy_as_authorized($1, false, $2, $3, $4)", [
+      db.query("select copypaste.begin_clip_file_copy_as_authorized($1, false, null, $2, $3, $4)", [
         clipId,
         file.id,
         other.storage_path,
@@ -312,7 +414,7 @@ describe("begin_clip_file_copy_as_authorized", () => {
 describe("confirm_clip_file_as_authorized", () => {
   const confirmAt = (clipId: string, fileId: string, copyPath: string, burnAfterRead = false) =>
     one<{ result: { status: string; file?: { uploaded: boolean; size: number } } }>(
-      `select copypaste.confirm_clip_file_as_authorized($1, $2, $3, $4, 42, ${FILE_DAYS}) as result`,
+      `select copypaste.confirm_clip_file_as_authorized($1, $2, null, $3, $4, 42, ${FILE_DAYS}) as result`,
       [clipId, burnAfterRead, fileId, copyPath],
     ).then((r) => r.result);
   /** A pending upload of a new clip, and the key a confirmation began to copy it to. */
@@ -334,6 +436,7 @@ describe("confirm_clip_file_as_authorized", () => {
       status: "ok",
       file: { uploaded: true, size: 42, storage_path: copyPath },
       version: 2,
+      announce_on: subjectOf(clipId),
     });
     expect(await versionOf(clipId)).toBe(2);
     expect(await storedAt(file.id)).toEqual({ storage_path: copyPath, uploaded: true });
@@ -350,7 +453,7 @@ describe("confirm_clip_file_as_authorized", () => {
       version: 2,
     });
     expect(await storedAt(file.id)).toEqual({ storage_path: first, uploaded: true });
-    // The second copy, which no row names, still goes once it can no longer land.
+    // The second copy, which no row names, still goes once it can no longer be written.
     expect(await dueAt(second, `now() + interval '${COPY_WINDOW}'`)).toBe(true);
   });
 
@@ -386,7 +489,7 @@ describe("confirm_clip_file_as_authorized", () => {
   ])("takes %i days within the bounds a site may set: %s", async (days, taken) => {
     const { clipId, file, copyPath } = await begun();
     const confirm = db.query(
-      "select copypaste.confirm_clip_file_as_authorized($1, false, $2, $3, 5, $4)",
+      "select copypaste.confirm_clip_file_as_authorized($1, false, null, $2, $3, 5, $4)",
       [clipId, file.id, copyPath, days],
     );
     if (taken) await confirm;
@@ -425,7 +528,7 @@ describe("confirm_clip_file_as_authorized", () => {
     expect(await registerFile(clipId, { fileId })).toBe("ok");
     const { copyPath } = await beginCopy(clipId, fileId);
     await confirmAt(clipId, fileId, copyPath);
-    await db.query("select copypaste.remove_clip_file_as_authorized($1, false, $2)", [
+    await db.query("select copypaste.remove_clip_file_as_authorized($1, false, null, $2)", [
       clipId,
       fileId,
     ]);
@@ -521,9 +624,7 @@ describe("a file by the live file cases", () => {
 
   it.each(LIVE_FILE_CASES)("$when: blocks an encryption change, $live", async (c) => {
     const { clipId } = await clipWith(c);
-    const change = db.query(`update clips set ${UNDER_PASSPHRASE}, salt = 's' where id = $1`, [
-      clipId,
-    ]);
+    const change = db.query(`update clips set ${IN_SLOTS}, key_id = 's' where id = $1`, [clipId]);
     if (c.live) await expect(change).rejects.toMatchObject({ hint: "filesBlockEncryption" });
     else await change;
   });
@@ -566,15 +667,11 @@ describe("register_clip_file_as_authorized by the upload cases", () => {
     encryption: "fileEncryptionChanged",
   };
 
-  it.each(cases)("answers $when: $outcome", async ({ clip, key, outcome }) => {
+  it.each(cases)("answers $when: $outcome", async ({ clip, key, wrappedKey, outcome }) => {
     if (!clip) throw new Error("A case the database answers finds a clip");
-    const clipId = await createClip();
-    if (clip.encrypted) {
-      await db.query(`update clips set ${UNDER_PASSPHRASE}, salt = $2 where id = $1`, [
-        clipId,
-        SAVE_CASE.salt,
-      ]);
-    }
+    const clipId = clip.encrypted
+      ? await createClipInSlots(undefined, SAVE_CASE.keyId)
+      : await createClip();
     for (let i = 0; i < clip.files; i++) await addFile(clipId);
     if (clip.siteFull) {
       const held = await one<{ bytes: number }>(
@@ -585,7 +682,8 @@ describe("register_clip_file_as_authorized by the upload cases", () => {
     const result = await registerFile(clipId, {
       maxFiles: UPLOAD_LIMITS.files,
       maxStoredBytes: UPLOAD_LIMITS.storageBytes,
-      salt: saltOf({ key }, clip),
+      keyId: keyIdOf({ key }, clip),
+      wrappedKey: wrappedKey ? WRAPPED_KEY : null,
     });
     expect(OUTCOME[result]).toBe(outcome);
   });
@@ -683,7 +781,7 @@ describe("confirm_clip_file_as_authorized sent again", () => {
     const { copyPath } = await beginCopy(clipId, file.id);
     const confirm = () =>
       one<{ r: { status: string; version: number } }>(
-        `select copypaste.confirm_clip_file_as_authorized($1, false, $2, $3, 10, ${FILE_DAYS})
+        `select copypaste.confirm_clip_file_as_authorized($1, false, null, $2, $3, 10, ${FILE_DAYS})
            as r`,
         [clipId, file.id, copyPath],
       );
@@ -691,4 +789,77 @@ describe("confirm_clip_file_as_authorized sent again", () => {
     expect(first.r).toMatchObject({ status: "ok", version: 2 });
     expect((await confirm()).r).toMatchObject({ status: "ok", version: 2 });
   });
+});
+
+/** A pending upload, as `addFile` adds it. */
+type PendingFile = { id: string; storage_path: string };
+
+describe("the writes made only under the key they were authorized under", () => {
+  /**
+   * Each write, made on `clipId`'s pending `file` as authorized under `keyId`: its status, "ok"
+   * when it went through (a removal's of a pending file, a copy's begun, a confirmation of one).
+   */
+  const WRITES: Record<
+    KeyedWrite,
+    (clipId: string, file: PendingFile, keyId: string | null) => Promise<string>
+  > = {
+    delete: (clipId, _file, keyId) =>
+      one<{ r: { status: string } }>(
+        "select copypaste.delete_clip_as_authorized($1, false, $2, now()) as r",
+        [clipId, keyId],
+      ).then((row) => row.r.status),
+    removeFile: (clipId, file, keyId) =>
+      one<{ r: { status: string } }>(
+        "select copypaste.remove_clip_file_as_authorized($1, false, $2, $3) as r",
+        [clipId, keyId, file.id],
+      ).then((row) => row.r.status),
+    removePendingFile: (clipId, file, keyId) =>
+      one<{ r: string }>(
+        "select copypaste.remove_pending_clip_file_as_authorized($1, false, $2, $3) as r",
+        [clipId, keyId, file.id],
+      ).then((row) => row.r),
+    beginFileCopy: (clipId, file, keyId) =>
+      one<{ r: string }>(
+        "select copypaste.begin_clip_file_copy_as_authorized($1, false, $2, $3, $4, $5) as r",
+        [clipId, keyId, file.id, copyPathOf(file.storage_path, crypto.randomUUID()), COPY_WINDOW],
+      ).then((row) => row.r),
+    // Its copy begun under the clip's key, as the confirmation's own first step.
+    confirmFile: async (clipId, file, keyId) => {
+      const { copyPath } = await beginCopy(clipId, file.id);
+      return one<{ r: { status: string } }>(
+        `select copypaste.confirm_clip_file_as_authorized($1, false, $2, $3, $4, 5, ${FILE_DAYS})
+             as r`,
+        [clipId, keyId, file.id, copyPath],
+      ).then((row) => row.r.status);
+    },
+  };
+
+  /** The clip of a case, under "key-1" unless unencrypted. */
+  const MADE = {
+    plain: () => createClip(),
+    encrypted: () => createClipInSlots(undefined, "key-1"),
+  };
+  const NAMED = { "clip's": "key-1", other: "key-0", none: null };
+
+  it.each(KEYED_WRITES.flatMap((write) => AUTHORIZED_KEY_CASES.map((c) => ({ write, ...c }))))(
+    "$write on $when: $outcome",
+    async ({ write, clip, names, outcome }) => {
+      const clipId = await MADE[clip]();
+      const file = await addFile(clipId, { uploaded: false });
+      const before = await one("select to_jsonb(c) as clip from clips c where id = $1", [clipId]);
+      const files = await one("select count(*)::int as n from clip_files where clip_id = $1", [
+        clipId,
+      ]);
+      const named = clip === "plain" && names === "clip's" ? null : NAMED[names];
+      expect(await WRITES[write](clipId, file, named)).toBe(outcome);
+      if (outcome !== "changed") return;
+      // Refused before it wrote anything, for the caller to authorize again.
+      expect(await one("select to_jsonb(c) as clip from clips c where id = $1", [clipId])).toEqual(
+        before,
+      );
+      expect(
+        await one("select count(*)::int as n from clip_files where clip_id = $1", [clipId]),
+      ).toEqual(files);
+    },
+  );
 });

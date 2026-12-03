@@ -8,7 +8,10 @@ export const clip = {
     dropFiles: "Drop files to attach",
     copyLink: "Copy link",
     filesDownloadableFor: "Files downloadable for",
-    notSavedYet: "Not saved yet. Start typing to create this clip.",
+    /** The same, short, in a phone's row of chips. */
+    filesDownloadableShort: "Files for",
+    /** In the text's footer, where the save's state shows once it is typed. */
+    notSavedYet: "Not saved yet · type to create it",
     shortName:
       "Short names are easy to guess. Anyone who tries {name} can read this clip, unless you turn on Secret link.",
     burned: "This clip has been opened and deleted. Copy what you need before leaving this page.",
@@ -17,6 +20,10 @@ export const clip = {
     removeFilesToEncrypt: "Remove attached files to change encryption",
     delete: "Delete clip",
     confirmDelete: "Confirm delete",
+    /** Asked before a clip is deleted, above Confirm delete. */
+    deleteConfirm: "Delete this clip from the server? Every device loses it.",
+    /** Beside the short name's warning: opens the encryption row, where Secret link is. */
+    turnOnSecretLink: "Turn on Secret link",
   },
   save: {
     copyMine: "Copy my changes",
@@ -44,7 +51,6 @@ export const clip = {
   sealed: {
     title: "This clip will self-destruct",
     body: "It can be opened exactly once. After you reveal it, it is deleted from the server and nobody, including you, can open it again.",
-    needPassphrase: "You will also need the passphrase.",
     reveal: "Reveal clip",
     keyChanged: "Its encryption was changed on another device, so it wasn't opened.",
   },
@@ -71,6 +77,14 @@ export const clip = {
     deletedFromServer: "Deleted from server",
     liveSyncFull: "Live sync full",
     liveSyncOff: "Live sync off",
+    /** Why live sync is down, short, in a phone's row of chips: its panel says it in full. */
+    liveSyncShort: { full: "Sync full", offline: "Sync off", unavailable: "No live sync" },
+    /** Live sync joining, before it runs. */
+    connecting: "Connecting…",
+    /** Live sync running, with the devices on the clip: opens their list. */
+    live: (devices: number) => (devices > 1 ? `Live · ${devices} devices` : "Live"),
+    /** The same, short, in a phone's row of chips. */
+    liveShort: (devices: number) => (devices > 1 ? `Live · ${devices}` : "Live"),
     liveSyncFullHint: (devices: number) =>
       `${plural(devices, "device")} ${devices === 1 ? "is" : "are"} already syncing. Edits still save; this page catches up when you come back to it.`,
     liveSyncOffHint:
@@ -87,55 +101,94 @@ export const clip = {
       "Live sync isn't set up on this server. Edits still save; this page catches up when you come back to it.",
   },
   panel: {
-    title: "This clip",
+    title: "Clip settings",
+    /** The button that opens them on a phone, its visible words within `title`. */
+    open: "Settings",
+    encryption: "Encryption",
     expiry: "Expiry",
-    security: "Privacy",
+    devices: "Devices",
   },
   expiry: {
     expiresIn: "Expires in",
     soon: "soon",
     soonAnnouncement: "This clip expires in under a minute.",
-    expiresAt: (at: string) => `Expires at ${at}`,
+    /** The panel row's summary: `{remaining}` is the countdown, `{at}` the time it expires. */
+    summary: "{remaining} left · at {at}",
     addTime: "Add time",
-    lifetimeFromNow: "Expire in, counting from now",
-    makeExpireIn: "Make it expire in, counting from now",
+    /** The time a clip that expires is deleted at: `time` from `formatExpiry`. */
+    deletedAt: (time: string) => `deleted at ${time}`,
+    /** The time a lifetime picked now would end at. */
+    endsAt: (time: string) => `at ${time}`,
+    orSetTimer: "Or delete after",
+    resetTimer: "Start over, from now",
     keepingNoLongerOffered:
       "This site no longer offers keeping clips while in use, so once you pick a lifetime it can't be kept again.",
     keepWhileUsed: "Keep while in use",
+    keptWhileUsedMore: "When a clip kept while in use is deleted",
     keptWhileUsedHint: (days: number) =>
       `Deleted after ${plural(days, "day")} without being opened or edited`,
-    onlyCreatorChanges: "Only the creator can pick a new lifetime or keep this clip while in use.",
+    onlyCreatorChanges: "Only the creator can change how long it lasts",
+    /** Opens the lifetimes to pick, at the top of the expiry's card; `done` closes them. */
+    change: "Change",
+    done: "Done",
   },
   encryption: {
-    encrypt: "Encrypt with passphrase",
+    off: "Off",
+    passphraseChoice: "Whoever opens it types a passphrase you send separately.",
     encryptShort: "Encrypt",
     remove: "Remove encryption",
     removeShort: "Remove",
+    /** Beside Remove encryption, before its confirm. */
+    removeHint: "Turned off, the server stores this clip as plaintext.",
     removeConfirm: "Remove encryption? The server will store this clip as plain text.",
     passphrase: "Passphrase",
     earlierPassphrase: "Earlier passphrase",
     wrong: "Wrong passphrase. Try again.",
     secretLink: "Secret link",
+    secretLinkChoice: "The key travels in the link: whoever has the full link opens it.",
     secretLinkConfirm:
       "Encrypt with a key the clip's link carries? Only its new link opens it: links shared before no longer do.",
     secretLinkShort: "Turn on",
+    opensWith: "Opens with",
+    setPassphrase: "Set",
+    changePassphrase: "Change",
+    changePassphraseHint: "The old passphrase will no longer open this clip.",
+    changePassphraseHintWithLink:
+      "The old passphrase will no longer open this clip, nor will links shared before: it gets a new secret link.",
+    removePassphrase: "Remove",
+    removePassphraseConfirm:
+      "Remove the passphrase? Only a new secret link will open this clip: links shared before stop working.",
+    addSecretLink: "Turn on",
+    addSecretLinkConfirm:
+      "Turn on a secret link? Its full link will open this clip too, beside the passphrase.",
+    revokeSecretLink: "Revoke",
+    revokeSecretLinkConfirm:
+      "Revoke the secret link? Links shared before stop working; the passphrase still opens this clip.",
+    revokeNeedsPassphrase: "Enter the passphrase, so it still opens this clip.",
+    linksRenewed:
+      "Turning encryption on or off, changing or removing the passphrase, or revoking the secret link gives each read-only and write-only link a new one: those shared before stop working.",
   },
   remember: {
     label: "Remember on this device",
-    hint: `Opens this clip without the passphrase for ${REMEMBERED_KEY_DAYS} days. Anyone using this browser can open it too.`,
+    hint: `Opens without its passphrase or full link for up to ${REMEMBERED_KEY_DAYS} days. Anyone using this browser can too.`,
+    more: "More about remembering the key",
+    details: `The key stays in this browser for up to ${REMEMBERED_KEY_DAYS} days, and stops opening the clip sooner if the passphrase or secret link it came from is removed or changed. Turn this off to forget it now.`,
+    on: "Key remembered",
+    off: "Key not remembered",
     cantRemember:
-      "Couldn't remember the passphrase in this browser. You'll need to enter it again after a reload.",
-    cantForget: "Couldn't forget the passphrase in this browser. Try again.",
+      "Couldn't remember the key in this browser. You'll need the passphrase or full link again after a reload.",
+    cantForget: "Couldn't forget the key in this browser. Try again.",
   },
   devices: {
     count: (n: number) => `${n} devices`,
+    onlyThisDevice: "Only this device",
     title: "On this clip now",
     unknown: "Unknown device",
-    thisDevice: "This device",
+    you: "You",
     owner: "Creator",
     justNow: "just now",
-    joined: (ago: string) => `Joined ${ago}`,
-    typing: "Typing…",
+    joined: (ago: string) => `opened ${ago}`,
+    typing: "typing…",
     othersTyping: (names: string[]) =>
       names.length === 1
         ? `${names[0]} is typing…`
@@ -145,6 +198,8 @@ export const clip = {
     arrived: (name: string) => `${name} opened this clip.`,
     departed: (name: string) => `${name} left this clip.`,
     footnote: "Device names come from each browser. The creator is confirmed by the server.",
+    namesFrom: "Where device names come from",
+    alone: "Open this clip on another device to edit it together. It shows up here.",
   },
   share: {
     title: "Share this clip",
@@ -188,8 +243,8 @@ export const clip = {
     /** The name a file is saved under when its own name can't be read. */
     unnamed: "download",
     attach: "Attach files",
-    empty: (files: number, eachLimit: string) =>
-      `Drop files anywhere on the page, or paste a screenshot into the editor. Up to ${plural(files, "file")}, ${eachLimit} each.`,
+    dropHint: (files: number, eachLimit: string) =>
+      `Drop or paste files to attach · up to ${plural(files, "file")}, ${eachLimit} each`,
     uploads: "Uploads",
     uploadFailed: (why: string) => `Upload failed: ${why}`,
     uploading: (name: string) => `Uploading ${name}`,
@@ -238,9 +293,13 @@ export const clip = {
     removedUnstorable: (count: number) =>
       `${count === 1 ? "An invisible character" : `${count} invisible characters`} that can't be saved ${count === 1 ? "was" : "were"} removed. The text you see is unchanged.`,
     encryptionOff: "The creator turned off encryption for this clip.",
+    linkRenewed:
+      "This clip has a new secret link, in the address bar: links shared before no longer open it. Copy the link to share it again.",
     encryptionMadeAgain:
       "This clip was deleted and created again on another device, so its encryption wasn't changed.",
     attachWhileEncrypting: "Wait until encryption is on, then attach the file again.",
+    copyNeedsUnlock:
+      "A key remembered on this device can't encrypt a copy. Turn off remembering, reload, and unlock with the passphrase or full link, then copy again.",
   },
   ended: {
     expired: "This clip has expired.",

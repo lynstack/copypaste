@@ -1,6 +1,6 @@
 import { ApiError } from "./api-error.ts";
 
-/** A call's answer and its JSON body (empty when it has none). */
+/** A call's response and its JSON body (empty when it has none). */
 export type Sent = { res: Response; body: { code?: unknown } };
 
 const TIMED_OUT = Symbol("timed out");
@@ -9,7 +9,7 @@ const TIMED_OUT = Symbol("timed out");
 export const API_TIMEOUT_MS = 30_000;
 
 /**
- * Sends one call to the API at `url(apiPath)`, telling `onAnswer` each answer's `Date` header
+ * Sends one call to the API at `url(apiPath)`, telling `onAnswer` each response's `Date` header
  * with its round trip: throws when none came within `API_TIMEOUT_MS` (408), none came at all
  * (status 0), or the caller's signal cancelled it (its reason).
  */
@@ -28,7 +28,7 @@ export function apiSender(
     callerSignal?.addEventListener("abort", forwardCancel, { once: true });
     if (callerSignal?.aborted) forwardCancel();
 
-    /** Why the request ended unanswered: the caller's cancel, the timeout, or the network. */
+    /** Why the request ended with no response: the caller's cancel, the timeout, or the network. */
     const failure = () => {
       if (callerSignal?.aborted) return callerSignal.reason as unknown;
       if (deadline.signal.reason === TIMED_OUT) return new ApiError(408, "timedOut");

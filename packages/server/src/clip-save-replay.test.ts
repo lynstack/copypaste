@@ -1,9 +1,13 @@
 import type * as DbModule from "@copypaste/db/queries";
 import { randomOwnerToken } from "@copypaste/protocol/api";
+import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
+import { hashSecret } from "./hashed-secret.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
+  IN_SLOTS,
+  proofHeaders,
   clipRow,
   expectRefusal,
   fileRow,
@@ -83,6 +87,17 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
     expect(world.updates).toHaveLength(0);
   });
 
+  it("loads a create carried out before for the key's proof it sends, which renews it", async () => {
+    world.current = clipRow(IN_SLOTS);
+    world.applied.set(KEY, landed());
+    const res = await putClip(
+      { content: "hello", createOnly: true },
+      { ownerToken: token, headers: { "idempotency-key": KEY, ...proofHeaders(true) } },
+    );
+    expect(res.status).toBe(201);
+    expect(world.renewedFor).toEqual([[hashSecret(SAVE_CASE.keyProof)]]);
+  });
+
   it.each([
     ["to anyone but its creator", () => (world.owner = false)],
     ["once the name holds another clip", () => world.applied.set(KEY, landed({ clipId: "other" }))],
@@ -116,6 +131,31 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
     expect(world.updates).toHaveLength(0);
     expect(world.announced).toHaveLength(0);
   });
+
+  // [the change retried, whether it proves the key, the status the retry gets]
+  it.each([
+    ["text, without the key's proof", { content: "x" }, false, 403],
+    ["text, proving the key", { content: "x" }, true, 200],
+    [
+      "burn-after-read alone, without the key's proof",
+      { burnAfterRead: true, baseBurnVersion: 0 },
+      false,
+      200,
+    ],
+  ])(
+    "answers its creator's %s to an encrypted clip as its first",
+    async (_, change, proves, status) => {
+      world.current = clipRow({ ...IN_SLOTS, version: 4 });
+      world.applied.set(KEY, landed({ version: 2 }));
+      const body = { ...change, baseCreatedAt: world.current.created_at, mustExist: true };
+      const res = await putClip(body, {
+        ownerToken: token,
+        headers: { "idempotency-key": KEY, ...proofHeaders(proves) },
+      });
+      expect(res.status).toBe(status);
+      expect(world.updates).toEqual([]);
+    },
+  );
 
   it("answers it again when the first copy landed while this one was checked", async () => {
     world.current = clipRow({ burn_after_read: true, burn_version: 1 });

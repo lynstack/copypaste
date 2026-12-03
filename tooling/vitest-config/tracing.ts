@@ -9,9 +9,9 @@ import {
 } from "@opentelemetry/sdk-trace";
 
 /**
- * Runs `run` with a tracing SDK registered, as a host registers one, and answers what it returned
- * and every span that ended meanwhile, in the order they ended. The SDK is unregistered once
- * `run` settles, so no other test records into it.
+ * Runs `run` with a tracing SDK registered, as a host registers one, and resolves with what it
+ * returned and every span that ended meanwhile, in the order they ended. The SDK is unregistered
+ * once `run` settles, so no other test records into it.
  */
 export async function recordSpans<T>(
   run: () => Promise<T> | T,

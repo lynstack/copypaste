@@ -52,8 +52,8 @@ const keepFences = EditorState.transactionFilter.of((tr) => {
 /**
  * A caret moved onto a hidden fence's outer edge goes on past it, as if the fence weren't there:
  * a key that steps out from the code's first or last character leaves the block, and any other
- * move, a click included, lands in the code. A selection from inside the code stops at its edge,
- * so it can't take a fence no one sees.
+ * move, a click included, puts the caret in the code. A selection from inside the code stops at
+ * its edge, so it can't take a fence no one sees.
  */
 const caretPastFences = EditorState.transactionFilter.of((tr) => {
   if (tr.docChanged || !tr.selection) return tr;

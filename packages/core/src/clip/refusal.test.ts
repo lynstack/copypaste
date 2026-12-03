@@ -22,7 +22,7 @@ it("knows each refusal code by its exact spelling, and nothing else", () => {
 
 it("counts as over a limit the refusals of each limit a site sets, and no other", () => {
   expect([...LIMIT_REFUSALS].sort()).toEqual(
-    ["fileTooLarge", "filesFull", "lifetimeNotOffered", "tooLarge"].sort(),
+    ["fileTooLarge", "filesFull", "lifetimeNotOffered", "linksFull", "tooLarge"].sort(),
   );
   expect(LIMIT_REFUSALS.has("notFound")).toBe(false);
 });
@@ -37,13 +37,18 @@ it("counts as moved on what a load shows anew, and no clip gone", () => {
   expect([...MOVED_ON].sort()).toEqual(
     [
       "encryption",
+      "entriesChanged",
+      "entriesPending",
       "fileEncryptionChanged",
       "filesBlockEncryption",
+      "filesChanged",
       "filesFull",
+      "linksChanged",
       "nameTaken",
       "neverExpires",
       "replaced",
       "settingChanged",
+      "slotsChanged",
       "stale",
     ].sort(),
   );

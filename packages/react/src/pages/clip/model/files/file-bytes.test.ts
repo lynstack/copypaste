@@ -1,8 +1,9 @@
+import { fileItemData } from "@copypaste/crypto/clip-keys";
 import { describe, expect, it, vi } from "vitest";
 import { api, OPAQUE_MIME, type ClipFile } from "#/shared/api";
-import { deriveKey, encryptBytes } from "#/shared/crypto";
+import { encryptBytes, fileCipherKey } from "#/shared/crypto";
 import { ShownError } from "#/shared/i18n";
-import { loadFileBytes, previewOf } from "./file-bytes";
+import { clipFileUrlOf, loadFileBytes, previewOf } from "./file-bytes";
 import { TEXT_PREVIEW_BYTES } from "../../lib/preview";
 
 const FILE: ClipFile = {
@@ -12,6 +13,7 @@ const FILE: ClipFile = {
   size: 5,
   createdAt: "2026-01-01T00:00:00.000Z",
   expiresAt: "2026-01-08T00:00:00.000Z",
+  wrappedKey: null,
 };
 const bytesOf = (text: string) => new TextEncoder().encode(text);
 const textOf = (bytes: ArrayBuffer) => new TextDecoder().decode(bytes);
@@ -21,25 +23,37 @@ describe("loadFileBytes", () => {
     const fetched = vi.fn(async (_url: string) => new Response("hello"));
     vi.stubGlobal("fetch", fetched);
     const signs = vi.spyOn(api, "fileUrl");
-    const bytes = await loadFileBytes("my-clip", { ...FILE, url: "https://store.test/a" }, null);
+    const bytes = await loadFileBytes(
+      clipFileUrlOf("my-clip"),
+      { ...FILE, url: "https://store.test/a" },
+      null,
+    );
     expect(textOf(bytes)).toBe("hello");
     expect(fetched.mock.calls.map(([url]) => url)).toEqual(["https://store.test/a"]);
     expect(signs).not.toHaveBeenCalled();
   });
 
-  it("asks the API for a link otherwise, and opens the bytes under the clip's key", async () => {
-    const key = await deriveKey("pass", "c2FsdHNhbHRzYWx0c2FsdA==", 1);
-    const sealed = await encryptBytes(key, bytesOf("secret"));
+  it("asks the API for a link otherwise, and opens the bytes under the file's own key", async () => {
+    const key = await fileCipherKey(new Uint8Array(32).fill(7));
+    const sealed = await encryptBytes(key, bytesOf("secret"), fileItemData("fileBytes"));
     vi.stubGlobal("fetch", async () => new Response(sealed));
     const signs = vi.spyOn(api, "fileUrl").mockResolvedValue({ url: "https://store.test/signed" });
-    const bytes = await loadFileBytes("my-clip", { ...FILE, mime: OPAQUE_MIME }, key);
+    const bytes = await loadFileBytes(
+      clipFileUrlOf("my-clip"),
+      { ...FILE, mime: OPAQUE_MIME },
+      key,
+    );
     expect(textOf(bytes)).toBe("secret");
     expect(signs).toHaveBeenCalledExactlyOnceWith("my-clip", FILE.id);
   });
 
   it("says the download failed when storage refuses it", async () => {
     vi.stubGlobal("fetch", async () => new Response("no", { status: 403 }));
-    const loading = loadFileBytes("my-clip", { ...FILE, url: "https://store.test/a" }, null);
+    const loading = loadFileBytes(
+      clipFileUrlOf("my-clip"),
+      { ...FILE, url: "https://store.test/a" },
+      null,
+    );
     await expect(loading).rejects.toBeInstanceOf(ShownError);
     await expect(loading).rejects.toMatchObject({
       message: new ShownError((m) => m.clip.files.downloadFailed).message,

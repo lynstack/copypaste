@@ -41,7 +41,7 @@ export async function makeClip(
   const slug = `it-${crypto.randomUUID()}`;
   const [row] = await sql<{ id: string }[]>`
     select (copypaste.create_clip(
-      ${slug}, '', null, null, null, false, null, null, null, null,
+      ${slug}, '', null, null, null, false, null, null, null,
       ${opts.burnAfterRead ?? false},
       'hash', ${sql.unsafe(opts.expiresAt ?? "now() + interval '15 minutes'")}, null,
       ${opts.keptDays ?? null}::int

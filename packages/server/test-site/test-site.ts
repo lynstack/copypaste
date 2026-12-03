@@ -16,21 +16,21 @@ import type { ServerDeps } from "../src/server-deps.ts";
 import { TEST_FILE_STORAGE_LIMIT_BYTES, testLiveSync } from "../src/test/test-deps.ts";
 import { testLog } from "../src/test/test-log.ts";
 
-/** Where the test site answers the device under test, whose requests it records and stages. */
+/** Where the test site serves the device under test, whose requests it records and stages. */
 export const SITE_ORIGIN = "https://site.test";
 
 /**
- * Where the same site answers every other device: their requests change what the device under
+ * Where the same site serves every other device: their requests change what the device under
  * test meets, and are never recorded nor staged.
  */
 export const ELSEWHERE_ORIGIN = "https://elsewhere.site.test";
 
-/** Where its file store answers the links the API hands out. */
+/** Where its file store serves the links the API hands out. */
 export const STORE_ORIGIN = "https://store.test";
 
 /**
  * What goes wrong with the next request a test names, as a network would have it: never sent
- * (`offline`), carried out with its answer lost on the way back (`answerLost`), or answered with
+ * (`offline`), carried out with its response lost on the way back (`answerLost`), or given
  * a response of the test's (a 503, or `refusal`'s) without reaching the routes.
  */
 export type Fault = "offline" | "answerLost" | ((req: Request) => Response | Promise<Response>);
@@ -131,7 +131,7 @@ function memoryStore(objects: Map<string, Uint8Array>) {
     },
     browserOrigins: () => [STORE_ORIGIN],
   };
-  /** Answers a link's `PUT` (only of the size it was issued for) or `GET`. */
+  /** Responds to a link's `PUT` (only of the size it was issued for) or `GET`. */
   async function serve(req: Request): Promise<Response> {
     const key = decodeURIComponent(new URL(req.url).pathname.slice(1));
     if (req.method === "PUT") {
@@ -149,15 +149,15 @@ function memoryStore(objects: Map<string, Uint8Array>) {
 /**
  * The real API (`createApiRoutes`) on every migration applied to PGlite, a file store in memory
  * and live sync whose announcements reach `onBroadcast`'s listeners (`site.liveSync` off: none),
- * answered through a `fetch` this sets as the global one for each test: a
+ * served through a `fetch` this sets as the global one for each test: a
  * client under test talks to the server's own rules, not to a copy of them. Each request's
  * statements commit on their own, as on a server, and each test starts on an empty database
  * (`setupMigratedDbPerStatement`) and store, each request at a millisecond of its own on the real
  * clock (a test may fake timers, never `Date`). Call it at a test file's top level.
  *
  * Only what lies outside the server is staged: `failNext` makes a request go wrong as a network
- * would, or answers it with a refusal too costly to reach for real (`refusal`); `onNext` lands
- * another device's change just before it. What PGlite can't show (two sessions, Supabase's
+ * would, or responds to it with a refusal too costly to reach for real (`refusal`); `onNext`
+ * commits another device's change just before it. What PGlite can't show (two sessions, Supabase's
  * grants) is `pnpm test:db`'s.
  */
 export function setupTestSite() {
@@ -191,9 +191,9 @@ export function setupTestSite() {
   };
   let staged: Staged[] = [];
   let store = memoryStore(site.stored);
-  /** The work each request's route left to run once it answered, by request. */
+  /** The work each request's route left to run once it responded, by request. */
   const leftToRun = new AsyncLocalStorage<Promise<void>[]>();
-  /** The requests still being answered, which a test's end waits for before the tables empty. */
+  /** The requests still being handled, which a test's end waits for before the tables empty. */
   const answering = new Set<Promise<unknown>>();
 
   const deps: ServerDeps = {
@@ -214,7 +214,7 @@ export function setupTestSite() {
   const handler = createApiHandler(createApiRoutes(deps));
 
   /**
-   * Answers `req` once the work its route left to run after answering is done too, so what it
+   * Responds to `req` once the work its route left to run after responding is done too, so what it
    * announces is heard before the client goes on; that work failing fails the request.
    */
   async function answer(req: Request): Promise<Response> {
@@ -272,8 +272,8 @@ export function setupTestSite() {
     vi.stubGlobal("fetch", siteFetch);
   });
   /**
-   * Resolves once no request is being answered, those sent from what an answer set off included.
-   * The database answers in tasks of its own, which fake timers neither run nor wait for.
+   * Resolves once no request is being handled, those sent from what a response set off included.
+   * The database runs in tasks of its own, which fake timers neither run nor wait for.
    */
   async function settled() {
     while (answering.size > 0) await Promise.all(answering);
@@ -290,7 +290,7 @@ export function setupTestSite() {
     },
     /**
      * Runs `before` on the device under test's next `method` request to `route` as it is sent,
-     * then sends it on: another device's change landing just before it, as in a race.
+     * then sends it on: another device's change committing just before it, as in a race.
      */
     onNext(method: Method, route: ApiRouteTemplate, before: (req: Request) => Promise<unknown>) {
       staged.push({ method, route, before });
@@ -301,8 +301,8 @@ export function setupTestSite() {
       listeners.push(hear);
     },
     /**
-     * A fault answering the route's refusal `code` as every route answers one (`handle`,
-     * `refused`): for a state too costly to reach for real, as a log of 500 updates.
+     * A fault responding with the route's refusal `code` as every route responds with one
+     * (`handle`, `refused`): for a state too costly to reach for real, as a log of 500 updates.
      */
     refusal(code: RefusalCode): Fault {
       return (req) =>
@@ -333,7 +333,7 @@ export type StoredClip = {
   content: string;
   version: number;
   encrypted: boolean;
-  salt: string | null;
+  key_id: string | null;
   burn_after_read: boolean;
   created_at: string;
   expires_at: string | null;

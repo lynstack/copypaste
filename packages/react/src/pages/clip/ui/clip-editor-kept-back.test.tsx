@@ -16,9 +16,10 @@ import {
   pastSaveDebounce,
 } from "../test/clip-editor-tabs";
 import { siteTells } from "../test/fake-api";
+import { tabKeysHere } from "../test/fake-crypto";
 import { serverContent, sentToServerInPlain } from "../test/fake-server-text";
-import { PASSPHRASE_KEY, world, storedClip } from "../test/fake-world";
-import { holdUploads } from "../test/held-requests";
+import { keyedBy, world, storedClip } from "../test/fake-world";
+import { holdAt, holdUploads } from "../test/held-requests";
 import { flushPending, pastLongestSaveRetry, pastResend } from "../test/waits";
 
 setupClipEditorTests();
@@ -33,8 +34,8 @@ function sealFromThisDevice() {
 }
 
 /**
- * Encrypts from `a`: the change lands, its answer is lost, and every copy sent again fails
- * until `answer`, which lets the server answer again and waits for the change to end.
+ * Encrypts from `a`: the change commits, its response is lost, and every retry fails until
+ * `answer`, which lets the server respond again and waits for the change to end.
  */
 async function encryptUnanswered(a: ReturnType<typeof openTab>) {
   world.loseNextAnswer = true;
@@ -44,7 +45,7 @@ async function encryptUnanswered(a: ReturnType<typeof openTab>) {
   return {
     answer: async () => {
       world.failSave = null;
-      // Each copy sent again waits up to RESEND_MAX_MS: the next lands within it.
+      // Each retry waits up to RESEND_MAX_MS: the next succeeds within it.
       await eventually(() => expect(clipInTab("my-clip").turningEncryptionOn).toBe(false), {
         withinMs: RESEND_MAX_MS,
       });
@@ -72,12 +73,12 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
 
   it("sends nothing in plain while a copy of encrypting that timed out may still land", async () => {
     const { a } = await openTwoTabs();
-    const save = api.save.bind(api);
+    const rekey = api.rekey.bind(api);
     let land = () => {};
     const landing = new Promise<void>((resolve) => (land = resolve));
-    // Given up on by the page, then taken by the server after the page sent it again.
-    vi.spyOn(api, "save").mockImplementationOnce(async (...args) => {
-      void landing.then(() => save(...args)).catch(() => {});
+    // Timed out for the page, then committed by the server after the page retried it.
+    vi.spyOn(api, "rekey").mockImplementationOnce(async (...args) => {
+      void landing.then(() => rekey(...args)).catch(() => {});
       throw new ApiError(408, "timedOut");
     });
     await a.encrypt("s3cret");
@@ -92,7 +93,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     expect(sentToServerInPlain(sentBefore, "secret")).toEqual([]);
     expect(sentInPlain("secret")).toBe(false);
     // Taken once, though two copies reached the server.
-    expect(world.bodies.filter((b) => b.encrypted === true)).toHaveLength(2);
+    expect(world.rekeys.filter((r) => r.key !== null)).toHaveLength(2);
     expect(world.clip?.version).toBe(3);
   });
 
@@ -108,7 +109,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     await answer();
     a.paste(new File(["y"], "later.txt", { type: "text/plain" }));
     await eventually(() => expect(uploads).toHaveBeenCalledOnce());
-    expect(uploads.mock.calls[0]?.[1].salt).toBe(world.clip?.salt);
+    expect(uploads.mock.calls[0]?.[1].keyId).toBe(world.clip?.keyId);
     expect(uploads.mock.calls[0]?.[1].name).toMatch(/^enc/);
   });
 
@@ -127,9 +128,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     const before = storedClip();
     world.clip = {
       ...before,
-      encrypted: true,
-      ...PASSPHRASE_KEY,
-      salt: "theirsalttheirsa",
+      ...keyedBy("theirkeyidtheirk"),
       content: "enc:hello",
       version: before.version + 1,
     };
@@ -152,6 +151,8 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     await a.encrypt("s3cret");
     await a.findText(MESSAGES.en.api.failed(409));
     expect(world.clip?.encrypted).toBe(false);
+    // Refused for good, its key no request proves any more.
+    expect(tabKeysHere().proven("my-clip")).toEqual([]);
     world.failSave = null;
 
     a.type("hello, plain words");
@@ -161,7 +162,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
   it("opens unlocked in a page shown again once encrypting, unanswered meanwhile, is answered", async () => {
     const { a } = await openTwoTabs();
     const { answer } = await encryptUnanswered(a);
-    // A language switch mounts the page again, while the old one's change still goes.
+    // A language switch mounts the page again, while the old one's change is still in flight.
     a.close();
     world.liveSyncUnavailable = true;
     const b = openTab();
@@ -174,7 +175,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     const { a } = await openTwoTabs();
     const { answer } = await encryptUnanswered(a);
     a.close();
-    // Deleted elsewhere: sent again, the change is refused for good.
+    // Deleted elsewhere: retried, the change is refused for good.
     world.clip = null;
     const b = openTab();
     await b.findText(/not saved yet/i);
@@ -193,12 +194,13 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     await pastSaveDebounce();
     sealFromThisDevice();
     broadcast({ event: "changed", payload: {} });
-    await a.findText(/this clip will self-destruct/i);
+    // Its locked form, under the key on its way, waits for the response, which proves that key.
     await answer();
+    await a.findText(/this clip will self-destruct/i);
     const loadsBefore = world.gets;
     await pastLongestSaveRetry();
     await pastLongestSaveRetry();
-    // The answer seals nothing new: the page, sealed already, loads no more.
+    // The response seals nothing new: the page, sealed already, loads no more.
     expect(world.gets).toBe(loadsBefore);
     expect(sentToServerInPlain(sentBefore, "secretword")).toEqual([]);
     expect(await a.copyRescued()).toBe("hello secretword");
@@ -216,14 +218,13 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     // Encrypted and made burn-after-read by its creator.
     world.clip = {
       ...clip,
-      encrypted: true,
-      ...PASSPHRASE_KEY,
-      salt: "AAAAAAAAAAAAAAAAAAAAAA==",
+      ...keyedBy("AAAAAAAAAAAAAAAAAAAAAA=="),
       burnAfterRead: true,
       version: clip.version + 1,
     };
     broadcast({ event: "changed", payload: {} });
-    await a.findText(/this clip will self-destruct/i);
+    // Its locked form: whether it burns is no news to a reader proving none of its key.
+    await a.findText(/this clip is encrypted/i);
     const sentBefore = world.bodies.length;
     world.failSave = null;
     await pastLongestSaveRetry();
@@ -239,17 +240,17 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     await b.findText(/not saved yet/i);
     world.failSave = 503;
     // Asked to wait: a retry at a jittered backoff could reach the clip made below while it is
-    // there, and offer the words to copy instead of saving them on the unused name.
+    // there, and offer the text to copy instead of saving it on the unused name.
     world.failSaveRetryAfterMs = 60_000;
     b.type("words on b");
     await pastSaveDebounce();
-    // Made elsewhere, then encrypted from another page of the tab with its answer lost.
+    // Made elsewhere, then encrypted from another page of the tab with its response lost.
     world.clip = made;
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     world.failSave = null;
     const { answer } = await encryptUnanswered(a);
-    // Deleted elsewhere: sent again, the change is refused for good.
+    // Deleted elsewhere: retried, the change is refused for good.
     world.clip = null;
     await answer();
     await eventually(() => expect(serverContent()).toBe("words on b"));
@@ -259,16 +260,18 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     const { a } = await openTwoTabs();
     await a.encrypt("s3cret");
     await eventually(() => expect(serverContent()).toBe("enc:hello"));
-    // Its own change answered and shown, so the next action is A's, not its encrypting's.
+    // Its own change's response applied and shown, so the next action is A's, not its encrypting's.
     await eventually(() => expect(a.encryptionSettled()).toBe(true));
     const clip = world.clip;
     if (!clip) throw new Error("No clip");
-    // Re-keyed elsewhere; the answer to a change of expiry is the first to name the new salt,
+    // Re-keyed elsewhere; the response to a change of expiry is the first to name the new key id,
     // the server's announcement of it lost.
-    world.clip = { ...clip, salt: "BBBBBBBBBBBBBBBBBBBBBB==", version: clip.version + 1 };
+    world.clip = { ...clip, keyId: "BBBBBBBBBBBBBBBBBBBBBB==", version: clip.version + 1 };
     world.announcementsLost = true;
     await a.addTime("+1h");
     await eventually(() => expect(world.expiryRequests).toHaveLength(1));
+    // The load the response asks for, which locks the page, held: the text shows meanwhile.
+    const releaseLoads = holdAt("getGate");
     act(() => world.expiryRequests.shift()?.answer("2026-01-01T02:00:00.000Z"));
     await flushPending();
     const sentBefore = world.sent.length;
@@ -276,7 +279,12 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     a.type("hello secretword");
     await pastSaveDebounce();
     expect(world.sent.slice(sentBefore).filter((m) => m.event === "update")).toEqual([]);
-    expect(world.bodies.slice(bodiesBefore).filter((b) => b.expectSalt === clip.salt)).toEqual([]);
+    expect(world.bodies.slice(bodiesBefore).filter((b) => b.expectKeyId === clip.keyId)).toEqual(
+      [],
+    );
+    await releaseLoads();
+    await a.findText(/this clip is encrypted/i);
+    expect(await a.copyRescued()).toBe("hello secretword");
   });
 
   it("names no file in plain once the clip shows encrypted elsewhere, though it was queued before", async () => {
@@ -308,9 +316,7 @@ describe("ClipEditor words and files kept back from a clip encrypted meanwhile",
     if (!clip) throw new Error("No clip");
     world.clip = {
       ...clip,
-      encrypted: true,
-      ...PASSPHRASE_KEY,
-      salt: "AAAAAAAAAAAAAAAAAAAAAA==",
+      ...keyedBy("AAAAAAAAAAAAAAAAAAAAAA=="),
       content: "enc:hello",
       version: clip.version + 1,
     };

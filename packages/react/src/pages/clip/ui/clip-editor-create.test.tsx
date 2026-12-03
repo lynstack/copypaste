@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
 import { defined } from "@copypaste/vitest-config";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { clipInTab } from "../model/session/clip-in-tab";
 import {
@@ -26,7 +27,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     openTab();
-    await a.findText(/2 devices/);
+    await a.findText(/Live · 2 devices/);
 
     a.type("early words");
     await pastTypingBroadcast();
@@ -46,7 +47,7 @@ describe("ClipEditor creating the clip", () => {
       expect(world.clip).not.toBeNull();
       expect([...world.members].map((m) => m.channel)).toEqual([created, created]);
     });
-    await b.findText(/2 devices/);
+    await b.findText(/Live · 2 devices/);
     await expectConverged("first words", a, b);
   });
 
@@ -81,7 +82,8 @@ describe("ClipEditor creating the clip", () => {
 
     await a.findText(/burn after read isn't on/i);
     expect(world.clip?.burnAfterRead).toBe(false);
-    // Created without the CRDT (the home page): its text stands, and these words are offered.
+    // Created without the CRDT (the home page): its text stands, and this tab's text is offered
+    // to copy.
     expect(serverContent()).toBe("theirs");
     expect(await a.copyRescued()).toBe("mine");
   });
@@ -281,10 +283,10 @@ describe("ClipEditor creating the clip", () => {
       a.type("words");
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       a.toggleBurn();
-      // Deleted and made again by another device, under a key: shown before the answer.
+      // Deleted and made again by another device, under a key: shown before the response.
       world.clip = clipFixture({
         encrypted: true,
-        salt: "saltsaltsaltsalt",
+        keyId: "keyidkeyidkeyid0",
         content: "enc:theirs",
         createdAt: "2099-01-01T00:00:00.000Z",
         isOwner: false,
@@ -422,7 +424,7 @@ describe("ClipEditor creating the clip", () => {
       await a.findText(/Not saved yet/);
       world.clip = clipFixture({
         encrypted: true,
-        salt: "saltsaltsaltsalt",
+        keyId: "keyidkeyidkeyid0",
         content: "enc:theirs",
       });
       a.type("early words");
@@ -467,7 +469,17 @@ describe("ClipEditor creating the clip", () => {
 
     world.clip = clipFixture({ content: "first words", isOwner });
     const b = openTab();
-    await b.findText(/expires in/i);
+    await b.findText(/deleted at /);
     expect(b.queryText(SHORT_NAME) !== null).toBe(shown);
+  });
+
+  it("opens the encryption row from the short name's warning, focusing its line", async () => {
+    world.clip = null;
+    const a = openTab();
+    await a.findText(SHORT_NAME);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on Secret link" }));
+    const line = screen.getByRole("button", { name: /^Encryption/, expanded: true });
+    await eventually(() => expect(document.activeElement).toBe(line));
+    screen.getByRole("button", { name: "Turn on", description: /full link opens it/ });
   });
 });

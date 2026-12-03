@@ -3,7 +3,7 @@ import type { DbDriver } from "./db-driver.ts";
 
 /**
  * A request the API carried out, kept by the `Idempotency-Key` it was sent with: the clip it
- * changed, the version it moved it to (null: it deleted the clip), and what its answer needs
+ * changed, the version it moved it to (null: it deleted the clip), and what its response needs
  * beyond the clip as it is now (null for most).
  */
 export type AppliedRequest = { clipId: string; version: number | null; answer: Json | null };

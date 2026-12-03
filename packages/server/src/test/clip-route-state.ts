@@ -3,6 +3,7 @@ import { uploadPathOf } from "@copypaste/core/files";
 import { UPLOAD_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
 import type { AppendResult, AppliedRequest, RegisterFileResult } from "@copypaste/db/queries";
 import type { ClipFileRow, ClipWithFiles } from "@copypaste/db/rows";
+import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { clipRow } from "./clip-fixtures.ts";
 
 /** A write made as authorized: the clip's `burn_after_read` it was authorized against. */
@@ -13,10 +14,16 @@ type AuthorizedWrite = {
     | "beginFileCopy"
     | "confirmFile"
     | "removeFile"
-    | "removePendingFile";
+    | "removePendingFile"
+    | "addKeySlot"
+    | "rekey"
+    | "addLink"
+    | "removeLink"
+    | "sendEntry"
+    | "dropEntries";
   burn: boolean;
   key?: string | null;
-  salt?: string | null;
+  keyId?: string | null;
 };
 
 /**
@@ -35,33 +42,35 @@ export const world = {
   heldLookups: 0,
   /** Loads of the clip whole, its text included, rather than without it. */
   wholeReads: 0,
+  /** The proof hashes each load that renews the clip was made with (empty: none), in order. */
+  renewedFor: [] as (readonly string[])[],
+  /** The read-only link each load that renews the clip held, when it held one, in order. */
+  renewedByLinks: [] as string[],
   /** What happens to the clip right before a refused save reads what its device lacks. */
   beforeCatchUp: null as (() => void) | null,
   /** What happens to the clip right after a conditional load (another request changing it). */
   afterHeldLookup: null as (() => void) | null,
-  /** Each insert tried, landed or not: one lands only while the name holds no clip. */
+  /** Each insert tried, committed or not: one commits only while the name holds no clip. */
   inserts: [] as unknown[],
-  /** What the next update answers in place of making it: the database's own refusal. */
-  updateRefusal: null as { reason: string; code: string | null } | null,
-  /** Each update tried, landed or not, with the version it would move the clip to. */
+  /** Each update tried, committed or not, with the version it would move the clip to. */
   updates: [] as unknown[],
   /** The `eq` filters of each update, in order. */
   updateFilters: [] as Record<string, unknown>[],
-  /** What each append the lock lets through answers, in order; then "ok" at the next version. */
+  /** What each append the lock lets through returns, in order; then "ok" at the next version. */
   appendResults: [] as AppendResult[],
   appends: [] as { clip: { id: string; burn_after_read: boolean }; append: object }[],
   /** Each burn tried: the clip, when its files go, and its `Idempotency-Key`. */
   burns: [] as {
     clipId: string;
-    expectSalt: string | null;
+    expectKeyId: string | null;
     deleteAfter: Date;
     key: string | null;
   }[],
-  /** A confirmation whose answer is lost once it commits: its double throws after the write. */
+  /** A confirmation whose response is lost once it commits: its double throws after the write. */
   confirmAnswerLost: false,
   /** Each write made as authorized, in order, carried out or not. */
   authorized: [] as AuthorizedWrite[],
-  /** What each registration the lock lets through answers, in order; then "ok". */
+  /** What each registration the lock lets through returns, in order; then "ok". */
   registerResults: [] as RegisterFileResult[],
   /** Objects queued for deletion (`storage_gc`), when each is due: by a registration or cleanup. */
   queuedObjects: new Map<string, Date>(),
@@ -102,14 +111,37 @@ export const world = {
   announced: [] as unknown[],
   /** The requests carried out before, by their `Idempotency-Key`. */
   applied: new Map<string, AppliedRequest>(),
-  /** What each lookup of a carried-out request answers, in order, before `applied` does. */
+  /** The id of each link the doubles hold, by its token's hash: those given, and a test's own. */
+  linkTokens: new Map<string, string>(),
+  /** Each link's read slot, by its id, as `clip_links.read_slot` holds it. */
+  readSlots: new Map<string, string>(),
+  /** The entries the clip holds unmerged, oldest first (`clip_entries`). */
+  entries: [] as { seq: number; key_id: string | null; entry: string }[],
+  /** The seq the last entry sent took: every entry's is its own, as an identity column's. */
+  entrySeq: 0,
+  /** An encrypted clip's entry private key as stored, wrapped (`entry_private_key`). */
+  entryPrivateKey: SAVE_CASE.entryKey.wrappedPrivateKey as string,
+  /** Each write-only link's code of the entry public key, by its id (`entry_key_mac`). */
+  entryKeyMacs: new Map<string, string>(),
+  /** What each lookup of a carried-out request returns, in order, before `applied` does. */
   appliedLookups: [] as (AppliedRequest | null)[],
-  /** The channel each of `announced` went to, in order: the clip's id and burn, or null. */
-  announcedTo: [] as { slug: string; clip: { id: string; burn: boolean } | null }[],
+  /**
+   * The channels each of `announced` went to, in order: the clip's id and burn, and whether its
+   * notices go too (`encrypted`), or null.
+   */
+  announcedTo: [] as {
+    slug: string;
+    clip: { id: string; burn: boolean; encrypted: boolean; readLinks?: string[] } | null;
+  }[],
 };
 
 export function resetWorld() {
   world.heldObjects.clear();
+  world.linkTokens.clear();
+  world.readSlots.clear();
+  world.entryKeyMacs.clear();
+  world.entries = [];
+  world.entrySeq = 0;
   world.claimedObjects.clear();
   world.heldAtForget.clear();
   world.beforeCatchUp = null;
@@ -119,8 +151,9 @@ export function resetWorld() {
   world.beforeWrite = null;
   world.heldLookups = 0;
   world.wholeReads = 0;
+  world.renewedFor = [];
+  world.renewedByLinks = [];
   world.afterHeldLookup = null;
-  world.updateRefusal = null;
   world.updates.length = 0;
   world.updateFilters.length = 0;
   world.inserts.length = 0;
@@ -151,16 +184,19 @@ export function resetWorld() {
   world.appends.length = 0;
 }
 
-/** Another request's write to the clip, which moves its version on like every write. */
+/**
+ * Another request's write to the clip, which moves its version on like every write, and drops its
+ * links as the database does (`moveOn`).
+ */
 export function writeConcurrently(patch: Partial<ClipWithFiles>) {
   const { current } = world;
   if (!current) throw new Error("No clip to write to");
-  world.current = keepWhileUsed({ ...current, ...patch, version: current.version + 1 }, current);
+  moveOn(current, patch);
 }
 
 /**
  * When a pending upload's object is deleted, as `register_clip_file_as_authorized` queues it: once
- * an upload begun by its deadline can no longer land.
+ * an upload begun by its deadline can no longer complete.
  */
 export const uploadObjectDue = (file: Pick<ClipFileRow, "confirm_by">) =>
   new Date(Date.parse(file.confirm_by) + UPLOAD_LANDS_WITHIN_SECONDS * 1000);
@@ -191,6 +227,21 @@ export function locked(clip: {
 }
 
 /**
+ * The clip as a write made only under the key it was authorized under finds it under its lock
+ * (`delete_clip_as_authorized` and the file writes that take `p_key_id`): as `locked` does, and
+ * "changed" once its key is no longer `clip`'s.
+ */
+export function lockedUnderKey(clip: {
+  id: string;
+  burn_after_read: boolean;
+  key_id: string | null;
+}): ClipWithFiles | "gone" | "changed" {
+  const row = locked(clip);
+  if (typeof row === "string") return row;
+  return row.key_id === clip.key_id ? row : "changed";
+}
+
+/**
  * Deletes the clip, as `delete_clip` does: its confirmed files' objects queued for `deleteAfter`
  * (now by default), unless one is due later already (`queue_removed_file_object`, then the
  * function's own `greatest`; a pending one's upload stays queued).
@@ -203,9 +254,15 @@ export function deleteClip(clip: ClipWithFiles, deleteAfter = new Date()) {
   world.current = null;
 }
 
-/** Moves the clip's version on, as a write that changes what a reader sees does. */
+/**
+ * Moves the clip's version on, as a write that changes what a reader sees does, dropping its links
+ * once it turns burn-after-read or its key changes, as the `clips_drop_links` trigger does.
+ */
 export function moveOn(clip: ClipWithFiles, patch: Partial<ClipChanged> = {}): ClipWithFiles {
-  world.current = keepWhileUsed({ ...clip, ...patch, version: clip.version + 1 }, clip);
+  const moved = { ...clip, ...patch, version: clip.version + 1 };
+  const dropsLinks =
+    moved.key_id !== clip.key_id || (moved.burn_after_read && !clip.burn_after_read);
+  world.current = keepWhileUsed(dropsLinks ? { ...moved, clip_links: [] } : moved, clip);
   return world.current;
 }
 

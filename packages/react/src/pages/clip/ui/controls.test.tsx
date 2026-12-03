@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { LockedDraftBanner, LockedDraftStatus, SaveIndicator } from "./controls";
+import { MESSAGES, verbatim } from "#/shared/i18n";
+import { LockedDraftBanner, LockedDraftStatus, RescueBanner, SaveIndicator } from "./controls";
+import type { SaveState } from "../model/text/autosave";
+import { rescue } from "../model/text/rescued";
 
 describe("LockedDraftBanner", () => {
   const show = () =>
@@ -27,37 +31,68 @@ describe("LockedDraftBanner", () => {
   });
 });
 
+describe("RescueBanner", () => {
+  it("reads why the words weren't saved, never its buttons, and each new reason", () => {
+    const banner = (reason: string) => (
+      <RescueBanner rescued={rescue("my words", verbatim(reason), "plain")} onDismiss={vi.fn()} />
+    );
+    const { rerender } = render(banner("Couldn't save."));
+    rerender(banner("Couldn't save."));
+    rerender(banner("This clip was deleted."));
+    expect(announcedLines("assertive")).toEqual(["Couldn't save.", "This clip was deleted."]);
+  });
+});
+
 describe("LockedDraftStatus", () => {
-  it("tells screen readers when the banner shows, through a status there before it", () => {
+  it("tells screen readers when the banner shows, through the announcer", () => {
     const { rerender } = render(<LockedDraftStatus shown={false} />);
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(announcedLines("polite")).toEqual([]);
     rerender(<LockedDraftStatus shown />);
-    expect(screen.getByRole("status").textContent).toMatch(/encrypted with an earlier passphrase/);
+    expect(announcedLines("polite")).toEqual([MESSAGES.en.clip.lockedDraft.body]);
   });
 });
 
 describe("SaveIndicator", () => {
+  const indicator = (state: SaveState, tooLarge = false, onRetry = vi.fn(), notCreated = false) => (
+    <SaveIndicator state={state} notCreated={notCreated} tooLarge={tooLarge} onRetry={onRetry} />
+  );
+
+  it.each([
+    ["a clip not created yet", true, [MESSAGES.en.clip.editor.notSavedYet]],
+    ["a clip that exists", false, []],
+  ])("before any save of %s, says %j, unread", (_case, notCreated, shown) => {
+    const { container } = render(indicator("idle", false, vi.fn(), notCreated));
+    expect(container.textContent ? [container.textContent] : []).toEqual(shown);
+    expect(announcedLines("polite")).toEqual([]);
+  });
+
   it("announces only outcomes, not every keystroke", () => {
-    const { rerender } = render(
-      <SaveIndicator state="pending" tooLarge={false} onRetry={vi.fn()} />,
-    );
-    expect(screen.getByRole("status").textContent).toBe("");
-    rerender(<SaveIndicator state="saved" tooLarge={false} onRetry={vi.fn()} />);
-    expect(screen.getByRole("status").textContent).toBe("Saved");
+    const { rerender } = render(indicator("idle"));
+    rerender(indicator("pending"));
+    rerender(indicator("saving"));
+    expect(announcedLines("polite")).toEqual([]);
+    rerender(indicator("saved"));
+    rerender(indicator("pending"));
+    rerender(indicator("saved"));
+    expect(announcedLines("polite")).toEqual(["Saved", "Saved"]);
+    // What's drawn is there to browse to as well.
+    expect(screen.getByText("Saved", { selector: "span" })).toBeInstanceOf(HTMLSpanElement);
   });
 
   it("offers a retry when saving failed", async () => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
-    render(<SaveIndicator state="error" tooLarge={false} onRetry={onRetry} />);
-    expect(screen.getByRole("status").textContent).toBe("Not saved");
+    const { rerender } = render(indicator("saving", false, onRetry));
+    rerender(indicator("error", false, onRetry));
+    expect(announcedLines("polite")).toEqual(["Not saved"]);
     await user.click(screen.getByRole("button", { name: /retry/i }));
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
   it("says text too large isn't saved, with nothing to retry", () => {
-    render(<SaveIndicator state="idle" tooLarge onRetry={vi.fn()} />);
-    expect(screen.getByRole("status").textContent).toBe("Not saved: the text is too large");
+    const { rerender } = render(indicator("pending"));
+    rerender(indicator("idle", true));
+    expect(announcedLines("polite")).toEqual(["Not saved: the text is too large"]);
     expect(screen.queryByRole("button")).toBeNull();
   });
 });

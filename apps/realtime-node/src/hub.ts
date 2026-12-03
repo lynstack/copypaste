@@ -39,6 +39,8 @@ type Member = {
   /** The channel's members, this one among them. */
   members: Set<Member>;
   presenceKey: string | null;
+  /** Whether its token lets it hear the channel's presence, not just its broadcasts. */
+  hearsPresence: boolean;
   /**
    * Its presence key and the payload it tracked last, with its `presence_ref`, and when among
    * the hub's tracks (`order`); null until then.
@@ -48,8 +50,9 @@ type Member = {
 
 /**
  * The channels of one realtime server, in memory: who joined each, their presence, and the
- * messages between them. Admits a connection only on the channels its token names, as the
- * policies on `realtime.messages` do (`mayReceive`, `maySend`).
+ * messages between them. Admits a connection only on the channels its token names, and to hear
+ * their presence only where it may, as the policies on `realtime.messages` do (`mayReceive`,
+ * `maySend`).
  */
 export function createHub({
   verify,
@@ -87,9 +90,15 @@ export function createHub({
     return state;
   };
 
-  /** Tells each of `members` what changed in `topic`'s presence: never the whole state again. */
+  /**
+   * Tells each of `members` who may hear presence what changed in `topic`'s presence: never the
+   * whole state again.
+   */
   const syncPresence = (topic: string, members: Set<Member>, diff: PresenceDiff) =>
-    fanOut(members, { type: "presence-diff", topic, ...diff });
+    fanOut(
+      [...members].filter((m) => m.hearsPresence),
+      { type: "presence-diff", topic, ...diff },
+    );
 
   /** `presence` as a diff's side: its payload under its key; none when it never tracked. */
   const entry = (presence: Member["presence"]): PresenceState =>
@@ -124,9 +133,11 @@ export function createHub({
     if (!connection.open) return;
     if (grant === null) return refuse(connection, CLOSE_CODES.tokenRefused);
     connection.grant = grant;
-    // A new token may name other channels: those it no longer admits end.
-    for (const topic of [...connection.joined.keys()]) {
-      if (!mayReceive(grant.topics, topic)) leave(connection, topic, true);
+    // A new token may name other channels: those it no longer admits end, and on the others it
+    // hears presence as it now may.
+    for (const [topic, member] of [...connection.joined]) {
+      if (!mayReceive(grant.topics, topic, "broadcast")) leave(connection, topic, true);
+      else member.hearsPresence = mayReceive(grant.topics, topic, "presence");
     }
     clearTimeout(connection.expiry);
     connection.expiry = setTimeout(
@@ -137,20 +148,23 @@ export function createHub({
 
   const join = (connection: Connection, topic: string, presenceKey: string | null) => {
     const { grant } = connection;
-    if (grant === null || !mayReceive(grant.topics, topic)) {
+    if (grant === null || !mayReceive(grant.topics, topic, "broadcast")) {
       sendTo(connection, { type: "ended", topic });
       return;
     }
+    const hearsPresence = mayReceive(grant.topics, topic, "presence");
     let member = connection.joined.get(topic);
     if (!member) {
       let members = channels.get(topic);
       if (!members) channels.set(topic, (members = new Set()));
-      member = { connection, members, presenceKey, presence: null };
+      member = { connection, members, presenceKey, presence: null, hearsPresence };
       connection.joined.set(topic, member);
       members.add(member);
     }
     sendTo(connection, { type: "joined", topic });
-    sendTo(connection, { type: "presence", topic, state: presenceState(member.members) });
+    if (member.hearsPresence) {
+      sendTo(connection, { type: "presence", topic, state: presenceState(member.members) });
+    }
   };
 
   /** The member `connection` is on `topic` as, when it may send there. */

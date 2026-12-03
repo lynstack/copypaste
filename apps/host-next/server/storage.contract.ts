@@ -113,7 +113,7 @@ describe(`storage driver "${config.storage().driver}"`, () => {
     expect(again.ok, `PUT again answered ${again.status}`).toBe(true);
     const res = await fetch(await drivers.storage().downloadUrl(target, 60));
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(BODY);
-    // A copy sent again replaces what the first left there.
+    // A second copy replaces what the first left there.
     await drivers.storage().copyObject(source, target);
     const again2 = await fetch(await drivers.storage().downloadUrl(target, 60));
     expect(new Uint8Array(await again2.arrayBuffer())).toEqual(other);

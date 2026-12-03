@@ -1,6 +1,6 @@
 /**
- * A write a session of the tab sends for the clip through the tab's outbox (`ClipInTab.outbox`),
- * which every session of the tab sees until the server answers it: a change of burn-after-read
+ * A write a session in this tab sends for the clip through the tab's outbox (`ClipInTab.outbox`),
+ * which every session in this tab sees until the server responds to it: a change of burn-after-read
  * to `value`, or of the expiry to `expiresAt` (null: kept while in use), each on the clip made
  * at `createdAt`; of the encryption (`turnsOn`: to a key); a deletion; or a reveal.
  */

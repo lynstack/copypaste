@@ -26,6 +26,8 @@ export const home = {
     expiresAfter: (span: string) => `Expires in ${span}`,
     passphraseSet: "Passphrase",
     passphrase: "Passphrase (optional)",
+    secretLink: "Secret link",
+    secretLinkHint: "Encrypt with a key the clip's link carries: only its full link opens it.",
     create: "Create clip",
     creating: "Creating…",
     retrying: "The server hasn't created the clip yet. Trying again…",

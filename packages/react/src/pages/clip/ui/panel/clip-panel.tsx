@@ -3,6 +3,7 @@
 import { Dialog, useDialog } from "@ark-ui/react/dialog";
 import { Portal } from "@ark-ui/react/portal";
 import {
+  use,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -16,6 +17,7 @@ import { createPortal } from "react-dom";
 import { useMessages } from "#/shared/i18n";
 import { buttonVariants, OVERLAY_LAYER, SlidersIcon, XIcon } from "#/shared/ui";
 import { escapeBelongsToControl } from "./cancel-on-escape";
+import { NoticeHostContext } from "./notice-host";
 
 /** Tailwind's `lg`: from here the panel is a column beside the text. */
 export const WIDE_SCREEN = "(min-width: 64rem)";
@@ -45,13 +47,26 @@ function selectionOf(element: Element): [number, number] | null {
  * Its contents are one tree whose element moves between the two, so crossing `lg` keeps what
  * they hold and the focus in them, opening the sheet for that focus; closing the sheet clears
  * them. `focusWhenGone` takes focus when the panel leaves the page while holding it (the clip
- * ended), so it never drops to the body.
+ * ended), so it never drops to the body. It holds which of its rows is open (`openRow`), so the
+ * page can show one (`showRow`).
  */
 export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   const wide = useSyncExternalStore(subscribeWidth, isWideScreen, () => true);
   // Only the browser renders a clip: the page's server render is its skeleton.
   const [body] = useState(() => document.createElement("div"));
   const [opening, setOpening] = useState(0);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  /** Each request to show a row while the panel is a column, whose line then takes focus. */
+  const [rowShown, setRowShown] = useState(0);
+  const rowToFocus = useRef<string | null>(null);
+  const rowLine = (row: string) =>
+    body.querySelector<HTMLElement>(`[data-summary-row="${CSS.escape(row)}"]`);
+  /** The line of the row last asked to show, once: for whichever container shows it. */
+  const takeRowToFocus = () => {
+    const row = rowToFocus.current;
+    rowToFocus.current = null;
+    return row === null ? null : rowLine(row);
+  };
   const closeRef = useRef<HTMLButtonElement>(null);
   const leftOpen = useRef(false);
   /** What held focus in the contents when their last container left, for the next to give back. */
@@ -70,7 +85,7 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   };
   const dialog = useDialog({
     // The trap would select a field's text, which the next key typed would replace.
-    initialFocusEl: () => (giveBackFocus() ? false : closeRef.current),
+    initialFocusEl: () => takeRowToFocus() ?? (giveBackFocus() ? false : closeRef.current),
     // Focus normally goes back to the button, which may be leaving with the sheet; the column
     // that replaces it may hold focus already.
     finalFocusEl: () =>
@@ -78,7 +93,10 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
     onOpenChange: ({ open }) => {
       if (open) leftOpen.current = false;
       // Closed by the user: the next opening starts afresh, as a new sheet would.
-      else if (!leftOpen.current) setOpening((count) => count + 1);
+      else if (!leftOpen.current) {
+        setOpening((count) => count + 1);
+        setOpenRow(null);
+      }
     },
     onEscapeKeyDown: (event) => {
       if (escapeBelongsToControl(event)) event.preventDefault();
@@ -91,6 +109,21 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
     focusWhenGone,
     body,
     opening,
+    openRow,
+    setOpenRow,
+    rowShown,
+    takeRowToFocus,
+    /** Opens the sheet below `lg`; from `lg` the panel shows already. */
+    open: () => {
+      if (!wide) dialog.setOpen(true);
+    },
+    /** Opens the panel's row `row`, opening the sheet first below `lg`, and focuses its line. */
+    showRow: (row: string) => {
+      setOpenRow(row);
+      rowToFocus.current = row;
+      if (wide) setRowShown((count) => count + 1);
+      else dialog.setOpen(true);
+    },
     carriedFocus,
     giveBackFocus,
     /** Records what holds focus in the contents, if anything, before their container leaves. */
@@ -113,9 +146,13 @@ export function ClipPanelButton({ state }: { state: ClipPanelState }) {
   const t = useMessages().clip.panel;
   return (
     <Dialog.RootProvider value={state.dialog}>
-      <Dialog.Trigger className={buttonVariants({ variant: "outline" })}>
+      {/* Named in full; its short words, within the name, fit the phone's row of chips. */}
+      <Dialog.Trigger
+        aria-label={t.title}
+        className={buttonVariants({ variant: "secondary", size: "chip", shape: "pill" })}
+      >
         <SlidersIcon />
-        {t.title}
+        {t.open}
       </Dialog.Trigger>
     </Dialog.RootProvider>
   );
@@ -129,7 +166,7 @@ export function ClipPanel({ state, children }: { state: ClipPanelState; children
           still see the focus its contents hold. */}
       {state.wide ? <PanelColumn state={state} /> : <PanelSheet state={state} />}
       {createPortal(
-        <div key={state.opening} className="flex flex-col divide-y divide-border">
+        <div key={state.opening} className="flex flex-col">
           {children}
         </div>,
         state.body,
@@ -153,6 +190,12 @@ function PanelBody({ state }: { state: ClipPanelState }) {
 function PanelColumn({ state }: { state: ClipPanelState }) {
   const t = useMessages().clip.panel;
   const titleId = useId();
+  const { rowShown, takeRowToFocus } = state;
+  // After the render that opened it, its line is on the page.
+  const focusShownRow = useEffectEvent(() => takeRowToFocus()?.focus());
+  useLayoutEffect(() => {
+    if (rowShown > 0) focusShownRow();
+  }, [rowShown]);
   const { focusWhenGone, carryFocus, carriedFocus, giveBackFocus } = state;
   // The sheet this replaced held focus: it goes back to the same control, here.
   const arrive = useEffectEvent(() => {
@@ -166,8 +209,11 @@ function PanelColumn({ state }: { state: ClipPanelState }) {
   });
   useLayoutEffect(() => () => leave(), []);
   return (
-    <aside aria-labelledby={titleId} className="rounded-xl border border-border bg-card p-4">
-      <h2 id={titleId} className="mb-3 text-sm font-semibold">
+    <aside aria-labelledby={titleId} className="flex flex-col gap-3">
+      <h2
+        id={titleId}
+        className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+      >
         {t.title}
       </h2>
       <PanelBody state={state} />
@@ -178,6 +224,7 @@ function PanelColumn({ state }: { state: ClipPanelState }) {
 function PanelSheet({ state }: { state: ClipPanelState }) {
   const t = useMessages();
   const { dialog, closeRef } = state;
+  const showNoticesHere = use(NoticeHostContext);
   // The column this replaced held focus: the sheet opens to give it back.
   const arrive = useEffectEvent(() => {
     if (state.carriedFocus()) dialog.setOpen(true);
@@ -195,8 +242,8 @@ function PanelSheet({ state }: { state: ClipPanelState }) {
       <Portal>
         <Dialog.Backdrop className={`fixed inset-0 bg-black/50 ${OVERLAY_LAYER}`} />
         <Dialog.Positioner className={`fixed inset-x-0 bottom-0 flex ${OVERLAY_LAYER}`}>
-          <Dialog.Content className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border-t border-border bg-popover px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-popover-foreground shadow-lg outline-none">
-            <div className="mb-3 flex items-center justify-between gap-2">
+          <Dialog.Content className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border-t border-border bg-popover pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-popover-foreground shadow-lg outline-none">
+            <div className="flex items-center justify-between gap-2 pr-2 pl-4">
               <Dialog.Title className="text-sm font-semibold">{t.clip.panel.title}</Dialog.Title>
               <Dialog.CloseTrigger
                 ref={closeRef}
@@ -206,28 +253,14 @@ function PanelSheet({ state }: { state: ClipPanelState }) {
                 <XIcon />
               </Dialog.CloseTrigger>
             </div>
-            <PanelBody state={state} />
+            <div className="px-3">
+              <PanelBody state={state} />
+            </div>
+            {/* The page's notices show here while it is open, stuck to its bottom. */}
+            <div ref={showNoticesHere} className="contents" />
           </Dialog.Content>
         </Dialog.Positioner>
       </Portal>
     </Dialog.RootProvider>
-  );
-}
-
-/** One part of the panel, under a small heading when it has one. */
-export function PanelSection({ title, children }: { title?: string; children: ReactNode }) {
-  const titleId = useId();
-  return (
-    <section
-      aria-labelledby={title ? titleId : undefined}
-      className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0"
-    >
-      {title && (
-        <h3 id={titleId} className="text-xs font-medium text-muted-foreground">
-          {title}
-        </h3>
-      )}
-      {children}
-    </section>
   );
 }

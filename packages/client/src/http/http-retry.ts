@@ -1,5 +1,5 @@
 /**
- * Whether a request that failed with `status` may succeed if sent again unchanged: it never
+ * Whether a request that failed with `status` may succeed if retried unchanged: it never
  * reached the server (0), timed out, was rate limited, or hit a server error.
  */
 export function isTransientStatus(status: number): boolean {

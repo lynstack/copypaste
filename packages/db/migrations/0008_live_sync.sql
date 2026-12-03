@@ -4,7 +4,10 @@
 -- anyone with the link on a normal clip or a name with no clip yet (a token that stays valid if a
 -- burn-after-read clip then takes the name, so neither the server nor the devices send such a
 -- clip's text there). Its `clip_topic` claim names the channel the devices talk on, and its
--- `clip_events_topic` claim the clip's events channel, which they may only receive on. Only the
+-- `clip_events_topic` claim the clip's events channel, which they may only receive on; a token
+-- without `clip_topic` admits that one alone (a null claim matches no topic here). A
+-- `clip_watch_topic` claim names a clip's channel its holder may only watch, a read-only link's:
+-- hear its broadcasts, never its presence, and send nothing. Only the
 -- server sends there (the service role, through Realtime's REST API), so no device can forge a
 -- save, a change or a deletion. Realtime checks these once per join, not per message, which is
 -- why the server's messages need a channel of their own. "Allow public access" in Realtime
@@ -40,6 +43,10 @@ create policy "clip channel members can receive"
       (select
         nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'clip_events_topic')
     )
+    or realtime.messages.extension = 'broadcast'
+    and (select realtime.topic()) =
+      (select
+        nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'clip_watch_topic')
   );
 
 create policy "clip channel members can send"

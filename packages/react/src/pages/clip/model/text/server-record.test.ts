@@ -123,12 +123,12 @@ describe("ServerRecord", () => {
     expect(record.adoptSaved(local, at(2), Y.snapshot(elsewhere))).toBe(true);
 
     expect(record.unsavedIn(local, deleted)).toBe(true);
-    // Its deletion of words the server held still needs a whole save: only proof drops them.
+    // Its deletion of text the server held still needs a whole save: only proof drops it.
     expect(record.deletesStoredWords(local, deleted)).toBe(true);
     expect(record.deletesBeyondKnown(local, deleted)).toBe(true);
     const counted = Y.decodeStateVector(record.encodedVector());
     expect(counted.get(local.clientID)).toBeUndefined();
-    // Its own save's answer proves them.
+    // Its own save's response proves it.
     record.markSaved(sent(local), at(2));
     expect(record.unsavedIn(local, deleted)).toBe(false);
     expect(record.deletesStoredWords(local, deleted)).toBe(false);
@@ -161,7 +161,7 @@ describe("ServerRecord", () => {
   it("counts as saved by an append only what its update carried", () => {
     const { record, local } = recorded();
     replaceText(local, "hello world", "set");
-    // An update that left this device's words out, though the doc holding them sent it.
+    // An update that left this device's text out, though the doc holding it sent it.
     const sentWithout = {
       ...appended(local, local),
       update: encodeChangesSince(local, Y.encodeStateVector(local)),
@@ -229,7 +229,7 @@ describe("ServerRecord", () => {
     Y.applyUpdateV2(kept, Y.encodeStateAsUpdateV2(local));
     replaceText(kept, "hello again", "set");
     record.countRestored(kept);
-    // The restored words count even before a doc holds them: they are this device's.
+    // The restored text counts even before a doc holds it: it is this device's.
     expect(record.unsavedIn(local, NO_DELETES)).toBe(true);
     record.forgetRestored();
     expect(record.unsavedIn(local, NO_DELETES)).toBe(false);

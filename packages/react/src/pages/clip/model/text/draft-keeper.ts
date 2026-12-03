@@ -20,12 +20,12 @@ const REASON: Message = (m) => m.clip.unsaved.pageClosed;
 
 /**
  * Keeps what the session would lose to a discarded tab while the page is hidden, the editor open
- * or closed: each piece of words offered, and the doc, in plain or sealed under its own key.
+ * or closed: each piece of rescued text, and the doc, as plaintext or sealed under its own key.
  */
 export class DraftKeeper {
   // Under which this session's drafts are kept among those of the tab.
   private readonly id = randomUuid();
-  // Words taken from storage, until the clip loads and shows whether it holds them.
+  // Text taken from storage, until the clip loads and shows whether it holds it.
   private offered: string | null = null;
   // A doc taken from storage, until the clip loads and it can be merged.
   private pending: DraftDoc | null = null;
@@ -59,7 +59,7 @@ export class DraftKeeper {
     });
   }
 
-  /** Offers words an earlier load kept, at once: a hide before the clip loads keeps them again. */
+  /** Offers text an earlier load kept, at once: a hide before the clip loads keeps it again. */
   open() {
     this.closed = false;
     this.listen();
@@ -76,17 +76,17 @@ export class DraftKeeper {
       else if (this.pending) words.push(item.doc.text);
       else this.pending = item.doc;
     }
-    // Typed in plain, kept sealed under the key another session of the tab gave the clip.
+    // Typed as plaintext, kept sealed under the key another session in this tab gave the clip.
     if (this.pending && this.session.state.encryption.draftKey) void this.sealer.now();
     const joined = [...new Set(words)].join(WORDS_SEPARATOR);
     if (!joined) return;
     this.offered = joined;
-    // Kept in plain by the earlier load, so typed in plain.
+    // Kept as plaintext by the earlier load, so typed as plaintext.
     this.offer(joined, "plain");
   }
 
   /**
-   * The editor closed: the drafts stay while the session still holds words the server lacks.
+   * The editor closed: the drafts stay while the session still holds text the server lacks.
    * Drafts an earlier load kept that it hasn't merged or opened go back to storage, for the next
    * editor on the clip or the next load.
    */
@@ -102,7 +102,7 @@ export class DraftKeeper {
   }
 
   /**
-   * Merges what an earlier load kept, once the first load settled, whatever it found: words the
+   * Merges what an earlier load kept, once the first load settled, whatever it found: text the
    * clip turns out to hold are no longer offered, a kept doc merges into the text where it can be
    * typed, by its CRDT or else as text, or is offered to copy, and sealed drafts open once a key
    * of theirs is held.
@@ -116,7 +116,7 @@ export class DraftKeeper {
     const kept = this.pending;
     this.pending = null;
     this.locked.settle();
-    // Kept in plain by the earlier load, so typed in plain.
+    // Kept as plaintext by the earlier load, so typed as plaintext.
     if (kept) this.restoreDoc(kept, "plain");
     void this.locked.openWithClipKey();
   }
@@ -129,7 +129,7 @@ export class DraftKeeper {
     const { doc } = state;
     if (kept.text === doc.text) return;
     // A clip deleted, burned or expired since, or made again under the name, never takes an
-    // earlier load's words without the person pasting them.
+    // earlier load's text without the person pasting it.
     const unmerged = state.getSnapshot().editing
       ? doc.restoreKept(kept, state.clip?.createdAt ?? null)
       : null;
@@ -138,8 +138,8 @@ export class DraftKeeper {
   }
 
   /**
-   * Offers `text` to copy, kept `as` it was by the earlier load: in plain, unless a session of the
-   * tab encrypted the clip since (`EncryptionChanges.storedAs`), or sealed as it was.
+   * Offers `text` to copy, kept `as` it was by the earlier load: as plaintext, unless a session in
+   * this tab encrypted the clip since (`EncryptionChanges.storedAs`), or sealed as it was.
    */
   private offer(text: string, as: StoredAs) {
     const { state } = this.session;
@@ -148,11 +148,11 @@ export class DraftKeeper {
   }
 
   /**
-   * Whether the session holds words the server lacks, to keep for a discarded tab: the open
-   * editor's unsaved words, and a closed editor's while a save may still carry them; words offered,
-   * waiting on a save, or handed to the next editor; and drafts an earlier load kept, not yet
-   * merged or opened. Unlike `ClipSession.leavingLosesWords`, not a read-only clip's text, which
-   * is no draft to save again, and saves on their way count, as a discard drops them.
+   * Whether the session holds text the server lacks, to keep for a discarded tab: the open
+   * editor's unsaved text, and a closed editor's while a save may still carry it; rescued text
+   * offered, waiting on a save, or handed to the next editor; and drafts an earlier load kept,
+   * not yet merged or opened. Unlike `ClipSession.leavingLosesWords`, not a read-only clip's text,
+   * which is no draft to save again, and saves in flight count, as a discard drops them.
    */
   private holdsWordsToKeep() {
     const { state, autosave, words } = this.session;
@@ -167,28 +167,28 @@ export class DraftKeeper {
     );
   }
 
-  /** Words this closed editor left for the next one on the clip, while none has taken them. */
+  /** Rescued text this closed editor left for the next one on the clip, until one takes it. */
   private handedOver(): Rescued | null {
     return this.closed ? this.session.inTab.waitingWords : null;
   }
 
   /**
-   * The pieces of words this session holds: offered here, waiting on a save in flight to be, or
-   * left for the next editor.
+   * The pieces of rescued text this session holds: offered here, waiting on a save in flight to
+   * be, or left for the next editor.
    */
   private pieces(): RescuedPiece[] {
     const { rescued, awaitingSave } = this.session.state;
     return [rescued, awaitingSave, this.handedOver()].flatMap((r) => r?.pieces ?? []);
   }
 
-  /** The doc with unsaved words, unless it is offered already as one piece (a sealed clip). */
+  /** The doc with unsaved text, unless it is offered already as one piece (a sealed clip). */
   private unofferedDoc(): DraftDoc | null {
     const { doc, clip } = this.session.state;
     if (!doc.unsaved || this.pieces().some((piece) => piece.words === doc.text)) return null;
     return doc.toDraft(clip?.createdAt ?? null);
   }
 
-  /** `piece` as kept: in plain if it may be, else as its sealed copy once that is sealed. */
+  /** `piece` as kept: as plaintext if it may be, else as its sealed copy once that is sealed. */
   private pieceDraft(piece: RescuedPiece): Draft | null {
     if (piece.storedAs === "plain") {
       const plain = this.session.state.encryption.plainWordsStorable;
@@ -211,9 +211,9 @@ export class DraftKeeper {
   }
 
   /**
-   * The doc as kept (`docToKeep`): an earlier load's in plain while plain words may be stored, as
-   * it was typed in plain; else, with the session's `draftKey`, as last sealed under it; else in
-   * plain while words may be stored at all, or not kept.
+   * The doc as kept (`docToKeep`): an earlier load's as plaintext while plaintext may be stored,
+   * as it was typed as plaintext; else, with the session's `draftKey`, as last sealed under it;
+   * else as plaintext while text may be stored at all; else not kept.
    */
   private docDraft(): Draft | null {
     const { state } = this.session;
@@ -222,9 +222,9 @@ export class DraftKeeper {
     }
     const doc = this.docToKeep();
     if (!doc) return null;
-    // Not a plain doc kept before the key landed, even until the first seal under it ends.
+    // Not a plaintext doc kept before the key arrived, even until the first seal under it ends.
     if (state.encryption.draftKey) return this.sealer.draft;
-    // A safeguard: a tab locked out of its clip clears the doc before anything is kept in plain.
+    // A safeguard: a tab locked out of its clip clears the doc before any plaintext is kept.
     return state.encryption.wordsStorable ? { lock: null, item: { doc } } : null;
   }
 
@@ -235,7 +235,7 @@ export class DraftKeeper {
     window.addEventListener("pagehide", this.onHide);
     window.addEventListener("pageshow", this.sync);
     this.unsubscribe = this.session.state.subscribe(this.onChange);
-    // What is kept, and under which key, follows encryption turned on by any session of the tab.
+    // What is kept, and under which key, follows encryption turned on by any of the tab's sessions.
     this.leaveTab = this.session.inTab.join({
       changed: this.sync,
       encryptedHere: (key, landed) => {

@@ -22,12 +22,12 @@ Scoped to `packages/db`. The root `AGENTS.md` applies too.
 - **Each new migration gets tests**: every function, constraint and privilege it adds or changes,
   and each refusal it can raise. What it computes goes in `tests/` (PGlite, `test-db.ts`, run by
   `pnpm test`); a lock one write takes against another, a grant, an RLS or Realtime policy and
-  pg_cron go in `integration/` (the local Supabase, `live-db.ts`, `pnpm test:db`), as PGlite has
-  one session and only stand-ins of Supabase. A function's tests sit under a `describe` named
-  for it, in the file named for the migration that makes it (`tests/0005-clip-writes.test.ts`);
-  `copypaste-schema.test.ts` holds what spans every migration (privileges, names). Prove each
-  by mutation, as the root file's "Testing" says: a lock by removing it from the function in the
-  local database and restoring it after.
+  pg_cron go in `integration/` (the local Supabase, `live-db.ts`, `pnpm test:db`), as PGlite has one
+  session and only stand-ins of Supabase. A function's tests sit under a `describe` named for it, in
+  the file named for the migration that makes it (`tests/0005-clip-writes.test.ts`);
+  `copypaste-schema.test.ts` holds what spans every migration (privileges, names). Prove each by
+  mutation, as the [copypaste-testing](../../.claude/skills/copypaste-testing/SKILL.md) skill says:
+  a lock by removing it from the function in the local database and restoring it after.
 - **A migration that names a part of Supabase** (a role, a schema, a function in `auth`,
   `realtime`, `storage` or `cron`) makes its stand-in first, as `0000` makes them: each only where
   missing, after a check (a Supabase project's `postgres` may not even re-create what exists), so
@@ -49,11 +49,15 @@ Scoped to `packages/db`. The root `AGENTS.md` applies too.
 - **A function's name says what it writes and how it is checked.** A `find_`/`get_` function
   writes nothing unless its name says so (`find_and_renew_clip`). One that changes a clip only as
   the API authorized it (`p_burn_after_read`, checked after `lock_live_clip`) ends in
-  `_as_authorized` (`copypaste-schema.test.ts`), and answers one status for one condition, as
+  `_as_authorized` (`copypaste-schema.test.ts`), and returns one status for one condition, as
   every such function does: `gone` (no clip, or expired; for a file's write, no such file too),
-  `changed` (`burn_after_read` moved), `encryption` (not under the clip's key), and each condition
-  of its own under a status of its own (`behind` and `full` for an append, `expired` for a
-  confirmation).
+  `changed` (what the request was authorized against moved: `burn_after_read`, and for the
+  writes that take `p_key_id` the clip's key, as a key's proof was checked against it),
+  `encryption` (what the request sends is not under the clip's key: a text, a file, a slot), and
+  each condition of its own under a status of its own (`behind` and `full` for an append,
+  `expired` for a confirmation). A key moved under a delete or a file's removal is `changed`, not
+  `encryption`: who may make it is what moved, so the API authorizes it again
+  (`changeFreshClip`), which refuses a proof of the replaced key.
 - **One function per name** (`copypaste-schema.test.ts`): a migration that changes a function's
   signature drops the old one in the same migration, then revokes and grants the new one, as a
   `create or replace` with other arguments makes a second function, still callable.

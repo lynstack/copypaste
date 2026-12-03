@@ -6,11 +6,11 @@ import type { ServerDeps } from "./server-deps.ts";
 
 /**
  * Carries out the write `req` names by its `Idempotency-Key` once (`carryOut`, given the key to
- * keep with the change; null when the request names none): a copy sent again after the first was
- * carried out is answered by `replay` from its record. `replay` answers null when the record
+ * keep with the change; null when the request names none): a retry after the first copy was
+ * carried out gets `replay`'s response, from its record. `replay` returns null when the record
  * doesn't fit the request as it is now (the clip it changed was replaced): then the copy is
  * handled as new, and refused like any write on a clip it didn't name. A refusal is checked
- * against the record again, as the first copy may have landed while this one was checked.
+ * against the record again, as the first copy may have committed while this one was checked.
  */
 export async function once(
   deps: ServerDeps,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { defined } from "@copypaste/vitest-config";
 import { fireEvent, render, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import {
   eventually,
   setupClipEditorTests,
   setupUser,
+  openPanelRows,
 } from "../test/clip-editor-tabs";
 import { handOverKey, inAnotherTab } from "../test/fake-crypto";
 import { CLIP_PASSPHRASE, clipFixture, encryptedClip, world } from "../test/fake-world";
@@ -99,6 +101,8 @@ describe("ClipEditor revealing a clip on one of a tab's pages", () => {
     const a = openPage();
     fireEvent.click(await a.findReveal());
     await eventually(() => expect(a.shown()).toBe("for one reader"));
+    // Read past a modal sheet over the page, which would hide an alert in it.
+    expect(announcedLines("assertive")).toEqual([BURNED]);
 
     const later = openPage();
     await eventually(() => expect(later.shown()).toBe("for one reader"));
@@ -129,7 +133,7 @@ describe("ClipEditor revealing a clip on one of a tab's pages", () => {
     await eventually(() => expect(world.clip).toBeNull());
     const later = openPage();
     await later.page.findByText(/not saved yet/i);
-    world.failSave = 500; // still on the free name when the answer comes
+    world.failSave = 500; // still on the free name when the response arrives
     await setupUser().type(editorField(later.page.getByRole("main")), "mine");
     await pastResend(0);
 
@@ -149,7 +153,7 @@ describe("ClipEditor revealing a clip on one of a tab's pages", () => {
     const later = openPage();
     await later.page.findByText(/not saved yet/i);
     const user = setupUser();
-    await user.click(later.page.getByRole("button", { name: /encrypt with passphrase/i }));
+    openPanelRows("Encryption");
     await user.type(later.page.getByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
     await later.page.findByRole("button", { name: "Remove encryption" });
     await pastResend(0);
@@ -244,6 +248,8 @@ describe("ClipEditor revealing a clip on one of a tab's pages", () => {
     await b.page.findByLabelText("Passphrase");
     const user = setupUser();
     await user.type(await a.page.findByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
+    // Its locked form tells no burn: unlocked, the page learns it, and asks before revealing.
+    await user.click(await a.findReveal());
 
     await eventually(() => expect(b.shown()).toBe("hello"));
     expect(a.shown()).toBe("hello");

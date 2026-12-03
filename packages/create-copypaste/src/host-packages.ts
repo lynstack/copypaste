@@ -31,8 +31,9 @@ export const HOST_PACKAGE_VERSIONS = {
   "@types/react": "^19.3.2",
   "@types/react-dom": "^19",
   "@vercel/analytics": "2.0.1",
+  "@vercel/speed-insights": "2.1.1",
   "babel-plugin-react-compiler": "^1.0.0",
-  next: "16.4.6",
+  next: "16.5.0",
   postgres: "4.1.1",
   react: "19.3.1",
   "react-dom": "19.3.1",
@@ -71,8 +72,9 @@ export const FRAMEWORK_PACKAGES: Record<Framework, PackageNeeds> = {
       "@opentelemetry/exporter-trace-otlp-proto",
       "@opentelemetry/resources",
       "@opentelemetry/sdk-trace",
-      // ui/page-analytics.tsx, which renders nothing off Vercel.
+      // ui/vercel-observability.tsx, which renders nothing off Vercel.
       "@vercel/analytics",
+      "@vercel/speed-insights",
       "server-only",
     ],
     // What `next build` runs with.

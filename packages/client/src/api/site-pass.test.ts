@@ -2,7 +2,8 @@ import { DEFAULT_SITE_LIMITS } from "@copypaste/core/limits";
 import { REFUSALS } from "@copypaste/core/refusals";
 import { SITE_PASS_HEADER, SITE_UNLOCK_PATH } from "@copypaste/protocol/api";
 import { describe, expect, it, vi } from "vitest";
-import { createClipApi, type OwnerTokens } from "./clip-api.ts";
+import { createClipApi } from "./clip-api.ts";
+import type { OwnerTokens } from "./clip-api.types.ts";
 import type { SitePass } from "./site-pass.ts";
 
 const PASSWORD = "open sesame";
@@ -16,7 +17,7 @@ const refusal = (code: "siteLocked" | "sitePasswordWrong") =>
   Response.json({ error: REFUSALS[code].error, code }, { status: REFUSALS[code].status });
 
 /**
- * A site locked by `SITE_PASSWORD` as the proxy answers: the API only to the pass it last gave,
+ * A site locked by `SITE_PASSWORD` as the proxy serves it: the API only to the pass it last gave,
  * which `POST SITE_UNLOCK_PATH` trades the password for. `paths` lists what each request asked for.
  */
 function lockedSite() {

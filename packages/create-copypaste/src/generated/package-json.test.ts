@@ -102,6 +102,7 @@ describe("packageJson", () => {
       "@opentelemetry/sdk-trace",
       "@supabase/postgrest-js",
       "@vercel/analytics",
+      "@vercel/speed-insights",
       "next",
       "react",
       "react-dom",

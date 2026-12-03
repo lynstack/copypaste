@@ -5,7 +5,7 @@ import * as sealedCopy from "./sealed-copy";
 import type { SealedDraft } from "./unsaved-draft";
 import type { ClipSession } from "../session/clip-session";
 
-const LOCK = { kind: "passphrase", salt: "saltsaltsaltsalt", kdfIterations: 600_000 } as const;
+const LOCK = { keyId: "keyidkeyidkeyid0", slots: [] };
 const docOf = (text: string) => ({ text }) as DraftDoc;
 
 /** A session holding a key, whose doc is `doc()`. */

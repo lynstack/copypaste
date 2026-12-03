@@ -1,12 +1,17 @@
+import type * as ClipKeys from "@copypaste/crypto/clip-keys";
 import { setupTestSite } from "@copypaste/server/test-site";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { PASSPHRASE_ENV } from "./passphrase.ts";
 import {
   advanceSettled,
   CLIP_ROUTE,
   cliOnSite,
   deleteAs,
+  elsewhere,
   fakeTimers,
+  giveReadLinkAs,
   PLAIN,
+  rekeyAs,
   seedClip,
   SLUG,
   wholeClip,
@@ -14,6 +19,12 @@ import {
 import { ioDouble } from "./test/io-double.ts";
 import { POLL_MS, WAITING_FOR_CLIP, watchClip } from "./watch.ts";
 import { putText } from "./writes.ts";
+
+vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
+  const real = await importOriginal<typeof ClipKeys>();
+  const { fastSlotKeys } = await import("./test/fast-keys.ts");
+  return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
+});
 
 const { failNext, sent, settled, stored } = setupTestSite();
 const advance = advanceSettled(settled);
@@ -51,6 +62,46 @@ describe("watchClip, asking every POLL_MS", () => {
     expect(again.createdAt).not.toBe(first);
     await advance(POLL_MS);
     expect(written.stdout).toBe("one\ntwo\nthree\n");
+    watch.stop();
+    await watch.done;
+  });
+
+  it("writes no text again for a change that leaves it, but a clip made again with it", async () => {
+    fakeTimers();
+    const { by } = await seedClip("one");
+    const { io, written } = ioDouble();
+    const watch = watching(io);
+    await advance(0);
+    // A new version, its text as it was.
+    await giveReadLinkAs(by);
+    await advance(POLL_MS);
+    expect(written).toMatchObject({ stdout: "one\n", stderr: "" });
+
+    // Deleted and made again between two asks: another clip, written though its text is the same.
+    await deleteAs(by);
+    await seedClip("one", { by });
+    await advance(POLL_MS);
+    expect(written.stdout).toBe("one\none\n");
+    watch.stop();
+    await watch.done;
+  });
+
+  it("writes a line for each version as JSON, its text the same or not", async () => {
+    fakeTimers();
+    const { by } = await seedClip("one");
+    const { io, written } = ioDouble();
+    const watch = watching(io, true);
+    await advance(0);
+    await giveReadLinkAs(by);
+    await advance(POLL_MS);
+    const lines = written.stdout
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as object);
+    expect(lines).toEqual([
+      expect.objectContaining({ version: 1, text: "one" }),
+      expect.objectContaining({ version: 2, text: "one" }),
+    ]);
     watch.stop();
     await watch.done;
   });
@@ -107,6 +158,31 @@ describe("watchClip, asking every POLL_MS", () => {
     expect(written.stdout).toBe("one\ntwo\n");
     watch.stop();
     await watch.done;
+  });
+
+  it("opens an encrypted clip it holds no key of, and again once its creator re-keys it", async () => {
+    fakeTimers();
+    const { by } = await seedClip("secret", { by: elsewhere("right"), encrypt: true });
+    const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: "right" } });
+    const watch = watching(io);
+    onTestFinished(() => watch.stop());
+    // Opening a slot runs on Web Crypto, off the faked clock: done once the text is written.
+    await vi.waitFor(() => expect(written.stdout).toBe("secret\n"));
+
+    // Loaded locked under the new key, opened through the same passphrase's slot.
+    await rekeyAs(by, "right");
+    await putText(by, SLUG, "changed", PLAIN);
+    await advance(POLL_MS);
+    await vi.waitFor(() => expect(written.stdout).toBe("secret\nchanged\n"));
+    watch.stop();
+    await watch.done;
+  });
+
+  it("ends, once unlocked, for an encrypted burn-after-read clip, deleting nothing", async () => {
+    await seedClip("once", { by: elsewhere("right"), encrypt: true, burnAfterRead: true });
+    const io = ioDouble({ env: { [PASSPHRASE_ENV]: "right" } }).io;
+    await expect(watching(io).done).rejects.toMatchObject({ kind: "refused", code: "sealed" });
+    expect(await stored(SLUG)).not.toBeNull();
   });
 
   it("ends at once for a burn-after-read clip, which reading would delete", async () => {

@@ -6,8 +6,8 @@ import { DB_SCHEMA } from "../src/database.ts";
 setupMigratedDb();
 
 /** What the migrations make: a count that moves when one adds or drops a table or function. */
-const TABLES = 5;
-const FUNCTIONS = 38;
+const TABLES = 8;
+const FUNCTIONS = 56;
 
 describe("the app's schema", () => {
   it("holds everything the migrations make, leaving public to a host", async () => {
@@ -26,6 +26,17 @@ describe("the app's schema", () => {
       { schema: DB_SCHEMA, tables: TABLES, others: expect.any(Number) },
       { schema: "public", tables: 0, others: 0 },
     ]);
+  });
+
+  it("keeps row-level security on for every table, with no policy", async () => {
+    const { rows } = await db.query<{ name: string; rls: boolean; policies: number }>(
+      `select c.relname as name, c.relrowsecurity as rls,
+         (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+       from pg_class c where c.relnamespace = $1::regnamespace and c.relkind = 'r'`,
+      [DB_SCHEMA],
+    );
+    expect(rows).toHaveLength(TABLES);
+    for (const row of rows) expect(row).toEqual({ name: row.name, rls: true, policies: 0 });
   });
 
   it("lets only the server call its functions, triggers' included", async () => {

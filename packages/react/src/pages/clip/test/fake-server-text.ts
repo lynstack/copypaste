@@ -11,7 +11,7 @@ import {
   textOf,
 } from "#/shared/crdt";
 import { fakeOpen, fakeOpenText, fakeSeal } from "./fake-crypto";
-import { clipFixture, world } from "./fake-world";
+import { clipFixture, keyedBy, world } from "./fake-world";
 
 /** A clip with its state stored, as every save of the whole text leaves it. */
 export function clipWithState(text = "hello") {
@@ -19,23 +19,26 @@ export function clipWithState(text = "hello") {
 }
 
 /**
- * The bodies sent to the server since the `from`th that carry `words` in plain, whole saves and
- * appends alike: those not sent under a key, read from the text and the update's bytes.
+ * The bodies sent to the server since the `from`th that carry `words` as plaintext, whole saves
+ * and appends alike: those not sent under a key, read from the text and the update's bytes.
  */
 export const sentToServerInPlain = (from: number, words: string) =>
   world.bodies.slice(from).filter((b) => {
-    if (b.expectSalt !== null && b.encrypted !== false) return false;
+    if (b.expectKeyId !== null && b.encrypted !== false) return false;
     const update = "update" in b && typeof b.update === "string" ? b.update : "";
     return `${b.content ?? ""}${new TextDecoder().decode(fakeOpen(update, false))}`.includes(words);
   });
 
 /**
  * The clip as another device saves it after typing `text` over the clip's text, merging into
- * the clip's CRDT state as the app does. Assign it to `world.clip`.
+ * the clip's CRDT state as the app does, under the key `keyId` when given (re-keyed as it saved,
+ * opened by `CLIP_PASSPHRASE`). Assign it to `world.clip`.
  */
-export function savedElsewhere(text: string): ClipPayload {
-  const clip = structuredClone(world.clip);
-  if (!clip) throw new Error("No clip to save over");
+export function savedElsewhere(text: string, keyId?: string): ClipPayload {
+  const before = structuredClone(world.clip);
+  if (!before) throw new Error("No clip to save over");
+  // Re-keyed, it is opened by a passphrase slot of `CLIP_PASSPHRASE` (`keyedBy`).
+  const clip = keyId === undefined ? before : { ...before, ...keyedBy(keyId) };
   const { doc } = clipDoc(clip);
   replaceText(doc, text, "elsewhere");
   // A whole save folds the updates in.
@@ -43,6 +46,10 @@ export function savedElsewhere(text: string): ClipPayload {
   world.snapshotVersion = clip.version + 1;
   return { ...storing(clip, doc), version: clip.version + 1 };
 }
+
+/** How a tab seals a part of `clip`'s doc, bound to its key id: none for an unencrypted clip. */
+const asDoc = (clip: ClipPayload) =>
+  clip.keyId === null ? undefined : { item: "doc" as const, keyId: clip.keyId };
 
 /** The clip's text as a doc: its state (or a seed of its content) with its updates merged in. */
 function clipDoc(clip: ClipPayload): { doc: Y.Doc; text: string } {
@@ -62,7 +69,7 @@ function storing(clip: ClipPayload, doc: Y.Doc): ClipPayload {
   return {
     ...clip,
     content: clip.encrypted ? `enc:${text}` : text,
-    state: fakeSeal(encodeState(doc), clip.encrypted),
+    state: fakeSeal(encodeState(doc), clip.encrypted, asDoc(clip)),
     updates: [],
   };
 }
@@ -107,7 +114,7 @@ export function appendToClip(update: string) {
 export function appendedUpdateElsewhere(stored: Uint8Array) {
   const clip = world.clip;
   if (!clip) throw new Error("No clip to append to");
-  appendToClip(fakeSeal(stored, clip.encrypted));
+  appendToClip(fakeSeal(stored, clip.encrypted, asDoc(clip)));
 }
 
 /** Another device types `text` over the clip's text and appends it, as the app does. */
@@ -117,14 +124,14 @@ export function appendedElsewhere(text: string) {
   const { doc } = clipDoc(clip);
   const before = Y.encodeStateVector(doc);
   replaceText(doc, text, "elsewhere");
-  appendToClip(fakeSeal(encodeChangesSince(doc, before), clip.encrypted));
+  appendToClip(fakeSeal(encodeChangesSince(doc, before), clip.encrypted, asDoc(clip)));
 }
 
 /**
- * What a save refused as behind lacks, as the server answers it: the snapshot of the clip's
- * stored state, as the device that wrote it would have sent it, and the updates on top of it.
- * None without a state of the clip's text: one a test wrote over the text alone stands for text
- * saved without its state, which clears it.
+ * What a save refused as behind lacks, as the server's response holds it: the snapshot of the
+ * clip's stored state, as the device that wrote it would have sent it, and the updates on top of
+ * it. None without a state of the clip's text: one a test wrote over the text alone stands for
+ * text saved without its state, which clears it.
  */
 export function catchUpOf(clip: ClipPayload): SharedApi.CatchUp | undefined {
   if (clip.state === null) return undefined;

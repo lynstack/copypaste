@@ -1,6 +1,7 @@
 -- migrate:up
 -- What the clips table keeps by itself, whatever wrote the row: how long a clip kept while in use
--- lasts, the save that wrote its version, and the updates a fold made redundant.
+-- lasts, the save that wrote its version, the updates a fold made redundant, and a write proof
+-- that changes only with its key.
 
 -- ---------- kept while in use ----------
 
@@ -89,21 +90,71 @@ create trigger clips_drop_folded_updates
   when (new.snapshot_version > old.snapshot_version)
   execute function copypaste.drop_folded_updates();
 
+-- ---------- the key ----------
+
+-- A write proof comes from one root secret, which its key id names: a new one under the same id
+-- would leave the slots and file keys under that id wrapping the old secret, which the foreign
+-- keys on (clip_id, key_id) can't see. Raises 22023.
+create function copypaste.refuse_write_proof_without_new_key()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'A new write proof takes a new key id' using errcode = '22023';
+end;
+$$;
+
+create trigger clips_write_proof_moves_with_key
+  before update of write_proof_hash on copypaste.clips
+  for each row
+  when (
+    old.write_proof_hash is distinct from new.write_proof_hash
+    and old.key_id is not distinct from new.key_id
+  )
+  execute function copypaste.refuse_write_proof_without_new_key();
+
+-- Drops a clip's links once it turns burn-after-read, or its key changes (turning encryption on or
+-- off included): however the change is made, no link outlives it. A rekey gives it new ones in
+-- their place (rekey_clip_as_authorized).
+create function copypaste.drop_clip_links()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  delete from copypaste.clip_links where clip_id = new.id;
+  return new;
+end;
+$$;
+
+create trigger clips_drop_links
+  after update of burn_after_read, key_id on copypaste.clips
+  for each row
+  when (
+    old.key_id is distinct from new.key_id or (new.burn_after_read and not old.burn_after_read)
+  )
+  execute function copypaste.drop_clip_links();
+
 -- ---------- privileges ----------
 
 -- Every role may execute a new function by default: these are the service role's alone.
 revoke execute on function
+  copypaste.drop_clip_links(),
   copypaste.kept_while_used_renew_below(int),
   copypaste.keep_while_used(),
   copypaste.forget_last_save(),
-  copypaste.drop_folded_updates()
+  copypaste.drop_folded_updates(),
+  copypaste.refuse_write_proof_without_new_key()
 from public, anon, authenticated;
 
 grant execute on function
+  copypaste.drop_clip_links(),
   copypaste.kept_while_used_renew_below(int),
   copypaste.keep_while_used(),
   copypaste.forget_last_save(),
-  copypaste.drop_folded_updates()
+  copypaste.drop_folded_updates(),
+  copypaste.refuse_write_proof_without_new_key()
 to service_role;
 
 -- migrate:down

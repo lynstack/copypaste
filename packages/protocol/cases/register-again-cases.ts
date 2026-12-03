@@ -1,4 +1,4 @@
-/** The copy of an upload's registration that went first, as a copy sent again finds it. */
+/** The copy of an upload's registration that went first, as a retry finds it. */
 type FirstRegistration = {
   /** The file its record names: still pending, uploaded or removed since; or none named. */
   file: "pending" | "uploaded" | "removed" | "none named";
@@ -25,7 +25,7 @@ const pending: FirstRegistration = {
 };
 
 /**
- * A registration sent again under its `Idempotency-Key`, and whether it gets the first copy's
+ * A registration retried under its `Idempotency-Key`, and whether it gets the first copy's
  * file or one of its own: `register_clip_file_as_authorized` and the route world's double
  * of it run these, so the two can't part.
  */

@@ -6,7 +6,7 @@ import { NoClipTaken, TextTooLarge } from "./save-errors";
 import { handleSaveFailure } from "./save-failure";
 import type { ClipSession } from "../session/clip-session";
 
-/** A session whose editor is open or closed, recording the words it offers to copy. */
+/** A session whose editor is open or closed, recording the reason of each rescue it offers. */
 function session(closed: boolean) {
   const rescued: Message[] = [];
   const double = {
@@ -62,7 +62,7 @@ describe("handleSaveFailure on a conflict", () => {
     const notices: Message[] = [];
     const reload = vi.fn(() => Promise.resolve());
     const double = {
-      state: { clip: {}, notify: (notice: Message) => void notices.push(notice) },
+      state: { clip: {}, showsClip: true, notify: (notice: Message) => void notices.push(notice) },
       loader: { reload },
       autosave: { isClosed: () => false },
       words: { rescueUnsaved: vi.fn() },

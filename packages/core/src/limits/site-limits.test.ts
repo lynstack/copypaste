@@ -30,6 +30,7 @@ describe("siteLimitsProblems", () => {
     keptWhileUsedDays,
     fileLifetimeDays,
     maxLiveDevices,
+    maxLinksPerKind,
   } = SITE_LIMIT_BOUNDS;
   it.each<[string, Partial<SiteLimits>, string[]]>([
     ["text at its least", { maxTextBytes: maxTextBytes.min }, []],
@@ -61,6 +62,17 @@ describe("siteLimitsProblems", () => {
       "a file for longer",
       { fileLifetimeDays: fileLifetimeDays.max + 1 },
       ["fileLifetimeDays must be a whole number 1–365"],
+    ],
+    ["links at their most", { maxLinksPerKind: maxLinksPerKind.max }, []],
+    [
+      "links above",
+      { maxLinksPerKind: maxLinksPerKind.max + 1 },
+      ["maxLinksPerKind must be a whole number 1–8"],
+    ],
+    [
+      "links at none",
+      { maxLinksPerKind: maxLinksPerKind.min - 1 },
+      ["maxLinksPerKind must be a whole number 1–8"],
     ],
     [
       "devices above",

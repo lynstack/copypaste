@@ -1,17 +1,21 @@
 import { uploadPathOf } from "@copypaste/core/files";
 import type * as DbModule from "@copypaste/db/queries";
 import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
+import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import { MAX_CHANGE_ATTEMPTS } from "./fresh-clip.ts";
+import { hashSecret } from "./hashed-secret.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
   callRoute,
   clipRow,
   expectRefusal,
   fileRow,
+  IN_SLOTS,
   pendingFileRow,
+  proofHeaders,
 } from "./test/clip-fixtures.ts";
 import {
   queueAsRegistered,
@@ -47,6 +51,22 @@ beforeEach(resetWorld);
 
 describe("DELETE /api/clip", () => {
   const remove = () => callRoute(removeClip, route, { method: "DELETE", headers: SHOWN });
+
+  it("deletes nothing for a key's proof its creator replaced while the delete was checked", async () => {
+    world.current = clipRow(IN_SLOTS);
+    // The creator's new key is applied between the delete's check and its write.
+    world.beforeWrite = () =>
+      writeConcurrently({ key_id: SAVE_CASE.newKeyId, write_proof_hash: hashSecret("new") });
+    const headers = { ...SHOWN, ...proofHeaders(true) };
+    await expectRefusal(
+      callRoute(removeClip, route, { method: "DELETE", headers }),
+      403,
+      "keyRequired",
+    );
+    expect(world.authorized).toEqual([{ write: "delete", burn: false, key: null }]);
+    expect(world.current).toMatchObject({ key_id: SAVE_CASE.newKeyId });
+    expect(world.announced).toEqual([]);
+  });
 
   it("deletes its files' objects at once, a pending upload's left queued for its link", async () => {
     world.owner = true;

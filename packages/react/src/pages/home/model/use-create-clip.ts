@@ -12,27 +12,32 @@ import {
   type NewClipAttempt,
 } from "#/entities/clip";
 import { primeClip } from "#/shared/api";
-import { KDF_ITERATIONS, pagePath } from "#/shared/config";
-import { passphraseSource, tabKeys } from "#/shared/crypto";
+import { pagePath } from "#/shared/config";
+import { type HeldKey, newLinkSecret, tabKeys } from "#/shared/crypto";
 import { useRouter } from "#/shared/navigation";
 
 /**
- * What the form creates a clip from; `lifetime` is minutes, null to keep it while in use, or
- * undefined for the site's default.
+ * What the form creates a clip from; `secretLink`: encrypted with a secret link's key in place of
+ * `passphrase`; `lifetime` is minutes, null to keep it while in use, or undefined for the site's
+ * default.
  */
 type CreateInputs = {
   text: string;
   passphrase: string;
+  secretLink: boolean;
   burn: boolean;
   lifetime: number | null | undefined;
 };
 
-/** A create, with the key its text was encrypted under (null: plain) and its salt. */
-type NewCreate = { attempt: NewClipAttempt; key: CryptoKey | null; salt: string | null };
+/**
+ * A create, with the key its text was encrypted under (null: unencrypted) and its link's secret
+ * (null: none), which the clip's link carries.
+ */
+type NewCreate = { attempt: NewClipAttempt; key: HeldKey | null; linkSecret: string | null };
 
 /**
  * Creates a clip under a generated name, encrypted in the browser if given a passphrase, and
- * opens it. A create whose answer was lost goes again unchanged (`createUnderFreeName`), so it
+ * opens it. A create whose response was lost is retried unchanged (`createUnderFreeName`), so it
  * can't make two clips.
  */
 export function useCreateClip() {
@@ -54,21 +59,23 @@ export function useCreateClip() {
    * character no clip can store goes as U+FFFD (`replaceUnstorableText`).
    */
   async function newCreate(inputs: CreateInputs): Promise<NewCreate> {
-    const { body, key, salt } = await newClipRequest({
+    const linkSecret = inputs.secretLink ? newLinkSecret() : null;
+    const { bodyFor, key } = await newClipRequest({
       text: replaceUnstorableText(inputs.text),
       passphrase: inputs.passphrase,
+      linkSecret,
       burnAfterRead: inputs.burn,
       ttlMinutes: inputs.lifetime,
     });
     // Each create takes a name of its own.
     const slug = nextSlug.current ?? generateMemorableSlug();
     nextSlug.current = null;
-    return { key, salt, attempt: { slug, body } };
+    return { key, linkSecret, attempt: { slug, bodyFor } };
   }
 
   /**
    * Creates the clip and opens it with `attachments` to upload; throws when it can't. `retrying`
-   * is told while the create waits to go again.
+   * is told while the create waits to be retried.
    */
   async function create(
     inputs: CreateInputs,
@@ -80,20 +87,12 @@ export function useCreateClip() {
     const { slug, saved: res } = await createUnderFreeName(sending.attempt, { retrying });
     // Hand the saved clip (and key) to the clip page so it renders without refetching.
     if (res.created) primeClip(slug, { clip: res.clip }, requestedAt);
-    const { key, salt } = sending;
-    if (key && salt) {
-      // A passphrase's key, which `newClipRequest` derives at the current count.
-      const source = passphraseSource(KDF_ITERATIONS);
-      tabKeys().hold(slug, {
-        key,
-        salt,
-        source,
-        createdAt: res.clip.createdAt,
-        keptAt: Date.now(),
-      });
-    }
+    // The tab opens it under the key made for it, its slots those of the name it took.
+    const { key } = sending;
+    if (key) tabKeys().hold(slug, { ...key, createdAt: res.clip.createdAt, keptAt: Date.now() });
     handOffFiles(slug, attachments);
-    router.push(pagePath(clipLinkPath(slug)));
+    // A secret link's clip opens only at its full link, which only its fragment carries.
+    router.push(pagePath(clipLinkPath(slug, sending.linkSecret)));
   }
 
   return { warmUp, create };

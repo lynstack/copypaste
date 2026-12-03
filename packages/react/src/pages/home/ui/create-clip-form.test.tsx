@@ -27,16 +27,19 @@ const derivedWith: number[] = [];
 vi.mock("#/shared/navigation", async (importOriginal) =>
   (await import("../../../../test/navigation-double")).navigationDouble(importOriginal),
 );
-vi.mock("#/shared/crypto", async (importOriginal) => ({
-  ...(await importOriginal<typeof SharedCrypto>()),
-  deriveKey: async (_passphrase: string, _salt: string, iterations: number) => {
-    derivedWith.push(iterations);
-    return {} as CryptoKey;
-  },
-  encryptText: async (_key: CryptoKey, text: string) => `enc:${text}`,
-  // Bytes "sealed" as they are: the key check is its fixed text, which the test can read back.
-  encryptBytes: async (_key: CryptoKey, bytes: Uint8Array) => Uint8Array.from(bytes),
-}));
+vi.mock("#/shared/crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof SharedCrypto>();
+  return {
+    ...actual,
+    // PBKDF2 at its real count is slow by design: the slot's key is made at one, and the count
+    // asked for told.
+    passphraseSlotKeys: async (passphrase: string, salt: string, iterations: number) => {
+      derivedWith.push(iterations);
+      return actual.passphraseSlotKeys(passphrase, salt, 1);
+    },
+    encryptText: async (_key: CryptoKey, text: string) => `enc:${text}`,
+  };
+});
 vi.mock("#/shared/api", async (importOriginal) =>
   (await import("../../../../test/create-double")).createDouble(importOriginal),
 );
@@ -111,7 +114,7 @@ describe("CreateClipForm", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Create clip" }));
   });
 
-  it("encrypts a new clip with the current iteration count and says which", async () => {
+  it("encrypts a new clip in a passphrase slot at the current iteration count", async () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
@@ -124,10 +127,33 @@ describe("CreateClipForm", () => {
     expect(saved()[0]).toMatchObject({
       content: "enc:secret",
       encrypted: true,
-      kdfIterations: 600_000,
+      keySlots: [expect.objectContaining({ kind: "passphrase", kdfIterations: 600_000 })],
+      keyProof: expect.stringMatching(/^[\w-]{43}$/),
     });
-    // The key check, "sealed" by the stand-in above as the text it seals.
-    expect(atob(String(saved()[0]?.keyCheck))).toBe("copypaste key check");
+  });
+
+  it("encrypts a new clip as a secret link, whose secret only the link it opens carries", async () => {
+    const user = userEvent.setup();
+    await renderForm();
+    await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
+    await openOptions(user);
+    await user.click(screen.getByRole("switch", { name: /secret link/i }));
+    // One way to open it: no passphrase beside the link's key.
+    expect(screen.queryByLabelText("Passphrase (optional)")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+
+    await waitFor(() => expect(useRouter().push).toHaveBeenCalledTimes(1));
+    const slug = savedTo()[0] ?? "";
+    const held = tabKeys().held(slug);
+    const secret = held?.opener.kind === "link" ? held.opener.secret : null;
+    expect(secret).toMatch(/^[\w-]{22}$/);
+    expect(useRouter().push).toHaveBeenCalledExactlyOnceWith(`/clip#${slug}.k1${secret}`);
+    expect(saved()[0]).toMatchObject({
+      encrypted: true,
+      keySlots: [expect.objectContaining({ kind: "link" })],
+    });
+    expect(JSON.stringify(saved())).not.toContain(String(secret));
+    expect(derivedWith).toEqual([]);
   });
 
   it("hands the new clip's key to its page in this tab, so it opens without the passphrase", async () => {
@@ -140,7 +166,10 @@ describe("CreateClipForm", () => {
 
     await waitFor(() => expect(tabKeys().held(savedTo()[0] ?? "")).not.toBeNull());
     expect(tabKeys().held(savedTo()[0] ?? "")).toMatchObject({
-      salt: saved()[0]?.salt,
+      keyId: saved()[0]?.keyId,
+      proof: saved()[0]?.keyProof,
+      // The slots made for the name it took.
+      slots: saved()[0]?.keySlots,
       createdAt: CREATED_AT,
     });
   });

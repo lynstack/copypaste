@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider } from "#/shared/i18n";
+import { LocaleProvider, MESSAGES } from "#/shared/i18n";
 import { VERSION_CHECK_MS } from "./new-version";
 import { NewVersionNotice } from "./new-version-notice";
 
@@ -27,14 +28,20 @@ const renderNotice = (version: string | null) =>
     </LocaleProvider>,
   );
 
+const AVAILABLE = MESSAGES.en.site.newVersion.available;
+/** The notice's words where the page shows them; null: not shown. */
+const shownWords = () => screen.queryByText(AVAILABLE, { selector: "p" });
+
 const deployed = () => act(() => vi.advanceTimersByTimeAsync(VERSION_CHECK_MS));
 
 describe("NewVersionNotice", () => {
   it("says nothing until the site is deployed again", async () => {
     renderNotice("dpl_old");
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(shownWords()).toBeNull();
     await deployed();
-    expect(screen.getByRole("status").textContent).toContain("A new version of the site is out.");
+    expect(shownWords()).toBeInstanceOf(HTMLParagraphElement);
+    // Read wherever focus is, a modal sheet open over the page or not.
+    expect(announcedLines("polite")).toEqual([AVAILABLE]);
   });
 
   it("reloads only when asked", async () => {
@@ -49,13 +56,14 @@ describe("NewVersionNotice", () => {
     renderNotice("dpl_old");
     await deployed();
     act(() => screen.getByRole("button", { name: "Dismiss" }).click());
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(shownWords()).toBeNull();
   });
 
   it("never asks when the page has no deployment name", async () => {
     renderNotice(null);
     await deployed();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(shownWords()).toBeNull();
+    expect(announcedLines("polite")).toEqual([]);
   });
 });

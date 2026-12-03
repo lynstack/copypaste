@@ -1,10 +1,9 @@
-import { KDF_ITERATIONS } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import { recordSpans } from "@copypaste/vitest-config/tracing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DbError, type DbFunction } from "./db-driver.ts";
 import { createPostgresDriver, type PostgresQuery } from "./postgres-driver.ts";
-import { db as testDb, setupMigratedDb } from "../tests/test-db.ts";
+import { keySlot, db as testDb, setupMigratedDb, WRAPPED_KEY } from "../tests/test-db.ts";
 
 // The driver against the migrated schema on PGlite: each call as the server makes it.
 
@@ -30,10 +29,9 @@ const NEW_CLIP = {
   p_crdt_snapshot: null,
   p_last_save_id: null,
   p_encrypted: false,
-  p_salt: null,
-  p_key_check: null,
-  p_key_kind: null,
-  p_kdf_iterations: null,
+  p_key_id: null,
+  p_write_proof_hash: null,
+  p_key_slots: null,
   p_burn_after_read: false,
   p_owner_token_hash: "hash",
   p_expires_at: "2999-01-01T00:00:00.000Z",
@@ -45,7 +43,7 @@ describe("createPostgresDriver", () => {
   it("makes each call a span (tracedDriver)", async () => {
     const { db } = driver();
     const { spans } = await recordSpans(() =>
-      db.call("find_and_renew_clip", { p_slug: "driver-clip" }),
+      db.call("find_and_renew_clip", { p_slug: "driver-clip", p_write_proof_hashes: [] }),
     );
     expect(spans.map((span) => span.name)).toEqual(["find_and_renew_clip"]);
   });
@@ -54,7 +52,10 @@ describe("createPostgresDriver", () => {
     const { db } = driver();
     const made = (await db.call("create_clip", NEW_CLIP)) as { id: string; version: number };
     expect(made).toMatchObject({ slug: "driver-clip", version: 1, expires_at: expect.any(String) });
-    const found = await db.call("find_and_renew_clip", { p_slug: "driver-clip" });
+    const found = await db.call("find_and_renew_clip", {
+      p_slug: "driver-clip",
+      p_write_proof_hashes: [],
+    });
     expect(found).toMatchObject({ held: false, clip: { id: made.id, content: "hello" } });
   });
 
@@ -75,7 +76,8 @@ describe("createPostgresDriver", () => {
       p_link_window: "900 seconds",
       p_confirm_by: "2999-01-01T00:00:00.000Z",
       p_upload_window: "86400 seconds",
-      p_salt: null,
+      p_key_id: null,
+      p_wrapped_key: null,
       p_max_stored_bytes: 1_000_000,
     });
     expect(registered).toBe("ok");
@@ -110,29 +112,35 @@ describe("createPostgresDriver", () => {
 
   it("gives null where the function returns null", async () => {
     const { db } = driver();
-    await expect(db.call("find_and_renew_clip", { p_slug: "never-made" })).resolves.toBeNull();
+    await expect(
+      db.call("find_and_renew_clip", { p_slug: "never-made", p_write_proof_hashes: [] }),
+    ).resolves.toBeNull();
   });
 
   it("raises the database's refusal as a DbError, with its code and hint", async () => {
     const { db } = driver();
     const made = (await db.call("create_clip", NEW_CLIP)) as { id: string };
-    await testDb.query(
+    const { rows } = await testDb.query<{ id: string }>(
       `insert into clip_files
          (clip_id, storage_path, name, mime, size, uploaded, confirm_by, expires_at)
-       values ($1::uuid, $1::text || '/f', 'f', 'text/plain', 1, true, now(), now() + interval '1 day')`,
+       values ($1::uuid, $1::text || '/f', 'f', 'text/plain', 1, true, now(), now() + interval '1 day')
+       returning id`,
       [made.id],
     );
+    // Encryption turned on with a live file: the clips' trigger refuses it.
     const refusal = await db
-      .call("update_clip_at_version", {
+      .call("rekey_clip_as_authorized", {
         p_clip_id: made.id,
+        p_burn_after_read: false,
         p_version: 1,
-        p_change: {
-          encrypted: true,
-          salt: "salt",
-          key_check: "check",
-          key_kind: "passphrase",
-          kdf_iterations: KDF_ITERATIONS,
-        },
+        p_expect_key_id: null,
+        p_expect_slot_ids: [],
+        p_change: { content: "x", crdt_state: null, crdt_snapshot: null, last_save_id: null },
+        p_key_id: "keyid",
+        p_write_proof_hash: "0".repeat(64),
+        p_key_slots: [keySlot("passphrase")],
+        p_file_keys: Object.fromEntries(rows.map((f) => [f.id, WRAPPED_KEY])),
+        p_links: [],
       })
       .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(DbError);
@@ -146,7 +154,7 @@ describe("createPostgresDriver", () => {
   it("refuses an answer from a connection that doesn't run as service_role", async () => {
     await testDb.exec("reset role");
     const { db } = driver();
-    const call = db.call("find_and_renew_clip", { p_slug: "a" });
+    const call = db.call("find_and_renew_clip", { p_slug: "a", p_write_proof_hashes: [] });
     await expect(call).rejects.toThrow(
       "The database connection runs as postgres, not service_role: DATABASE_URL's user needs " +
         "that role, on a connection that keeps it",
@@ -185,8 +193,8 @@ describe("createPostgresDriver", () => {
 
   it("reads each function's signature once", async () => {
     const { db, sent } = driver();
-    await db.call("find_and_renew_clip", { p_slug: "a" });
-    await db.call("find_and_renew_clip", { p_slug: "b" });
+    await db.call("find_and_renew_clip", { p_slug: "a", p_write_proof_hashes: [] });
+    await db.call("find_and_renew_clip", { p_slug: "b", p_write_proof_hashes: [] });
     await db.call("find_clip_without_text", { p_slug: "a" });
     expect(signatureReads(sent)).toBe(2);
   });
@@ -265,6 +273,8 @@ describe("createPostgresDriver", () => {
     ["null", null],
   ])("passes on what isn't the database's error as it is: %s", async (_case, lost) => {
     const db = createPostgresDriver(() => Promise.reject(lost));
-    await expect(db.call("find_and_renew_clip", { p_slug: "a" })).rejects.toBe(lost);
+    await expect(
+      db.call("find_and_renew_clip", { p_slug: "a", p_write_proof_hashes: [] }),
+    ).rejects.toBe(lost);
   });
 });

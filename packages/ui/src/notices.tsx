@@ -1,10 +1,12 @@
 "use client";
 
 import { cva, sva } from "@lynstack/class-recipe";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "./button.tsx";
 import { AlertIcon, CheckIcon, XIcon } from "./icons.tsx";
-import { OVERLAY_LAYER } from "./layers.ts";
+import { NOTICE_LAYER } from "./layers.ts";
+import { announce, mountAnnouncer, type Politeness } from "./live-announcer.ts";
 
 export const toast = sva({
   slots: ["root", "icon"],
@@ -23,12 +25,24 @@ export const toast = sva({
 export type Notice = { id: number; tone: "error" | "info"; text: ReactNode };
 
 export const noticeStack = cva({
-  base: `fixed inset-x-4 bottom-4 ${OVERLAY_LAYER} mx-auto flex max-w-md flex-col`,
+  base: "flex flex-col",
   variants: {
-    // Above a phone's bottom bar, so a toast never hides its buttons.
-    raised: { true: "max-sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]", false: "" },
+    // Over the page, or in the flow of what holds them (a modal), stuck to its bottom.
+    placement: { page: `fixed inset-x-4 ${NOTICE_LAYER} mx-auto max-w-md`, inside: "sticky pt-3" },
+    // Above a bottom bar the page shows below `lg`, so a toast never hides its buttons: over the
+    // page alone, so its classes are in the compound variants.
+    raised: { true: "", false: "" },
   },
-  defaultVariants: { raised: false },
+  compoundVariants: [
+    { variants: { placement: "page", raised: false }, className: "bottom-4" },
+    {
+      variants: { placement: "page", raised: true },
+      className: "bottom-4 max-lg:bottom-[calc(5rem+env(safe-area-inset-bottom))]",
+    },
+    { variants: { placement: "inside", raised: false }, className: "bottom-0" },
+    { variants: { placement: "inside", raised: true }, className: "bottom-0" },
+  ],
+  defaultVariants: { placement: "page", raised: false },
 });
 
 /**
@@ -37,15 +51,22 @@ export const noticeStack = cva({
  */
 export const NOTICE_SHOWN_MS = 6_000;
 
+/** How each tone is read: an error interrupts, the rest waits for a pause. */
+const READ_AS: Record<Notice["tone"], Politeness> = { error: "assertive", info: "polite" };
+
 /**
- * Toasts at the bottom of the screen. Errors stay until dismissed, so none is missed; others
- * fade after `NOTICE_SHOWN_MS`, never while pointed at or focused.
+ * Toasts at the bottom of the screen, over every overlay but a modal, which holds them `inside`
+ * while open. Errors stay until dismissed, so none is missed; others fade after
+ * `NOTICE_SHOWN_MS`, never while pointed at or focused. Each is read once, as it first shows,
+ * through the live announcer (`announce`), not from here: a modal hides the page, live regions
+ * included, from screen readers.
  */
 export function Notices({
   notices,
   onDismiss,
   dismissLabel,
   raised,
+  inside = null,
 }: {
   notices: Notice[];
   onDismiss: (id: number) => void;
@@ -53,39 +74,57 @@ export function Notices({
   dismissLabel: string;
   /** The page has a bar along the bottom of a phone's screen. */
   raised?: boolean;
+  /**
+   * Where to show them instead, in its flow: a modal open over the page, which keeps focus and
+   * screen readers in it, and which a toast over the page would cover. Moved in or out, a notice
+   * is shown anew: its fade starts over.
+   */
+  inside?: HTMLElement | null;
 }) {
+  // By id, here: a notice moved into or out of a modal is shown anew, never read again.
+  const announced = useRef(new Set<number>());
+  /** Reads `notice`'s words, as `text` shows them, the first time it shows (null: taken away). */
+  const announceOnce = (notice: Notice, text: HTMLElement | null) => {
+    if (!text || announced.current.has(notice.id)) return;
+    announced.current.add(notice.id);
+    announce(text.textContent, READ_AS[notice.tone]);
+  };
   const items = (tone: Notice["tone"]) =>
     notices
       .filter((n) => n.tone === tone)
       .map((n) => (
-        <NoticeItem key={n.id} notice={n} onDismiss={onDismiss} dismissLabel={dismissLabel} />
+        <NoticeItem
+          key={n.id}
+          notice={n}
+          onDismiss={onDismiss}
+          dismissLabel={dismissLabel}
+          onShown={(text) => announceOnce(n, text)}
+        />
       ));
-  // The live regions stay mounted: screen readers may skip one inserted along with its text.
-  // Not atomic, so a new notice is read alone, not with the ones already shown.
-  return (
-    <div className={noticeStack({ raised })}>
-      <div role="alert" aria-atomic="false" className="flex flex-col gap-2">
-        {items("error")}
-      </div>
-      <div
-        role="status"
-        aria-atomic="false"
-        className="flex flex-col gap-2 [:not(:empty)+&:not(:empty)]:mt-2"
-      >
-        {items("info")}
-      </div>
+  // The announcer's regions are there before the first notice, so it is read.
+  useEffect(() => void mountAnnouncer(), []);
+  const stack = (
+    <div className={noticeStack({ raised, placement: inside ? "inside" : "page" })}>
+      <div className="flex flex-col gap-2">{items("error")}</div>
+      <div className="flex flex-col gap-2 [:not(:empty)+&:not(:empty)]:mt-2">{items("info")}</div>
     </div>
   );
+  // Nothing in the modal while there is nothing to show: its padding would sit under its controls.
+  if (!inside) return stack;
+  return notices.length > 0 ? createPortal(stack, inside) : null;
 }
 
 function NoticeItem({
   notice,
   onDismiss,
   dismissLabel,
+  onShown,
 }: {
   notice: Notice;
   onDismiss: (id: number) => void;
   dismissLabel: string;
+  /** Given the element showing the notice's words as it is attached, null as it is taken away. */
+  onShown: (text: HTMLElement | null) => void;
 }) {
   const classNames = toast({ tone: notice.tone });
   // A new `onDismiss` from the parent doesn't restart the countdown.
@@ -99,7 +138,6 @@ function NoticeItem({
     const id = setTimeout(dismiss, NOTICE_SHOWN_MS);
     return () => clearTimeout(id);
   }, [fades]);
-
   return (
     <div
       className={classNames.root}
@@ -111,7 +149,9 @@ function NoticeItem({
       <span className={classNames.icon}>
         {notice.tone === "error" ? <AlertIcon /> : <CheckIcon />}
       </span>
-      <p className="flex-1 text-pretty">{notice.text}</p>
+      <p ref={onShown} className="flex-1 text-pretty">
+        {notice.text}
+      </p>
       <Button
         variant="ghost"
         size="icon-xs"

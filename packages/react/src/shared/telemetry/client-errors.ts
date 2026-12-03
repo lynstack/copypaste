@@ -2,7 +2,7 @@
 // quotes the text it read): an error leaves the page only as a report holding neither.
 import { errorType, stackFrames } from "@copypaste/logger/exception";
 import { siteRoot } from "#/shared/config";
-import { reportedUrl } from "./reported-url";
+import { reportedFrameUrl, reportedUrl } from "./reported-url";
 
 /**
  * Where an error was caught: a page's error boundary, the root's, a clip screen's, live sync's
@@ -18,7 +18,7 @@ export type ClientErrorReport = {
   source: ClientErrorSource;
   /** `errorType`'s: the error's code, else its name (`TypeError`), else `_OTHER`. */
   "error.type": string;
-  /** The stack's frames alone, the page's own URL in them as `reportedUrl`; null without one. */
+  /** The stack's frames alone, each URL of the page's origin as `reportedFrameUrl`; or null. */
   "exception.stacktrace": string | null;
   /** The ID React gives an error the server caught, which its `request_error` line carries. */
   "react.error.digest": string | null;
@@ -42,20 +42,26 @@ export function setClientErrorReporter(
   current = reporter ? { reporter, basePath } : null;
 }
 
+// A URL in a stack frame, up to its line and column if it has them, then the frame's end (a ")",
+// a space or the line's end): a typed path or hash can hold "(" and ")", which browsers leave
+// unencoded. One inside another URL (`blob:https://…`) names no page, and is left whole.
+const FRAME_URL = /(?<![\w:])(https?:\/\/\S+?)(:\d+:\d+)?(?=\)?(?:\s|$))/gm;
+
 /**
- * `error`'s frames alone (`stackFrames`), the page's URL in them, whole (Firefox keeps its hash),
- * without its hash or without its query too, written as `reported`; null when it has none.
+ * `error`'s frames alone (`stackFrames`), each URL of the page's origin in them as
+ * `reportedFrameUrl` reports it: a frame can name the page by the URL it was loaded at, hash
+ * included (Firefox, in an inline script's or eval's frame), though the page has changed its hash
+ * since. Null when it has none.
  */
-function frames(error: Error, reported: string): string | null {
+function frames(error: Error, basePath: string): string | null {
   if (typeof error.stack !== "string") return null;
   const kept = stackFrames(error.stack, error.message);
   if (kept === null) return null;
-  const withQuery = `${location.origin}${location.pathname}${location.search}`;
-  const page = `${location.origin}${location.pathname}`;
-  return kept
-    .replaceAll(location.href, reported)
-    .replaceAll(withQuery, reported)
-    .replaceAll(page, reported);
+  return kept.replaceAll(FRAME_URL, (frame: string, url: string, position = "") =>
+    URL.canParse(url) && new URL(url).origin === location.origin
+      ? `${reportedFrameUrl(url, basePath)}${position}`
+      : frame,
+  );
 }
 
 /** `error`, caught at `source`, as the page reports it. */
@@ -70,7 +76,7 @@ export function clientErrorReport(
   return {
     source,
     "error.type": errorType(error),
-    "exception.stacktrace": error instanceof Error ? frames(error, url) : null,
+    "exception.stacktrace": error instanceof Error ? frames(error, basePath) : null,
     "react.error.digest": typeof digest === "string" ? digest : null,
     "url.full": url,
   };
@@ -95,7 +101,7 @@ const isAppPage = (pathname: string, basePath: string) =>
 
 /**
  * Reports each error no boundary caught (`uncaught`) on the app's pages, thrown or rejected;
- * answers what stops it. A host whose tracker hears them already leaves it off.
+ * returns what stops it. A host whose tracker hears them already leaves it off.
  */
 export function reportUncaughtErrors(): () => void {
   const onError = (event: ErrorEvent) => uncaught(event.error);

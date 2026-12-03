@@ -8,7 +8,8 @@ export const clip: Messages["clip"] = {
     dropFiles: "Thả tệp vào để đính kèm",
     copyLink: "Sao chép link",
     filesDownloadableFor: "Tệp còn tải về được trong",
-    notSavedYet: "Chưa lưu. Bắt đầu gõ để tạo clip này.",
+    filesDownloadableShort: "Tệp còn",
+    notSavedYet: "Chưa lưu · gõ để tạo clip",
     shortName:
       "Tên ngắn rất dễ đoán. Ai thử {name} cũng đọc được clip này, trừ khi bạn bật Link bí mật.",
     burned: "Clip này đã được mở và đã bị xoá. Hãy sao chép những gì bạn cần trước khi rời trang.",
@@ -17,6 +18,8 @@ export const clip: Messages["clip"] = {
     removeFilesToEncrypt: "Hãy xoá các tệp đính kèm để thay đổi mã hoá",
     delete: "Xoá clip",
     confirmDelete: "Xác nhận xoá",
+    deleteConfirm: "Xoá clip này khỏi máy chủ? Mọi thiết bị sẽ mất nó.",
+    turnOnSecretLink: "Bật Link bí mật",
   },
   save: {
     copyMine: "Sao chép thay đổi của tôi",
@@ -44,7 +47,6 @@ export const clip: Messages["clip"] = {
   sealed: {
     title: "Clip này sẽ tự huỷ",
     body: "Clip chỉ mở được đúng một lần. Sau khi bạn mở, nó bị xoá khỏi máy chủ và không ai, kể cả bạn, mở lại được nữa.",
-    needPassphrase: "Bạn cũng sẽ cần mật khẩu.",
     reveal: "Mở clip",
     keyChanged: "Mã hoá của clip vừa được thay đổi trên thiết bị khác nên clip chưa được mở.",
   },
@@ -72,6 +74,10 @@ export const clip: Messages["clip"] = {
     deletedFromServer: "Đã xoá khỏi máy chủ",
     liveSyncFull: "Đồng bộ trực tiếp đã đầy",
     liveSyncOff: "Đồng bộ trực tiếp đang tắt",
+    liveSyncShort: { full: "Đồng bộ đầy", offline: "Mất đồng bộ", unavailable: "Không đồng bộ" },
+    connecting: "Đang kết nối…",
+    live: (devices: number) => (devices > 1 ? `Trực tiếp · ${devices} thiết bị` : "Trực tiếp"),
+    liveShort: (devices: number) => (devices > 1 ? `Trực tiếp · ${devices}` : "Trực tiếp"),
     liveSyncFullHint: (devices: number) =>
       `Đã có ${devices} thiết bị đang đồng bộ. Thay đổi vẫn được lưu; trang này sẽ cập nhật khi bạn quay lại.`,
     liveSyncOffHint:
@@ -87,54 +93,87 @@ export const clip: Messages["clip"] = {
       "Máy chủ này chưa bật đồng bộ trực tiếp. Thay đổi vẫn được lưu; trang này sẽ cập nhật khi bạn quay lại.",
   },
   panel: {
-    title: "Clip này",
+    title: "Cài đặt clip",
+    open: "Cài đặt",
+    encryption: "Mã hoá",
     expiry: "Thời hạn",
-    security: "Bảo mật",
+    devices: "Thiết bị",
   },
   expiry: {
     expiresIn: "Hết hạn sau",
     soon: "sắp hết",
     soonAnnouncement: "Clip này sẽ hết hạn trong chưa đầy một phút.",
-    expiresAt: (at: string) => `Hết hạn lúc ${at}`,
+    summary: "Còn {remaining} · lúc {at}",
     addTime: "Thêm thời gian",
-    lifetimeFromNow: "Hết hạn sau, tính từ bây giờ",
-    makeExpireIn: "Đổi sang hết hạn sau, tính từ bây giờ",
+    deletedAt: (time: string) => `xoá lúc ${time}`,
+    endsAt: (time: string) => `lúc ${time}`,
+    orSetTimer: "Hoặc hẹn giờ xoá",
+    resetTimer: "Đặt lại, tính từ bây giờ",
     keepingNoLongerOffered:
       "Trang này không còn cho giữ clip khi còn dùng, nên khi đã đặt thời hạn thì không giữ lại được nữa.",
     keepWhileUsed: "Giữ khi còn dùng",
+    keptWhileUsedMore: "Khi nào clip tự xoá",
     keptWhileUsedHint: (days: number) => `Tự xoá sau ${days} ngày không ai mở hay sửa`,
-    onlyCreatorChanges: "Chỉ người tạo mới đặt lại thời hạn hoặc giữ clip này khi còn dùng được.",
+    onlyCreatorChanges: "Chỉ người tạo đổi được thời hạn",
+    change: "Đổi",
+    done: "Xong",
   },
   encryption: {
-    encrypt: "Mã hoá bằng mật khẩu",
+    off: "Tắt",
+    passphraseChoice: "Người mở phải nhập mật khẩu mà bạn gửi riêng.",
     encryptShort: "Mã hoá",
     remove: "Bỏ mã hoá",
     removeShort: "Bỏ",
+    removeHint: "Tắt hẳn: máy chủ lưu clip dưới dạng văn bản thường.",
     removeConfirm: "Bỏ mã hoá? Máy chủ sẽ lưu clip này dưới dạng văn bản thường.",
     passphrase: "Mật khẩu",
     earlierPassphrase: "Mật khẩu cũ",
     wrong: "Sai mật khẩu. Hãy thử lại.",
     secretLink: "Link bí mật",
+    secretLinkChoice: "Khoá nằm trong link: ai có link đầy đủ là mở được.",
     secretLinkConfirm:
       "Mã hoá bằng một khoá nằm trong link của clip? Chỉ link mới mở được clip: các link đã chia sẻ trước sẽ không mở được nữa.",
     secretLinkShort: "Bật",
+    opensWith: "Mở bằng",
+    setPassphrase: "Đặt",
+    changePassphrase: "Đổi",
+    changePassphraseHint: "Mật khẩu cũ sẽ không mở được clip này nữa.",
+    changePassphraseHintWithLink:
+      "Mật khẩu cũ và các link đã chia sẻ trước đó sẽ không mở được clip này nữa: clip sẽ có link bí mật mới.",
+    removePassphrase: "Bỏ",
+    removePassphraseConfirm:
+      "Bỏ mật khẩu? Chỉ một link bí mật mới mở được clip này: các link đã chia sẻ trước đó sẽ không dùng được nữa.",
+    addSecretLink: "Bật",
+    addSecretLinkConfirm:
+      "Bật link bí mật? Link đầy đủ của nó cũng sẽ mở được clip này, bên cạnh mật khẩu.",
+    revokeSecretLink: "Thu hồi",
+    revokeSecretLinkConfirm:
+      "Thu hồi link bí mật? Các link đã chia sẻ sẽ ngừng hoạt động; mật khẩu vẫn mở được clip này.",
+    revokeNeedsPassphrase: "Nhập mật khẩu để nó vẫn mở được clip này.",
+    linksRenewed:
+      "Bật hoặc tắt mã hoá, đổi hay gỡ mật khẩu, hoặc thu hồi Link bí mật sẽ cấp cho mỗi link chỉ xem và link nhận nội dung một link mới: các link đã chia sẻ trước đó sẽ ngừng hoạt động.",
   },
   remember: {
     label: "Ghi nhớ trên thiết bị này",
-    hint: `Mở clip này không cần mật khẩu trong ${REMEMBERED_KEY_DAYS} ngày. Ai dùng trình duyệt này cũng mở được.`,
+    hint: `Mở không cần mật khẩu hay link đầy đủ, tối đa ${REMEMBERED_KEY_DAYS} ngày. Ai dùng trình duyệt này cũng mở được.`,
+    more: "Thêm về việc ghi nhớ khoá",
+    details: `Khoá được giữ trong trình duyệt này tối đa ${REMEMBERED_KEY_DAYS} ngày, và thôi mở được clip sớm hơn nếu mật khẩu hoặc link bí mật tạo ra nó bị bỏ hoặc bị đổi. Tắt mục này để quên khoá ngay.`,
+    on: "Đã ghi nhớ khoá",
+    off: "Chưa ghi nhớ khoá",
     cantRemember:
-      "Không ghi nhớ được mật khẩu trong trình duyệt này. Sau khi tải lại trang, bạn sẽ cần nhập lại.",
-    cantForget: "Không xoá được mật khẩu đã ghi nhớ trong trình duyệt này. Hãy thử lại.",
+      "Không ghi nhớ được khoá trong trình duyệt này. Sau khi tải lại trang, bạn sẽ cần lại mật khẩu hoặc link đầy đủ.",
+    cantForget: "Không xoá được khoá đã ghi nhớ trong trình duyệt này. Hãy thử lại.",
   },
   devices: {
     count: (n: number) => `${n} thiết bị`,
+    onlyThisDevice: "Chỉ máy này",
     title: "Đang mở clip này",
     unknown: "Thiết bị không rõ",
-    thisDevice: "Thiết bị này",
+    you: "Bạn",
     owner: "Người tạo",
     justNow: "vừa xong",
-    joined: (ago: string) => `Tham gia ${ago}`,
-    typing: "Đang gõ…",
+    joined: (ago: string) => `mở ${ago}`,
+    typing: "đang gõ…",
     othersTyping: (names: string[]) =>
       names.length === 1
         ? `${names[0]} đang gõ…`
@@ -144,6 +183,8 @@ export const clip: Messages["clip"] = {
     arrived: (name: string) => `${name} vừa mở clip này.`,
     departed: (name: string) => `${name} đã rời clip này.`,
     footnote: "Tên thiết bị do từng trình duyệt cung cấp. Người tạo được máy chủ xác nhận.",
+    namesFrom: "Tên thiết bị lấy từ đâu",
+    alone: "Mở clip trên máy khác để sửa cùng lúc. Thiết bị đó sẽ hiện ở đây.",
   },
   share: {
     title: "Chia sẻ clip này",
@@ -187,8 +228,8 @@ export const clip: Messages["clip"] = {
     title: "Tệp",
     unnamed: "tai-xuong",
     attach: "Đính kèm tệp",
-    empty: (files: number, eachLimit: string) =>
-      `Thả tệp vào bất kỳ đâu trên trang, hoặc dán ảnh chụp màn hình vào ô soạn thảo. Tối đa ${files} tệp, mỗi tệp ${eachLimit}.`,
+    dropHint: (files: number, eachLimit: string) =>
+      `Kéo thả hoặc dán tệp để đính kèm · tối đa ${files} tệp, mỗi tệp ${eachLimit}`,
     uploads: "Đang tải lên",
     uploadFailed: (why: string) => `Tải lên thất bại: ${why}`,
     uploading: (name: string) => `Đang tải lên ${name}`,
@@ -237,9 +278,13 @@ export const clip: Messages["clip"] = {
     removedUnstorable: (count: number) =>
       `Đã xoá ${count} ký tự ẩn không lưu được. Phần chữ bạn thấy không đổi.`,
     encryptionOff: "Người tạo đã tắt mã hoá cho clip này.",
+    linkRenewed:
+      "Clip này đã có link bí mật mới, trên thanh địa chỉ: các link đã chia sẻ trước đó không mở được nữa. Hãy sao chép link để chia sẻ lại.",
     encryptionMadeAgain:
       "Clip này đã bị xoá và được tạo lại trên thiết bị khác, nên mã hoá của nó chưa được thay đổi.",
     attachWhileEncrypting: "Hãy đợi bật mã hoá xong rồi đính kèm lại tệp.",
+    copyNeedsUnlock:
+      "Khoá nhớ trên thiết bị này không mã hoá được bản sao. Hãy tắt ghi nhớ, tải lại trang và mở khoá bằng mật khẩu hoặc link đầy đủ, rồi sao chép lại.",
   },
   ended: {
     expired: "Clip này đã hết hạn.",

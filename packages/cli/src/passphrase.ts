@@ -6,7 +6,7 @@ export const PASSPHRASE_ENV = "COPYPASTE_PASSPHRASE";
 
 /**
  * The passphrase of an encrypted clip: `COPYPASTE_PASSPHRASE`, else asked at the terminal without
- * echo. No option takes it: one would land in the shell's history and the process list. Throws
+ * echo. No option takes it: one would end up in the shell's history and the process list. Throws
  * when there is neither, or the person gives none.
  */
 export async function passphrase(io: CliIo, question = "Passphrase: "): Promise<string> {

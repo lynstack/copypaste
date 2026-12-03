@@ -10,7 +10,6 @@ import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
 import {
   PEER_EVENTS,
   SERVER_EVENTS,
-  parseClipMessage,
   type ClipMessage,
   type DeviceKey,
   type RealtimeGrant,
@@ -19,6 +18,7 @@ import { clientConfig } from "#/shared/config";
 import { generateDeviceKey } from "./device-key";
 import { isPastDeviceLimit } from "./device-limit";
 import { createDeviceTracker, DEVICE_EVENTS, type ChannelDevice } from "./device-tracker";
+import { hear } from "./hear";
 import type { PresenceInfo } from "./presence";
 import { connectRealtimeClient, preloadRealtimeClient } from "./realtime-clients";
 
@@ -44,6 +44,11 @@ export type ClipChannel = {
   /** The clip whose channels these are, as the grant joined with names it (null: a free name). */
   forClip: RealtimeGrant["forClip"];
   /**
+   * Whether the grant named the clip's notice channel alone (`topic: null`): a device proving
+   * none of an encrypted clip's key, which joins again once it may sync.
+   */
+  noticesAlone: boolean;
+  /**
    * Returns false, without sending, until this device is let in: the channel joined and its
    * presence listed within `maxDevices`, again after every rejoin.
    */
@@ -54,6 +59,48 @@ export type ClipChannel = {
   ensureOwnerBadge: () => Promise<void>;
   close: () => void;
 };
+
+/**
+ * The clip's events channel alone, as a grant naming no channel of the clip's gives it: a device
+ * proving no key of an encrypted clip hears the clip change, end or get a new key, never its
+ * devices, and sends nothing. "live" once it hears them; "offline" while it doesn't.
+ */
+async function listenToEvents(
+  connect: Awaited<ReturnType<typeof connectRealtimeClient>>,
+  first: RealtimeGrant,
+  requestGrant: () => Promise<RealtimeGrant>,
+  options: Pick<
+    Parameters<typeof connectClipChannel>[0],
+    "onMessage" | "onEventsJoined" | "onStatus"
+  >,
+): Promise<ClipChannel> {
+  let grant = first;
+  let ended = false;
+  const connection = await connect(async () => {
+    if (grantRunsLow(grant)) grant = await requestGrant();
+    return grant.token;
+  });
+  const events = connection.channel(grant.eventsTopic);
+  hear(events, SERVER_EVENTS, options.onMessage);
+  options.onStatus("connecting");
+  events.join((status: JoinStatus) => {
+    if (ended) return;
+    if (status !== "joined") return options.onStatus("offline");
+    options.onEventsJoined();
+    options.onStatus("live");
+  });
+  return {
+    forClip: first.forClip,
+    noticesAlone: true,
+    send: () => false,
+    noteTyping: () => {},
+    ensureOwnerBadge: async () => {},
+    close() {
+      ended = true;
+      connection.close();
+    },
+  };
+}
 
 /** After the server refuses this device's presence, publish it again this much later. */
 export const TRACK_RETRY_MS = 2_000;
@@ -111,6 +158,8 @@ export async function connectClipChannel(options: {
   const deviceKey = await generateDeviceKey();
   const requestGrant = () => options.grant(deviceKey.publicKey);
   const first = await requestGrant();
+  const { topic } = first;
+  if (topic === null) return listenToEvents(connect, first, requestGrant, options);
   let grant = first;
   // `channel` is used only once joined, which is after it is created below.
   let joined = false;
@@ -149,7 +198,7 @@ export async function connectClipChannel(options: {
     return joined;
   };
   const devices = createDeviceTracker({
-    topic: first.topic,
+    topic,
     selfKey: options.presenceKey,
     privateKey: deviceKey.privateKey,
     hasOwnerBadge: () => grant.ownerBadge !== null,
@@ -184,20 +233,12 @@ export async function connectClipChannel(options: {
     return grant.token;
   });
 
-  const channel = connection.channel(grant.topic, { presenceKey: options.presenceKey });
+  const channel = connection.channel(topic, { presenceKey: options.presenceKey });
 
   // Only the server sends on the events channel: what devices could forge is heard nowhere else.
   const events = connection.channel(grant.eventsTopic);
-  const hear = (on: typeof channel, kinds: readonly ClipMessage["event"][]) => {
-    for (const event of kinds) {
-      on.onBroadcast(event, (payload) => {
-        const message = parseClipMessage(event, payload);
-        if (message) options.onMessage(message);
-      });
-    }
-  };
-  hear(channel, PEER_EVENTS);
-  hear(events, SERVER_EVENTS);
+  hear(channel, PEER_EVENTS, options.onMessage);
+  hear(events, SERVER_EVENTS, options.onMessage);
   for (const event of DEVICE_EVENTS) {
     channel.onBroadcast(event, (payload) => devices.receive(event, payload));
   }
@@ -246,6 +287,7 @@ export async function connectClipChannel(options: {
 
   return {
     forClip: first.forClip,
+    noticesAlone: false,
     // Clip messages wait until this device is let in, so one past the limit never sends text.
     send: (message) => admitted && broadcast(message.event, message.payload),
     noteTyping: () => devices.noteTyping(),

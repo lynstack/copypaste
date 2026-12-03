@@ -29,8 +29,10 @@ and dark, at phone and desktop width:
   locked, and an upload in progress, failed or canceled.
 - **Accessible, WCAG 2.2 AA.** Text contrast at least 4.5:1, control borders 3:1, in both
   themes. Everything works with the keyboard, focus is always visible and lands somewhere sensible
-  after a screen changes. Status changes reach screen readers through a live region, without
-  interrupting typing. Color is never the only signal. Motion respects `prefers-reduced-motion`.
+  after a screen changes. Status changes reach screen readers without interrupting typing:
+  where a modal (the clip's sheet) can be open over them, through the announcer
+  (`useAnnouncement`, `@copypaste/ui/live-announcer`), as a modal hides the page's own live
+  regions. Color is never the only signal. Motion respects `prefers-reduced-motion`.
 - **Fast to use.** The first action needs no setup; a clip opens with no extra round trip where
   a prefetch can avoid it. Changes apply optimistically and roll back with a message if the
   server refuses.

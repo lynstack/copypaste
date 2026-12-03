@@ -19,7 +19,7 @@ function ClipScreenFailedView({ text, retry }: { text: string; retry: () => void
           {text && (
             <CopyButton label={t.copyMyText} value={text} icon={<CopyIcon />} variant="default" />
           )}
-          <Button variant="outline" onClick={() => retry()}>
+          <Button variant="secondary" onClick={() => retry()}>
             {m.common.tryAgain}
           </Button>
         </>

@@ -14,10 +14,18 @@ import {
   vectorOf,
 } from "#/shared/crdt";
 import { mergeText } from "#/shared/lib";
-import type { DraftDoc, Incoming, ServerText, TextToAppend, TextToSave } from "./clip-text.types";
+import type {
+  DraftDoc,
+  Incoming,
+  MergingAppend,
+  ServerText,
+  TextToAppend,
+  TextToSave,
+} from "./clip-text.types";
 import { ServerRecord } from "./server-record";
 import { ELSEWHERE, RESTORED, SAVE_REMOVED, SET, TextDoc } from "./text-doc";
 import type { ClipVersion } from "../../lib/clip-order";
+import { asParagraph } from "../../lib/entry-paragraph";
 
 /**
  * The clip's text on this device, its doc (`TextDoc`) checked against what the server holds:
@@ -35,7 +43,7 @@ export class ClipText extends TextDoc {
 
   /**
    * The server version this text is counted at (`ServerRecord.version`): a load taken (`take`), a
-   * save's or an append's answer, a stale refusal's catch-up, an announced save the text holds
+   * save's or an append's response, a stale refusal's catch-up, an announced save the text holds
    * (`adoptSaved`) or merged as the next version (`mergeAnnouncedUpdate`), and a change bringing
    * no text (`advance`) move it; `revert` moves it back to the text reverted to, `clear` to 0.
    */
@@ -48,13 +56,13 @@ export class ClipText extends TextDoc {
     return this.server.createdAt;
   }
 
-  /** Whether this device typed or deleted words in a way no save the server answered holds. */
+  /** Whether this device typed or deleted text that no save the server confirmed holds. */
   get unsaved() {
     return this.server.unsavedIn(this.doc, this.ownDeletes);
   }
 
   /**
-   * Whether the text deletes words the server is known to hold (`ServerRecord.deletesStoredWords`):
+   * Whether the text deletes text the server is known to hold (`ServerRecord.deletesStoredWords`):
    * a save then sends the whole text and state, which leave them out, rather than an update the
    * server would keep them beside.
    */
@@ -63,7 +71,7 @@ export class ClipText extends TextDoc {
   }
 
   /**
-   * Whether the text deletes anything the server isn't known to have deleted, words a save on
+   * Whether the text deletes anything the server isn't known to have deleted, text a save on
    * its way carries included (`ServerRecord.deletesBeyondKnown`): a save sent beside that one
    * then sends the whole text and state.
    */
@@ -73,7 +81,7 @@ export class ClipText extends TextDoc {
 
   /**
    * Roots the text in the empty start every device on an unused name shares (`startNew`), and
-   * returns that start alone as a save, to create the clip without this device's words.
+   * returns that start alone as a save, to create the clip without this device's text.
    */
   emptyStart(): TextToSave {
     this.startNew();
@@ -136,7 +144,7 @@ export class ClipText extends TextDoc {
 
   /**
    * Merges a doc this device kept, typed on the clip made at `createdAt`, by its CRDT or else as
-   * text. Returns the words of it that didn't merge; null, changing nothing, when it was typed on
+   * text. Returns the parts of it that didn't merge; null, changing nothing, when it was typed on
    * another clip, or can't merge.
    */
   restoreKept(draft: DraftDoc, createdAt: string | null): string[] | null {
@@ -147,7 +155,7 @@ export class ClipText extends TextDoc {
 
   /**
    * Makes the changes a kept doc of another seed made to the text it was typed over again on
-   * this text, as edits of this device's. Returns the words of it that didn't merge
+   * this text, as edits of this device's. Returns the parts of it that didn't merge
    * (`TextMerge.conflicts`); null, changing nothing, when it kept no such text or the merge gives
    * up.
    */
@@ -192,7 +200,7 @@ export class ClipText extends TextDoc {
   }
 
   /**
-   * What this doc holds beyond what the server is known to, to append, without the words
+   * What this doc holds beyond what the server is known to, to append, without the text
    * deleted from it.
    */
   toAppend(): TextToAppend {
@@ -208,9 +216,43 @@ export class ClipText extends TextDoc {
   }
 
   /**
-   * The server holds `sent` at `at`. An answer older than a version taken since changes nothing
-   * the server is counted to hold; the words it carried still join the text they were typed over
-   * (`sharedText`), as a save holds them.
+   * `toAppend` with each of `entries` after the text, a paragraph of its own (`asParagraph`),
+   * built in a copy of the doc: the doc itself, and what the person sees, stay as they are until
+   * the server stored it (`applyMerged`), so entries another device merged first are never shown
+   * twice.
+   */
+  toAppendMerging(entries: readonly string[]): MergingAppend {
+    const aside = new Y.Doc();
+    Y.applyUpdateV2(aside, Y.encodeStateAsUpdateV2(this.doc));
+    const text = textOf(aside);
+    for (const entry of entries) text.insert(text.length, asParagraph(text.toString(), entry));
+    const sent = {
+      text: text.toString(),
+      update: encodeChangesSince(aside, this.server.encodedVector()),
+      vector: Y.encodeStateVector(aside),
+      snapshot: Y.encodeSnapshotV2(Y.snapshot(aside)),
+      version: this.version,
+      createdAt: this.createdAt,
+      generation: this.generation,
+    };
+    const merged = encodeChangesSince(aside, Y.encodeStateVector(this.doc));
+    aside.destroy();
+    return { sent, merged };
+  }
+
+  /**
+   * Takes the entries a merging append held (`MergingAppend.merged`), which the server stored,
+   * as text from elsewhere: no save of this device's owes them. Nothing for a doc replaced since
+   * `generation`, which the load that replaced it brought them to.
+   */
+  applyMerged(merged: Uint8Array, generation: number) {
+    if (generation === this.generation) applyStored(this.doc, [merged], ELSEWHERE);
+  }
+
+  /**
+   * The server holds `sent` at `at`. A response older than a version taken since changes nothing
+   * the server is counted to hold; the text it carried still joins the text its changes were typed
+   * over (`sharedText`), as a save holds it.
    */
   markSaved(sent: TextToSave, at: ClipVersion) {
     this.server.markSaved(sent, at);
@@ -219,8 +261,8 @@ export class ClipText extends TextDoc {
 
   /**
    * The server appended `sent` at `at`, after `missed`, the stored updates other devices saved
-   * since the version it was sent over: merges those, and records that it holds all of them. An
-   * answer older than a version taken since changes nothing.
+   * since the version it was sent over: merges those, and records that it holds all of them. A
+   * response older than a version taken since changes nothing.
    */
   markAppended(sent: TextToAppend, missed: Uint8Array[], at: ClipVersion) {
     if (this.server.isEarlierVersion(at)) return;
@@ -251,8 +293,8 @@ export class ClipText extends TextDoc {
    * text without its state leaves every reader with. Its history goes, so a state past the cap is
    * small again. This device's changes since `sent` was taken are made again on it; those from
    * elsewhere since are their authors' to make again. Returns `sent` as that seed, for
-   * `markSaved`, with the words of this device's that didn't merge (`conflicts`), or all of its
-   * text (`givenUp`) when they couldn't be merged.
+   * `markSaved`, with the text of this device's that didn't merge (`conflicts`), or all of its
+   * text (`givenUp`) when it can't merge.
    */
   compact(
     sent: TextToSave,

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
+import { within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { clipInTab } from "../model/session/clip-in-tab";
 import { EncryptionChanges } from "../model/session/encryption-changes";
@@ -22,7 +23,7 @@ setupDraftTests();
 
 /**
  * Opens two editors of the clip in the tab, the second with a save of "hello, held words" held
- * on its way and more words typed behind it, so it takes no key the first gives the clip.
+ * on its way and more text typed behind it, so it takes no key the first gives the clip.
  */
 async function openBesideHeldSave() {
   const a = openTab();
@@ -115,9 +116,9 @@ describe("ClipEditor beside another editor of the tab that encrypts the clip", (
       const checks = vi.spyOn(EncryptionChanges.prototype, "keptBack").mockImplementation(function (
         this: EncryptionChanges,
         key,
-        salt,
+        keyId,
       ) {
-        return checks.mock.calls.length > 100 ? null : keptBack.call(this, key, salt);
+        return checks.mock.calls.length > 100 ? null : keptBack.call(this, key, keyId);
       });
       try {
         await a.encrypt("correct horse");
@@ -131,7 +132,7 @@ describe("ClipEditor beside another editor of the tab that encrypts the clip", (
       } finally {
         await loaded();
       }
-      // The load shows the clip made since, under the key the tab holds, offering the words.
+      // The load shows the clip made since, under the key the tab holds, offering the text to copy.
       await eventually(() => expect(b.hasRescueBanner()).toBe(true));
       expect(sentToServerInPlain(0, "my words")).toEqual([]);
       expect(serverContent()).toBe("enc:hello");
@@ -149,6 +150,8 @@ describe("ClipEditor beside another editor of the tab that encrypts the clip", (
         await eventually(() => expect(clipInTab("my-clip").turningEncryptionOn).toBe(false));
         await a.turnEncryptionOff();
         await eventually(() => expect(world.clip?.encrypted).toBe(false));
+        // The page applies the server's response after the server changed, then offers to encrypt.
+        await eventually(() => within(document.body).getByRole("button", { name: "Encrypt" }));
         hidePage();
         expect(read()?.doc?.text).toBe("hello, held words and more");
         expect(sealedDrafts()).toEqual([]);

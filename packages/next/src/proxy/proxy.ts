@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 export type ProxyOptions = {
   /**
    * The host's own proxy, run on each path that is the host's (`pathOwner`), and only there: its
-   * answer is the request's. Unset, those paths go on untouched.
+   * response is the request's. Unset, those paths go on untouched.
    */
   host?: (request: NextRequest) => Response | Promise<Response>;
 };

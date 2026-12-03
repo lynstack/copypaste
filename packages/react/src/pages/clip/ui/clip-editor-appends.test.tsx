@@ -40,7 +40,7 @@ describe("ClipEditor appends", () => {
     a.type("hello!");
     await eventually(() => expect(serverText()).toBe("hello!"));
     const [body] = world.bodies;
-    expect(body).toMatchObject({ mustExist: true, baseVersion: 1, expectSalt: null });
+    expect(body).toMatchObject({ mustExist: true, baseVersion: 1, expectKeyId: null });
     expect(body).not.toHaveProperty("content");
     expect(body).not.toHaveProperty("state");
     // Within its cap, the snapshot goes with it, for the other devices to merge without a load.
@@ -132,12 +132,13 @@ describe("ClipEditor appends", () => {
       },
     });
     await eventually(() => expect(a.text()).toBe("hello SECRET"));
-    // Another device's whole saves land before each of its next two: both refused, it goes again.
+    // Another device's whole saves commit before each of its next two: both refused, it sends a
+    // new whole save after each.
     world.savedFirst = ["hello", "hello, theirs"];
     a.type("hello");
 
     await eventually(() => expect(serverText()).toBe("hello, theirs"));
-    // The append, then only whole saves: two refused, and the last landed.
+    // The append, then only whole saves: two refused, and the last committed.
     const [first, ...rest] = world.bodies.map((b) => (b.update ? "append" : "whole"));
     expect(first).toBe("append");
     expect(rest).toEqual(["whole", "whole", "whole"]);
@@ -154,7 +155,8 @@ describe("ClipEditor appends", () => {
     b.type("hello, from B");
     await expectConverged("hello, from B", a, b);
     expect(world.gets).toBe(gets);
-    // Both tabs are at the version the append moved the clip to, so a load answers unchanged.
+    // Both tabs are at the version the append moved the clip to, so a load would get 304
+    // (unchanged).
     a.type("hello, from B and A");
     await expectConverged("hello, from B and A", a, b);
     expect(world.gets).toBe(gets);

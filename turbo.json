@@ -1,6 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalDependencies": [".nvmrc"],
+  "globalDependencies": [".nvmrc", ".pnpmfile.cjs"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -21,6 +21,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/.claude/skills/*/*.md",
         "$TURBO_ROOT$/apps/*/*.md",
         "$TURBO_ROOT$/packages/*/*.md",
         "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",
@@ -54,6 +55,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/.claude/skills/*/*.md",
         "$TURBO_ROOT$/apps/*/*.md",
         "$TURBO_ROOT$/packages/*/*.md",
         "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",
@@ -87,6 +89,7 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/**",
         "$TURBO_ROOT$/*.md",
+        "$TURBO_ROOT$/.claude/skills/*/*.md",
         "$TURBO_ROOT$/apps/*/*.md",
         "$TURBO_ROOT$/packages/*/*.md",
         "$TURBO_ROOT$/packages/react/src/pages/clip/*.md",

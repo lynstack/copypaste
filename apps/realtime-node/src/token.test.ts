@@ -12,7 +12,7 @@ function signingKey() {
   return { jwk, key: createPrivateKey({ key: jwk, format: "jwk" }) };
 }
 
-const topics = { topic: "clip-a", eventsTopic: "clip-events-a" };
+const topics = { topic: "clip-a", eventsTopic: "clip-events-a", watchTopic: null };
 const now = () => Math.floor(Date.now() / 1000);
 
 describe("createTokenVerifier", () => {
@@ -21,6 +21,22 @@ describe("createTokenVerifier", () => {
     const verify = await createTokenVerifier(publicJwkOf(JSON.stringify(key.jwk)));
     const { token, expiresAt } = await signRealtimeToken(topics, key);
     expect(await verify(token)).toEqual({ topics, expiresAt });
+  });
+
+  it("grants the events channel alone to a token that names no clip channel", async () => {
+    const key = signingKey();
+    const verify = await createTokenVerifier(publicJwkOf(JSON.stringify(key.jwk)));
+    const eventsOnly = { topic: null, eventsTopic: "clip-events-a", watchTopic: null };
+    const { token, expiresAt } = await signRealtimeToken(eventsOnly, key);
+    expect(await verify(token)).toEqual({ topics: eventsOnly, expiresAt });
+  });
+
+  it("grants a channel to watch beside the events channel", async () => {
+    const key = signingKey();
+    const verify = await createTokenVerifier(publicJwkOf(JSON.stringify(key.jwk)));
+    const watching = { topic: null, eventsTopic: "clip-events-a", watchTopic: "clip-a" };
+    const { token, expiresAt } = await signRealtimeToken(watching, key);
+    expect(await verify(token)).toEqual({ topics: watching, expiresAt });
   });
 
   it("refuses a token signed with another key", async () => {
@@ -61,6 +77,11 @@ describe("createTokenVerifier", () => {
     [
       "a channel that isn't text",
       { clip_topic: 1, clip_events_topic: "clip-events-a" },
+      REALTIME_TOKEN_ISSUER,
+    ],
+    [
+      "an empty channel to watch",
+      { clip_watch_topic: "", clip_events_topic: "clip-events-a" },
       REALTIME_TOKEN_ISSUER,
     ],
   ])("refuses a token with %s", async (_, claims, iss) => {

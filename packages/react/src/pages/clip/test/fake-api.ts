@@ -1,16 +1,18 @@
 import { vi } from "vitest";
-import { initialExpiry, keyLockOf, sealKeyCheck } from "#/entities/clip";
+import { initialExpiry } from "#/entities/clip";
 import type * as SharedApi from "#/shared/api";
 import { type SiteLimits, offersLifetime } from "#/shared/config";
-import { fakeKey, fakeLinkKey } from "./fake-crypto";
-import { channelOf, serverAnnounce } from "./fake-realtime";
+import { fakeEntries } from "./fake-entries";
+import { fakeKeyChanges } from "./fake-key-changes";
+import { fakeLinks } from "./fake-links";
+import { serverAnnounce } from "./fake-realtime";
 import { fakeSaves } from "./fake-saves";
-import { fakeServer, tabCan } from "./fake-server";
-import { world } from "./fake-world";
+import { fakeServer, proofsSent, provenKey, tabCan } from "./fake-server";
+import { metaOf, world } from "./fake-world";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The real client the fakes were made over, whose `siteSettings` the test setup answers. */
+/** The real client the fakes were made over, whose `siteSettings` the test setup stubs. */
 let actualApi: typeof SharedApi.api | null = null;
 
 /**
@@ -23,6 +25,12 @@ export function siteTells(limits: SiteLimits) {
   world.siteLimits = limits;
 }
 
+/** Has the site never answer a tab that asks its limits, which the tab then never knows. */
+export function siteTellsNothing() {
+  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
+  vi.mocked(actualApi.siteSettings).mockReturnValue(new Promise(() => {}));
+}
+
 /** What names a change, as the API's calls take it. */
 type Named = Parameters<typeof SharedApi.api.remove>[1];
 
@@ -32,59 +40,63 @@ type Named = Parameters<typeof SharedApi.api.remove>[1];
  */
 export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
   actualApi = actual.api;
-  const { notFound, current, refuse, failWith, assertSameClip, assertCan, once, carriedOut } =
-    fakeServer(actual);
-  const get = async () => {
+  const server = fakeServer(actual);
+  const { notFound, current, refuse, failWith, assertSameClip, assertCan, assertCanWithKey } =
+    server;
+  const { once, carriedOut } = server;
+  /**
+   * Like the server's `getClip`: the clip, whole to a request proving what reading it needs, else
+   * locked or sealed (`withheld`); 304 (null) to one holding it as it is (`held`), which a sealed
+   * one never is. The proofs are the request's as it is sent. The clip is read when asked for, or
+   * once the read gate opens; the response, a 404 included, is sent once the gate opens.
+   */
+  const load = async (held: SharedApi.HeldClip | null) => {
     world.gets++;
     if (world.failGet) {
       throw failWith(world.failGet, world.failGetRetryAfterMs);
     }
-    // Read when asked for, answered once the gate opens: a 404 too.
+    const sent = world.clip ? proofsSent(world.clip.slug) : [];
+    if (world.getReadGate) await world.getReadGate;
     const clip = world.clip ? current() : null;
-    if (world.getGate) await world.getGate;
-    if (!clip) throw notFound();
-    if (!tabCan("readText", clip)) {
-      const sealed = {
-        slug: clip.slug,
-        sealed: true as const,
-        createdAt: clip.createdAt,
-        expiresAt: clip.expiresAt,
-      };
-      // Like `toSealed`, its key check sealed under the key its creator's passphrase or link
-      // makes.
-      const lock = keyLockOf(clip);
-      if (!lock) {
-        const noKey = { salt: null, keyCheck: null, keyKind: null, kdfIterations: null };
-        return { clip: { ...sealed, encrypted: false as const, ...noKey } };
-      }
-      const keyed = { ...sealed, encrypted: true as const, salt: lock.salt };
-      if (lock.kind === "link") {
-        const keyCheck = await sealKeyCheck(fakeLinkKey(world.clipLinkSecret, lock.salt));
-        return { clip: { ...keyed, keyCheck, keyKind: lock.kind, kdfIterations: null } };
-      }
-      const creatorsKey = fakeKey(world.clipPassphrase, lock.salt, lock.kdfIterations);
-      const keyCheck = await sealKeyCheck(creatorsKey);
-      const { kdfIterations } = lock;
-      return { clip: { ...keyed, keyCheck, keyKind: lock.kind, kdfIterations } };
-    }
-    return { clip };
-  };
-  /** Like the server: 304 (null) while the clip is still as `held`, which a sealed one never is. */
-  const getIfChanged = async (_slug: string, held: SharedApi.HeldClip) => {
-    const clip = world.clip;
+    // Like the server's `answeredWhole` (`clip-get.ts`), by the proofs the request carried.
+    const whole = clip !== null && tabCan("readText", clip, { sent });
     const unchanged =
-      clip !== null &&
-      tabCan("readText", clip) &&
+      whole &&
+      held !== null &&
       clip.createdAt === held.createdAt &&
       clip.version === held.version &&
       clip.isOwner === held.isOwner;
-    // A failing load fails whether or not it is conditional.
-    if (!unchanged || world.failGet) return get();
-    world.gets++;
-    world.unchangedGets++;
+    if (unchanged) world.unchangedGets++;
     if (world.getGate) await world.getGate;
-    return null;
+    if (unchanged) return null;
+    if (!clip) throw notFound();
+    if (!whole) {
+      const told = {
+        slug: clip.slug,
+        createdAt: clip.createdAt,
+        version: clip.version,
+        expiresAt: clip.expiresAt,
+      };
+      const { keyId, keySlots } = clip;
+      // Like `withheld` (`clip-get.ts`): the locked form to one proving none of the key.
+      if (clip.encrypted && keyId !== null && provenKey(clip, sent) === null) {
+        return { clip: { ...told, locked: true as const, keyId, keySlots } };
+      }
+      // Like `toSealed`: an encrypted one's key id and slots, as its whole clip has them.
+      const sealed = { ...told, sealed: true as const };
+      if (!clip.encrypted || keyId === null) {
+        return { clip: { ...sealed, encrypted: false as const, keyId: null } };
+      }
+      return { clip: { ...sealed, encrypted: true as const, keyId, keySlots } };
+    }
+    return { clip };
   };
+  const get = async () => {
+    const res = await load(null);
+    if (!res) throw new Error("A load holding no clip was answered 304");
+    return res;
+  };
+  const getIfChanged = (_slug: string, held: SharedApi.HeldClip) => load(held);
   /** Like the server: the clip under the name, the one the change names, if `action` may be. */
   const authorized = (action: Parameters<typeof assertCan>[0], ref?: SharedApi.ClipRef) => {
     const clip = current();
@@ -92,7 +104,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
     assertCan(action);
     return clip;
   };
-  /** The refusal `code` names, with the status and words the server answers it with. */
+  /** The refusal `code` names, with the status and message the server responds with. */
   const refusal = (code: SharedApi.RefusalCode) => refuse(code);
   /** Like the server (`assertExpiryUnchanged`): chosen over an expiry changed since. */
   const assertExpiryUnchanged = (base: number) => {
@@ -100,20 +112,15 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
   };
   /** Like the server (`announce`): every device on the clip's channel hears it changed. */
   const announceChanged = (clip: SharedApi.ClipPayload) =>
-    serverAnnounce({ event: "changed", payload: {} }, channelOf(clip));
-  /** Once `world.loseNextAnswer` asks: the write landed, but its answer never arrives. */
+    serverAnnounce({ event: "changed", payload: {} }, clip);
+  /** Once `world.loseNextAnswer` asks: the write committed, but its response never arrives. */
   const loseAnswerIfAsked = () => {
     if (!world.loseNextAnswer) return;
     world.loseNextAnswer = false;
     throw new actual.ApiError(0, "offline");
   };
-  /** The clip as it is, without its text, as a change of a setting answers it. */
-  const metaOf = (clip: SharedApi.ClipPayload) => {
-    const { content: _content, state: _state, updates: _updates, ...meta } = clip;
-    return meta;
-  };
   /**
-   * The clip moved to its next version with `expiresAt` by the change sent under `key`, answered
+   * The clip moved to its next version with `expiresAt` by the change sent under `key`, returned
    * as its metadata.
    */
   const expiring = (expiresAt: string | null, key: string | undefined) => {
@@ -134,20 +141,36 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
     ...actual,
     takeClip: () => ({ requestedAt: Date.now(), res: get() }),
     api: {
-      // The tab's record of the limits asks the real client, which the test setup answers.
+      // The tab's record of the limits asks the real client, which the test setup stubs.
       siteSettings: (options) => actual.api.siteSettings(options),
       // The page reads its live sync from its config; only clients other than it ask the site.
       liveSync: () => Promise.reject(new Error("The page never asks the site for its live sync")),
+      ...fakeLinks(server, loseAnswerIfAsked, actual.ApiError),
+      // The editor reaches no clip by a link: the read-only link's view does.
+      byLink: {
+        get: () => Promise.reject(new Error("The editor never reads a clip by a link")),
+        realtimeGrant: () => Promise.reject(new Error("The editor never follows a clip by a link")),
+        fileUrl: () => Promise.reject(new Error("The editor never reads a file by a link")),
+        inbox: () => Promise.reject(new Error("The editor never sends into a clip by a link")),
+        sendEntry: () => Promise.reject(new Error("The editor never sends into a clip by a link")),
+      },
+      ...fakeEntries(server, actual.ApiError),
       get,
       getIfChanged,
+      // Like the server (`grantRealtimeAccess`): the notices alone to one that may sync only with
+      // the key it doesn't prove.
       realtimeGrant: async () => {
-        assertCan("liveSync");
+        assertCanWithKey("liveSync");
+        const topic = tabCan("liveSync", world.clip) ? "t" : null;
         return {
-          topic: "t",
+          topic,
           eventsTopic: "e",
+          // Whether it burns, told only beside the clip's channel.
           forClip: world.clip && {
             createdAt: world.clip.createdAt,
-            burnAfterRead: world.clip.burnAfterRead,
+            burnAfterRead: topic === null ? null : world.clip.burnAfterRead,
+            keyId: world.clip.keyId,
+            channel: topic === null ? null : world.clip.channel,
           },
           token: "t",
           expiresAt: 0,
@@ -158,14 +181,16 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
       },
       uploadFile: async (
         ref: SharedApi.ClipRef,
-        meta: { salt: string | null },
+        meta: { keyId: string | null; wrappedKey: string | null },
         body: Blob,
         options?: { onProgress?: (loaded: number) => void },
       ) => {
         const held = authorized("attachFiles", ref);
-        // Mirrors `register_clip_file_as_authorized`: sealed under the clip's key, then within
-        // its file limit, then within the site's room.
-        if (meta.salt !== (held.encrypted ? held.salt : null)) {
+        // Mirrors `register_clip_file_as_authorized`: sealed under the clip's key, its own key
+        // wrapped beside it on an encrypted clip, then within its file limit, then within
+        // the site's room.
+        const underClipKey = meta.keyId === (held.encrypted ? held.keyId : null);
+        if (!underClipKey || held.encrypted !== (meta.wrappedKey !== null)) {
           throw refusal("fileEncryptionChanged");
         }
         const filesCap = world.filesCap ?? world.siteLimits.maxFiles;
@@ -188,6 +213,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
             expiresAt: new Date(
               Date.now() + world.siteLimits.fileLifetimeDays * DAY_MS,
             ).toISOString(),
+            wrappedKey: meta.wrappedKey,
           } satisfies SharedApi.ClipFile;
           // Like the server: attaching moves the clip's version on.
           const clip = current();
@@ -195,7 +221,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
           announceChanged(world.clip);
           return { file, clip: { createdAt: clip.createdAt, version: clip.version + 1 } };
         }
-        // Every byte sent, then storage never answers, so the progress stays on screen.
+        // Every byte sent, then storage never responds, so the progress stays on screen.
         return new Promise<never>(() => {});
       },
       extend: (ref: SharedApi.ClipRef, minutes: number, base: number, named: Named) =>
@@ -240,22 +266,24 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
           expiryReplay,
         );
       },
-      // Like the server (`revealClip`, `burn_clip`): reading the text unrevealed answers it
-      // unburned; only a burn deletes it, under the key the reader was shown, and a burn sent
-      // again is answered with the clip as it burned.
-      reveal: (ref: SharedApi.ClipRef, request: { expectSalt: string | null }, named: Named) =>
+      // Like the server (`revealClip`, `burn_clip`): reading the text unrevealed returns it
+      // unburned; only a burn deletes it, under the key the reader was shown, and a retried burn's
+      // response is the clip as it burned.
+      reveal: (ref: SharedApi.ClipRef, request: { expectKeyId: string | null }, named: Named) =>
         once(
           named.idempotencyKey,
           async () => {
             world.opens++;
             const clip = current();
             assertSameClip(ref);
+            // Like the server: an encrypted clip burns only for whoever proves its key.
+            assertCan("reveal");
             if (tabCan("readText", clip)) return { clip, burned: false };
-            if (clip.salt !== request.expectSalt) throw refuse("encryption");
+            if (clip.keyId !== request.expectKeyId) throw refuse("encryption");
             world.clip = null;
             const burned = { ...clip, isOwner: false };
             carriedOut(named.idempotencyKey, { createdAt: clip.createdAt, burned });
-            serverAnnounce({ event: "deleted", payload: { opened: true } }, channelOf(clip));
+            serverAnnounce({ event: "deleted", payload: { opened: true } }, clip);
             loseAnswerIfAsked();
             return { clip: burned, burned: true };
           },
@@ -270,7 +298,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
               throw new actual.ApiError(world.failRemove, "refused");
             }
             const clip = authorized("delete", ref);
-            const deleted = channelOf(world.clip);
+            const deleted = world.clip;
             world.clip = null;
             carriedOut(named.idempotencyKey, { createdAt: clip.createdAt, deleted: true });
             serverAnnounce({ event: "deleted", payload: {} }, deleted);
@@ -296,6 +324,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
         return { ok: true as const, clip: { createdAt: clip.createdAt, version } };
       },
       ...fakeSaves(actual),
+      ...fakeKeyChanges(actual),
     },
   };
 }

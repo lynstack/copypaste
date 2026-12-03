@@ -32,7 +32,7 @@ export const handler = createApiHandler(createApiRoutes(deps), { basePath: "" })
 host's config.
 
 In Next.js, mount the handler in one file, `app/copypaste-app/api/[...path]/route.ts`, and export
-it as every method (`GET`, `HEAD`, `OPTIONS`, `PUT`, `POST`, `PATCH`, `DELETE`), so it answers
+it as every method (`GET`, `HEAD`, `OPTIONS`, `PUT`, `POST`, `PATCH`, `DELETE`), so it responds to
 each, a 405 included (`createNextApi` from `@copypaste/next/api` builds it from a config).
 
 ## Exports

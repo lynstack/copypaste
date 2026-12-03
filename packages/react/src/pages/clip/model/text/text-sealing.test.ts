@@ -12,7 +12,7 @@ import { sealedPhase } from "../session/sealed-phase";
 const SLUG = "my-clip";
 
 // Every test's page shares the tab's record of the clip (`clipInTab`): each leaves it as it
-// found it, so no encryption, write or words of one reach the next.
+// found it, so no encryption, write or text of one reaches the next.
 afterEach(() => {
   const inTab = clipInTab(SLUG);
   expect(inTab.turningEncryptionOn, "encryption still turning on").toBe(false);
@@ -42,7 +42,7 @@ const toSave = (text: string, stateBytes: number, snapshotBytes = 3): TextToSave
 describe("sealForClip", () => {
   it("sends the text with its state and snapshot, as base64", async () => {
     const sealed = await seal(toSave("hello", 10));
-    expect(sealed).toMatchObject({ content: "hello", encrypted: false, expectSalt: null });
+    expect(sealed).toMatchObject({ content: "hello", encrypted: false, expectKeyId: null });
     expect(fromBase64(sealed.state ?? "")).toEqual(new Uint8Array(10).fill(7));
     expect(fromBase64(sealed.snapshot ?? "")).toEqual(new Uint8Array(3).fill(1));
   });
@@ -64,7 +64,7 @@ describe("sealForClip", () => {
 
   it("sends nothing for a clip whose text the page no longer shows, as one sealed for it", async () => {
     const sealedFor = new ClipState(SLUG);
-    sealedFor.setPhase(sealedPhase(sealedClipFixture(), false));
+    sealedFor.setPhase(sealedPhase(sealedClipFixture()));
     await expect(sealForClip(sealedFor, toSave("hello", 10))).rejects.toBeInstanceOf(TextNotShown);
   });
 

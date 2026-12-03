@@ -1,5 +1,9 @@
 import { uploadPathOf } from "@copypaste/core/files";
-import { MAX_LOG_UPDATES, MAX_STORED_CRDT_STATE_BYTES } from "@copypaste/core/limits";
+import {
+  MAX_LINK_SLOTS,
+  MAX_LOG_UPDATES,
+  MAX_STORED_CRDT_STATE_BYTES,
+} from "@copypaste/core/limits";
 import { isRefusalCode } from "@copypaste/core/refusals";
 import {
   CHANGE_CASE,
@@ -9,12 +13,13 @@ import {
   type AppendCaseClip,
   BESIDE_SAVE_CASES,
   loggedUpdate,
-  saltOf,
+  keyIdOf,
   SAVE_CASE,
   seqOf,
   updateOf,
 } from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
+import { addLink, link } from "./link-db.ts";
 import {
   addFile,
   createClip,
@@ -23,13 +28,22 @@ import {
   freezeDbClock,
   one,
   setupMigratedDb,
+  subjectOf,
   updateClipAt,
   maybeOne,
   dueAt,
   queued,
   UPLOAD_OBJECT_DUE,
   confirmUpload,
-  UNDER_PASSPHRASE,
+  createClipInSlots,
+  keySlot,
+  keySlotsOf,
+  keptRequest,
+  ENTRY_KEY,
+  IN_SLOTS,
+  keyedWhen,
+  PROOF_HASH,
+  REQUEST_KEY,
 } from "./test-db.ts";
 import { CLIP_CHANGE_COLUMNS } from "../src/clip-writes.ts";
 
@@ -42,8 +56,8 @@ describe("create_clip", () => {
   it("makes the clip with what it was sent, and answers its row", async () => {
     const saveId = crypto.randomUUID();
     const { made } = await one<{ made: Record<string, unknown> | null }>(
-      `select copypaste.create_clip('made', 'words', 'state', 'snap', $1, true, 'salt', 'check',
-         'passphrase', 600000, true, 'hash', '2099-01-01T00:00:00Z', null) as made`,
+      `select copypaste.create_clip('made', 'words', 'state', 'snap', $1, false, null, null, null,
+         true, 'hash', '2099-01-01T00:00:00Z', null) as made`,
       [saveId],
     );
     const expected = {
@@ -52,11 +66,9 @@ describe("create_clip", () => {
       crdt_state: "state",
       crdt_snapshot: "snap",
       last_save_id: saveId,
-      encrypted: true,
-      salt: "salt",
-      key_check: "check",
-      key_kind: "passphrase",
-      kdf_iterations: 600000,
+      encrypted: false,
+      key_id: null,
+      write_proof_hash: null,
       burn_after_read: true,
       owner_token_hash: "hash",
       version: 1,
@@ -74,44 +86,66 @@ describe("create_clip", () => {
   });
 });
 
-describe("key_check", () => {
-  it("is had only by an encrypted clip", async () => {
-    await expect(
-      one(
-        `select copypaste.create_clip('plain', '', null, null, null, false, null, 'check', null,
-           null, false, 'hash', null, null, 3)`,
-      ),
-    ).rejects.toThrow(/clips_key_check_iff_encrypted/);
+describe("create_clip of an encrypted clip", () => {
+  /** create_clip's result for an encrypted clip, `proof` its write proof's hash. */
+  const create = (slots: unknown, proof: string | null = PROOF_HASH) =>
+    one<{ made: Record<string, unknown> | null }>(
+      `select copypaste.create_clip('slots', '', null, null, null, true, 'key-1', $1, $2::jsonb,
+         false, 'hash', now() + interval '15 minutes', $3, p_entry_key => $4::jsonb) as made`,
+      [
+        proof,
+        slots === null ? null : JSON.stringify(slots),
+        REQUEST_KEY,
+        JSON.stringify(ENTRY_KEY),
+      ],
+    ).then((r) => r.made);
+  const clips = () => one<{ n: number }>("select count(*)::int as n from clips").then((r) => r.n);
+
+  it("makes the clip with its write proof's hash and its slots, under its key", async () => {
+    const slots = [keySlot("passphrase"), keySlot("link")];
+    const made = await create(slots);
+    expect(made).toMatchObject({
+      encrypted: true,
+      key_id: "key-1",
+      write_proof_hash: PROOF_HASH,
+    });
+    const stored = await keySlotsOf(String(made?.id));
+    expect(stored.map(({ slot_id }) => slot_id).sort()).toEqual(slots.map((s) => s.slot_id).sort());
+    for (const slot of stored) {
+      expect(slot).toEqual({
+        ...slots.find((s) => s.slot_id === slot.slot_id),
+        key_id: "key-1",
+        created_at: expect.any(String),
+        seq: expect.any(Number),
+      });
+    }
+    expect(await keptRequest()).toMatchObject({ clip_id: made?.id, version: 1 });
   });
 
-  it("changes with the key, and comes with the clip read without its text", async () => {
-    const { made } = await one<{ made: { id: string } }>(
-      `select copypaste.create_clip('keyed', 'c', null, null, null, true, 'salt', 'old', 'link',
-         null, true, 'hash', null, null, 3) as made`,
-    );
-    const { changed } = await one<{ changed: Record<string, unknown> }>(
-      `select copypaste.update_clip_at_version($1, 1,
-         '{"salt": "new", "key_check": "new check"}'::jsonb) as changed`,
-      [made.id],
-    );
-    expect(changed).toMatchObject({
-      salt: "new",
-      key_check: "new check",
-      key_kind: "link",
-      version: 2,
-    });
-    const { turnedOff } = await one<{ turnedOff: Record<string, unknown> }>(
-      `select copypaste.update_clip_at_version($1, 2,
-         '{"encrypted": false, "salt": null, "key_check": null, "key_kind": null}'::jsonb)
-         as "turnedOff"`,
-      [made.id],
-    );
-    expect(turnedOff).toMatchObject({
-      encrypted: false,
-      salt: null,
-      key_check: null,
-      key_kind: null,
-    });
+  it(`takes a passphrase slot and ${MAX_LINK_SLOTS} link slots`, async () => {
+    const links = Array.from({ length: MAX_LINK_SLOTS }, () => keySlot("link"));
+    const made = await create([keySlot("passphrase"), ...links]);
+    expect(await keySlotsOf(String(made?.id))).toHaveLength(MAX_LINK_SLOTS + 1);
+  });
+
+  it.each([
+    ["no slots", null],
+    ["an empty set of slots", []],
+    ["slots that aren't a list", { slot: keySlot("link") }],
+    ["two passphrase slots", [keySlot("passphrase"), keySlot("passphrase")]],
+    [
+      `${MAX_LINK_SLOTS + 1} link slots`,
+      Array.from({ length: MAX_LINK_SLOTS + 1 }, () => keySlot("link")),
+    ],
+  ])("refuses %s, making nothing", async (_case, slots) => {
+    await expect(create(slots)).rejects.toMatchObject({ code: "22023" });
+    expect(await clips()).toBe(0);
+    expect(await keptRequest()).toBeUndefined();
+  });
+
+  it("refuses slots for a clip with no write proof, making nothing", async () => {
+    await expect(create([keySlot("link")], null)).rejects.toMatchObject({ code: "22023" });
+    expect(await clips()).toBe(0);
   });
 });
 
@@ -163,11 +197,6 @@ describe("update_clip_at_version", () => {
       snapshot_version: 2,
       burn_after_read: true,
       burn_version: 3,
-      encrypted: true,
-      salt: "salt",
-      key_check: "check",
-      key_kind: "passphrase",
-      kdf_iterations: 600000,
       expires_at: "2099-01-01T00:00:00Z",
       expiry_version: 4,
     });
@@ -179,11 +208,6 @@ describe("update_clip_at_version", () => {
       snapshot_version: 2,
       burn_after_read: true,
       burn_version: 3,
-      encrypted: true,
-      salt: "salt",
-      key_check: "check",
-      key_kind: "passphrase",
-      kdf_iterations: 600000,
       expires_at: new Date("2099-01-01T00:00:00Z"),
       expiry_version: 4,
       version: 2,
@@ -216,19 +240,16 @@ describe("update_clip_at_version", () => {
     },
   );
 
-  it("passes on a trigger's refusal", async () => {
-    const clipId = await createClip();
-    await addFile(clipId);
-    await expect(
-      updateClipAt(clipId, 1, {
-        encrypted: true,
-        salt: "s",
-        key_check: "k",
-        key_kind: "link",
-        content: "x",
-      }),
-    ).rejects.toMatchObject({ code: "PT409", hint: "filesBlockEncryption" });
-  });
+  it.each(["encrypted", "key_id", "write_proof_hash"])(
+    "refuses to change %s, which only a rekey moves, beside its slots",
+    async (column) => {
+      const clipId = await createClipInSlots();
+      const value = column === "encrypted" ? false : "x";
+      await expect(updateClipAt(clipId, 1, { [column]: value })).rejects.toMatchObject({
+        code: "22023",
+      });
+    },
+  );
 });
 
 describe("delete_clip", () => {
@@ -270,6 +291,20 @@ describe("delete_clip", () => {
 });
 
 describe("burn_clip", () => {
+  it("returns an encrypted clip without its entry private key, with the entries it held", async () => {
+    const clipId = await createClipInSlots();
+    await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
+    await db.query("insert into clip_entries (clip_id, key_id, entry) values ($1, 'key-1', 'e')", [
+      clipId,
+    ]);
+    const { burned } = await one<{ burned: Record<string, unknown> }>(
+      "select copypaste.burn_clip($1, 'key-1', now() + interval '10 minutes') as burned",
+      [clipId],
+    );
+    expect(burned).toMatchObject({ entry_public_key: ENTRY_KEY.public_key, pending_entries: 1 });
+    expect(burned).not.toHaveProperty("entry_private_key");
+  });
+
   it("returns the clip as it was deleted, with its files, and queues them", async () => {
     const clipId = await createClip();
     await db.query("update clips set content = 'latest', burn_after_read = true where id = $1", [
@@ -285,15 +320,37 @@ describe("burn_clip", () => {
       [clipId],
     );
     expect(burned.content).toBe("latest");
-    // When its files go: a reader's request sent again gets links that end then.
+    // When its files go: a reader's request, retried, gets links that end then.
     expect(burned.files_deleted_after).toBe(until);
     expect(burned.clip_files.map((f) => f.id)).toEqual([file.id]);
-    // Kept as its reader's answer: nothing the reader isn't shown, its creator's token least.
-    for (const hidden of ["owner_token_hash", "last_save_id", "crdt_snapshot"]) {
+    // Kept as its reader's response: nothing the reader isn't shown, its creator's token least.
+    for (const hidden of [
+      "owner_token_hash",
+      "write_proof_hash",
+      "last_save_id",
+      "crdt_snapshot",
+    ]) {
       expect(burned).not.toHaveProperty(hidden);
     }
     expect(await maybeOne("select 1 from clips where id = $1", [clipId])).toBeUndefined();
     expect(await dueAt(file.storage_path, "now() + interval '10 minutes'")).toBe(true);
+  });
+
+  it("returns an encrypted clip with the slots its reader opens it through", async () => {
+    const slot = keySlot("link");
+    const clipId = await createClipInSlots([slot]);
+    await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
+    const { burned } = await one<{ burned: Record<string, unknown> }>(
+      "select copypaste.burn_clip($1, 'key-1', now()) as burned",
+      [clipId],
+    );
+    expect(burned.clip_key_slots).toEqual([
+      { ...slot, key_id: "key-1", created_at: expect.any(String), seq: expect.any(Number) },
+    ]);
+    expect(burned).not.toHaveProperty("write_proof_hash");
+    expect(
+      await maybeOne("select 1 from clip_key_slots where clip_id = $1", [clipId]),
+    ).toBeUndefined();
   });
 
   it("answers the updates on top of its state, oldest first", async () => {
@@ -327,22 +384,21 @@ describe("burn_clip", () => {
 
   describe("under the key the reader checked its passphrase against", () => {
     const KEY = "00000000-0000-4000-8000-0000000000b1";
-    /** A burn-after-read clip under `salt` (null: plain). */
-    async function burningUnder(salt: string | null) {
+    /** A burn-after-read clip under `keyId` (null: unencrypted). */
+    async function burningUnder(keyId: string | null) {
       const clipId = await createClip();
       await db.query(
-        `update clips set burn_after_read = true, encrypted = $2::text is not null, salt = $2,
-           key_check = case when $2::text is not null then 'check' end,
-           key_kind = case when $2::text is not null then 'link' end
+        `update clips set burn_after_read = true, encrypted = $2::text is not null, key_id = $2,
+           ${keyedWhen("$2::text is not null")}
          where id = $1`,
-        [clipId, salt],
+        [clipId, keyId],
       );
       return clipId;
     }
-    const burn = (clipId: string, expectSalt: string | null) =>
+    const burn = (clipId: string, expectKeyId: string | null) =>
       one<{ burned: { id: string } | null }>(
         "select copypaste.burn_clip($1, $2, now(), $3) as burned",
-        [clipId, expectSalt, KEY],
+        [clipId, expectKeyId, KEY],
       );
     const kept = () =>
       maybeOne<{ kept: number }>("select 1 as kept from clip_requests where idempotency_key = $1", [
@@ -355,13 +411,19 @@ describe("burn_clip", () => {
      * unrevealed, which clip the name holds).
      */
     const BURN_CASES = CHANGE_CASES.flatMap((c) =>
-      c.change.kind === "reveal" && c.clip?.burnAfterRead && !c.clip.owner && !c.names
-        ? [{ when: c.when, salt: c.clip.salt ?? null, ...c.change, outcome: c.outcome }]
+      c.change.kind === "reveal" &&
+      c.clip?.burnAfterRead &&
+      !c.clip.owner &&
+      !c.names &&
+      // Who may reveal an encrypted clip without its key's proof is the route's to refuse.
+      (c.clip.keyId === undefined || c.clip.provesKey === true)
+        ? [{ when: c.when, keyId: c.clip.keyId ?? null, ...c.change, outcome: c.outcome }]
         : [],
     );
 
     it("runs every case burn_clip decides", () => {
       expect(BURN_CASES.map((c) => c.outcome).sort()).toEqual([
+        "burned",
         "burned",
         "burned",
         "encryption",
@@ -370,9 +432,9 @@ describe("burn_clip", () => {
       ]);
     });
 
-    it.each(BURN_CASES)("answers $when: $outcome", async ({ salt, expectSalt, outcome }) => {
-      const clipId = await burningUnder(salt);
-      const burning = burn(clipId, expectSalt);
+    it.each(BURN_CASES)("answers $when: $outcome", async ({ keyId, expectKeyId, outcome }) => {
+      const clipId = await burningUnder(keyId);
+      const burning = burn(clipId, expectKeyId);
       if (outcome === "burned") {
         expect((await burning).burned?.id).toBe(clipId);
         expect(await maybeOne("select 1 from clips where id = $1", [clipId])).toBeUndefined();
@@ -386,9 +448,9 @@ describe("burn_clip", () => {
     });
 
     it("reveals a clip no longer burning whatever key it was checked against", async () => {
-      const clipId = await burningUnder(CHANGE_CASE.newSalt);
+      const clipId = await burningUnder(CHANGE_CASE.newKeyId);
       await db.query("update clips set burn_after_read = false where id = $1", [clipId]);
-      expect((await burn(clipId, CHANGE_CASE.salt)).burned?.id).toBe(clipId);
+      expect((await burn(clipId, CHANGE_CASE.keyId)).burned?.id).toBe(clipId);
       expect(await one("select 1 as kept from clips where id = $1", [clipId])).toEqual({ kept: 1 });
     });
   });
@@ -439,31 +501,49 @@ describe("delete_expired_clip", () => {
 
 describe("delete_clip_as_authorized", () => {
   const deleteAs = (clipId: string, burn: boolean) =>
-    one<{ result: string }>("select copypaste.delete_clip_as_authorized($1, $2, now()) as result", [
-      clipId,
-      burn,
-    ]);
+    one<{ result: unknown }>(
+      "select copypaste.delete_clip_as_authorized($1, $2, null, now()) as result",
+      [clipId, burn],
+    );
   const exists = async (clipId: string) =>
     (await one<{ n: number }>("select count(*)::int as n from clips where id = $1", [clipId])).n;
 
   it("deletes a clip still as authorized, queuing its files", async () => {
     const clipId = await createClip();
     const file = await addFile(clipId);
-    expect(await deleteAs(clipId, false)).toEqual({ result: "ok" });
+    expect(await deleteAs(clipId, false)).toEqual({
+      result: { status: "ok", announce_on: subjectOf(clipId) },
+    });
     expect(await exists(clipId)).toBe(0);
     expect(await dueAt(file.storage_path, "now()")).toBe(true);
+  });
+
+  it("returns the channels its devices were on as it was deleted, its links' included", async () => {
+    const clipId = await createClip();
+    const { link_id: read } = await addLink(clipId, link("read"));
+    const { link_id: write } = await addLink(clipId, link("write"));
+    const { result } = await deleteAs(clipId, false);
+    expect(result).toEqual({
+      status: "ok",
+      announce_on: subjectOf(clipId, {
+        clip_links: [
+          { link_id: String(read), kind: "read" },
+          { link_id: String(write), kind: "write" },
+        ],
+      }),
+    });
   });
 
   it("keeps a clip whose burn-after-read changed since, for the caller to authorize again", async () => {
     const clipId = await createClip();
     await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
-    expect(await deleteAs(clipId, false)).toEqual({ result: "changed" });
+    expect(await deleteAs(clipId, false)).toEqual({ result: { status: "changed" } });
     expect(await exists(clipId)).toBe(1);
   });
 
   it("keeps a clip whose burn-after-read was turned off since, too", async () => {
     const clipId = await createClip();
-    expect(await deleteAs(clipId, true)).toEqual({ result: "changed" });
+    expect(await deleteAs(clipId, true)).toEqual({ result: { status: "changed" } });
     expect(await exists(clipId)).toBe(1);
   });
 
@@ -472,13 +552,13 @@ describe("delete_clip_as_authorized", () => {
     await db.query("update clips set content = 'typed', version = version + 1 where id = $1", [
       clipId,
     ]);
-    expect(await deleteAs(clipId, false)).toEqual({ result: "ok" });
+    expect(await deleteAs(clipId, false)).toMatchObject({ result: { status: "ok" } });
   });
 
   it("reports a clip that is already gone", async () => {
     const clipId = await createClip();
     await deleteAs(clipId, false);
-    expect(await deleteAs(clipId, false)).toEqual({ result: "gone" });
+    expect(await deleteAs(clipId, false)).toEqual({ result: { status: "gone" } });
   });
 });
 
@@ -504,7 +584,7 @@ const append = async (
   {
     after = 1,
     burn = false,
-    salt = null as string | null,
+    keyId = null as string | null,
     maxUpdates = MAX_LOG_UPDATES,
     maxBytes = MAX_STORED_CRDT_STATE_BYTES,
     saveId = crypto.randomUUID(),
@@ -514,7 +594,7 @@ const append = async (
   (
     await one<{ r: Appended }>(
       "select copypaste.append_clip_update_as_authorized($1, $2, $3, $4, $5, $6, $7, $8, $9) as r",
-      [clipId, burn, salt, after, update, maxUpdates, maxBytes, saveId, beside],
+      [clipId, burn, keyId, after, update, maxUpdates, maxBytes, saveId, beside],
     )
   ).r;
 
@@ -644,11 +724,11 @@ describe("append_clip_update_as_authorized", () => {
 
   it("appends only under the clip's key, or none for a plain clip", async () => {
     const clipId = await createClip();
-    expect(await append(clipId, "x", { salt: "salt-1" })).toEqual({ status: "encryption" });
-    await db.query(`update clips set ${UNDER_PASSPHRASE}, salt = 'salt-1' where id = $1`, [clipId]);
+    expect(await append(clipId, "x", { keyId: "keyid-1" })).toEqual({ status: "encryption" });
+    await db.query(`update clips set ${IN_SLOTS}, key_id = 'keyid-1' where id = $1`, [clipId]);
     expect(await append(clipId, "x")).toEqual({ status: "encryption" });
-    expect(await append(clipId, "x", { salt: "salt-2" })).toEqual({ status: "encryption" });
-    expect(await append(clipId, "x", { salt: "salt-1" })).toMatchObject({ status: "ok" });
+    expect(await append(clipId, "x", { keyId: "keyid-2" })).toEqual({ status: "encryption" });
+    expect(await append(clipId, "x", { keyId: "keyid-1" })).toMatchObject({ status: "ok" });
   });
 
   it("is refused past the updates or bytes the text may hold beyond its state", async () => {
@@ -703,10 +783,9 @@ describe("append_clip_update_as_authorized by the append cases", () => {
     const clipId = await createClip();
     await db.query(
       `update clips set version = $2, snapshot_version = $3, encrypted = $4,
-         salt = case when $4 then $5 end, key_check = case when $4 then 'check' end,
-         key_kind = case when $4 then 'link' end
+         key_id = case when $4 then $5 end, ${keyedWhen("$4")}
        where id = $1`,
-      [clipId, clip.version, clip.foldedAt, clip.encrypted ?? false, SAVE_CASE.salt],
+      [clipId, clip.version, clip.foldedAt, clip.encrypted ?? false, SAVE_CASE.keyId],
     );
     for (const seq of clip.log) {
       await db.query("insert into clip_updates (clip_id, seq, crdt_update) values ($1, $2, $3)", [
@@ -723,7 +802,7 @@ describe("append_clip_update_as_authorized by the append cases", () => {
     const clipId = await clipOf(clip);
     const res = await append(clipId, updateOf(body.bytes), {
       after: body.after,
-      salt: saltOf(body, clip),
+      keyId: keyIdOf(body, clip),
       maxUpdates: APPEND_LIMITS.updates,
       maxBytes: APPEND_LIMITS.bytes,
     });

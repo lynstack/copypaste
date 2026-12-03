@@ -12,8 +12,8 @@ export type SentCreate = { slug: string; body: SaveClipRequest; idempotencyKey: 
 export const sentCreates: SentCreate[] = [];
 
 /**
- * What the next creates do before they are answered, in order: wait (a hold) or throw (a refusal,
- * a lost answer). A create with none queued is answered at once.
+ * What the next creates do before their response, in order: wait (a hold) or throw (a refusal,
+ * a lost response). A create with none queued gets its response at once.
  */
 export const beforeAnswers: (() => Promise<void> | void)[] = [];
 
@@ -22,15 +22,14 @@ export function resetCreates() {
   beforeAnswers.length = 0;
 }
 
-/** The clip a create of `body` under `slug` makes, as the route answers it. */
+/** The clip a create of `body` under `slug` makes, as the route returns it. */
 export function createdClip(slug: string, body: SaveClipRequest): ClipPayload {
   return {
     slug,
     encrypted: body.encrypted ?? false,
-    salt: body.salt ?? null,
-    // As the route stores them: the request's schema drops them from a plain clip's body.
-    keyKind: body.keyKind ?? null,
-    kdfIterations: body.kdfIterations ?? null,
+    keyId: body.keyId ?? null,
+    pendingEntries: 0,
+    keySlots: body.keySlots ?? [],
     burnAfterRead: body.burnAfterRead ?? false,
     version: 1,
     burnVersion: 0,
@@ -41,6 +40,8 @@ export function createdClip(slug: string, body: SaveClipRequest): ClipPayload {
     keptDays: null,
     isOwner: true,
     files: [],
+    channel: "0123456789abcdef",
+    links: [],
     content: body.content ?? "",
     state: null,
     updates: [],
@@ -48,8 +49,8 @@ export function createdClip(slug: string, body: SaveClipRequest): ClipPayload {
 }
 
 /**
- * `#/shared/api` with an `api.save` that creates: a `createOnly` save is answered `created` with
- * `createdClip`, the route's answer when the name is free. Each test file of a create mocks it
+ * `#/shared/api` with an `api.save` that creates: a `createOnly` save gets `created` with
+ * `createdClip`, the route's response when the name is free. Each test file of a create mocks it
  * with this, and reads `sentCreates`.
  */
 export async function createDouble(

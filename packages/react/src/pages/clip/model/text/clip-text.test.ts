@@ -16,10 +16,10 @@ import type { ServerText } from "./clip-text.types";
 /** When the clip these tests load was created. */
 const CREATED = "2026-01-01T00:00:00.000Z";
 
-/** Version `version` of the clip created at `CREATED`, as a save's answer names it. */
+/** Version `version` of the clip created at `CREATED`, as a save's response names it. */
 const at = (version: number) => ({ version, createdAt: CREATED });
 
-/** The server's text, `text` saved over `base` by another device, as the API answers it. */
+/** The server's text, `text` saved over `base` by another device, as the API returns it. */
 function server(text: string, version: number, base: Y.Doc | null = null): ServerText {
   if (!base) return { text, state: null, updates: [], stored: text, ...at(version) };
   replaceText(base, text, "elsewhere");
@@ -53,6 +53,29 @@ describe("ClipText", () => {
     expect(clip.unsaved).toBe(true); // "!" came after the save
     clip.markSaved(clip.toSave(), at(3));
     expect(clip.unsaved).toBe(false);
+  });
+
+  it("builds a merge of entries apart from its text, which takes them only once stored", () => {
+    const { clip, changes } = loaded();
+    clip.edit("hello world");
+    const { sent, merged } = clip.toAppendMerging(["one", "two"]);
+    // What the append sends holds this device's unsaved text and the entries after it.
+    expect(sent.text).toBe("hello world\n\none\n\ntwo");
+    expect(clip.text).toBe("hello world");
+    clip.applyMerged(merged, sent.generation);
+    expect(clip.text).toBe("hello world\n\none\n\ntwo");
+    clip.markAppended(sent, [], at(2));
+    // Taken as stored text: no save of this device's owes it.
+    expect(clip.unsaved).toBe(false);
+    expect(changes.at(-1)).toBe("hello world\n\none\n\ntwo");
+  });
+
+  it("takes no merged entries into a text loaded anew since the merge was built", () => {
+    const { clip } = loaded();
+    const { sent, merged } = clip.toAppendMerging(["one"]);
+    clip.take(clip.read(server("loaded anew", 3)));
+    clip.applyMerged(merged, sent.generation);
+    expect(clip.text).toBe("loaded anew");
   });
 
   it("changes nothing for a save's answer older than a version taken since", () => {
@@ -158,7 +181,7 @@ describe("ClipText", () => {
     // Another device saved the text as it was, without the deletion.
     expect(clip.adoptSaved(at(2), Y.snapshot(seedDoc("hello world", "hello world")))).toBe(true);
     expect(clip.unsaved).toBe(true);
-    // Another device merged the deletion and announced a save of it: only its word.
+    // Another device merged the deletion and announced a save of it: only its claim.
     const announced = seedDoc("hello world", "hello world");
     Y.applyUpdateV2(announced, clip.toSave().state.subarray(1));
     expect(clip.adoptSaved(at(3), Y.snapshot(announced))).toBe(true);
@@ -300,7 +323,7 @@ describe("ClipText", () => {
 
   it("tells its text without its own unsaved changes: others' changes, and its own once saved", () => {
     const { clip } = loaded();
-    // Another device's words arrive live, saved nowhere yet.
+    // Another device's text arrives live, saved nowhere yet.
     const peer = seedDoc("hello", "hello");
     const before = Y.encodeStateVector(peer);
     replaceText(peer, "hello, theirs", "elsewhere");
@@ -394,7 +417,7 @@ describe("ClipText", () => {
     const start = clip.emptyStart();
     expect(start.text).toBe("");
     clip.markSaved(start, at(1));
-    expect(clip.unsaved).toBe(true); // the clip was created empty, without these words
+    expect(clip.unsaved).toBe(true); // the clip was created empty, without this text
   });
 
   it("compacts to the seed every device reads after a save without its state, keeping later words", () => {
@@ -425,13 +448,13 @@ describe("ClipText", () => {
     b.onTyped(({ update }) => fromB.push(update));
     a.edit("A hello");
     const sent = a.toSave();
-    // B's words arrive while A's save, past the state's cap, is on its way.
+    // B's text arrives while A's save, past the state's cap, is in flight.
     b.edit("hello W");
     for (const update of fromB.splice(0)) a.applyRemote(update);
     a.markSaved(a.compact(sent, "stored A hello").saved, at(2));
     expect(a.text).toBe("A hello");
 
-    // B takes the text A saved, its own words merged in as text (`ClipDisplay`), and both sync.
+    // B takes the text A saved, its own text merged in as text (`ClipDisplay`), and both sync.
     const incoming = b.read({
       text: "A hello",
       state: null,
@@ -523,7 +546,7 @@ describe("ClipText", () => {
     const madeAgain = { version: 1, createdAt: "2026-01-02T00:00:00.000Z" };
     clip.take(clip.read({ ...server("another clip", 1), ...madeAgain }));
     expect(clip.toSave()).toMatchObject(madeAgain);
-    // A save that made a clip at version 1 lands, though the doc held a later version of another.
+    // A save that made a clip at version 1 commits, though the doc held a later version of another.
     clip.take(clip.read(server("hello", 3)));
     clip.markSaved(clip.toSave(), madeAgain);
     expect(clip.toSave()).toMatchObject(madeAgain);

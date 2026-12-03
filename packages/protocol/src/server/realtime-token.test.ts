@@ -18,7 +18,7 @@ function testKey() {
 describe("signRealtimeToken", () => {
   const now = 1_800_000_000;
   const { signingKey, publicKey } = testKey();
-  const topics = { topic: "clip-abc", eventsTopic: "clip-events-abc" };
+  const topics = { topic: "clip-abc", eventsTopic: "clip-events-abc", watchTopic: null };
   const signed = signRealtimeToken(topics, signingKey, now);
   let token: string, expiresAt: number, header: string, payload: string, signature: string;
   beforeAll(async () => {
@@ -67,6 +67,35 @@ describe("signRealtimeToken", () => {
     expect(expiresAt).toBe(now + 60 * 60);
   });
 
+  it("authorizes the events channel alone, without the clip's channel claim", async () => {
+    const eventsOnly = { topic: null, eventsTopic: "clip-events-abc", watchTopic: null };
+    const { token: alone } = await signRealtimeToken(eventsOnly, signingKey, now);
+    expect(decode(alone.split(".")[1] ?? "")).toEqual({
+      iss: "copypaste",
+      sub: "clip-events-abc",
+      aud: "copypaste_live_sync",
+      role: "copypaste_live_sync",
+      clip_events_topic: "clip-events-abc",
+      iat: now,
+      exp: now + 60 * 60,
+    });
+  });
+
+  it("authorizes a channel to watch beside the events channel, naming it as the subject", async () => {
+    const watching = { topic: null, eventsTopic: "clip-events-abc", watchTopic: "clip-abc" };
+    const { token: watch } = await signRealtimeToken(watching, signingKey, now);
+    expect(decode(watch.split(".")[1] ?? "")).toEqual({
+      iss: "copypaste",
+      sub: "clip-abc",
+      aud: "copypaste_live_sync",
+      role: "copypaste_live_sync",
+      clip_events_topic: "clip-events-abc",
+      clip_watch_topic: "clip-abc",
+      iat: now,
+      exp: now + 60 * 60,
+    });
+  });
+
   it("counts from the clock when no time is given", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: now * 1000 + 999 });
     const { expiresAt: fromClock } = await signRealtimeToken(topics, signingKey);
@@ -80,7 +109,10 @@ describe("signingKeyFrom", () => {
     const jwk = { ...privateKey.export({ format: "jwk" }), kid: "from-jwk" };
     const signingKey = signingKeyFrom(jwk);
     expect(signingKey.jwk).toBe(jwk);
-    const { token } = await signRealtimeToken({ topic: "a", eventsTopic: "b" }, signingKey);
+    const { token } = await signRealtimeToken(
+      { topic: "a", eventsTopic: "b", watchTopic: null },
+      signingKey,
+    );
     const [header = "", payload = "", signature = ""] = token.split(".");
     const data = Buffer.from(`${header}.${payload}`);
     const sig = Buffer.from(signature, "base64url");

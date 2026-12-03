@@ -1,5 +1,6 @@
+import type { ClipKeyLock } from "#/entities/clip";
 import type { ClipFile, ClipPayload, ClipSealed } from "#/shared/api";
-import type { KeySource } from "#/shared/crypto";
+import type { HeldKey } from "#/shared/crypto";
 import type { Message } from "#/shared/i18n";
 import type { Notice } from "#/shared/ui";
 import type { BurnChange, ExpiryChange, TabWrite } from "./tab-write";
@@ -11,24 +12,32 @@ export type Phase =
   | { kind: "new" }
   /**
    * `clip`: the sealed clip shown, its reveal naming which one it is and the key it is under
-   * (`sealedPhase`); `keyAtHand`: this device keeps, this tab holds, or the page's link makes that
-   * key (`KeyMemory.keyAtHandFor`), so its reveal asks for no passphrase or link.
+   * (`sealedPhase`), which this tab proves when it has one: the server seals an encrypted clip
+   * only to a reader proving its key, and responds to anyone else with its locked form.
    */
-  | { kind: "sealed"; clip: ClipSealed; keyAtHand: boolean }
-  /** `interrupted`: locked while its text was shown, so keys may still be on their way to it. */
-  | { kind: "locked"; interrupted: boolean }
+  | { kind: "sealed"; clip: ClipSealed }
+  /**
+   * `interrupted`: locked while its text was shown, so keys may still be arriving for it;
+   * `on`: the clip it is locked on, and the key and slots that open it.
+   */
+  | { kind: "locked"; interrupted: boolean; on: LockedOn }
   | { kind: "ready" }
-  | { kind: "gone"; reason: Message }
+  /** `of`: the clip that ended while only its seal or its lock showed (its `createdAt`). */
+  | { kind: "gone"; reason: Message; of?: string }
   | { kind: "error"; message: Message };
+
+/**
+ * An encrypted clip shown locked: which clip it is, at which version, and the key and slots that
+ * open it.
+ */
+export type LockedOn = ClipKeyLock & { createdAt: string; version: number };
 
 export type ClipFields = {
   phase: Phase;
   clip: ClipPayload | null;
   files: ClipFile[];
-  key: CryptoKey | null;
-  salt: string | null;
-  /** What `key` was made from; null exactly when there is no key. */
-  keySource: KeySource | null;
+  /** The clip's key this session holds: its content key, key id, proof and slot opener. */
+  held: HeldKey | null;
   /** Whether this device keeps the key, to open the clip without its passphrase after a reload. */
   keyRemembered: boolean;
   /** When (epoch ms, server clock) this reader revealed, and so deleted, a burn-after-read clip. */
@@ -37,17 +46,21 @@ export type ClipFields = {
   ended: Message | null;
   rescued: Rescued | null;
   /**
-   * Words given up that a save in flight carries, offered once it is refused
+   * Rescued text that a save in flight carries, offered once the save is refused
    * (`WordRescue.rescueOnceSaved`).
    */
   awaitingSave: Rescued | null;
-  /** Words an earlier load of this tab kept sealed under a key the clip no longer uses. */
+  /**
+   * Once the first load settled, whether drafts an earlier load kept sealed wait for a passphrase
+   * of their own: sealed under a passphrase slot's key that the locked clip isn't waiting for
+   * (`LockedDrafts.show`).
+   */
   lockedDraft: boolean;
   /**
-   * The encryption a change this tab is saving gives the clip, until its answer comes: a fetch
+   * The encryption a change this tab is saving gives the clip, until its response arrives: a fetch
    * finding the clip under it is this change, not another device's.
    */
-  changingKey: { key: CryptoKey | null; salt: string | null } | null;
+  changingKey: { key: CryptoKey | null; keyId: string | null } | null;
   /**
    * Burn-after-read the tab chose for a clip it has yet to create (`TabBurn.forNewClip`), which
    * its create carries.
@@ -64,7 +77,7 @@ export type ClipFields = {
    */
   burnGuess: BurnChange | null;
   /**
-   * The kind of the tab's oldest write that can't reach the server yet, and is being sent again
+   * The kind of the tab's oldest write that can't reach the server yet, and is being retried
    * (`ClipInTab.stuckWrite`); null when none.
    */
   stuckWrite: TabWrite["kind"] | null;

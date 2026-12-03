@@ -74,10 +74,11 @@ a production build.
   in `pnpm test`. Row locks across transactions, grants, RLS and Realtime are tested by
   `pnpm test:db` against the real stack.
 - A client's tests run against the real API on PGlite: `setupTestSite`
-  (`@copypaste/server/test-site`) answers `fetch` with the API's routes, a file store in memory and
-  live sync whose announcements a test hears. Only the network is staged: a request offline, one
-  whose answer is lost after it landed, another device's change just before a request, or a refusal
-  too costly to reach for real. The CLI's tests use it (`packages/cli/src/test/cli-site.ts`).
+  (`@copypaste/server/test-site`) sets the global `fetch` to serve the API's routes, a file store
+  in memory and live sync whose announcements a test hears. Only the network is staged: a request
+  offline, one whose response is lost after it committed, another device's change just before a
+  request, or a refusal too costly to reach for real. The CLI's tests use it
+  (`packages/cli/src/test/cli-site.ts`).
 - A few tests read these docs and check the numbers they state against the code (`doc` in
   `@copypaste/vitest-config`). Change a limit, and the docs must change with it.
 
@@ -205,7 +206,9 @@ its own path so its `"use client"` stays, with the React Compiler run on the mod
 `"use client"` alone (the others may render as server components, which it would break). In
 the workspace its `exports` point at `src/`, so `apps/host-next` runs on the sources with no build;
 `publishConfig.exports`, which tsdown writes beside them, point at `dist/`: publish it with
-`pnpm publish`, which reads them, never `npm publish`, which ships the `src/` ones. A release adds
+`pnpm publish`, which reads them, never `npm publish`, which ships the `src/` ones. `pnpm` packs
+every package with no `devDependencies` (`beforePacking` in `.pnpmfile.cjs`): no one who installs
+it needs them, and they name the private packages, which npm doesn't hold. A release adds
 each migration it holds to `RELEASED_MIGRATIONS` (packages/db/AGENTS.md) before it is published:
 publishing runs `pnpm --filter @copypaste/db check:release` first (`prepublishOnly`), which fails,
 naming each migration not listed and its hash, or one changed since its release, until it does. Its
@@ -234,7 +237,7 @@ inside `apps/host-next`, which has no layers: its code sits at its root by job.
 | next: `src/routes/`          | Each route's Next.js glue: metadata, and `notFound()` for paths no page has                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | host: `src/proxy/`           | What happens before every request, for any framework to carry out: request ID, `SITE_PASSWORD` lock, headers                                                                                                                                                                                                                                                                                                                                                                                                |
 | next: `src/proxy/`           | Carries that out as Next.js runs a proxy (root `proxy.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| next: `src/instrumentation/` | Next.js server hooks (root `instrumentation.ts`): logs errors no Route Handler answered                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| next: `src/instrumentation/` | Next.js server hooks (root `instrumentation.ts`): logs errors no Route Handler caught                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | next: `src/layout/`          | Root layout, metadata, Next.js's router and link for the pages                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ui/`                        | Fonts, `globals.css` (which takes `@lynstack/copypaste/styles.css`: `@copypaste/next`'s styles, on `@copypaste/ui`'s tokens), the live-sync transports it installs (`realtime-clients.tsx`) and its analytics                                                                                                                                                                                                                                                                                               |
 | next: `src/error/`           | The error pages (`app/copypaste-app/[lang]/error.tsx`, `app/global-error.tsx`), from react's, on Next.js's link                                                                                                                                                                                                                                                                                                                                                                                             |

@@ -42,19 +42,13 @@ create table copypaste.clips (
     check (slug ~ '^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$'),
   content text not null default '',
   encrypted boolean not null default false,
-  -- The salt of the key the clip is encrypted under; null exactly when the clip is plain.
-  salt text,
-  -- A known text sealed under the clip's key, which a device opens to tell a passphrase is right
-  -- before revealing a burn-after-read clip, which reading deletes. Set with the salt whenever
-  -- the key is; null for a plain clip, or one whose creator sent none.
-  key_check text,
-  -- How the clip's key is made: from a passphrase (PBKDF2) or from a secret the clip's link
-  -- carries (HKDF, no count); null exactly when the clip is plain.
-  key_kind text
-    constraint clips_key_kind_check check (key_kind in ('passphrase', 'link')),
-  -- The PBKDF2 iteration count of a passphrase's key, KDF_ITERATIONS; null for any other clip.
-  kdf_iterations int
-    constraint clips_kdf_iterations_check check (kdf_iterations = 600000),
+  -- Names the key the clip is encrypted under, a root secret in slots (`clip_key_slots`); null
+  -- exactly when the clip is unencrypted.
+  key_id text,
+  -- SHA-256, in hex, of the write proof the clip's key makes, which a change to the clip proves
+  -- its key with; null exactly when the clip is unencrypted.
+  write_proof_hash text
+    constraint clips_write_proof_hash_check check (write_proof_hash ~ '^[0-9a-f]{64}$'),
   burn_after_read boolean not null default false,
   owner_token_hash text not null,
   version integer not null default 1
@@ -90,12 +84,21 @@ create table copypaste.clips (
     constraint clips_burn_version_check check (burn_version >= 0),
   expiry_version integer not null default 0
     constraint clips_expiry_version_check check (expiry_version >= 0),
-  constraint clips_salt_iff_encrypted check (encrypted = (salt is not null)),
-  -- A reader tries a passphrase on it before a reveal deletes the clip, leaving nothing else.
-  constraint clips_key_check_iff_encrypted check (encrypted = (key_check is not null)),
-  constraint clips_key_kind_iff_encrypted check (encrypted = (key_kind is not null)),
-  constraint clips_kdf_iterations_iff_passphrase
-    check (coalesce(key_kind = 'passphrase', false) = (kdf_iterations is not null)),
+  -- An encrypted clip's entry key pair, made new with its key: what a write-only link's holder
+  -- sends in (`clip_entries`) is sealed to the public key (a P-256 point, base64:
+  -- ENTRY_PUBLIC_KEY_LENGTH), and opened with the private key, which the clip keeps wrapped by
+  -- its content key (WRAPPED_KEY_LENGTH of base64). Null exactly when the clip is unencrypted.
+  entry_public_key text
+    constraint clips_entry_public_key_check
+      check (entry_public_key ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(entry_public_key) = 88),
+  entry_private_key text
+    constraint clips_entry_private_key_check
+      check (entry_private_key ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(entry_private_key) = 80),
+  constraint clips_key_id_iff_encrypted check (encrypted = (key_id is not null)),
+  constraint clips_write_proof_iff_encrypted check (encrypted = (write_proof_hash is not null)),
+  constraint clips_entry_keys_together
+    check ((entry_public_key is null) = (entry_private_key is null)),
+  constraint clips_entry_key_iff_encrypted check (encrypted = (entry_public_key is not null)),
   constraint clips_snapshot_version_check check (snapshot_version between 0 and version),
   constraint clips_kept_days_iff_kept check (kept_while_used = (kept_days is not null)),
   -- MAX_STORED_TEXT_BYTES: any site's largest text, encrypted, as base64. The API holds the text
@@ -104,7 +107,9 @@ create table copypaste.clips (
   -- MAX_CRDT_STATE_BYTES encrypted, as base64.
   constraint clips_crdt_state_size check (octet_length(crdt_state) <= 2796240),
   -- MAX_SNAPSHOT_BYTES.
-  constraint clips_crdt_snapshot_size check (octet_length(crdt_snapshot) <= 65536)
+  constraint clips_crdt_snapshot_size check (octet_length(crdt_snapshot) <= 65536),
+  -- What a slot or a file's key names its clip's current key by: a new key strands each.
+  constraint clips_id_key_id_key unique (id, key_id)
 );
 
 create index clips_expires_at_idx on copypaste.clips (expires_at);
@@ -112,6 +117,8 @@ create index clips_expires_at_idx on copypaste.clips (expires_at);
 create table copypaste.clip_files (
   id uuid primary key default gen_random_uuid(),
   clip_id uuid not null references copypaste.clips (id) on delete cascade,
+  -- The order files were registered in, which created_at can't give: two may share an instant.
+  seq bigint generated always as identity,
   -- The key of a confirmed file's object, which removing it deletes: no other row may name it.
   -- While pending, the key its upload's and each confirmation's copy's are named after.
   storage_path text not null unique,
@@ -127,7 +134,17 @@ create table copypaste.clip_files (
   -- When an uploaded file is deleted, whatever its clip's lifetime: the site's fileLifetimeDays
   -- after its upload was confirmed. Null while pending.
   expires_at timestamptz,
+  -- For an encrypted clip, the clip key the file's own key is wrapped under, and that key
+  -- (FILE_KEY_BYTES) wrapped by the content key, base64; null for an unencrypted clip's file.
+  key_id text,
+  wrapped_key text
+    constraint clip_files_wrapped_key_check
+      check (wrapped_key ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(wrapped_key) = 80),
   constraint clip_files_expires_iff_uploaded check (uploaded = (expires_at is not null)),
+  constraint clip_files_wrapped_key_iff_key_id check ((key_id is null) = (wrapped_key is null)),
+  -- A new key of the clip must wrap the file's key again in the same transaction, or not commit.
+  constraint clip_files_clip_id_key_id_fkey foreign key (clip_id, key_id)
+    references copypaste.clips (id, key_id) on delete cascade deferrable initially deferred,
   -- MAX_STORED_FILE_BYTES: any site's largest file, 4 GB, plus 28 bytes of IV and auth tag for an
   -- encrypted one. The API holds a file to its own site's limit.
   constraint clip_files_size check (size > 0 and size <= 4294967324),
@@ -141,9 +158,127 @@ create index clip_files_clip_id_idx on copypaste.clip_files (clip_id);
 create index clip_files_pending_idx on copypaste.clip_files (confirm_by) where not uploaded;
 create index clip_files_expires_idx on copypaste.clip_files (expires_at) where uploaded;
 
+-- The ways to open an encrypted clip: each wraps the clip's root secret, which
+-- its key id names, under a key of the slot's own, made from a passphrase or a link's secret.
+-- A clip holds at most one passphrase slot and MAX_LINK_SLOTS link slots (`insert_key_slots`).
+create table copypaste.clip_key_slots (
+  clip_id uuid not null,
+  -- The clip key whose root secret the slot wraps: always the clip's current one.
+  key_id text not null,
+  -- Made by the device, as the slot's wrap is bound to it.
+  slot_id uuid not null,
+  -- The order slots were given in, which created_at can't give: one write gives several.
+  seq bigint generated always as identity,
+  kind text not null
+    constraint clip_key_slots_kind_check check (kind in ('passphrase', 'link')),
+  -- 16 random bytes, base64, the slot's key is derived with.
+  salt text not null
+    constraint clip_key_slots_salt_check check (salt ~ '^[A-Za-z0-9+/]{22}==$'),
+  -- KDF_ITERATIONS for a passphrase slot; null for a link slot, whose key needs no stretching.
+  kdf_iterations int
+    constraint clip_key_slots_kdf_iterations_check check (kdf_iterations = 600000),
+  -- The root secret (ROOT_SECRET_BYTES) wrapped by the slot's key, base64: WRAPPED_KEY_LENGTH.
+  wrapped_root text not null
+    constraint clip_key_slots_wrapped_root_check
+      check (wrapped_root ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(wrapped_root) = 80),
+  -- A link slot's secret sealed by the clip key's links' secrets key (`linkSecretsKey`), base64, so
+  -- every device that holds the root secret can give the link again: SEALED_LINK_SECRET_LENGTH.
+  -- Null for a passphrase slot.
+  sealed_secret text
+    constraint clip_key_slots_sealed_secret_check
+      check (sealed_secret ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(sealed_secret) = 68),
+  created_at timestamptz not null default now(),
+  primary key (clip_id, slot_id),
+  constraint clip_key_slots_kdf_iterations_iff_passphrase
+    check ((kind = 'passphrase') = (kdf_iterations is not null)),
+  constraint clip_key_slots_sealed_secret_iff_link
+    check ((kind = 'link') = (sealed_secret is not null)),
+  -- A new key of the clip must replace its slots in the same transaction, or not commit: no slot
+  -- wrapping an old root secret is left beside the new one.
+  constraint clip_key_slots_clip_id_key_id_fkey foreign key (clip_id, key_id)
+    references copypaste.clips (id, key_id) on delete cascade deferrable initially deferred
+);
+
+create unique index clip_key_slots_one_passphrase_idx on copypaste.clip_key_slots (clip_id)
+  where kind = 'passphrase';
+
+-- The read-only and write-only links a clip's creator hands out. Each carries a secret in its
+-- fragment, from which a device makes the token it sends in place of the clip's name
+-- (`linkAuthToken`); the server finds the clip by the token's hash alone. A link belongs to one
+-- clip, never to its name: it goes when its clip is deleted, burned or expires, when the clip turns
+-- burn-after-read (one person reads such a clip once; a link is for many), and when the clip's key
+-- changes, as the link's secret is sealed under that key.
+
+create table copypaste.clip_links (
+  -- Chosen by the device that gives the link, which binds its sealed secret to it, as a slot's.
+  link_id uuid not null,
+  clip_id uuid not null references copypaste.clips (id) on delete cascade,
+  -- The order links were given in.
+  seq bigint generated always as identity,
+  kind text not null
+    constraint clip_links_kind_check check (kind in ('read', 'write')),
+  -- The SHA-256 of the link's token, hex: the only form of the token the server keeps.
+  token_hash text not null
+    constraint clip_links_token_hash_check check (token_hash ~ '^[0-9a-f]{64}$'),
+  -- The link's secret, so a device holding the clip's name can give the link again: as written
+  -- (LINK_SECRET_PATTERN) on an unencrypted clip, which the server reads anyway; sealed by the
+  -- links' secrets key of the clip key `key_id` (SEALED_LINK_SECRET_LENGTH, base64) on an
+  -- encrypted one.
+  secret text not null,
+  -- The clip key the secret is sealed under: always the clip's current one; null while the clip
+  -- is unencrypted.
+  key_id text,
+  -- A read-only link's read slot on an encrypted clip: the content key of the clip key `key_id`
+  -- wrapped under a key the link's secret makes (`wrapContentKey`), WRAPPED_KEY_LENGTH of base64,
+  -- which its holder reads the clip with. Null for any other link.
+  read_slot text
+    constraint clip_links_read_slot_check
+      check (read_slot ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(read_slot) = 80),
+  -- A write-only link's code of its clip's entry public key on an encrypted clip: HMAC-SHA-256
+  -- under a key the link's secret makes (`entryKeyMac`), ENTRY_KEY_MAC_LENGTH of base64, which
+  -- its holder checks the key it is handed against. Null for any other link.
+  entry_key_mac text
+    constraint clip_links_entry_key_mac_check
+      check (entry_key_mac ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(entry_key_mac) = 44),
+  created_at timestamptz not null default now(),
+  primary key (clip_id, link_id),
+  constraint clip_links_token_hash_key unique (token_hash),
+  constraint clip_links_entry_key_mac_iff_encrypted_write
+    check ((kind = 'write' and key_id is not null) = (entry_key_mac is not null)),
+  constraint clip_links_read_slot_iff_encrypted_read
+    check ((kind = 'read' and key_id is not null) = (read_slot is not null)),
+  constraint clip_links_secret_check check (
+    case when key_id is null
+      then secret ~ '^[A-Za-z0-9_-]{22}$'
+      else secret ~ '^[A-Za-z0-9+/]*={0,2}$' and char_length(secret) = 68
+    end
+  )
+);
+
+
+-- What write-only links' holders sent into a clip (its entries), kept until a device holding its
+-- name merges them into its text, or drops them. Each is text as sent on an unencrypted clip; on
+-- an encrypted one, sealed to the entry public key of the clip key `key_id` (`sealEntry`), so
+-- neither the server nor its sender reads it. Sending one moves no version and renews nothing.
+create table copypaste.clip_entries (
+  clip_id uuid not null references copypaste.clips (id) on delete cascade,
+  -- The order entries were sent in, which a merge names the entries it took by.
+  seq bigint generated always as identity,
+  -- The clip key whose entry public key the entry is sealed to; null for one sent as written.
+  key_id text,
+  entry text not null,
+  primary key (clip_id, seq),
+  -- MAX_STORED_ENTRY_BYTES: the largest entry, sealed, as base64.
+  constraint clip_entries_size check (octet_length(entry) between 1 and 87508),
+  -- A new key of the clip can't strand an entry sealed to the old one, which nothing would open:
+  -- it commits only once the clip's entries are merged or dropped (rekey_clip_as_authorized).
+  constraint clip_entries_clip_id_key_id_fkey foreign key (clip_id, key_id)
+    references copypaste.clips (id, key_id) on delete cascade deferrable initially deferred
+);
+
 -- Objects queued for removal. Every object is queued before it can exist (an upload's tombstone
 -- written when it is registered, a copy's before a confirmation makes it, lifted for the copy
--- confirmed), so an upload that is abandoned, or lands after its clip was deleted, is still
+-- confirmed), so an upload that is abandoned, or completes after its clip was deleted, is still
 -- cleaned up.
 create table copypaste.storage_gc (
   storage_path text primary key,
@@ -172,18 +307,18 @@ create table copypaste.clip_updates (
   constraint clip_updates_size check (octet_length(crdt_update) <= 2796240)
 );
 
--- The requests that changed a clip, by the `Idempotency-Key` the device sent, so the API answers
--- one sent again after a lost answer instead of making it twice. Written in the transaction of
--- the change; no foreign key, as a delete or a burn outlives its clip.
+-- The requests that changed a clip, by the `Idempotency-Key` the device sent, so the API responds
+-- to a retry after a lost response instead of making the change twice. Written in the transaction
+-- of the change; no foreign key, as a delete or a burn outlives its clip.
 create table copypaste.clip_requests (
   idempotency_key uuid primary key,
   clip_id uuid not null,
   -- The clip's version the request moved it to; null when it deleted the clip.
   version integer,
-  -- What the API answers from beyond the clip as it is now: a reveal's clip as it burned, an
+  -- What the API's response needs beyond the clip as it is now: a reveal's clip as it burned, an
   -- upload's file id. Null for every other request.
   answer jsonb,
-  -- A request sent again past this is handled as new; the cleanup deletes the record.
+  -- A retry past this is handled as a new request; the cleanup deletes the record.
   expires_at timestamptz not null
 );
 
@@ -191,6 +326,9 @@ create index clip_requests_expires_at_idx on copypaste.clip_requests (expires_at
 
 alter table copypaste.clips enable row level security;
 alter table copypaste.clip_files enable row level security;
+alter table copypaste.clip_key_slots enable row level security;
+alter table copypaste.clip_links enable row level security;
+alter table copypaste.clip_entries enable row level security;
 alter table copypaste.storage_gc enable row level security;
 alter table copypaste.clip_updates enable row level security;
 alter table copypaste.clip_requests enable row level security;

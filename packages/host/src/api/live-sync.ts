@@ -37,7 +37,8 @@ function reachableLiveSync(config: LiveSyncRouteConfig): LiveSyncResponse["liveS
 /**
  * GET /api/live-sync on `config`: how a client other than the site's page (the CLI) reaches its
  * live sync, the same public settings the page gets. It reads nothing from the request, so a
- * framework may answer it once, at build, as `/api/version`: then its log line is the build's.
+ * framework may prerender its response at build, as `/api/version`: then its log line is the
+ * build's.
  */
 export function createLiveSync(config: LiveSyncRouteConfig) {
   return function getLiveSync(): Response {

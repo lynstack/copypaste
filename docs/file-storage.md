@@ -14,7 +14,7 @@ store refuses for any size but the declared one, and download links served as at
 rendered. The upload link writes a key of its own (`<file>.upload`); confirming the upload copies
 it inside the store to a key of that confirmation's own (`<file>.<attempt>`), which no link
 writes, records that key as the file's, then deletes the upload's object (else the cleanup does,
-once an upload begun with the link can no longer land: `UPLOAD_LANDS_WITHIN_SECONDS`, a day past
+once an upload begun with the link can no longer complete: `UPLOAD_LANDS_WITHIN_SECONDS`, a day past
 the upload's deadline). So a link still valid can't change a confirmed file: a confirmation
 racing the first, which may copy what the link wrote since, finds the file recorded and deletes
 its own copy.
@@ -44,11 +44,11 @@ S3_REGION=auto
 S3_FORCE_PATH_STYLE=true
 ```
 
-The browser talks to R2 directly. If a network blocks R2's host name, set `S3_PUBLIC_URL` to a
-proxy you run that forwards requests to R2 unchanged, such as a Cloudflare Worker. The proxy
-needs no secret, since R2 still checks each link's signature, expiry and size, but it must answer
-CORS for your site. Every link then goes through it, with no fallback to R2's own host: while the
-proxy is down or over its quota (Workers Free allows 100,000 requests a day), no file uploads or
+The browser talks to R2 directly. If a network blocks R2's host name, set `S3_PUBLIC_URL` to a proxy
+you run that forwards requests to R2 unchanged, such as a Cloudflare Worker. The proxy needs no
+secret, since R2 still checks each link's signature, expiry and size, but it must respond to CORS
+for your site. Every link then goes through it, with no fallback to R2's own host: while the proxy
+is down or over its quota (Workers Free allows 100,000 requests a day), no file uploads or
 downloads. Unset `S3_PUBLIC_URL` and redeploy to go back to R2's host.
 
 ### AWS S3
@@ -59,7 +59,7 @@ S3_REGION=<region>
 ```
 
 Give an IAM user `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on the bucket's objects,
-and `s3:ListBucket` on the bucket (without it, S3 answers a missing object with 403 instead of
+and `s3:ListBucket` on the bucket (without it, S3 responds to a missing object with 403 instead of
 404). A bucket name with dots needs `S3_FORCE_PATH_STYLE=true`.
 
 ### Supabase Storage
@@ -110,7 +110,7 @@ uploads, reads and deletes a few small objects under `contract-test/`. It fails 
 - can't copy an object inside the store, or lets a later upload to the source change the copy;
 - serves a download as anything but an `application/octet-stream` attachment;
 - keeps a download link working after it expires;
-- answers from an origin the driver didn't declare.
+- serves its links from an origin the driver didn't declare.
 
 A store set to skip signature checks (some emulators are, by default) fails, as it should.
 

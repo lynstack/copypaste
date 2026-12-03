@@ -8,7 +8,7 @@ const ownerKey = (slug: string) => clipStorageKey("owner", slug);
 
 /**
  * The token this browser holds for `slug`, claimed or granted: it proves nothing until the server
- * answers `isOwner`. Null when there is none or storage is unavailable.
+ * returns `isOwner`. Null when there is none or storage is unavailable.
  */
 function getOwnerToken(slug: string): string | null {
   try {

@@ -5,9 +5,11 @@ import {
   clipName,
   download,
   editor,
+  encryptClip,
   expectPreview,
   getClipApi,
   isClipApiCall,
+  keyProofOf,
   openClipPanel,
   otherDevice,
   saved,
@@ -41,20 +43,20 @@ test("stores only ciphertext for a file in an encrypted clip", async ({ page, br
   await page.goto(url);
   await typeInEditor(page, "encrypted words");
   await expect(saved(page)).toBeAttached();
-  await openClipPanel(page);
-  await page.getByRole("button", { name: /encrypt with passphrase/i }).click();
-  await page.getByRole("textbox", { name: "Passphrase" }).fill("correct horse");
-  await page.getByRole("button", { name: "Encrypt" }).click();
-  await expect(page.getByText("Encrypted", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await encryptClip(page, "correct horse");
 
   const registered = page.waitForResponse((res) =>
     isClipApiCall(res.request(), "POST", name, CLIP_SUBROUTES.files),
   );
   await attach(page, "secret.txt", "plaintext the store never sees");
-  // The bytes as the store holds them, fetched without the app's decryption.
-  const { fileId } = (await (await registered).json()) as { fileId: string };
-  const link = await getClipApi(page.request, name, clipFileRoute(fileId));
+  // The bytes as the store holds them, fetched without the app's decryption, by a link asked for
+  // with the clip's key's proof, which the page sends with each call about the clip.
+  const registration = await registered;
+  const proof = keyProofOf(registration.request());
+  expect(proof).toMatch(/^[\w-]{43}$/);
+  const { fileId } = (await registration.json()) as { fileId: string };
+  expect((await getClipApi(page.request, name, clipFileRoute(fileId))).status()).toBe(403);
+  const link = await getClipApi(page.request, name, clipFileRoute(fileId), proof);
   const stored = await page.request.get(((await link.json()) as { url: string }).url);
   expect(stored.ok()).toBe(true);
   const bytes = (await stored.body()).toString("latin1");

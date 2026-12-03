@@ -25,5 +25,5 @@
 - [Security](architecture/security.md): who may do what, encryption, and what the server sees.
 - [Concurrency](architecture/concurrency.md): how writes from many devices stay consistent.
 - [Live sync](architecture/live-sync.md): channels, presence and the device limit.
-- [Saving](architecture/saving.md): autosave, retries, and keeping unsaved words.
+- [Saving](architecture/saving.md): autosave, retries, and keeping unsaved text.
 - [Editor](architecture/editor.md): the Markdown editor.

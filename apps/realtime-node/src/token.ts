@@ -1,6 +1,7 @@
 import {
   CLIP_EVENTS_TOPIC_CLAIM,
   CLIP_TOPIC_CLAIM,
+  CLIP_WATCH_TOPIC_CLAIM,
   REALTIME_TOKEN_ISSUER,
 } from "@copypaste/protocol/claims";
 import type { PublicJwk } from "@copypaste/protocol/settings";
@@ -10,7 +11,9 @@ import type { Grant } from "./hub.ts";
 /**
  * Checks live-sync tokens with `publicJwk` (REALTIME_PUBLIC_KEY), the public half of the key the
  * app's server signs them with (`signRealtimeToken`): ES256, issued by `REALTIME_TOKEN_ISSUER`,
- * unexpired, naming both channels. Supabase's `role` and `aud` are ignored.
+ * unexpired, naming the events channel and, unless it admits that alone, the clip's channel or
+ * one to watch.
+ * Supabase's `role` and `aud` are ignored.
  */
 export async function createTokenVerifier(
   publicJwk: PublicJwk,
@@ -23,11 +26,22 @@ export async function createTokenVerifier(
         algorithms: ["ES256"],
         issuer: REALTIME_TOKEN_ISSUER,
       });
-      const topic = payload[CLIP_TOPIC_CLAIM];
+      const topic = payload[CLIP_TOPIC_CLAIM] ?? null;
       const eventsTopic = payload[CLIP_EVENTS_TOPIC_CLAIM];
-      if (typeof topic !== "string" || typeof eventsTopic !== "string") return null;
-      if (topic === "" || eventsTopic === "" || payload.exp === undefined) return null;
-      return { topics: { topic, eventsTopic }, expiresAt: payload.exp };
+      const watchTopic = payload[CLIP_WATCH_TOPIC_CLAIM] ?? null;
+      const isTopic = (claim: unknown) => typeof claim === "string" && claim !== "";
+      if (topic !== null && !isTopic(topic)) return null;
+      if (watchTopic !== null && !isTopic(watchTopic)) return null;
+      if (!isTopic(eventsTopic)) return null;
+      if (payload.exp === undefined) return null;
+      return {
+        topics: {
+          topic: topic as string | null,
+          eventsTopic: eventsTopic as string,
+          watchTopic: watchTopic as string | null,
+        },
+        expiresAt: payload.exp,
+      };
     } catch {
       return null;
     }

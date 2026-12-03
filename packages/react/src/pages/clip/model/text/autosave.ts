@@ -3,8 +3,8 @@ import { backoffDelay, guardLeaving } from "#/shared/lib";
 /**
  * Autosave progress. "idle": nothing to save, saving stopped, or edits held unsaved ("hold").
  * "pending": edits wait for the debounce, for an `after` to settle, or for the save after one
- * that landed while more were typed. "saving": a save runs. "saved": the last one held every edit.
- * "error": a failed save waits to retry.
+ * that committed while more were typed. "saving": a save runs. "saved": the last one held every
+ * edit. "error": a failed save waits to retry.
  */
 export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -36,7 +36,7 @@ export type AutosaveOptions = {
 
 /** How long after the last edit a save goes out. */
 export const SAVE_DEBOUNCE_MS = 600;
-/** How long a failed save waits before going again (see `backoffDelay`), unless asked longer. */
+/** How long a failed save waits before it is retried (see `backoffDelay`), unless asked longer. */
 export const RETRY_BACKOFF = { baseMs: 2_000, maxMs: 30_000 };
 /** The longest a server's `retryAfterMs` holds saves back; longer would leave text unsaved. */
 export const RETRY_AFTER_MAX_MS = 5 * 60_000;
@@ -52,7 +52,7 @@ export class Autosave {
   private dirty = false;
   private failed = false;
   private inFlight: Promise<void> | null = null;
-  // A `saveAlongside` request; the next save waits for it, so it can't land after newer text.
+  // A `saveAlongside` request; the next save waits for it, so it can't commit after newer text.
   private alongside: Promise<void> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -129,7 +129,7 @@ export class Autosave {
   /**
    * Whether this autosave still owes or runs a save: an edit marked and not yet sent, a save in
    * flight, a failed one to retry, or `holdWhile` work unsettled. Unlike `ClipText.unsaved`, which
-   * compares the doc with what the server answered, it knows nothing of the text itself.
+   * compares the doc with the server's responses, it knows nothing of the text itself.
    */
   hasPendingSaves() {
     return this.dirty || this.inFlight !== null || this.failed || this.holds > 0;

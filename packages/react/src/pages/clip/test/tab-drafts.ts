@@ -1,5 +1,5 @@
 import { afterEach, expect } from "vitest";
-import type { KeyLock } from "#/entities/clip";
+import type { ClipKeyLock } from "#/entities/clip";
 import { encodeState, replaceText, seedDoc } from "#/shared/crdt";
 import { toBase64 } from "#/shared/lib";
 import { eventually, openTab, type Tab } from "./clip-editor-tabs";
@@ -8,9 +8,9 @@ import { clipFixture, world } from "./fake-world";
 import { untilSaveAttempted } from "./waits";
 import { FORMAT, storageKeyFor, type Stored } from "../model/text/unsaved-draft";
 
-// What the ClipEditor tests read from and put in the tab's storage of unsaved words.
+// What the ClipEditor tests read from and put in the tab's storage of unsaved text.
 
-/** Where the tab keeps the clip's unsaved words. */
+/** Where the tab keeps the clip's unsaved text. */
 export const DRAFTS_KEY = storageKeyFor("my-clip");
 /** When the default clip was created, as the fake world makes it. */
 const CREATED_AT = clipFixture().createdAt;
@@ -22,9 +22,9 @@ export function setupDraftTests() {
   });
 }
 
-/** A stored draft as the tests read it, whether plain or sealed. */
+/** A stored draft as the tests read it, whether plaintext or sealed. */
 type StoredDraft = {
-  lock: KeyLock | null;
+  lock: ClipKeyLock | null;
   item?: { words: string } | { doc: { text: string } };
   sealed?: string;
 };
@@ -33,7 +33,7 @@ const drafts = (): StoredDraft[] => {
   if (raw === null) return [];
   return Object.values((JSON.parse(raw) as Stored).kept).flatMap((kept) => kept.drafts);
 };
-/** What is kept in plain: the words offered, joined, and the doc; null if nothing. */
+/** What is kept as plaintext: the text offered to copy, joined, and the doc; null if nothing. */
 export const read = () => {
   const items = drafts().flatMap((d) => (d.lock === null && d.item ? [d.item] : []));
   if (items.length === 0) return null;
@@ -41,12 +41,12 @@ export const read = () => {
   const doc = items.flatMap((item) => ("doc" in item ? [item.doc] : []))[0] ?? null;
   return { words, doc };
 };
-/** The words kept in plain in the tab: those offered, then the kept doc's text. */
+/** The text kept as plaintext in the tab: the text offered to copy, then the kept doc's text. */
 export const stored = () => {
   const kept = read();
   return kept && [kept.words, kept.doc?.text].filter(Boolean).join("\n\n");
 };
-/** The words a fake-sealed draft holds, or its doc's text. */
+/** The text to copy a fake-sealed draft holds, or its doc's text. */
 export const opened = (draft: StoredDraft) => {
   const item = JSON.parse(new TextDecoder().decode(fakeOpen(draft.sealed ?? "", true))) as {
     words?: string;
@@ -88,11 +88,11 @@ export function keptDocEarlier(
   const state = toBase64(encodeState(doc));
   keptByEarlierLoad({ lock: null, item: { doc: { text, state, createdAt, base } } });
 }
-/** Words kept by an earlier load of the tab, as a discarded tab leaves them. */
+/** Text to copy that an earlier load of the tab kept, as a discarded tab leaves it. */
 export const keptEarlier = (words: string) => keptByEarlierLoad({ lock: null, item: { words } });
 
 /**
- * Opens the clip and types words that can't be saved, the server unreachable, until their save
+ * Opens the clip and types text that can't be saved, the server unreachable, until their save
  * has failed.
  */
 export async function typeOffline(words: string): Promise<Tab> {

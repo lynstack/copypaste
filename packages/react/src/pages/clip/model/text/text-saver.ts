@@ -14,9 +14,9 @@ const CHANGED_WHILE_SAVING: Message = (m) => m.clip.unsaved.changedWhileSaving;
 
 /** Sends the text to the server for autosave, and decides what a refused save means. */
 export class TextSaver {
-  // An append left deleted words readable in a stored update: a whole save leaves them out.
+  // An append left deleted text readable in a stored update: a whole save leaves it out.
   private foldOwed = false;
-  // The save of the text on its way, by its id, and what it was taken over (`sendAsFlight`).
+  // The save of the text in flight, by its id, and what it was taken over (`sendAsFlight`).
   private sending: Flight | null = null;
 
   constructor(private readonly session: ClipSession) {}
@@ -41,9 +41,9 @@ export class TextSaver {
   }
 
   /**
-   * Saves this device's unsaved words, or creates the clip, one save at a time. When other
-   * devices' saves landed first, merges theirs and sends again, until the server holds these
-   * words or a merged save of another device's already does.
+   * Saves this device's unsaved text, or creates the clip, one save at a time. When other
+   * devices' saves committed first, merges theirs and saves again over the newer version, until
+   * the server holds this text or a merged save of another device's already does.
    */
   save({ keepalive }: { keepalive: boolean }) {
     const { state, loader } = this.session;
@@ -55,24 +55,24 @@ export class TextSaver {
         const existing = state.clip;
         if (existing && !doc.unsaved && !this.foldOwed) return;
         if (!existing) doc.startNew();
-        // Words deleted mustn't stay readable on the server beside an update until a fold.
+        // Deleted text mustn't stay readable on the server beside an update until a fold.
         const appends = existing !== null && !fold && !this.foldOwed && !doc.deletesStoredWords;
         const sent = appends ? doc.toAppend() : doc.toSave();
         const from = encryptionOf(state);
         try {
           if (!("update" in sent)) return await this.sendWhole(sent, opts);
           await this.session.appender.append(sent, opts);
-          // Owed by this append: sent next, refused and retried like any whole save.
+          // Owed by this append: sent next, refused and saved again like any whole save.
           if (!this.foldOwed) return;
         } catch (err) {
           if (appends && needsFold(err)) {
             fold = true;
             continue;
           }
-          // The tab took the clip's new key since: sent again under it, or not at all once
-          // locked out.
+          // The tab took the clip's new key since: sent again, sealed under it, or not at all
+          // once locked out.
           if (refusedUnderReplacedKey(state, err, from)) continue;
-          // What the refusal brought, merged, says what to send again: no load needed.
+          // What the refusal brought, merged, says what the next save sends: no load needed.
           const round = { attempt, from, sent };
           if (!(await mergeAfterStale(state, loader.reloadHoldingQueue, err, round))) {
             throw new RefusalStands();
@@ -93,24 +93,21 @@ export class TextSaver {
     assertTextFits(sent.text);
     // A change to the clip that exists names it: one the doc took.
     const base = existing ? clipTakenBase(sent) : null;
-    // A create sets the clip's key, which brings its key check.
-    const sealed = await sealForClip(state, sent, { keyCheck: !existing });
-    const { content, state: sentState, expectSalt } = sealed;
+    const sealed = await sealForClip(state, sent);
+    const { content, state: sentState, expectKeyId } = sealed;
     const { burn } = this.session.inTab;
+    // Made once: every copy of the create sends the same key, its entry key pair included.
+    const create = base ? null : await createBody(sealed, { burnAfterRead: burn.forNewClip });
     if (!existing) burn.noteCreateSent();
     const res = await this.sendAsFlight(
       sent,
       (saveId) =>
         base
-          ? api.saveText(slug, wholeSaveBody(sealed, base, { saveId, expectSalt }), { keepalive })
-          : api.saveText(
-              slug,
-              { ...createBody(sealed, { burnAfterRead: burn.forNewClip }), saveId },
-              { keepalive },
-            ),
+          ? api.saveText(slug, wholeSaveBody(sealed, base, { saveId, expectKeyId }), { keepalive })
+          : api.saveText(slug, { ...create, saveId }, { keepalive }),
       { keepsHistory: sentState !== undefined },
     );
-    // An answer a newer version overtook (taken while it was on its way) changes nothing.
+    // A response a newer version overtook (taken while it was in flight) changes nothing.
     if (!state.applySaved(res, { content, state: sentState ?? null })) return;
     this.recordSaved(sent, sealed, res.clip);
     if (existing) this.foldOwed = false;
@@ -124,8 +121,8 @@ export class TextSaver {
 
   /**
    * Runs `send`, a save of `sent` named `saveId`, as the save in flight: one sent beside it as
-   * the page hides may go over the version it writes (`saveAlongside`), and words waiting on it to
-   * be offered aren't once it lands. `keepsHistory`: it keeps the text's history, an append or a
+   * the page hides may go over the version it writes (`saveAlongside`), and text waiting on it to
+   * be offered isn't once it commits. `keepsHistory`: it keeps the text's history, an append or a
    * whole save with its state.
    */
   async sendAsFlight<T>(
@@ -155,15 +152,15 @@ export class TextSaver {
    * Sends the text at once beside the save in flight, with keepalive, for a page that may be
    * frozen before that save returns: over the same version, accepted when that save alone wrote
    * since (`besideSaveId`). An append when it deletes nothing the server holds, else the whole
-   * text and state; one without its state isn't sent, as its answer would regrow the doc outside
-   * the session's queue. Its answer is recorded like any save's: one a newer answer overtook
-   * changes nothing. Words it couldn't send wait in the tab's draft (`DraftKeeper`).
+   * text and state; one without its state isn't sent, as its response would regrow the doc outside
+   * the session's queue. Its response is recorded like any save's: one a newer response overtook
+   * changes nothing. Text it couldn't send waits in the tab's draft (`DraftKeeper`).
    */
   async saveAlongside() {
     const { state, slug, appender } = this.session;
     const { doc } = state;
     if (!state.clip || !textFitsSite(doc.text, siteLimits.get())) return;
-    // Words the save in flight carries may be among those deleted since: only a fold drops them.
+    // The save in flight may carry text deleted since: only a fold drops it.
     const appends = !this.foldOwed && !doc.deletesBeyondKnown;
     const sent = appends ? doc.toAppend() : doc.toSave();
     const besideSaveId = besideSaveIdFor(this.sending, sent);
@@ -175,8 +172,8 @@ export class TextSaver {
     const base = clipTakenBase(sent);
     const sealed = await sealForClip(state, sent);
     if (sealed.state === undefined) return;
-    const { content, state: sentState, expectSalt } = sealed;
-    const body = { ...wholeSaveBody(sealed, base, { saveId, expectSalt }), besideSaveId };
+    const { content, state: sentState, expectKeyId } = sealed;
+    const body = { ...wholeSaveBody(sealed, base, { saveId, expectKeyId }), besideSaveId };
     const res = await api.saveText(slug, body, { keepalive: true });
     if (!state.applySaved(res, { content, state: sentState })) return;
     this.recordSaved(sent, sealed, res.clip);

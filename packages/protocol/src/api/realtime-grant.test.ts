@@ -18,7 +18,12 @@ describe("a grant as the server answers it", () => {
   const GRANT = {
     topic: "t",
     eventsTopic: "e",
-    forClip: { createdAt: "2026-01-01T00:00:00.000Z", burnAfterRead: false },
+    forClip: {
+      createdAt: "2026-01-01T00:00:00.000Z",
+      burnAfterRead: false,
+      keyId: null,
+      channel: "0123456789abcdef",
+    },
     token: "jwt",
     expiresAt: 1,
     ownerKey: { kty: "EC", crv: "P-256", ...KEY },
@@ -31,8 +36,10 @@ describe("a grant as the server answers it", () => {
   });
 
   it.each([
-    ["the clip's createdAt", { forClip: { burnAfterRead: false } }],
-    ["whether the clip burns", { forClip: { createdAt: GRANT.forClip.createdAt } }],
+    ["the clip's createdAt", { forClip: { ...GRANT.forClip, createdAt: undefined } }],
+    ["whether the clip burns", { forClip: { ...GRANT.forClip, burnAfterRead: undefined } }],
+    ["the clip's key id", { forClip: { ...GRANT.forClip, keyId: undefined } }],
+    ["the channel it names", { forClip: { ...GRANT.forClip, channel: undefined } }],
     ["the owner key's curve", { ownerKey: { kty: "EC", ...KEY } }],
     ["the owner key's y", { ownerKey: { kty: "EC", crv: "P-256", x: KEY.x } }],
   ])("is refused without %s", (_, change) => {

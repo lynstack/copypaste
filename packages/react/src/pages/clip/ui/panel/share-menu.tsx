@@ -1,6 +1,7 @@
 "use client";
 
 import { QrCode } from "@ark-ui/react/qr-code";
+import { cva } from "@lynstack/class-recipe";
 import { useMessages } from "#/shared/i18n";
 import { buttonVariants, CopyButton, LinkIcon, Popover, ShareButton, ShareIcon } from "#/shared/ui";
 
@@ -13,6 +14,7 @@ export function ShareMenu({
   title,
   side,
   triggerClassName,
+  large = false,
 }: {
   url: string;
   /** The page title the share sheet passes on. */
@@ -21,6 +23,8 @@ export function ShareMenu({
   side?: "bottom" | "top";
   /** Layout classes for the button, such as its width in a bar. */
   triggerClassName?: string;
+  /** As tall as the bottom bar's main button beside it. */
+  large?: boolean;
 }) {
   const m = useMessages();
   const t = m.clip;
@@ -31,7 +35,12 @@ export function ShareMenu({
       align="end"
       label={t.share.title}
       className="flex w-72 flex-col items-center gap-3 p-4"
-      triggerClassName={buttonVariants({ variant: "outline", className: triggerClassName })}
+      triggerClassName={buttonVariants({
+        variant: "secondary",
+        size: large ? "lg" : "default",
+        shape: large ? "large" : "default",
+        className: triggerClassName,
+      })}
       trigger={
         <>
           <ShareIcon />
@@ -44,19 +53,38 @@ export function ShareMenu({
         <ShareButton url={url} title={title} label={t.share.toApp} />
       </div>
       <p className="text-sm font-medium">{t.qr.title}</p>
-      {/* Black on white in both themes, with its quiet zone: what scanners read. */}
+      <ClipQrCode url={url} />
+    </Popover>
+  );
+}
+
+// Black on white in both themes, with its quiet zone: what scanners read.
+export const qrCode = cva({
+  base: "shrink-0 rounded-lg bg-white",
+  variants: { compact: { true: "size-24 p-1.5", false: "size-52 p-2" } },
+});
+
+/** The link's QR code, and under it the link unless `compact` (small, beside words of its own). */
+export function ClipQrCode({ url, compact = false }: { url: string; compact?: boolean }) {
+  const t = useMessages().clip;
+  return (
+    <>
       <QrCode.Root
         value={url}
         encoding={{ ecc: "M" }}
         role="img"
         aria-label={t.qr.alt}
-        className="size-52 rounded-lg bg-white p-2"
+        className={qrCode({ compact })}
       >
         <QrCode.Frame className="size-full">
           <QrCode.Pattern />
         </QrCode.Frame>
       </QrCode.Root>
-      <p className="w-full text-center font-mono text-xs break-all text-muted-foreground">{url}</p>
-    </Popover>
+      {!compact && (
+        <p className="w-full text-center font-mono text-xs break-all text-muted-foreground">
+          {url}
+        </p>
+      )}
+    </>
   );
 }

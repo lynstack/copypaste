@@ -8,22 +8,26 @@ import {
   HELD_CLIP_HEADER,
   IDEMPOTENCY_KEY_HEADER,
   OWNER_TOKEN_HEADER,
+  CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
+  CLIP_LINK_HEADER,
 } from "@copypaste/protocol/api";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api-error.ts";
 import { API_TIMEOUT_MS } from "./api-sender.ts";
-import { createClipApi, type OwnerTokens } from "./clip-api.ts";
+import { createClipApi } from "./clip-api.ts";
+import type { OwnerTokens } from "./clip-api.types.ts";
 import type { Upload } from "./upload.ts";
 import { RESEND_BASE_MS, RESEND_MAX_MS, type IdempotencyKey } from "../outbox/outbox.ts";
 
 const meta: ClipMeta = {
   slug: "some-clip",
   encrypted: false,
-  salt: null,
-  keyKind: null,
-  kdfIterations: null,
+  keyId: null,
+  pendingEntries: 0,
+  keySlots: [],
   burnAfterRead: false,
   version: 2,
   burnVersion: 0,
@@ -34,6 +38,8 @@ const meta: ClipMeta = {
   expiresAt: null,
   isOwner: true,
   files: [],
+  channel: "0123456789abcdef",
+  links: [],
 };
 /** The whole clip as the server sends it: empty text, no state, no updates. */
 const payload = { ...meta, content: "", state: null, updates: [] };
@@ -44,6 +50,7 @@ const file: ClipFile = {
   size: 2,
   createdAt: "",
   expiresAt: "",
+  wrappedKey: null,
 };
 
 /** A key as `sendUntilAnswered` mints one, for a test that calls a keyed write itself. */
@@ -65,7 +72,7 @@ const ownerTokens: OwnerTokens = {
 };
 /** What the test's storage does with an upload; each test that uploads sets it. */
 let storage: Upload = () => Promise.reject(new Error("No storage in this test"));
-/** Each answer's `Date` header and round trip, as `onAnswer` was told them. */
+/** Each response's `Date` header and round trip, as `onAnswer` was told them. */
 const answers: [string | null, number, number][] = [];
 
 const api = createClipApi({
@@ -204,7 +211,7 @@ describe("ApiError", () => {
 });
 
 describe("a request the server doesn't answer", () => {
-  /** A fetch that never answers on its own, and rejects as browsers do when its signal aborts. */
+  /** A fetch that never responds on its own, and rejects as browsers do when its signal aborts. */
   function hangingFetch() {
     const fetchMock = vi.fn(
       (_url: string, init?: RequestInit) =>
@@ -261,7 +268,7 @@ describe("a request the server doesn't answer", () => {
     const controller = new AbortController();
     const uploading = api.uploadFile(
       { slug: "my-clip", createdAt: meta.createdAt },
-      { name: "a.txt", mime: "text/plain", salt: null },
+      { name: "a.txt", mime: "text/plain", keyId: null, wrappedKey: null },
       new Blob(["hi"]),
       { signal: controller.signal },
     );
@@ -344,7 +351,7 @@ describe("a stale refusal", () => {
 describe("api.append", () => {
   const body = {
     update: "dXBk",
-    expectSalt: null,
+    expectKeyId: null,
     baseVersion: 1,
     baseCreatedAt: meta.createdAt,
     mustExist: true as const,
@@ -376,7 +383,7 @@ describe("api.append", () => {
 });
 
 describe("naming the clip a change is asked for on", () => {
-  /** The clip each request named; every answer fails, as only the request is under test. */
+  /** The clip each request named; every call fails, as only the request is under test. */
   function namedClips() {
     const named: (string | null)[] = [];
     vi.stubGlobal(
@@ -395,14 +402,50 @@ describe("naming the clip a change is asked for on", () => {
     const clip = { slug: "some-clip", createdAt: at };
     const key = () => ({ idempotencyKey: testIdempotencyKey() });
     await Promise.allSettled([
-      api.reveal(clip, { expectSalt: null }, key()),
+      api.reveal(clip, { expectKeyId: null }, key()),
       api.remove(clip, key()),
       api.extend(clip, 15, 0, key()),
       api.setLifetime(clip, null, 0, key()),
-      api.uploadFile(clip, { name: "a", mime: "", salt: null }, new Blob(["a"])),
+      api.uploadFile(clip, { name: "a", mime: "", keyId: null, wrappedKey: null }, new Blob(["a"])),
       api.removeFile(clip, "f1"),
+      api.rekey(clip, REKEY, key()),
+      api.addKeySlot(clip, { expectKeyId: SAVE_CASE.keyId, slot: LINK_SLOT }, key()),
     ]);
-    expect(named).toEqual([at, at, at, at, at, at]);
+    expect(named).toEqual([at, at, at, at, at, at, at, at]);
+  });
+});
+
+/** A rekey turning the clip unencrypted, as small as one goes. */
+const REKEY = {
+  baseVersion: 3,
+  expectKeyId: SAVE_CASE.keyId,
+  expectSlotIds: [PASSPHRASE_SLOT.slotId],
+  key: null,
+  content: "plain",
+  saveId: "33333333-3333-4333-8333-333333333333",
+  links: [],
+};
+
+describe("api.rekey and api.addKeySlot", () => {
+  it("post the change to the clip's key routes, under the key named, and read the clip back", async () => {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        sent.push([url, init?.method, headers.get(IDEMPOTENCY_KEY_HEADER), init?.body]);
+        return Response.json({ clip: meta });
+      }),
+    );
+    const clip = { slug: "some-clip", createdAt: meta.createdAt };
+    const named = { idempotencyKey: testIdempotencyKey() };
+    const addSlot = { expectKeyId: SAVE_CASE.keyId, slot: LINK_SLOT };
+    expect(await api.rekey(clip, REKEY, named)).toEqual({ clip: meta });
+    expect(await api.addKeySlot(clip, addSlot, named)).toEqual({ clip: meta });
+    expect(sent).toEqual([
+      ["/api/clip/key", "POST", named.idempotencyKey, JSON.stringify(REKEY)],
+      ["/api/clip/key-slots", "POST", named.idempotencyKey, JSON.stringify(addSlot)],
+    ]);
   });
 });
 
@@ -438,16 +481,16 @@ describe("api.reveal", () => {
       }),
     );
     const clip = { slug: "some-clip", createdAt: meta.createdAt };
-    const expectSalt = "c2FsdHNhbHRzYWx0c2FsdA==";
+    const expectKeyId = "c2FsdHNhbHRzYWx0c2FsdA==";
     await api
-      .reveal(clip, { expectSalt }, { idempotencyKey: testIdempotencyKey() })
+      .reveal(clip, { expectKeyId }, { idempotencyKey: testIdempotencyKey() })
       .catch(() => {});
-    expect(sent).toEqual([{ expectSalt }]);
+    expect(sent).toEqual([{ expectKeyId }]);
   });
 });
 
 describe("api.save and api.saveText owner tokens", () => {
-  /** Answers every save with `answer`, recording the owner token each request carried. */
+  /** Responds to every save with `answer`, recording the owner token each request carried. */
   function answerSaves(answer: (token: string | null) => Response) {
     const sent: (string | null)[] = [];
     vi.stubGlobal(
@@ -515,6 +558,46 @@ describe("api.save and api.saveText owner tokens", () => {
     });
     expect(sent).toEqual([null]);
     expect(held.has("some-clip")).toBe(false);
+  });
+});
+
+describe("key proofs", () => {
+  const PROOF = "p".repeat(43);
+
+  /** Responds to every call with `answer`, recording the key proof each carried. */
+  function recordProofs(answer: () => Response) {
+    const sent: (string | null)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        sent.push(new Headers(init?.headers).get(CLIP_KEY_PROOF_HEADER));
+        return answer();
+      }),
+    );
+    return sent;
+  }
+
+  it("sends the proofs of the keys the device holds for the clip named, with every call on it", async () => {
+    const ON_ITS_WAY = "q".repeat(43);
+    const proofs: Record<string, string[]> = { keyed: [PROOF], changing: [PROOF, ON_ITS_WAY] };
+    const proving = createClipApi({
+      url: (path) => path,
+      ownerTokens,
+      keyProofs: { get: (slug) => proofs[slug] ?? [] },
+    });
+    const sent = recordProofs(() => Response.json({ clip: payload, burned: false }));
+    await proving.get("keyed");
+    await proving.get("plain");
+    await proving.get("changing");
+    const keyed = { slug: "keyed", createdAt: meta.createdAt };
+    await proving.reveal(keyed, { expectKeyId: null }, { idempotencyKey: testIdempotencyKey() });
+    expect(sent).toEqual([PROOF, null, `${PROOF}, ${ON_ITS_WAY}`, PROOF]);
+  });
+
+  it("sends none from a client holding no proofs", async () => {
+    const sent = recordProofs(() => Response.json({ clip: payload }));
+    await api.get("keyed");
+    expect(sent).toEqual([null]);
   });
 });
 
@@ -686,7 +769,7 @@ describe("api.liveSync", () => {
 });
 
 describe("api.siteSettings", () => {
-  /** Answers with `res`, recording each URL asked and how it let the cache answer. */
+  /** Responds with `res`, recording each URL asked and how it let the cache respond. */
   function answerWith(res: () => Response) {
     const sent: [string, RequestCache | undefined, string | null][] = [];
     vi.stubGlobal(
@@ -774,14 +857,23 @@ describe("api.uploadFile", () => {
   }
 
   const upload = (signal?: AbortSignal) =>
-    api.uploadFile(clip, { name: "a.txt", mime: "text/plain", salt: null }, new Blob(["hi"]), {
-      signal,
-    });
+    api.uploadFile(
+      clip,
+      { name: "a.txt", mime: "text/plain", keyId: null, wrappedKey: null },
+      new Blob(["hi"]),
+      {
+        signal,
+      },
+    );
 
   it("sends a file with no type as opaque bytes", async () => {
     fakeApi();
     const sent = fakeStorage(200);
-    await api.uploadFile(clip, { name: "a", mime: "", salt: null }, new Blob(["hi"]));
+    await api.uploadFile(
+      clip,
+      { name: "a", mime: "", keyId: null, wrappedKey: null },
+      new Blob(["hi"]),
+    );
     expect(sent).toEqual([{ "content-type": OPAQUE_MIME }]);
   });
 
@@ -879,7 +971,7 @@ describe("api.uploadFile", () => {
     expect(keys).toHaveLength(2);
     expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(keys[1]).toBe(keys[0]);
-    // A confirmation answered at last, after a copy whose answer was lost, isn't withdrawn.
+    // A confirmation that succeeds when retried after a 503 isn't withdrawn.
     expect(calls).not.toContain("DELETE /api/clip/files/f1");
     vi.useRealTimers();
   });
@@ -935,7 +1027,7 @@ describe("api.uploadFile", () => {
       }),
     );
     fakeStorage(200);
-    const meta = { name: "a", mime: "", salt: null };
+    const meta = { name: "a", mime: "", keyId: null, wrappedKey: null };
     const uploading = api.uploadFile(clip, meta, new Blob(["a"]), {
       // No longer than the first backoff's shortest wait: the confirmation goes once.
       resending: { forMs: RESEND_BASE_MS / 2 },
@@ -1006,7 +1098,12 @@ describe("the calls that read or grant", () => {
   const grant = {
     topic: "clip:t",
     eventsTopic: "clip-events:t",
-    forClip: { createdAt: meta.createdAt, burnAfterRead: false },
+    forClip: {
+      createdAt: meta.createdAt,
+      burnAfterRead: false,
+      keyId: null,
+      channel: meta.channel,
+    },
     token: "jwt",
     expiresAt: 2,
     ownerKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
@@ -1033,5 +1130,171 @@ describe("the calls that read or grant", () => {
     expect(await call()).toEqual(answer);
     const [url, init] = defined(fetchMock.mock.calls[0]);
     expect([init?.method, url, init?.body]).toEqual(sent);
+  });
+});
+
+describe("the links' calls", () => {
+  const TOKEN = "0hgZ4sPyTiOwuZUvy422mY_EBDAzh6d5-XalB_eq2r8";
+
+  /** Every call sent: its URL, method, the headers that name a clip or a link, and its body. */
+  function sentCalls(answer: unknown) {
+    const sent: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        sent.push({
+          url,
+          method: init?.method ?? "GET",
+          name: headers.get(CLIP_NAME_HEADER),
+          link: headers.get(CLIP_LINK_HEADER),
+          owner: headers.get(OWNER_TOKEN_HEADER),
+          key: headers.get(IDEMPOTENCY_KEY_HEADER),
+          createdAt: headers.get(CLIP_CREATED_AT_HEADER),
+          body: init?.body ?? null,
+        });
+        return Response.json(answer);
+      }),
+    );
+    return sent;
+  }
+
+  it("give, list and turn off a clip's links by its name", async () => {
+    const link = { linkId: "77777777-7777-4777-8777-777777777777", kind: "read" as const };
+    const links = [{ ...link, secret: "AbC_-9xyzXYZ0123456789", keyId: null }];
+    const sent = sentCalls({ linkId: link.linkId, links });
+    const clip = { slug: "some-clip", createdAt: meta.createdAt };
+    const named = { idempotencyKey: testIdempotencyKey() };
+    const body = {
+      kind: "read" as const,
+      token: TOKEN,
+      secret: "AbC_-9xyzXYZ0123456789",
+      readSlot: null,
+      entryKeyMac: null,
+      replaces: null,
+      linkId: link.linkId,
+    };
+    expect(await api.addLink(clip, body, named)).toEqual({ linkId: link.linkId, links });
+    expect(await api.links("some-clip")).toEqual({ links });
+    expect(await api.removeLink(clip, link.linkId)).toEqual({ links });
+    const common = { name: "some-clip", link: null };
+    expect(sent).toEqual([
+      expect.objectContaining({
+        ...common,
+        url: "/api/clip/links",
+        method: "POST",
+        key: named.idempotencyKey,
+        body: JSON.stringify(body),
+      }),
+      expect.objectContaining({ ...common, url: "/api/clip/links", method: "GET" }),
+      expect.objectContaining({
+        ...common,
+        url: `/api/clip/links/${link.linkId}`,
+        method: "DELETE",
+      }),
+    ]);
+  });
+
+  it("read a clip by its link and grant it live sync, checking each answer", async () => {
+    const link = { kind: "read" as const, token: TOKEN };
+    const clip = {
+      content: "hello",
+      state: null,
+      updates: [],
+      encrypted: false,
+      keyId: null,
+      version: 1,
+      createdAt: meta.createdAt,
+      updatedAt: meta.createdAt,
+      expiresAt: null,
+      files: [],
+      channel: meta.channel,
+      readSlot: null,
+    };
+    const grant = {
+      watchTopic: "clip-a",
+      eventsTopic: "clip-events-a",
+      forClip: { createdAt: meta.createdAt, keyId: null, channel: "0123456789abcdef" },
+      token: "t",
+      expiresAt: 1,
+      issuedAt: 1,
+    };
+    const sent = sentCalls({ clip });
+    expect(await api.byLink.get(link)).toEqual({ clip });
+    sentCalls(grant);
+    expect(await api.byLink.realtimeGrant(link)).toEqual(grant);
+    expect(sent).toEqual([expect.objectContaining({ url: "/api/clip/by-link", method: "GET" })]);
+    sentCalls({ clip: { ...clip, slug: 1 } });
+    await expect(api.byLink.realtimeGrant(link)).rejects.toMatchObject({ failure: "unreadable" });
+  });
+
+  it("ask how to seal for a clip and send an entry by a write-only link alone, under a key", async () => {
+    const link = { kind: "write" as const, token: TOKEN };
+    const inbox = { keyId: null, entryPublicKey: null, entryKeyMac: null };
+    const sent = sentCalls({ inbox });
+    expect(await api.byLink.inbox(link)).toEqual({ inbox });
+    sentCalls({ inbox: { ...inbox, slug: "name" } });
+    expect(await api.byLink.inbox(link)).toEqual({ inbox });
+    const named = { idempotencyKey: testIdempotencyKey() };
+    const body = { keyId: null, entry: "sent in" };
+    const sends = sentCalls({ sent: true });
+    expect(await api.byLink.sendEntry(link, body, named)).toEqual({ sent: true });
+    expect([...sent, ...sends]).toEqual([
+      expect.objectContaining({ url: "/api/clip/by-link/inbox", method: "GET", key: null }),
+      {
+        url: "/api/clip/by-link/entries",
+        method: "POST",
+        name: null,
+        link: `w1${TOKEN}`,
+        owner: null,
+        key: named.idempotencyKey,
+        createdAt: null,
+        body: JSON.stringify(body),
+      },
+    ]);
+    sentCalls({ sent: false });
+    await expect(api.byLink.sendEntry(link, body, named)).rejects.toMatchObject({
+      failure: "unreadable",
+    });
+  });
+
+  it("read a clip's entries and drop those named, by its name, naming the clip it dropped them of", async () => {
+    const listed = {
+      entryKey: null,
+      entries: [{ seq: 4, keyId: null, entry: "one" }],
+      links: [],
+    };
+    const sent = sentCalls(listed);
+    expect(await api.entries("some-clip")).toEqual(listed);
+    const drops = sentCalls({ pendingEntries: 0 });
+    const clip = { slug: "some-clip", createdAt: meta.createdAt };
+    expect(await api.dropEntries(clip, { through: 4, count: 1 })).toEqual({ pendingEntries: 0 });
+    expect([...sent, ...drops]).toEqual([
+      expect.objectContaining({ url: "/api/clip/entries", method: "GET", name: "some-clip" }),
+      expect.objectContaining({
+        url: "/api/clip/entries?through=4&count=1",
+        method: "DELETE",
+        name: "some-clip",
+        key: null,
+        createdAt: meta.createdAt,
+      }),
+    ]);
+  });
+
+  it("reach a clip by its link alone, never its name or an owner token", async () => {
+    const sent = sentCalls({ url: "https://files.test/f1" });
+    await api.byLink.fileUrl({ kind: "read", token: TOKEN }, "f1");
+    expect(sent).toEqual([
+      {
+        url: "/api/clip/by-link/files/f1",
+        method: "GET",
+        name: null,
+        link: `r1${TOKEN}`,
+        owner: null,
+        key: null,
+        createdAt: null,
+        body: null,
+      },
+    ]);
   });
 });

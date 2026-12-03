@@ -6,7 +6,7 @@ import type { Reading, Source } from "./source.ts";
  * How a setting's value is checked and read: a schema from its text, whose messages name no
  * setting ("must be …") and quote no value, which may be a secret: logged, they are
  * `LoggableError`s. The reader puts the setting's name before them, and says `MALFORMED` for a
- * check without words of its own, whose valibot default quotes the value.
+ * check without a message of its own, whose valibot default quotes the value.
  */
 export type Rule<T> = v.GenericSchema<string, T>;
 
@@ -27,7 +27,7 @@ export const optional = <T>(source: Source, rule: Rule<T>): Setting<T | null> =>
   required: false,
 });
 
-/** What a check without words of its own says of a setting's value. */
+/** What a check without a message of its own says of a setting's value. */
 const MALFORMED = "is malformed";
 
 /** Any text: the rule of a setting whose value is used as it is. */

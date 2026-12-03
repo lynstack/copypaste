@@ -2,13 +2,13 @@ import { mkdtempSync } from "node:fs";
 import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type * as Cipher from "@copypaste/crypto/cipher";
+import type * as ClipKeys from "@copypaste/crypto/clip-keys";
 import { CLIP_NAME_HEADER } from "@copypaste/protocol/api";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { memoryOwnerTokens, setupTestSite } from "@copypaste/server/test-site";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CliError, EXIT_CODES } from "./cli-error.ts";
-import { clipTarget } from "./clip-target.ts";
+import { anyTarget, clipTarget, holderUrl } from "./clip-target.ts";
 import { MAX_FRESH_NAMES } from "./commands/put.ts";
 import { NO_CLIPBOARD } from "./desktop.ts";
 import { uploadFiles } from "./files.ts";
@@ -29,13 +29,15 @@ import {
   wholeClip,
 } from "./test/cli-site.ts";
 import { ioDouble, STDIN_READ } from "./test/io-double.ts";
+import { RUN_SITE, runOnSite } from "./test/run-on-site.ts";
 import { CLI_VERSION } from "./version.ts";
 import { createClip } from "./writes.ts";
 
-vi.mock("@copypaste/crypto/cipher", async (importOriginal) => ({
-  ...(await importOriginal<typeof Cipher>()),
-  deriveKey: (await import("./test/fast-keys.ts")).fastDeriveKey,
-}));
+vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
+  const real = await importOriginal<typeof ClipKeys>();
+  const { fastSlotKeys } = await import("./test/fast-keys.ts");
+  return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
+});
 
 const { site, failNext, onNext, refusal, sent, stored } = setupTestSite();
 
@@ -119,6 +121,65 @@ it("says a link with a key cut short is incomplete", () => {
   );
 });
 
+it("names a write-only link's kind, and refuses it where a clip's name is needed", () => {
+  const link = "https://copy.example/clip#.w1AbC_-9xyzXYZ0123456789";
+  expect(() => clipTarget(link, undefined, {})).toThrow(
+    expect.objectContaining({
+      kind: "usage",
+      message: "That is a write-only link: only copypaste send sends by it.",
+    }),
+  );
+  expect(anyTarget(link, undefined, {})).toEqual({
+    form: "holder",
+    server: "https://copy.example",
+    kind: "write",
+    secret: "AbC_-9xyzXYZ0123456789",
+    encrypted: false,
+  });
+});
+
+it("says only get reads a read-only link, which names its site and secret alone", () => {
+  const link = "https://copy.example/paste/clip#.r1AbC_-9xyzXYZ0123456789";
+  expect(() => clipTarget(link, undefined, {})).toThrow(
+    expect.objectContaining({
+      kind: "usage",
+      message: "That is a read-only link: only copypaste get reads it.",
+    }),
+  );
+  expect(anyTarget(link, undefined, {})).toEqual({
+    form: "holder",
+    server: "https://copy.example/paste",
+    kind: "read",
+    secret: "AbC_-9xyzXYZ0123456789",
+    encrypted: false,
+  });
+  expect(anyTarget(link, "https://option.example", {}).server).toBe("https://option.example");
+  expect(anyTarget("my-clip", "https://option.example", {})).toEqual({
+    form: "named",
+    server: "https://option.example",
+    slug: "my-clip",
+    secret: null,
+  });
+});
+
+it.each(["read", "write"] as const)(
+  "reads that a %s-only link says its clip is encrypted, and prints the link as given",
+  (kind) => {
+    const part = { read: "r1", write: "w1" }[kind];
+    const link = `https://copy.example/clip#.${part}AbC_-9xyzXYZ0123456789.e1`;
+    const target = anyTarget(link, undefined, {});
+    expect(target).toEqual({
+      form: "holder",
+      server: "https://copy.example",
+      kind,
+      secret: "AbC_-9xyzXYZ0123456789",
+      encrypted: true,
+    });
+    if (target.form !== "holder") throw new Error("Not a holder's link");
+    expect(holderUrl(target)).toBe(link);
+  },
+);
+
 it("says a link with a part it can't read needs a newer version, never that it has no name", () => {
   const link = "https://copy.example/clip#my-clip.w1abc";
   expect(() => clipTarget(link, undefined, {})).toThrow(
@@ -130,7 +191,7 @@ it("says a link with a part it can't read needs a newer version, never that it h
 });
 
 describe("runCli", () => {
-  const SITE = "https://copy.example";
+  const SITE = RUN_SITE;
   /** The owner tokens of the device every run of a test is on, as the CLI's file keeps them. */
   let ownerTokens = memoryOwnerTokens();
   beforeEach(() => {
@@ -138,14 +199,7 @@ describe("runCli", () => {
   });
 
   /** Runs the CLI on `args`, on the test site, on the io the CLI hands each command. */
-  async function run(args: string[], io = ioDouble()) {
-    const code = await runCli(["node", "copypaste", "--server", SITE, ...args], io.io, {
-      connect: (_server, asking) => cliOnSite(asking, undefined, ownerTokens),
-      liveSync: async () => null,
-      stopSignal: () => AbortSignal.abort(),
-    });
-    return { code, ...io.written };
-  }
+  const run = (args: string[], io = ioDouble()) => runOnSite(args, { io, ownerTokens });
 
   /** The slug the request `req` names, in its header as the CLI sends it. */
   const slugOf = (req: Request) => decodeURIComponent(req.headers.get(CLIP_NAME_HEADER) ?? "");
@@ -400,7 +454,7 @@ describe("runCli", () => {
     expect(await run(["watch", SLUG])).toMatchObject({ code: 0, stdout: "hello\n" });
   });
 
-  it("tries the passphrase on a sealed clip's key check, revealing nothing when it is wrong", async () => {
+  it("tries the passphrase on a sealed clip's slot, revealing nothing when it is wrong", async () => {
     await seedClip("only once", { by: elsewhere("right"), encrypt: true, burnAfterRead: true });
     const wrong = await run(
       ["get", SLUG, "--reveal"],
@@ -433,11 +487,10 @@ describe("runCli", () => {
       const link = made.stdout.trim();
       expect(link).toMatch(new RegExp(`^${SITE}/clip#${SLUG}\\.k1[\\w-]{22}$`));
       expect(io.written.asked).toEqual([STDIN_READ]);
-      expect(await wholeClip(elsewhere())).toMatchObject({
-        encrypted: true,
-        keyKind: "link",
-        kdfIterations: null,
-      });
+      // Another device, holding no key, gets its locked form: its slots, no text.
+      const { clip: locked } = await elsewhere().api.get(SLUG);
+      expect(locked).toMatchObject({ locked: true, keySlots: expect.any(Array) });
+      expect("keySlots" in locked && locked.keySlots.map(({ kind }) => kind)).toEqual(["link"]);
       expect(JSON.stringify(bodies())).not.toContain(link.slice(link.indexOf(".k1") + 3));
       expect(await run(["get", link])).toMatchObject({ code: 0, stdout: "words" });
     });
@@ -694,8 +747,8 @@ describe("runCli", () => {
         encrypt: true,
         burnAfterRead: true,
       });
-      const { salt } = await wholeClip(by);
-      const { file: broken } = await attachAs("not sealed under this key", { by, salt });
+      const { keyId } = await wholeClip(by);
+      const { file: broken } = await attachAs("not sealed under this key", { by, keyId });
       const at = await mkdtemp(path.join(tmpdir(), "copypaste-burn-"));
       await writeFile(path.join(at, "s.txt"), "secret");
       await uploadFiles(by, SLUG, [path.join(at, "s.txt")], PLAIN);
@@ -750,9 +803,21 @@ describe("runCli", () => {
       expect(await readFile(path.join(to, "s.txt"), "utf8")).toBe("secret");
     });
 
+    it("makes a missing folder before revealing, and saves every file into it", async () => {
+      await burning({ "a.txt": "aa" });
+      const missing = path.join(await outputFolder(), "missing", "deeper");
+      const shown = await run(["download", SLUG, "--reveal", "-o", missing]);
+      expect(shown).toMatchObject({ code: 0, stdout: "once" });
+      expect(await readFile(path.join(missing, "a.txt"), "utf8")).toBe("aa");
+      expect(await stored(SLUG)).toBeNull();
+    });
+
     it("refuses a folder it can't save into before revealing anything", async () => {
       await burning({ "a.txt": "aa" });
-      const nowhere = path.join(await outputFolder(), "missing");
+      // Under a file, where no folder can be made.
+      const file = path.join(await outputFolder(), "a-file");
+      await writeFile(file, "");
+      const nowhere = path.join(file, "deeper");
       for (const command of ["get", "download"]) {
         const refused = await run([command, SLUG, "--reveal", "-o", nowhere]);
         expect(refused).toMatchObject({

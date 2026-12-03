@@ -84,7 +84,7 @@ the build fails on it (`isReservedBasePath`). Then:
 - Its root layout is a root of its own, so your pages take theirs in a route group, such as
   `app/(host)/layout.tsx`.
 - The proxy locks and sets headers only below `/paste`, leaves your paths (`/en/…`, `/api/…`
-  included) alone, and answers 404 to direct requests for `/copypaste-app/…`.
+  included) alone, and responds 404 to direct requests for `/copypaste-app/…`.
 - The cleanup and the health check stay at the root: `/api/cron/cleanup` and `/api/health`.
 - Your app and the packages must resolve the same copy of `next`.
 

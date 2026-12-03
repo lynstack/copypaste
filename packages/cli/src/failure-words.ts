@@ -24,6 +24,16 @@ export const REFUSAL_WORDS: Record<RefusalCode, string> = {
   neverExpires: "This clip is kept while in use, so it needs no more time.",
   fileEncryptionChanged: "The clip's encryption changed. Attach the file again.",
   filesFull: "This clip holds as many files as this site allows.",
+  filesChanged: "The clip's files changed meanwhile. Try again.",
+  keySlotsFull: "This clip can't hold another passphrase or secret link of this kind.",
+  slotTaken: "Couldn't add it. Try again.",
+  linkTaken: "Couldn't give the link. Try again.",
+  linksFull: "This clip holds as many links of this kind as it may. Turn one off first.",
+  linksChanged: "This clip's links changed on another device. Try again.",
+  entriesFull: "This clip can't take more for now. Try again once it has been opened.",
+  entriesChanged: "What was sent into this clip was taken in on another device. Try again.",
+  entriesPending: "Text sent into this clip is waiting. Open the clip to take it in first.",
+  slotsChanged: "This clip's passphrase or secret link changed on another device. Try again.",
   storageFull: "This site has no room for more files. Try again once older ones expire.",
   tooLarge: "The text is longer than this site allows. Attach it as a file instead.",
   fileTooLarge: "The file is larger than this site allows.",
@@ -39,19 +49,28 @@ export const REFUSAL_WORDS: Record<RefusalCode, string> = {
   deniedReadFiles: "This clip burns after reading: show it first, with copypaste get --reveal.",
   deniedLiveSync: "Live sync is only for the device that made this clip.",
   liveSyncUnavailable: "This site has no live sync.",
+  keyRequired: "This needs the clip's key: its passphrase, or its full link.",
   deniedChangeBurn: `${ONLY_CREATOR} change whether it burns.`,
   deniedChangeEncryption: `${ONLY_CREATOR} change its encryption.`,
   deniedChangeLifetime: `${ONLY_CREATOR} change whether it expires.`,
+  linkGone: "This link no longer works: it was turned off, or its clip ended.",
+  deniedByLink: "This link doesn't allow that: it only reads the clip, or only sends to it.",
+  deniedManageLinks:
+    "Only the device that made this clip can hand out its links, never on a clip that burns after reading.",
   siteLocked: "This site is locked by a password.",
   sitePasswordWrong: "Wrong site password.",
 };
 
-/** Whether `err` is the site failing on its side (a 5xx), which answered. */
+/** What the CLI says of a response, or a clip, it can't read: one of a newer version's. */
+export const UNREADABLE =
+  "The site's answer couldn't be read: it may run a newer version. Update the CLI.";
+
+/** Whether `err` is the site failing on its side (a 5xx), which did respond. */
 const serverError = (err: ApiError) => err.failure === "refused" && err.status >= 500;
 
 /**
  * What the CLI says of an API failure that names no refusal it knows, by how it failed: no
- * answer, none in time, a server error, too many requests, another status, an answer it can't
+ * response, none in time, a server error, too many requests, another status, a response it can't
  * read, or file storage refusing an upload.
  */
 export function apiFailureWords(err: ApiError): string {
@@ -61,7 +80,7 @@ export function apiFailureWords(err: ApiError): string {
     case "timedOut":
       return "The site took too long to answer. Try again later.";
     case "unreadable":
-      return "The site's answer couldn't be read: it may run a newer version. Update the CLI.";
+      return UNREADABLE;
     case "storage":
       return `File storage refused the file (error ${err.status}). Try again.`;
     case "refused":
@@ -71,10 +90,10 @@ export function apiFailureWords(err: ApiError): string {
   }
 }
 
-/** What the CLI says while a write it got no answer to waits to go again. */
+/** What the CLI says while a write that got no response waits to be retried. */
 export const NO_ANSWER_TRYING_AGAIN = "The site didn't answer. Trying again…\n";
 
-/** What the CLI says each time a write waits to go again after `cause`. */
+/** What the CLI says each time a write waits to be retried after `cause`. */
 export function tryingAgain(cause: ApiError): string {
   if (cause.code === "busy") return "Someone else is changing this clip. Trying again…\n";
   if (serverError(cause)) return `The site had a problem (error ${cause.status}). Trying again…\n`;

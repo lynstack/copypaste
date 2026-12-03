@@ -50,7 +50,7 @@ export class DraftSealer {
     const run = ++this.seals;
     const doc = this.hooks.doc();
     const { key, lock } = draftKey;
-    // One that failed keeps the seal before it: older words beat none for a discarded tab.
+    // One that failed keeps the seal before it: older text beats none for a discarded tab.
     const sealed = doc && (await sealItem(key, lock, { doc }).catch(() => undefined));
     if (run !== this.seals || sealed === undefined) return;
     this.latest = sealed;

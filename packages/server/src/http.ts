@@ -1,5 +1,5 @@
 import { isRefusalCode, REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
-import { CLIP_NAME_HEADER } from "@copypaste/protocol/api";
+import { CLIP_LINK_HEADER, CLIP_NAME_HEADER } from "@copypaste/protocol/api";
 import { REQUEST_ID_HEADER, type RequestContext } from "./log-events.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
@@ -48,14 +48,18 @@ export type RouteParams<Params extends Record<string, string>> = {
 /** The params of a route on a clip's file: the file's id; the clip's name is in a header. */
 export type FileParams = RouteParams<{ fileId: string }>;
 
+/** The params of a route on a clip's link: the link's id; the clip's name is in a header. */
+export type LinkParams = RouteParams<{ linkId: string }>;
+
 /**
  * Clip names are secrets, so no response may be cached or indexed; one a cache keeps anyway is
- * kept apart for each clip, which a request names in a header, not its URL.
+ * kept apart for each clip, which a request names in a header (its name, or a link's token), not
+ * its URL.
  */
 const PRIVATE_HEADERS = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex",
-  Vary: CLIP_NAME_HEADER,
+  Vary: `${CLIP_NAME_HEADER}, ${CLIP_LINK_HEADER}`,
 };
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {

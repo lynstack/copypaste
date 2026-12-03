@@ -34,7 +34,7 @@ function withReporter(basePath: string, run: (reports: ClientErrorReport[]) => v
 }
 
 describe("clientErrorReport", () => {
-  // The page is opened at `/${SECRET}?lang=vi#key=k`: a frame names it whole, with its query or
+  // The page is opened at `/clip?x=1#${SECRET}`: a frame names it whole, with its query or
   // without (V8 drops the hash, Firefox keeps it in an inline script's or eval's frame).
   const APP_JS = "/_next/static/chunks/app.js";
   it.each([
@@ -42,7 +42,7 @@ describe("clientErrorReport", () => {
       case: "V8's, under a message with a line like a frame",
       message: (page: string) => `${WORDS}\n    at eval (${page}:9:9)`,
       header: true,
-      query: "?lang=vi",
+      query: "?x=1",
       frames: (page: string, query: string) => [
         `    at parse (${location.origin}${APP_JS}:1:200)`,
         `    at eval (${page}${query}:3:4)`,
@@ -53,7 +53,7 @@ describe("clientErrorReport", () => {
       case: "Firefox's, under a message naming part of the clip",
       message: () => SECRET.slice(0, 6),
       header: false,
-      query: "?lang=vi#key=k",
+      query: `?x=1#${SECRET}`,
       frames: (page: string, query: string) => [
         `parse@${location.origin}${APP_JS}:1:200`,
         `eval@${page}${query}:3:4`,
@@ -63,8 +63,8 @@ describe("clientErrorReport", () => {
   ])(
     "reports an error's type and $case frames, never its message nor the clip's URL",
     ({ message, header, query, frames }) => {
-      openPage(`/${SECRET}?lang=vi#key=k`);
-      const page = `${location.origin}/${SECRET}`;
+      openPage(`/clip?x=1#${SECRET}`);
+      const page = `${location.origin}/clip`;
       const error = new SyntaxError(message(page));
       const thrownAt = frames(page, query);
       error.stack = (header ? [`SyntaxError: ${error.message}`, ...thrownAt] : thrownAt).join("\n");
@@ -78,8 +78,75 @@ describe("clientErrorReport", () => {
     },
   );
 
+  it("reports a page the app doesn't serve as not found, in its URL and its frames", () => {
+    openPage(`/paste/${SECRET}?x=1`);
+    const error = errorAt("Error", "x", [
+      `    at eval (${location.origin}/paste/${SECRET}?x=1:3:4)`,
+    ]);
+    expect(clientErrorReport(error, "page", "/paste")).toMatchObject({
+      "exception.stacktrace": `    at eval (${location.origin}/paste/not-found:3:4)`,
+      "url.full": `${location.origin}/paste/not-found`,
+    });
+  });
+
+  it("reports a frame's page without the hash it was loaded at, which the page has changed since", () => {
+    openPage("/clip#another-clip");
+    const error = errorAt("Error", "x", [`eval@${location.origin}/clip#${SECRET}.k1abc:3:4`]);
+    expect(clientErrorReport(error, "page", "")["exception.stacktrace"]).toBe(
+      `eval@${location.origin}/clip:3:4`,
+    );
+  });
+
+  it("keeps the frames of the app's build files below its base path", () => {
+    openPage(`/paste/clip#${SECRET}`);
+    const chunk = `    at f (${location.origin}/paste/_next/static/chunks/app.js:1:200)`;
+    expect(clientErrorReport(errorAt("Error", "x", [chunk]), "page", "/paste")).toMatchObject({
+      "exception.stacktrace": chunk,
+    });
+  });
+
+  it("reports the page in a frame naming it before an eval's position", () => {
+    openPage("/clip");
+    const error = errorAt("Error", "x", [
+      `eval@${location.origin}/clip#${SECRET} line 2 > eval:1:5`,
+    ]);
+    expect(clientErrorReport(error, "page", "")["exception.stacktrace"]).toBe(
+      `eval@${location.origin}/clip line 2 > eval:1:5`,
+    );
+  });
+
+  it.each([
+    ["V8's", (url: string) => `    at f (${url}:1:2)`],
+    ["Firefox's", (url: string) => `f@${url}:1:2`],
+  ])("reports %s frame of a page whose path or hash holds parentheses whole", (_, frameAt) => {
+    openPage("/clip");
+    const error = errorAt("Error", "x", [
+      frameAt(`${location.origin}/(${SECRET})`),
+      frameAt(`${location.origin}/clip#ab(${SECRET})`),
+    ]);
+    expect(clientErrorReport(error, "page", "")["exception.stacktrace"]).toBe(
+      [frameAt(`${location.origin}/not-found`), frameAt(`${location.origin}/clip`)].join("\n"),
+    );
+  });
+
+  it("keeps a blob's frame, which names a worker, not a page", () => {
+    openPage("/clip");
+    const frame = `f@blob:${location.origin}/1234-abcd:3:4`;
+    expect(
+      clientErrorReport(errorAt("Error", "x", [frame]), "page", "")["exception.stacktrace"],
+    ).toBe(frame);
+  });
+
+  it("keeps a frame of another origin as it is, its query included", () => {
+    openPage("/clip");
+    const cdn = "    at load (https://cdn.example.com/lib.js?v=2:1:2)";
+    expect(
+      clientErrorReport(errorAt("Error", "x", [cdn]), "page", "")["exception.stacktrace"],
+    ).toBe(cdn);
+  });
+
   it("names the app's page under its base path, and keeps its home page", () => {
-    openPage(`/paste/${SECRET}`);
+    openPage(`/paste/clip#${SECRET}`);
     expect(clientErrorReport(new Error("x"), "page", "/paste")["url.full"]).toBe(
       `${location.origin}/paste/clip`,
     );
@@ -139,7 +206,7 @@ describe("reportClientError", () => {
   });
 
   it("sends the reporter each error's report, by the base path it was set with", () => {
-    openPage(`/paste/${SECRET}`);
+    openPage(`/paste/clip#${SECRET}`);
     withReporter("/paste", (reports) => {
       const error = new TypeError("x");
       reportClientError(error, "page");

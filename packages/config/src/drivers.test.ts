@@ -15,7 +15,7 @@ import { testKey } from "../test/signing-key.ts";
 const loaded: string[] = [];
 const dbSettingsMade: unknown[] = [];
 
-/** A database driver whose every call answers its name, standing for its client's calls. */
+/** A database driver whose every call returns its name, standing for its client's calls. */
 const fakeDb = (name: string) => async () => {
   loaded.push(`db:${name}`);
   return (settings: unknown): DbDriver => {

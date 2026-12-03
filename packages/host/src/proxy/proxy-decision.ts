@@ -8,9 +8,9 @@ import type { ShellConfig } from "../config";
  * What the app's proxy does with a request (`decideProxy`), for a framework's adapter to carry
  * out:
  * - `host`: the path is the host's own (`pathOwner`); the host's proxy, if any, decides;
- * - `answer`: `response` is the request's answer, the app never reached;
+ * - `answer`: `response` is the request's response; the app is never reached;
  * - `pass`: on to the app, with `requestHeaders` in place of the request's, and `responseHeaders`
- *   added to the app's answer.
+ *   added to the app's response.
  */
 export type ProxyDecision =
   | { kind: "host" }

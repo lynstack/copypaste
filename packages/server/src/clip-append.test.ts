@@ -10,12 +10,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { MAX_CHANGE_ATTEMPTS } from "./fresh-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, expectRefusal, fileRow, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
+import {
+  clipRow,
+  expectRefusal,
+  fileRow,
+  IN_SLOTS,
+  proofHeaders,
+  TO_CLIP_ROW,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 
-const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
-const OTHER_SALT = "BBBBBBBBBBBBBBBBBBBBBB==";
+const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
+const OTHER_KEY_ID = "BBBBBBBBBBBBBBBBBBBBBB==";
 const SAVE_ID = "33333333-3333-4333-8333-333333333333";
 const OTHER_SAVE_ID = "44444444-4444-4444-8444-444444444444";
 
@@ -41,7 +48,7 @@ describe("PUT /api/clip with an update to append", () => {
     baseVersion: 1,
     baseCreatedAt: "2026-01-01T00:00:00.000Z",
     mustExist: true,
-    expectSalt: null,
+    expectKeyId: null,
   };
 
   it("answers with the files as of the version the append moved the clip to", async () => {
@@ -49,7 +56,7 @@ describe("PUT /api/clip with an update to append", () => {
     world.appendResults = [
       {
         status: "ok",
-        // Another device removed that file and attached this one before the append landed.
+        // Another device removed that file and attached this one before the append committed.
         clip: clipRow({ version: 4, clip_files: [fileRow({ id: "attached" })] }),
         missed: [],
         log: { updates: 1, bytes: 4 },
@@ -82,13 +89,14 @@ describe("PUT /api/clip with an update to append", () => {
     });
     expect(body.clip).not.toHaveProperty("content");
     expect(world.appends[0]?.append).toEqual({
-      salt: null,
+      keyId: null,
       after: 1,
       update: "dXBk",
       maxUpdates: MAX_LOG_UPDATES,
       maxBytes: MAX_STORED_CRDT_STATE_BYTES,
       saveId: null,
       beside: null,
+      entries: null,
     });
     expect(world.updates).toEqual([]);
   });
@@ -100,15 +108,13 @@ describe("PUT /api/clip with an update to append", () => {
   });
 
   it("appends under the key the update names, which the database checks", async () => {
-    world.current = clipRow({ encrypted: true, salt: "c2FsdHNhbHRzYWx0c2FsdA==" });
-    await putClip({ ...appended, expectSalt: "c2FsdHNhbHRzYWx0c2FsdA==" });
-    expect(world.appends[0]?.append).toMatchObject({ salt: "c2FsdHNhbHRzYWx0c2FsdA==" });
+    world.current = clipRow(IN_SLOTS);
+    const underKey = { ...appended, expectKeyId: SAVE_CASE.keyId };
+    const withKey = { headers: proofHeaders(true) };
+    await putClip(underKey, withKey);
+    expect(world.appends[0]?.append).toMatchObject({ keyId: SAVE_CASE.keyId });
     world.appendResults = [{ status: "encryption" }];
-    await expectRefusal(
-      putClip({ ...appended, expectSalt: "c2FsdHNhbHRzYWx0c2FsdA==" }),
-      409,
-      "encryption",
-    );
+    await expectRefusal(putClip(underKey, withKey), 409, "encryption");
   });
 
   it("refuses words typed on a clip since made again under the name, as stale", async () => {
@@ -156,9 +162,14 @@ describe("PUT /api/clip with an update to append", () => {
   });
 
   it("sends a catch-up only under the key the append was sealed with", async () => {
-    const behind = clipRow({ version: 6, crdt_snapshot: "c25hcA==", encrypted: true, salt: SALT });
+    const behind = clipRow({
+      version: 6,
+      crdt_snapshot: "c25hcA==",
+      encrypted: true,
+      key_id: KEY_ID,
+    });
     world.appendResults = [{ status: "behind", clip: behind }];
-    const res = await putClip({ ...appended, expectSalt: OTHER_SALT });
+    const res = await putClip({ ...appended, expectKeyId: OTHER_KEY_ID });
     expect(await res.json()).not.toHaveProperty("catchUp");
   });
 
@@ -170,6 +181,46 @@ describe("PUT /api/clip with an update to append", () => {
   it("asks for the whole text and state once the updates reach their cap", async () => {
     world.appendResults = [{ status: "full" }];
     await expectRefusal(putClip(appended), 409, "logFull");
+  });
+
+  it("takes the entries its update merges as it is stored, and tells the clip's devices", async () => {
+    world.entries = [
+      { seq: 1, key_id: null, entry: "one" },
+      { seq: 2, key_id: null, entry: "two" },
+    ];
+    const res = await putClip({ ...appended, entries: { through: 1, count: 1 } });
+    expect(res.status).toBe(200);
+    expect(world.appends[0]?.append).toMatchObject({ entries: { through: 1, count: 1 } });
+    expect(world.entries).toEqual([{ seq: 2, key_id: null, entry: "two" }]);
+    // The clip it answers with holds one entry fewer.
+    expect((await res.json()).clip).toMatchObject({ version: 2, pendingEntries: 1 });
+    expect(world.announced).toEqual([
+      expect.objectContaining({ event: "saved" }),
+      { event: "entries-changed", payload: {} },
+    ]);
+  });
+
+  it("stores nothing of an update merging entries another device took, telling no one", async () => {
+    world.entries = [{ seq: 2, key_id: null, entry: "two" }];
+    const before = world.current;
+    await expectRefusal(
+      putClip({ ...appended, entries: { through: 2, count: 2 } }),
+      409,
+      "entriesChanged",
+    );
+    expect(world.current).toEqual(before);
+    expect(world.entries).toHaveLength(1);
+    expect(world.announced).toEqual([]);
+  });
+
+  it("tells no one of entries when an append merges none", async () => {
+    await putClip(appended);
+    expect(world.announced).toEqual([expect.objectContaining({ event: "saved" })]);
+  });
+
+  it("says the entries changed when another device took those the append merges", async () => {
+    world.appendResults = [{ status: "entriesChanged" }];
+    await expectRefusal(putClip(appended), 409, "entriesChanged");
   });
 
   it("says the clip is gone when it was deleted before the append", async () => {
@@ -244,7 +295,7 @@ describe("PUT /api/clip with an update to append", () => {
     [{ burnAfterRead: true }],
     [{ mustExist: undefined }],
     [{ baseVersion: undefined }],
-    [{ expectSalt: undefined }],
+    [{ expectKeyId: undefined }],
     [{ baseCreatedAt: undefined }],
     [{ state: "c3Q=" }],
   ])("refuses an update sent with %j", async (extra) => {
@@ -298,23 +349,5 @@ describe("PUT /api/clip with the whole text, and updates past its state", () => 
         },
       },
     ]);
-  });
-
-  it("folds the updates into the text of a new key, so none stays under the old one", async () => {
-    world.current = withUpdates();
-    world.owner = true;
-    const rekey = {
-      content: "enc",
-      encrypted: true,
-      salt: "c2FsdHNhbHRzYWx0c2FsdA==",
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-      keyCheck: SAVE_CASE.keyCheck,
-      baseVersion: 3,
-      baseCreatedAt: world.current.created_at,
-      mustExist: true,
-    };
-    await putClip(rekey, { ownerToken: randomOwnerToken() });
-    expect(world.updates[0]).toMatchObject({ encrypted: true, snapshot_version: 4 });
   });
 });

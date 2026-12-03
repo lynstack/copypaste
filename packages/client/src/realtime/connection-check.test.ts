@@ -3,7 +3,7 @@ import { doc } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { checkConnectionWhenShown, SHOWN_CHECK_MS } from "./connection-check.ts";
 
-/** A Realtime client whose heartbeats are answered only when the test says so. */
+/** A Realtime client whose heartbeats get a reply only when the test says so. */
 function fakeSocket({ connected = true } = {}) {
   let ref = 0;
   const socket = {

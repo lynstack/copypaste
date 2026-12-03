@@ -1,6 +1,6 @@
-import type { KeyLock } from "#/entities/clip";
+import { type ClipKeyLock, lockOfHeld } from "#/entities/clip";
 import type { ClipPayload } from "#/shared/api";
-import { lockOf, type SourcedKey } from "#/shared/crypto";
+import type { HeldKey } from "#/shared/crypto";
 import {
   clipInTab,
   type ClipInTab,
@@ -11,27 +11,28 @@ import { compareClipVersions } from "../../lib/clip-order";
 import type { StoredAs } from "../text/rescued";
 import { sealCopy } from "../text/sealed-copy";
 
-type ClipShown = Pick<ClipPayload, "createdAt" | "version" | "encrypted" | "salt">;
+/** A clip by its identity, version and key, as the page shows it (`ClipState.clipAsShown`). */
+export type ClipShown = Pick<ClipPayload, "createdAt" | "version" | "encrypted" | "keyId">;
 
 /** The session's key and clip, as `ClipState` holds them. */
 type KeyHolder = {
   readonly key: CryptoKey | null;
-  readonly salt: string | null;
-  /** The key with its salt and what it was made from; null when the session holds none. */
-  readonly sourcedKey: SourcedKey | null;
-  readonly clip: ClipShown | null;
+  readonly keyId: string | null;
+  /** The key with its key id and what it was made from; null when the session holds none. */
+  readonly heldKey: HeldKey | null;
+  readonly clipAsShown: ClipShown | null;
   /** Whether the page shows the clip's text, by its phase (`SHOWS_TEXT`). */
   readonly textShown: boolean;
-  setKey(held: SourcedKey | null): void;
+  setKey(held: HeldKey | null): void;
   /** Calls `listener` after each change of the session's state, until the returned cleanup. */
   subscribe(listener: () => void): () => void;
 };
 
 /**
- * Why words or bytes sealed under a key may not leave for the clip now: it is encrypted under
- * another salt, or plain while they are sealed ("changed"); the page no longer shows its text, so
- * what it is under is unknown, as for a clip sealed for this reader ("unshown"); or they are in
- * plain while the tab turns encryption on, until the server answers it, or before this session
+ * Why text or file bytes sealed under a key may not leave for the clip now: it is encrypted under
+ * another key id, or unencrypted while they are sealed ("changed"); the page doesn't show its text,
+ * so what it is under is unknown, as for a clip sealed for this reader ("unshown"); or they are
+ * plaintext while the tab turns encryption on, until the server responds, or before this session
  * takes the key the tab gave the clip ("pending").
  */
 export type KeptBack = "changed" | "unshown" | "pending";
@@ -39,15 +40,15 @@ export type KeptBack = "changed" | "unshown" | "pending";
 /** Whether `clip` (null: none shown yet) is shown as it was before `landed`, or an older clip. */
 function shownBefore(clip: ClipShown | null, { createdAt, version }: LandedEncryption) {
   if (!clip) return true;
-  // Landed on a name with no clip yet: any clip shown was made since.
+  // Committed on a name with no clip yet: any clip shown was made since.
   if (createdAt === null) return false;
   const order = compareClipVersions(clip, { createdAt, version });
   return order === "older" || order === "same";
 }
 
 /**
- * The encryption changes the sessions of the tab are making to the clip, and what they let this
- * session store or send, in plain or under which key.
+ * The encryption changes the tab's sessions are making to the clip, and what they let this
+ * session store or send, as plaintext or under which key.
  */
 export class EncryptionChanges {
   private readonly tab: ClipInTab;
@@ -60,16 +61,16 @@ export class EncryptionChanges {
   }
 
   /**
-   * Whether a change turning encryption on is under way in the tab, this session's or not, until
-   * the server answers it.
+   * Whether a change turning encryption on is in flight in the tab, this session's or not, until
+   * the server responds to it.
    */
   get turningOn() {
     return this.tab.turningEncryptionOn;
   }
 
   /**
-   * How words given up are kept in the tab's storage (`StoredAs`): in plain if `typedInPlain`,
-   * while no other session of the tab encrypted the clip since; else sealed under `draftKey`, or
+   * How rescued text is kept in the tab's storage (`StoredAs`): as plaintext if `typedInPlain`,
+   * while no other session in this tab encrypted the clip since; else sealed under `draftKey`, or
    * not at all without one.
    */
   storedAs(words: string, typedInPlain: boolean): StoredAs {
@@ -79,39 +80,39 @@ export class EncryptionChanges {
   }
 
   /**
-   * The key another session of the tab encrypted the clip under, while this one holds none and
-   * shows the clip as it was before: until it takes the key, words held here are kept only
+   * The key another session in this tab encrypted the clip under, while this one holds none and
+   * shows the clip as it was before: until it takes the key, text held here is kept only
    * sealed under it. Null otherwise.
    */
   get untakenTabEncryption(): TabEncryption | null {
     const last = this.tab.lastEncryption;
-    const { key, clip } = this.holder;
+    const { key, clipAsShown: clip } = this.holder;
     return last && !key && shownBefore(clip, last.landed) ? last : null;
   }
 
   /**
-   * Whether words typed now are typed in plain: no key, on a plain clip that no other session of
-   * the tab has encrypted since. Words given up while this tab turns encryption on count, and are
-   * kept sealed once its key lands.
+   * Whether text typed now is typed as plaintext: no key, on an unencrypted clip that no other
+   * session in this tab has encrypted since. Text rescued while this tab turns encryption on
+   * counts, and is kept sealed once the turn-on commits (`WordRescue.sealEarlier`).
    */
   get typedInPlain() {
-    const { key, clip } = this.holder;
+    const { key, clipAsShown: clip } = this.holder;
     return !key && !clip?.encrypted && !this.untakenTabEncryption;
   }
 
   /**
-   * Whether words in plain may reach the tab's storage: not while the tab turns encryption on,
-   * unless a copy of it lost its answer, so words typed meanwhile aren't lost while it goes again
-   * (kept as typed, and sealed once it lands); nor once another session of the tab encrypted the
-   * clip, until this one takes its key (`draftKey`).
+   * Whether plaintext may reach the tab's storage: not while the tab turns encryption on, unless
+   * a request of it lost its response, so text typed meanwhile isn't lost while it is retried
+   * (kept as typed, and sealed once it commits); nor once another session in this tab encrypted
+   * the clip, until this one takes its key (`draftKey`).
    */
   get plainWordsStorable() {
     return (!this.turningOn || this.tab.turnOnAnswerLost) && !this.untakenTabEncryption;
   }
 
   /**
-   * Whether words typed now may reach storage: never an encrypted clip's plaintext, nor a clip's
-   * while encryption is being turned on, unless that turn-on lost its answer
+   * Whether text typed now may reach storage: never an encrypted clip's plaintext, nor a clip's
+   * while encryption is being turned on, unless that turn-on lost its response
    * (`plainWordsStorable`).
    */
   get wordsStorable() {
@@ -119,13 +120,13 @@ export class EncryptionChanges {
   }
 
   /**
-   * Why words or bytes sealed under `key`, whose salt is `salt` (both null: in plain), may not
-   * leave this tab for the clip, to the server or the channel, now; null when they may. Text
-   * saves, appends, the broadcast and uploads all ask.
+   * Why text or file bytes sealed under `key`, whose key id is `keyId` (both null: plaintext),
+   * may not leave this tab for the clip, to the server or the channel, now; null when they may.
+   * Text saves, appends, the broadcast and uploads all ask.
    */
-  keptBack(key: CryptoKey | null, salt: string | null): KeptBack | null {
-    const { clip } = this.holder;
-    if (clip && (clip.encrypted !== !!key || (key && clip.salt !== salt))) return "changed";
+  keptBack(key: CryptoKey | null, keyId: string | null): KeptBack | null {
+    const { clipAsShown: clip } = this.holder;
+    if (clip && (clip.encrypted !== !!key || (key && clip.keyId !== keyId))) return "changed";
     if (!this.holder.textShown) return "unshown";
     return key || this.plainMayLeaveNow ? null : "pending";
   }
@@ -135,22 +136,19 @@ export class EncryptionChanges {
   }
 
   /**
-   * The key words kept for a discarded tab are sealed under, with its lock (`KeyLock`) as a draft
-   * names it: the session's, else one another session of the tab encrypted the clip under that
-   * this one hasn't taken yet. Null: none, so words are kept in plain or not at all.
+   * The key that text kept for a discarded tab is sealed under, with its lock (`ClipKeyLock`: its
+   * id and slots) as a draft names it: the session's, else one another session in this tab
+   * encrypted the clip under that this one hasn't taken yet. Null: none, so text is kept as
+   * plaintext or not at all.
    */
-  get draftKey(): { key: CryptoKey; lock: KeyLock } | null {
-    const held = this.holder.sourcedKey;
-    if (held) return { key: held.key, lock: lockOf(held.salt, held.source) };
-    const tab = this.untakenTabEncryption;
-    if (!tab) return null;
-    const { salt, source } = tab.landed;
-    return { key: tab.key, lock: lockOf(salt, source) };
+  get draftKey(): { key: CryptoKey; lock: ClipKeyLock } | null {
+    const held = this.holder.heldKey ?? this.untakenTabEncryption?.landed.held;
+    return held ? { key: held.key, lock: lockOfHeld(held) } : null;
   }
 
   /**
-   * Resolves once words may leave this session in plain: the tab's news (encryption turned on,
-   * a turn on answered, its key forgotten) and this session's own (the key taken, the clip loaded
+   * Resolves once plaintext may leave this session: the tab's news (encryption turned on,
+   * a turn-on's response, its key forgotten) and this session's own (the key taken, the clip loaded
    * again) both tell.
    */
   plainMayLeave(): Promise<void> {
@@ -168,28 +166,28 @@ export class EncryptionChanges {
   }
 
   /**
-   * Runs `work`, which turns encryption on and resolves once the server answered it: from its
-   * start, no word leaves any session of the clip in the tab in plain. The key it lands under, the
-   * tab holds, told by `landedUnder` or, once `work` ends, the key this session holds.
+   * Runs `work`, which turns encryption on and resolves once the server responded: from its
+   * start, no plaintext leaves any session of the clip in the tab. The tab holds the key it
+   * commits under, told by `landedUnder` or, once `work` ends, the key this session holds.
    */
   whileEncrypting<T>(work: () => Promise<T>): Promise<T> {
     return this.tab.whileEncrypting(async () => {
       const result = await work();
-      const held = this.holder.sourcedKey;
+      const held = this.holder.heldKey;
       if (held && this.tab.lastEncryption?.key !== held.key) this.landedUnder(held);
       return result;
     });
   }
 
   /**
-   * This session's change of encryption landed under `held` (null: plain), on the clip as this
-   * session shows it: the tab holds a key from now on, before a load that may find the clip
-   * changed since.
+   * This session's change of encryption committed under `held`, on the clip as this session
+   * shows it: the tab holds the key from then on, before a load that may find the clip changed
+   * since. Null (encryption turned off) changes nothing.
    */
-  landedUnder(held: SourcedKey | null) {
+  landedUnder(held: HeldKey | null) {
     if (!held) return;
-    const { clip } = this.holder;
+    const { clipAsShown: clip } = this.holder;
     const at = { createdAt: clip?.createdAt ?? null, version: clip?.version ?? 0 };
-    this.tab.encryptedHere(held.key, { salt: held.salt, source: held.source, ...at });
+    this.tab.encryptedHere(held.key, { held, ...at });
   }
 }

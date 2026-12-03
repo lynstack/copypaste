@@ -24,7 +24,7 @@ async function spanOf(name: string, attributes: Attributes): Promise<ReadableSpa
   return defined(spans[0]);
 }
 
-/** An exporter recording what it was sent, answering each export with `result`. */
+/** An exporter recording what it was sent, passing `result` to each export's callback. */
 function recordingExporter(result: ExportResult = { code: ExportResultCode.SUCCESS }) {
   const sent: ReadableSpan[] = [];
   const exporter: SpanExporter = {

@@ -7,7 +7,7 @@ import { attemptUnlock } from "./unlock-pass";
 const answer = (body: SiteUnlockResponse) => Response.json(body, { headers: LOCKED_HEADERS });
 
 /**
- * The answer to a client that isn't a browser asking for a pass (`SITE_UNLOCK_PATH`): the pass
+ * The response to a client that isn't a browser asking for a pass (`SITE_UNLOCK_PATH`): the pass
  * for the right password (`attemptUnlock`), `locked: false` on a site with none (`password`
  * null), a 401 `sitePasswordWrong` for a wrong one, a 400 for a body that names none.
  */

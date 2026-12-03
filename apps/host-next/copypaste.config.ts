@@ -48,6 +48,7 @@ const config = defineCopypasteConfig({
     keptWhileUsedDays: env("CLIP_KEPT_WHILE_USED_DAYS"),
     fileLifetimeDays: env("CLIP_FILE_LIFETIME_DAYS"),
     maxLiveDevices: env("LIVE_SYNC_MAX_DEVICES"),
+    maxLinksPerKind: env("CLIP_MAX_LINKS_PER_KIND"),
     databaseSizeMb: env("DATABASE_SIZE_LIMIT_MB"),
     fileStorageMb: env("FILE_STORAGE_LIMIT_MB"),
   },
@@ -95,11 +96,11 @@ const config = defineCopypasteConfig({
 
 export default config;
 
-/** The settings of Vercel Analytics' script, which Vercel sets at build; each may be unset. */
-export type VercelAnalytics = { basePath?: string; configString?: string };
+/** Vercel's build-time settings for its Analytics and Speed Insights scripts; each may be unset. */
+export type VercelObservabilitySettings = { basePath?: string; configString?: string };
 
-/** Vercel Analytics' settings; null off Vercel, which serves none. */
-export function vercelAnalytics(): VercelAnalytics | null {
+/** Vercel's Web Analytics and Speed Insights settings; null off Vercel, which serves neither. */
+export function vercelObservabilitySettings(): VercelObservabilitySettings | null {
   const values = readSettings({
     // Set by Vercel to "1" on every build and at run time.
     vercel: optional(env("VERCEL"), TEXT),

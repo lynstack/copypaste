@@ -10,13 +10,18 @@ import {
   ConfirmDeleteButton,
   CopyButton,
   CopyIcon,
+  LockIcon,
   Spinner,
+  useAnnouncement,
 } from "#/shared/ui";
 import { PassphraseForm } from "./panel/encryption-control";
 import type { SaveState } from "../model/text/autosave";
 import { type Rescued, rescuedWords } from "../model/text/rescued";
 
-/** Says why the user's last words weren't saved and lets them copy those words. */
+/**
+ * Says why the rescued text couldn't be saved (`rescued.reason`) and lets the user copy it;
+ * nothing when `rescued` is null.
+ */
 export function RescueBanner({
   rescued,
   onDismiss,
@@ -28,19 +33,29 @@ export function RescueBanner({
   const say = useSay();
   if (!rescued) return null;
   return (
-    <Banner tone="danger">
-      <span>{say(rescued.reason)}</span>
-      <CopyButton label={m.clip.save.copyMine} value={rescuedWords(rescued)} icon={<CopyIcon />} />
-      <Button variant="ghost" size="xs" onClick={onDismiss}>
-        {m.common.dismiss}
-      </Button>
+    <Banner
+      tone="danger"
+      icon={<AlertIcon />}
+      reads={say(rescued.reason)}
+      actions={
+        <CopyButton
+          label={m.clip.save.copyMine}
+          value={rescuedWords(rescued)}
+          icon={<CopyIcon />}
+          variant="secondary"
+          size="sm"
+        />
+      }
+      dismiss={{ label: m.common.dismiss, onDismiss }}
+    >
+      {say(rescued.reason)}
     </Banner>
   );
 }
 
 /**
- * Says that words an earlier load kept are sealed under a passphrase the clip no longer uses, and
- * asks for it; or discards them, once confirmed.
+ * Says that text an earlier load kept is sealed under a passphrase the clip no longer uses, and
+ * asks for that passphrase; or discards the text, once confirmed.
  */
 export function LockedDraftBanner({
   shown,
@@ -56,65 +71,75 @@ export function LockedDraftBanner({
   const id = useId();
   if (!shown) return null;
   return (
-    <Banner tone="danger" labelledBy={id}>
+    <Banner
+      tone="danger"
+      icon={<LockIcon />}
+      labelledBy={id}
+      actions={
+        <>
+          <PassphraseForm
+            submitLabel={t.unlock}
+            onSubmit={onUnlock}
+            purpose="earlier"
+            describedBy={id}
+          />
+          <ConfirmDeleteButton
+            size="sm"
+            label={t.discard}
+            confirmLabel={t.confirmDiscard}
+            onConfirm={onDiscard}
+            describedBy={id}
+          />
+        </>
+      }
+    >
       <span id={id}>{t.body}</span>
-      <PassphraseForm
-        submitLabel={t.unlock}
-        onSubmit={onUnlock}
-        purpose="earlier"
-        describedBy={id}
-      />
-      <ConfirmDeleteButton
-        size="sm"
-        label={t.discard}
-        confirmLabel={t.confirmDiscard}
-        onConfirm={onDiscard}
-        describedBy={id}
-      />
     </Banner>
   );
 }
 
 /**
  * Says to screen readers that `LockedDraftBanner` showed, which as a region it doesn't: rendered
- * once for the page, whichever screen holds the banner, so it is there before it speaks.
+ * once for the page, whichever screen holds the banner, so it reads the banner's coming alone.
  */
 export function LockedDraftStatus({ shown }: { shown: boolean }) {
   const t = useMessages().clip.lockedDraft;
-  return (
-    <span role="status" className="sr-only">
-      {shown ? t.body : ""}
-    </span>
-  );
+  useAnnouncement(shown ? t.body : "");
+  return null;
 }
 
 /** What the save indicator shows: the save's state, or that the text is too large to send. */
 type SaveShown = SaveState | "tooLarge";
 
 /**
- * Save status. The live region announces only outcomes, so screen readers aren't interrupted on
- * every keystroke.
+ * Save status, and before the first save of a clip not created yet, that it isn't saved: in the
+ * text's footer, so the first save changes words in place and moves nothing. Only outcomes are
+ * read (`useAnnouncement`), so screen readers aren't interrupted on every keystroke.
  */
 export function SaveIndicator({
   state,
+  notCreated,
   tooLarge,
   onRetry,
 }: {
   state: SaveState;
+  /** No clip exists under the name yet: typing creates it. */
+  notCreated: boolean;
   /** The text is over the clip's limit, so it isn't sent. */
   tooLarge: boolean;
   onRetry: () => void;
 }) {
-  const t = useMessages().clip.save;
+  const m = useMessages();
+  const t = m.clip.save;
   const shown: SaveShown = tooLarge ? "tooLarge" : state;
   const muted = (icon: ReactNode, words: string) => (
-    <span aria-hidden className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       {icon}
       {words}
     </span>
   );
   const indicators: Record<SaveShown, { announced: string; drawn: ReactNode }> = {
-    idle: { announced: "", drawn: null },
+    idle: { announced: "", drawn: notCreated ? muted(null, m.clip.editor.notSavedYet) : null },
     pending: { announced: "", drawn: muted(null, t.editing) },
     saving: { announced: "", drawn: muted(<Spinner />, t.saving) },
     saved: { announced: t.saved, drawn: muted(<CheckIcon />, t.saved) },
@@ -130,21 +155,15 @@ export function SaveIndicator({
     tooLarge: {
       announced: t.notSavedTooLarge,
       drawn: (
-        <span aria-hidden className="inline-flex items-center gap-1.5 text-xs text-destructive">
+        <span className="inline-flex items-center gap-1.5 text-xs text-destructive">
           <AlertIcon />
           {t.notSaved}
         </span>
       ),
     },
   };
-  return (
-    <>
-      <span role="status" className="sr-only">
-        {indicators[shown].announced}
-      </span>
-      {indicators[shown].drawn}
-    </>
-  );
+  useAnnouncement(indicators[shown].announced);
+  return indicators[shown].drawn;
 }
 
 /** "Reveal clip" button, showing a spinner while `onReveal` runs. */

@@ -53,7 +53,7 @@ const ClipMessage = v.variant("event", [
     ),
   }),
   /**
-   * A save of the clip made at `createdAt` landed at `version`, as the server saw it. An append
+   * A save of the clip made at `createdAt` committed at `version`, as the server saw it. An append
    * brings the update it stored (`update`, sealed like the content); a save of the whole text the
    * snapshot its device sent with it (`snapshot`, as `SaveClipFields.snapshot`). Either is left
    * out when too large to send, and both on a clip whose text not everyone may read.
@@ -75,7 +75,21 @@ const ClipMessage = v.variant("event", [
       v.transform((): Record<string, never> => ({})),
     ),
   }),
-  /** `opened`: a reader revealed the burn-after-read clip, which the deletion words. */
+  /**
+   * The entries write-only links' holders sent into the clip changed: one was sent, or a device
+   * merged or dropped some. A device that may edit the clip fetches them (`GET /api/clip/entries`).
+   */
+  v.object({
+    event: v.literal("entries-changed"),
+    payload: v.pipe(
+      v.unknown(),
+      v.transform((): Record<string, never> => ({})),
+    ),
+  }),
+  /**
+   * `opened`: the deletion was a reader revealing the burn-after-read clip, which the page words
+   * as such; absent for any other deletion.
+   */
   v.object({
     event: v.literal("deleted"),
     payload: v.pipe(
@@ -100,6 +114,7 @@ const SENDERS = {
   "cursors-wanted": "peer",
   saved: "server",
   changed: "server",
+  "entries-changed": "server",
   deleted: "server",
 } as const satisfies Record<ClipMessage["event"], "peer" | "server">;
 type Senders = typeof SENDERS;
@@ -126,4 +141,24 @@ export function parseClipMessage(
 ): ClipMessage | null {
   const result = v.safeParse(ClipMessage, { event, payload });
   return result.success ? result.output : null;
+}
+
+/**
+ * What a device proving none of an encrypted clip's key hears of a server's message, on the clip's
+ * notice channel: that it was saved at a version, changed, sent into or deleted, and nothing its
+ * locked form
+ * withholds: no ciphertext (a save's update or snapshot), nothing of burning (a reveal's
+ * `opened`).
+ */
+export function noticeOf(message: ServerClipMessage): ServerClipMessage {
+  switch (message.event) {
+    case "saved": {
+      const { createdAt, version, encrypted } = message.payload;
+      return { event: "saved", payload: { createdAt, version, encrypted } };
+    }
+    case "changed":
+    case "entries-changed":
+    case "deleted":
+      return { event: message.event, payload: {} };
+  }
 }

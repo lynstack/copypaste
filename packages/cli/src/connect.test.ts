@@ -4,12 +4,14 @@ import path from "node:path";
 import { API_TIMEOUT_MS, ApiError } from "@copypaste/client/api";
 import { DEFAULT_SITE_LIMITS } from "@copypaste/core/limits";
 import {
+  CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
   OWNER_TOKEN_HEADER,
   SITE_PASS_HEADER,
   SITE_UNLOCK_PATH,
 } from "@copypaste/protocol/api";
 import { describe, expect, it, vi } from "vitest";
+import { holdKey } from "./clips.ts";
 import { connectCli, liveSyncOf } from "./connect.ts";
 import { SITE_PASSWORD_ENV } from "./site-pass-file.ts";
 import { ioDouble } from "./test/io-double.ts";
@@ -59,7 +61,7 @@ describe("liveSyncOf", () => {
 
   it("gives up waiting for an answer after the API's timeout", async () => {
     vi.useFakeTimers();
-    // As fetch does, it answers nothing until its signal aborts it.
+    // As fetch does, it doesn't resolve until its signal aborts it.
     const { cli, written } = onSite(
       (init) =>
         new Promise<Response>((_, reject) =>
@@ -96,6 +98,26 @@ describe("connectCli", () => {
     const again = connectCli("https://copy.example", io);
     await again.api.get("my-clip").catch(() => {});
     expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).get(OWNER_TOKEN_HEADER)).toBe(sent);
+  });
+
+  it("sends the proof of the key it holds for a clip with requests about that clip alone", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "copypaste-home-"));
+    const { io } = ioDouble({ env: { XDG_CONFIG_HOME: home } });
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json({ error: "Not found", code: "notFound" }, { status: 404 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const cli = connectCli("https://copy.example", io);
+    await expect(cli.api.get("other")).rejects.toMatchObject({ code: "notFound" });
+    const key = await cli.clipKeys.newClipKey();
+    const { slot, opener } = await cli.clipKeys.newLinkSlot("my-clip", key);
+    holdKey(cli, "my-clip", { ...key, opener, slots: [slot] });
+    await expect(cli.api.get("my-clip")).rejects.toMatchObject({ code: "notFound" });
+    await expect(cli.api.get("other")).rejects.toMatchObject({ code: "notFound" });
+    const proofs = fetchMock.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get(CLIP_KEY_PROOF_HEADER),
+    );
+    expect(proofs).toEqual([null, key.proof, null]);
   });
 });
 

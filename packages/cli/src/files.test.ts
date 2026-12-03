@@ -1,14 +1,16 @@
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { longestResendWait } from "@copypaste/client/outbox";
-import type * as Cipher from "@copypaste/crypto/cipher";
+import type * as ClipKeys from "@copypaste/crypto/clip-keys";
+import { newLinkSecret } from "@copypaste/crypto/link-key";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { setupTestSite } from "@copypaste/server/test-site";
+import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import { type Cli, openClip } from "./clips.ts";
 import { NO_ANSWER_TRYING_AGAIN } from "./failure-words.ts";
-import { downloadFiles, listFiles, mimeOf, uploadFiles } from "./files.ts";
+import { downloadFiles, listFiles, mimeOf, shownFile, uploadFiles } from "./files.ts";
 import { PASSPHRASE_ENV } from "./passphrase.ts";
 import {
   advanceSettled,
@@ -27,14 +29,17 @@ import { ioDouble } from "./test/io-double.ts";
 
 const { maxFileBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES_PER_CLIP } = TEST_SITE_LIMITS;
 
-vi.mock("@copypaste/crypto/cipher", async (importOriginal) => ({
-  ...(await importOriginal<typeof Cipher>()),
-  deriveKey: (await import("./test/fast-keys.ts")).fastDeriveKey,
-}));
+vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
+  const real = await importOriginal<typeof ClipKeys>();
+  const { fastSlotKeys } = await import("./test/fast-keys.ts");
+  return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
+});
 
 const { site, failNext, onNext, sent, settled } = setupTestSite();
 
 const plain = PLAIN;
+/** The secret a secret link carries after the name. */
+const SECRET = newLinkSecret();
 /** The requests the device under test sent, the site's settings left out. */
 const sentToClip = () => sent().filter((r) => r !== "GET /api/settings");
 const folder = () => mkdtemp(path.join(tmpdir(), "copypaste-files-"));
@@ -119,6 +124,8 @@ describe("uploadFiles and downloadFiles", () => {
     const at = await filesIn({ "secret.txt": "sealed bytes" });
     await uploadFiles(cli, SLUG, [at("secret.txt")], { ...plain, encrypt: true });
     const [file] = (await wholeClip(cli)).files;
+    // Under a key of its own, wrapped under the clip's.
+    expect(file?.wrappedKey).toEqual(expect.any(String));
     expect(file?.name).not.toContain("secret");
     expect(file?.mime).toBe("application/octet-stream");
     const [bytes] = site.stored.values();
@@ -204,29 +211,63 @@ describe("mimeOf", () => {
 });
 
 describe("files that can't be opened or saved", () => {
-  it("says a file whose name won't open under the key comes from a wrong passphrase", async () => {
-    const { clip } = await seedClip("", { by: elsewhere("correct horse"), encrypt: true });
-    await attachAs("not sealed under this key", { salt: clip.salt });
-    const cli = cliOnSite(ioDouble({ env: { [PASSPHRASE_ENV]: "correct horse" } }).io);
-    await expect(listFiles(cli, SLUG)).rejects.toMatchObject({ kind: "passphrase" });
-  });
+  it.each([
+    ["a passphrase", { encrypt: true }, null, "Wrong passphrase."],
+    ["a link's secret", { linkSecret: SECRET }, SECRET, "This link's key doesn't open this clip."],
+  ])(
+    "says a file whose name won't open under the clip's key, opened by %s, as that key being wrong",
+    async (_, made, secret, message) => {
+      const by = { ...elsewhere("correct horse"), linkSecret: secret };
+      const { clip } = await seedClip("", { by, ...made });
+      await attachAs("not sealed under this key", { by, keyId: clip.keyId });
+      const io = ioDouble({ env: { [PASSPHRASE_ENV]: "correct horse" } }).io;
+      const cli = { ...cliOnSite(io), linkSecret: secret };
+      await expect(listFiles(cli, SLUG)).rejects.toMatchObject({ kind: "passphrase", message });
+    },
+  );
 
-  it("says a download the store refuses, or a folder it can't write in, saving nothing", async () => {
+  it("make the folder named, and the folders above it, when missing", async () => {
     await seedClip("");
     const cli = cliOnSite();
     const at = await filesIn({ "a.txt": "a" });
     await uploadFiles(cli, SLUG, [at("a.txt")], plain);
-    const nowhere = path.join(await folder(), "missing", "deeper");
-    await expect(
-      downloadFrom(cli, [], { folder: nowhere, overwrite: false }),
-    ).rejects.toMatchObject({
+    const missing = path.join(await folder(), "missing", "deeper");
+    expect(await downloadFrom(cli, [], { folder: missing, overwrite: false })).toEqual([
+      path.join(missing, "a.txt"),
+    ]);
+    expect(await readFile(path.join(missing, "a.txt"), "utf8")).toBe("a");
+  });
+
+  it("say a download the store refuses, or a folder it can't save into, saving nothing", async () => {
+    await seedClip("");
+    const cli = cliOnSite();
+    const at = await filesIn({ "a.txt": "a" });
+    await uploadFiles(cli, SLUG, [at("a.txt")], plain);
+    const readOnly = await folder();
+    await chmod(readOnly, 0o555);
+    // A file, a path under one, where no folder can be made, and a folder this user can't write.
+    for (const notFolder of [at("a.txt"), path.join(at("a.txt"), "deeper"), readOnly]) {
+      await expect(
+        downloadFrom(cli, [], { folder: notFolder, overwrite: false }),
+      ).rejects.toMatchObject({
+        kind: "usage",
+        message: `${notFolder} isn't a folder this can save into.`,
+      });
+    }
+    const taken = await folder();
+    await mkdir(path.join(taken, "a.txt"));
+    // Written over with --force: a folder is no file to write over.
+    await expect(downloadFrom(cli, [], { folder: taken, overwrite: true })).rejects.toMatchObject({
       kind: "usage",
-      message: `Can't write ${path.join(nowhere, "a.txt")}.`,
+      message: `Can't write ${path.join(taken, "a.txt")}.`,
     });
     site.stored.clear();
-    await expect(
-      downloadFrom(cli, [], { folder: await folder(), overwrite: false }),
-    ).rejects.toMatchObject({ kind: "failed", message: "Couldn't download a.txt (error 404)." });
+    const to = await folder();
+    await expect(downloadFrom(cli, [], { folder: to, overwrite: false })).rejects.toMatchObject({
+      kind: "failed",
+      message: "Couldn't download a.txt (error 404).",
+    });
+    expect(await readdir(to)).toEqual([]);
   });
 });
 
@@ -296,5 +337,20 @@ describe("attaching to a clip that can't take more", () => {
     });
     const names = (await wholeClip(by)).files.map((f) => f.name);
     expect(names).toEqual(Array.from({ length: MAX_FILES_PER_CLIP }, (_, i) => `theirs-${i}.txt`));
+  });
+});
+
+describe("shownFile", () => {
+  it("says a file whose own key won't unwrap under the clip's is under a wrong key", async () => {
+    const by = elsewhere("right");
+    await seedClip("x", { by, encrypt: true });
+    // Its own key wrapped under another clip key than the clip's.
+    await attachAs("a.txt", { by, keyId: defined(by.heldKeys.get(SLUG)).keyId });
+    const cli = cliOnSite(ioDouble({ env: { [PASSPHRASE_ENV]: "right" } }).io);
+    const { clip, key } = await openClip(cli, SLUG, false);
+    await expect(shownFile(cli, defined(clip.files[0]), key)).rejects.toMatchObject({
+      kind: "passphrase",
+      message: "Wrong passphrase.",
+    });
   });
 });

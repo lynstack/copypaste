@@ -12,6 +12,7 @@ import {
 } from "@copypaste/db/queries";
 import type { ClipRef, NewFileRequest } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
+import { requesterAllowed } from "./clip-access.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
 import { handle, json, refused } from "./http.ts";
 import { once } from "./idempotency.ts";
@@ -22,7 +23,7 @@ import type { ServerDeps } from "./server-deps.ts";
  * Step 1 of an upload: registers the file and returns an upload link bound to the declared size,
  * to a key of the upload's own (`uploadPathOf`). The browser uploads straight to storage, then
  * confirms with POST /files/[fileId], which copies the upload to the file's own key. A request
- * sent again under the `Idempotency-Key` it registered the file under gets that file's id and a
+ * retried under the `Idempotency-Key` it registered the file under gets that file's id and a
  * link again, while the first link would still be valid.
  */
 export const startFileUpload = handle(async (deps: ServerDeps, req: Request) => {
@@ -32,20 +33,25 @@ export const startFileUpload = handle(async (deps: ServerDeps, req: Request) => 
     deps,
     req,
     (key) => registerUpload(deps, req, ref, file, key),
-    (applied) => replayUpload(deps, ref.slug, applied),
+    (applied) => replayUpload(deps, req, ref.slug, applied),
   );
 });
 
-/** The upload `applied` registered, while still pending and its first link valid; else null. */
+/**
+ * The upload `applied` registered, while still pending and its first link valid, to a request that
+ * may still attach files (`requesterAllowed`, refused otherwise); else null.
+ */
 async function replayUpload(
   deps: ServerDeps,
+  req: Request,
   slug: string,
   applied: AppliedRequest,
 ): Promise<Response | null> {
   const fileId = (applied.answer as { file_id?: string } | null)?.file_id;
   const clip = await findActiveClipWithoutText(deps, slug);
   const file = clip?.id === applied.clipId && clip.clip_files.find((f) => f.id === fileId);
-  if (!file || file.uploaded) return null;
+  if (!clip || !file || file.uploaded) return null;
+  requesterAllowed(clip, req, "attachFiles");
   // The window `register_clip_file_as_authorized` replays in: until the link's very end.
   const leftMs = Date.parse(file.created_at) + UPLOAD_URL_TTL_SECONDS * 1000 - Date.now();
   if (leftMs <= 0) return null;
@@ -63,7 +69,7 @@ async function registerUpload(
   file: NewFileRequest,
   key: string | null,
 ) {
-  const { name, mime, size, salt } = file;
+  const { name, mime, size, keyId } = file;
   const limits = deps.siteLimits();
   // The schema took any site's largest file; the link is bound to the size, so it holds.
   if (size > sealedFileBytes(limits.maxFileBytes)) throw refused("fileTooLarge");
@@ -84,7 +90,9 @@ async function registerUpload(
       confirmBy: new Date(Date.now() + UPLOAD_CONFIRM_SECONDS * 1000),
       // A device that missed an encryption change would store plaintext in an encrypted clip,
       // or ciphertext no device can read.
-      salt,
+      keyId,
+      // For an encrypted clip and only for one, as the database checks under the clip's lock.
+      wrappedKey: file.wrappedKey,
       idempotencyKey: key,
     });
     return result === "changed" ? "changed" : { result, storagePath };
@@ -92,7 +100,7 @@ async function registerUpload(
   // Another copy of this request registered its file while this one waited for the lock.
   if (result === "replayed") {
     const applied = key === null ? null : await findAppliedRequest(deps.db(), key);
-    const answer = applied && (await replayUpload(deps, ref.slug, applied));
+    const answer = applied && (await replayUpload(deps, req, ref.slug, applied));
     if (answer) return answer;
     throw refused("busy");
   }

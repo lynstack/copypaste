@@ -148,7 +148,11 @@ describe("ClipEditor taking up the words and doc an earlier load of the tab kept
 
     it("is offered to copy when the clip was encrypted while the tab was gone", async () => {
       keptDocEarlier("hello, offline words");
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await a.findText(/This clip is encrypted/i);
       expect(await a.copyRescued()).toBe("hello, offline words");
@@ -156,7 +160,11 @@ describe("ClipEditor taking up the words and doc an earlier load of the tab kept
 
     it("is kept in plain again once offered on a clip encrypted while the tab was gone", async () => {
       keptDocEarlier("hello, offline words");
-      world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+      world.clip = clipFixture({
+        encrypted: true,
+        keyId: "keyidkeyidkeyid0",
+        content: "enc:hello",
+      });
       const a = openTab();
       await a.findText(/This clip is encrypted/i);
       await eventually(() => expect(a.hasRescueBanner()).toBe(true));

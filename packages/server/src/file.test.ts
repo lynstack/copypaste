@@ -7,13 +7,15 @@ import {
 } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
-import { REGISTER_AGAIN_CASES, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { REGISTER_AGAIN_CASES, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import { FAILED_DELETE_DELAY_S } from "./queued-objects.ts";
 import {
+  IN_SLOTS,
+  proofHeaders,
   callRoute,
   clipRow,
   expectRefusal,
@@ -56,12 +58,12 @@ const { startFileUpload, confirmFileUpload, getFileUrl, removeFile } = createApi
 const file = fileRow();
 /** The file as the browser is still uploading it. */
 const pending = pendingFileRow();
-const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
 const fileRoute = { slug: "my-clip", fileId: file.id };
 /** Names the clip the page shows, as every change to one does. */
 const shown = () => ({ [CLIP_CREATED_AT_HEADER]: clipRow().created_at });
 /** The fixture clip's own channel, where every change to it is announced. */
-const CLIP_CHANNEL = { slug: "my-clip", clip: { id: clipRow().id, burn: false } };
+const CLIP_CHANNEL = { slug: "my-clip", clip: { id: clipRow().id, burn: false, encrypted: false } };
 /** The registrations tried, carried out or not. */
 const registered = () => world.authorized.filter((w) => w.write === "registerFile");
 
@@ -71,11 +73,21 @@ beforeEach(() => {
 });
 
 describe("POST /api/clip/files", () => {
-  const start = (salt: string | null = null, size = 5) =>
+  // A file's key, wrapped, goes with a key id, as a device sends it.
+  const start = (keyId: string | null = null, size = 5) =>
     callRoute(
       startFileUpload,
       { slug: "my-clip" },
-      { body: { name: "a", mime: "", size, salt }, headers: shown() },
+      {
+        body: {
+          name: "a",
+          mime: "",
+          size,
+          keyId,
+          wrappedKey: keyId === null ? null : SAVE_CASE.wrappedKey,
+        },
+        headers: shown(),
+      },
     );
 
   it("takes as many files as the site allows, and no more", async () => {
@@ -98,7 +110,7 @@ describe("POST /api/clip/files", () => {
       callRoute(
         startOnSite,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, salt: null }, headers: shown() },
+        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
       );
     expect((await startHere()).status).toBe(201);
     expect((await startHere()).status).toBe(201);
@@ -117,7 +129,7 @@ describe("POST /api/clip/files", () => {
       callRoute(
         startOnSite,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, salt: null }, headers: shown() },
+        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
       );
     expect((await startHere()).status).toBe(201);
     await expectRefusal(startHere(), 409, "storageFull");
@@ -152,7 +164,7 @@ describe("POST /api/clip/files", () => {
     world.beforeWrite = () => writeConcurrently({ burn_after_read: true });
     await expectRefusal(start(), 403, "deniedAttachFiles");
     expect(world.authorized).toEqual([
-      { write: "registerFile", burn: false, key: null, salt: null },
+      { write: "registerFile", burn: false, key: null, keyId: null },
     ]);
     expect(world.uploadLinks).toEqual([]);
   });
@@ -164,7 +176,7 @@ describe("POST /api/clip/files", () => {
         startFileUpload,
         { slug: "my-clip" },
         {
-          body: { name: "a", mime: "", size: 5, salt: null },
+          body: { name: "a", mime: "", size: 5, keyId: null },
           headers: { ...shown(), "idempotency-key": KEY },
         },
       );
@@ -172,7 +184,7 @@ describe("POST /api/clip/files", () => {
 
     it("keeps the key with the file it registers", async () => {
       const { fileId } = await (await once()).json();
-      expect(registered()).toEqual([{ write: "registerFile", burn: false, key: KEY, salt: null }]);
+      expect(registered()).toEqual([{ write: "registerFile", burn: false, key: KEY, keyId: null }]);
       expect(world.applied.get(KEY)).toEqual({
         clipId: clipRow().id,
         version: null,
@@ -185,6 +197,46 @@ describe("POST /api/clip/files", () => {
       world.registerResults = ["replayed"];
       await expectRefusal(once(), 503, "busy");
       expect(world.uploadLinks).toEqual([]);
+    });
+
+    it("refuses as busy a copy the database replays whose first's file no longer waits", async () => {
+      // Its record names a file the clip no longer holds pending: nothing to respond with.
+      const gone = "99999999-9999-4999-8999-999999999999";
+      world.applied.set(KEY, { clipId: clipRow().id, version: null, answer: { file_id: gone } });
+      world.registerResults = ["replayed"];
+      await expectRefusal(once(), 503, "busy");
+      expect(world.uploadLinks).toEqual([]);
+    });
+
+    it.each([
+      ["without its key's proof", false, 403],
+      ["proving its key", true, 201],
+    ])("answers a copy to an encrypted clip %s as its first", async (_, proves, status) => {
+      // Within the first link's window, so the response comes from the record.
+      vi.useFakeTimers({ now: Date.parse(waiting.created_at) + 1000 });
+      world.current = clipRow({ ...IN_SLOTS, clip_files: [waiting] });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        version: null,
+        answer: { file_id: waiting.id },
+      });
+      const res = await callRoute(
+        startFileUpload,
+        { slug: "my-clip" },
+        {
+          body: {
+            name: "a",
+            mime: "",
+            size: 7,
+            keyId: SAVE_CASE.keyId,
+            wrappedKey: SAVE_CASE.wrappedKey,
+          },
+          headers: { ...shown(), "idempotency-key": KEY, ...proofHeaders(proves) },
+        },
+      );
+      expect(res.status).toBe(status);
+      expect(world.uploadLinks).toHaveLength(proves ? 1 : 0);
+      expect(registered()).toEqual([]);
     });
 
     it("refuses a copy sent again once its clip is gone", async () => {
@@ -202,7 +254,7 @@ describe("POST /api/clip/files", () => {
     });
 
     // A copy that waited for the clip's lock while the first registered finds no record when it
-    // first looks: the database's answer decides it, through the world's double. One sent later
+    // first looks: the database's result decides it, through the world's double. One sent later
     // finds the record at once, and the route decides it before registering anything.
     it.each(
       REGISTER_AGAIN_CASES.flatMap((c) => [
@@ -257,16 +309,18 @@ describe("POST /api/clip/files", () => {
         }
         const registers = lookup === "after waiting for the lock" || outcome === "registers anew";
         expect(registered()).toEqual(
-          registers ? [{ write: "registerFile", burn: false, key: KEY, salt: null }] : [],
+          registers ? [{ write: "registerFile", burn: false, key: KEY, keyId: null }] : [],
         );
       },
     );
   });
 
-  it("passes the file's salt to the database and refuses a mismatch with 409", async () => {
+  it("passes the file's key id to the database and refuses a mismatch with 409", async () => {
     world.registerResults = ["encryption"];
-    await expectRefusal(start(SALT), 409, "fileEncryptionChanged");
-    expect(registered()).toEqual([{ write: "registerFile", burn: false, key: null, salt: SALT }]);
+    await expectRefusal(start(KEY_ID), 409, "fileEncryptionChanged");
+    expect(registered()).toEqual([
+      { write: "registerFile", burn: false, key: null, keyId: KEY_ID },
+    ]);
   });
 });
 
@@ -278,6 +332,27 @@ describe("GET /api/clip/files/[fileId]", () => {
       { key: file.storage_path, seconds: DOWNLOAD_URL_TTL_SECONDS },
     ]);
   });
+
+  // [requester, its owner token, its key's proof, the status]
+  it.each([
+    ["a stranger", false, false, 403],
+    ["a stranger with the key", false, true, 200],
+    ["the creator", true, false, 403],
+    ["the creator with the key", true, true, 200],
+  ])(
+    "gives %s a file of an encrypted clip only proving its key",
+    async (_, owner, proves, status) => {
+      world.current = clipRow({ ...IN_SLOTS, clip_files: [file] });
+      world.owner = owner;
+      const res = await callRoute(getFileUrl, fileRoute, {
+        method: "GET",
+        headers: proofHeaders(proves),
+      });
+      expect(res.status).toBe(status);
+      if (status === 403) expect(await res.json()).toMatchObject({ code: "keyRequired" });
+      expect(world.downloadLinks).toHaveLength(status === 200 ? 1 : 0);
+    },
+  );
 
   it("gives a stranger no file of a burn-after-read clip, which only revealing gives", async () => {
     world.current = clipRow({ burn_after_read: true, clip_files: [file] });
@@ -427,7 +502,7 @@ describe("POST /api/clip/files/[fileId]", () => {
       expect((await res.json()).file).toMatchObject({ id: pending.id, size: 5 });
       expect(world.current?.clip_files).toEqual([storedFile]);
       expect(world.deletedObjects.map(({ keys }) => keys)).toEqual(c.deleted);
-      // Refused as pending only, then read again and answered as stored.
+      // Refused as pending only, then read again and returned as stored.
       const writes = world.authorized.map(({ write }) => write);
       expect(writes.slice(-2)).toEqual(["removePendingFile", "confirmFile"]);
     });
@@ -512,7 +587,7 @@ describe("POST /api/clip/files/[fileId]", () => {
     expect((await confirm()).status).toBe(500);
     expect(world.current?.clip_files).toEqual([pending]);
     expect(world.deletedObjects.map(({ keys }) => keys)).toEqual([[FIRST_COPY]]);
-    // A copy the store didn't answer for may land after the deletion: the cleanup deletes it.
+    // A copy the store didn't report done may be written after the deletion: cleanup deletes it.
     expect(world.queuedObjects.get(FIRST_COPY)).toEqual(new Date(pending.confirm_by));
     expect(world.announced).toEqual([]);
   });
@@ -540,10 +615,10 @@ describe("POST /api/clip/files/[fileId]", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     world.confirmAnswerLost = true;
     expect((await confirm()).status).toBe(500);
-    // Committed before the answer was lost: the copy is the file's only object.
+    // Committed before the response was lost: the copy is the file's only object.
     expect(world.current?.clip_files[0]?.storage_path).toBe(FIRST_COPY);
     expect(world.deletedObjects).toEqual([]);
-    // Sent again, it answers the file as stored.
+    // Retried, it returns the file as stored.
     expect((await (await confirm()).json()).file.id).toBe(pending.id);
     expect(world.current?.clip_files[0]?.storage_path).toBe(FIRST_COPY);
   });
@@ -675,7 +750,7 @@ describe("POST /api/clip/files/[fileId]", () => {
 });
 
 describe("a change to a file that names no clip", () => {
-  const body = { name: "a", mime: "", size: 5, salt: null };
+  const body = { name: "a", mime: "", size: 5, keyId: null };
 
   it.each([
     ["registers", () => callRoute(startFileUpload, { slug: "my-clip" }, { body })],

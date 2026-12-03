@@ -1,5 +1,6 @@
 import { OWNER_TOKEN_HEADER } from "@copypaste/protocol/api";
 import { describe, expect, it } from "vitest";
+import { hashSecret } from "./hashed-secret.ts";
 import { HttpError } from "./http.ts";
 import { creatorToken, isOwner } from "./owner-token.ts";
 import { clipRow } from "./test/clip-fixtures.ts";
@@ -21,11 +22,6 @@ describe("owner tokens", () => {
     ).toBe(false);
   });
 
-  it("never matches a stored hash not of a token's length, without failing", () => {
-    const { token } = creatorToken(withToken());
-    expect(isOwner(clipRow({ owner_token_hash: "abcd" }), withToken(token))).toBe(false);
-  });
-
   it("refuses a token not of the form it makes", () => {
     expect(() => creatorToken(withToken("short"))).toThrow(
       new HttpError(400, "Invalid owner token"),
@@ -34,7 +30,6 @@ describe("owner tokens", () => {
 
   it("stores only a hash of the token", () => {
     const { token, hash } = creatorToken(withToken());
-    expect(hash).not.toContain(token);
-    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).toBe(hashSecret(token));
   });
 });

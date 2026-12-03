@@ -15,8 +15,8 @@ export type SiteLimitsRecord = {
   /** The limits the server last told; null before it has. */
   get: () => SiteLimits | null;
   /**
-   * Asks the server, sharing an ask already on its way unless `fresh`, which asks past any cached
-   * answer. Resolves with the limits it records; rejects as the ask failed, recording nothing.
+   * Asks the server, sharing an ask already in flight unless `fresh`, which asks past any cached
+   * response. Resolves with the limits it records; rejects as the ask failed, recording nothing.
    */
   load: (options?: { fresh?: boolean }) => Promise<SiteLimits>;
   /**
@@ -25,13 +25,13 @@ export type SiteLimitsRecord = {
    */
   subscribe: (listener: () => void) => () => void;
   /**
-   * Asks unless the record holds limits or an ask is on its way, a failure left to `subscribe`'s
+   * Asks unless the record holds limits or an ask is in flight, a failure left to `subscribe`'s
    * retries: for a page about to need them.
    */
   prefetch: () => void;
   /** Asks again, fresh, after a refusal over a limit (`LIMIT_REFUSALS`); other codes, nothing. */
   refusedWith: (code: RefusalCode) => void;
-  /** Forgets the limits held, an ask on its way and a retry due: a test's fresh start. */
+  /** Forgets the limits held, an ask in flight and a retry due: a test's fresh start. */
   forget: () => void;
 };
 
@@ -68,7 +68,7 @@ export function createSiteLimitsRecord(
     return asked;
   }
 
-  /** Asks while a listener waits on limits the record doesn't have and no ask is on its way. */
+  /** Asks while a listener waits on limits the record doesn't have and no ask is in flight. */
   const askWhileWaited = () => {
     if (limits || asking || listeners.size === 0) return;
     load().catch(ignore);

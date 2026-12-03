@@ -19,7 +19,7 @@ export const EXIT_CODES = {
   confirm: 5,
   /** The site refused it, or would; `code` says why (`REFUSALS`, or the CLI's own). */
   refused: 6,
-  /** The site didn't answer, or failed: worth trying again later. */
+  /** The site didn't respond, or failed: worth trying again later. */
   offline: 7,
   /** Stopped at a question (Ctrl-C), as a shell says a process Ctrl-C ended. */
   cancelled: 130,
@@ -80,13 +80,13 @@ export class CliError extends Error {
  */
 export type Failure = { kind: FailureKind; code: FailureCode; message: string };
 
-/** The code of each transient status the site answers itself; any other is a server error. */
+/** The code of each transient status the site returns itself; any other is a server error. */
 const TRANSIENT_STATUS_CODES: Readonly<Record<number, CliCode>> = {
   408: "timedOut",
   429: "rateLimited",
 };
 
-/** The code of a request `err` the site may answer later: a status's, else how it failed. */
+/** The code of a failed request `err` worth trying again later: a status's, else how it failed. */
 const transientCode = (err: ApiError): CliCode => {
   if (err.failure !== "refused") return err.failure;
   return TRANSIENT_STATUS_CODES[err.status] ?? "serverError";
@@ -98,7 +98,7 @@ export const NOT_A_SITE = "No CopyPaste site answered there: check the link, or 
 /**
  * `err` as a `Failure`, worded for the terminal (`failure-words.ts`): a refusal by its code, a
  * clip or file gone (`clipGone`, `fileNotFound`) as not found, the API's 404 naming no code as a
- * URL that names no site (`NOT_A_SITE`, a usage error), no answer, a server error or too many
+ * URL that names no site (`NOT_A_SITE`, a usage error), no response, a server error or too many
  * requests as offline (`serverError`, `rateLimited`), and anything else (a 404 of storage, or
  * naming a code this CLI doesn't know) as failed.
  */

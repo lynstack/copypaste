@@ -1,7 +1,10 @@
 import * as Y from "yjs";
 import { TEXT, textOf } from "./text-state.ts";
 
-/** A caret and its selection as positions that stay beside the same words as the text changes. */
+/**
+ * A caret and its selection as positions that stay beside the same characters as the text
+ * changes.
+ */
 export type Cursor = { anchor: Y.RelativePosition; head: Y.RelativePosition };
 
 /** Bytes that give the length of the anchor's encoding, ahead of it. */

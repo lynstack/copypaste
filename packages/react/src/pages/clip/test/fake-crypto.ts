@@ -1,49 +1,92 @@
+import { type ContentItem, contentItemData } from "@copypaste/crypto/clip-keys";
 import { KDF_ITERATIONS } from "#/shared/config";
 import type * as SharedCrypto from "#/shared/crypto";
 import { fromBase64, toBase64 } from "#/shared/lib";
-import { clipFixture, LINK_SECRET, PASSPHRASE_SOURCE, world } from "./fake-world";
+import {
+  fakeContentKey,
+  fakeContentKeyBits,
+  fakeEntryKeyMac,
+  fakeEntryKeyPair,
+  fakeKeyFrom,
+  fakeLinkSecretsKey,
+  fakeLinkSlotKey,
+  fakeOpenEntry,
+  fakeOpenSecret,
+  fakePassphraseSlotKey,
+  fakeReadSlotKey,
+  fakeSealEntry,
+  fakeSealSecret,
+  fakeUnwrapContentKey,
+  fakeUnwrapEntryPrivateKey,
+  fakeUnwrapFileKey,
+  fakeUnwrapRoot,
+  fakeWrapContentKey,
+  fakeWrapEntryPrivateKey,
+  fakeWrapFileKey,
+  fakeWrapRoot,
+  fnv,
+  idOfKey,
+  linkSlotOf,
+  PASSPHRASE_SALT,
+  passphraseSlotOf,
+  proofOfRoot,
+  rootOfKeyId,
+} from "./fake-keys";
+import { clipFixture, LINK_SECRET, world } from "./fake-world";
 
 /**
  * What fakeCrypto's `encryptBytes` puts in front of the bytes, as AES-GCM's IV and tag would:
- * 28 bytes no Yjs encoding starts with, so sealed bytes can be told from plain ones. The first
- * four mark them; the rest name the fake key that sealed them, or no key (all marks).
+ * 28 bytes no Yjs encoding starts with, so sealed bytes can be told from unencrypted ones. The
+ * first four mark them; the next five name the fake key that sealed them, or no key (all marks),
+ * and the five after the associated data they are bound to: a hash of it, none (`AAD_NONE`), or
+ * any (all marks), for bytes a test sealed itself.
  */
 const FAKE_SEAL_BYTES = 28;
 const FAKE_SEAL_MARK = 0xff;
 const FAKE_MARK_BYTES = 4;
 const KEY_NAMED = 0x00;
+const AAD_AT = FAKE_MARK_BYTES + 5;
+const AAD_NAMED = 0x00;
+const AAD_NONE = 0x01;
 
-/** Fake keys by what they were derived from, numbered so a seal can name its key. */
-const keyIds = new Map<string, number>();
-const idOfKey = new WeakMap<CryptoKey, number>();
+/** A hash of `aad`'s bytes, which a fake seal names its associated data by; null for none. */
+function aadHash(aad: BufferSource | undefined) {
+  if (!aad) return null;
+  const view = ArrayBuffer.isView(aad) ? aad : new Uint8Array(aad);
+  return fnv(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+}
+
+/** The content key of the clip key `keyId` a test's clip is under (`rootOfKeyId`). */
+export const contentKeyOf = (keyId: string) => fakeContentKey(rootOfKeyId(keyId));
 
 /**
- * A fake key derived from `passphrase` for `salt`: the same inputs give the same key, as PBKDF2
- * does, and bytes it seals open under no other fake key.
+ * The clip key `keyId` a test's clip is under, as a tab holds it once it opened the clip's
+ * passphrase slot with `passphrase` (`passphraseSlotOf`).
  */
-export function fakeKey(passphrase: string, salt: string, iterations = KDF_ITERATIONS): CryptoKey {
-  const derivedFrom = `${iterations}:${salt}:${passphrase}`;
-  const id = keyIds.get(derivedFrom) ?? keyIds.size + 1;
-  keyIds.set(derivedFrom, id);
-  const key = { type: "secret", algorithm: { name: "AES-GCM" } } as CryptoKey;
-  idOfKey.set(key, id);
-  return key;
+export function heldKeyOf(keyId: string, passphrase: string): SharedCrypto.HeldKey {
+  const root = rootOfKeyId(keyId);
+  const kek = fakePassphraseSlotKey(passphrase, PASSPHRASE_SALT, KDF_ITERATIONS);
+  return {
+    key: fakeContentKey(root),
+    keyId,
+    root,
+    secrets: fakeLinkSecretsKey(root),
+    proof: proofOfRoot(root),
+    opener: { kind: "passphrase", salt: PASSPHRASE_SALT, keys: { wrap: kek, unwrap: kek } },
+    slots: [passphraseSlotOf(keyId, passphrase, KDF_ITERATIONS)],
+  };
 }
 
 /**
- * The fake key a secret link's `secret` makes for `salt`, as `importLinkKey` does: the same
- * inputs give the same key, which no passphrase's key is.
+ * A clip opened by a secret link's `secret` alone, under the clip key `keyId`, its text "hello"
+ * sealed under that key only.
  */
-export const fakeLinkKey = (secret: string, salt: string) => fakeKey(`link:${secret}`, salt, 0);
-
-/** A clip under the key `secret` makes for `salt`, its text "hello" sealed under that key alone. */
-export function linkClip(secret = LINK_SECRET, salt = "saltsaltsaltsalt") {
-  const id = idOfKey.get(fakeLinkKey(secret, salt));
+export function linkClip(secret = LINK_SECRET, keyId = "keyidkeyidkeyid0") {
+  const id = idOfKey.get(contentKeyOf(keyId));
   return clipFixture({
     encrypted: true,
-    salt,
-    keyKind: "link",
-    kdfIterations: null,
+    keyId,
+    keySlots: [linkSlotOf(keyId, secret)],
     content: `enc#${id}:hello`,
   });
 }
@@ -54,7 +97,15 @@ function sealedUnder(bytes: Uint8Array) {
   return new DataView(bytes.buffer, bytes.byteOffset).getUint32(FAKE_MARK_BYTES + 1);
 }
 
-function fakeEncrypt(bytes: Uint8Array, key?: CryptoKey) {
+/**
+ * Bytes sealed under `key` and bound to `aad`, as AES-GCM binds them: "any" binds them to whatever
+ * a reader names, for bytes a test sealed itself.
+ */
+function fakeEncrypt(
+  bytes: Uint8Array,
+  key: CryptoKey | undefined,
+  aad: BufferSource | undefined | "any",
+) {
   const sealed = new Uint8Array(FAKE_SEAL_BYTES + bytes.length).fill(
     FAKE_SEAL_MARK,
     0,
@@ -65,18 +116,40 @@ function fakeEncrypt(bytes: Uint8Array, key?: CryptoKey) {
     sealed[FAKE_MARK_BYTES] = KEY_NAMED;
     new DataView(sealed.buffer).setUint32(FAKE_MARK_BYTES + 1, id);
   }
+  const hash = aad === "any" ? null : aadHash(aad);
+  if (hash !== null) {
+    sealed[AAD_AT] = AAD_NAMED;
+    new DataView(sealed.buffer).setUint32(AAD_AT + 1, hash);
+  } else if (aad !== "any") {
+    sealed[AAD_AT] = AAD_NONE;
+  }
   sealed.set(bytes, FAKE_SEAL_BYTES);
   return sealed;
 }
 
 /**
- * Whether `key` opens `sealed`: a key a test made itself, with no name, and bytes a test sealed
- * itself, under none, stand for the clip's key, whichever it is.
+ * Whether `key` opens `sealed` with `aad`, as AES-GCM checks both, bytes bound to none opening
+ * only with none: a key a test made itself, with no name, and bytes a test sealed itself, under
+ * none and bound to any, stand for the clip's key and any item of it.
  */
-function opens(key: CryptoKey, sealed: Uint8Array) {
+function opens(key: CryptoKey, sealed: Uint8Array, aad: BufferSource | undefined) {
   const id = idOfKey.get(key);
   const under = sealedUnder(sealed);
-  return id === undefined || under === null || id === under;
+  const keyFits = id === undefined || under === null || id === under;
+  const binding = sealed[AAD_AT];
+  if (binding === AAD_NONE) return keyFits && aad === undefined;
+  if (binding !== AAD_NAMED) return keyFits;
+  const boundTo = new DataView(sealed.buffer, sealed.byteOffset).getUint32(AAD_AT + 1);
+  return keyFits && aadHash(aad) === boundTo;
+}
+
+/**
+ * Whether text sealed as `payload` opens with `aad`, as AES-GCM checks it: text the tab sealed only
+ * with the associated data it was sealed with (`world.textBoundTo`), text a test wrote with any.
+ */
+function textOpensWith(payload: string, aad: BufferSource | undefined) {
+  const boundTo = world.textBoundTo.get(payload);
+  return !boundTo || boundTo.has(aadHash(aad));
 }
 
 /** Whether base64 bytes were sealed under fakeCrypto, whatever a message says of them. */
@@ -88,9 +161,18 @@ export function isFakeSealed(sealed: string) {
   );
 }
 
-/** Bytes sealed as the tab seals them under fakeCrypto: base64, behind 28 bytes if encrypted. */
-export function fakeSeal(bytes: Uint8Array, encrypted: boolean) {
-  return toBase64(encrypted ? fakeEncrypt(bytes) : bytes);
+/**
+ * Bytes sealed as the tab seals them under fakeCrypto: base64, behind 28 bytes if encrypted, and
+ * then bound to an item of a clip key when `as` names one (`contentItemData`), as a tab binds
+ * them; with none, they open as any item.
+ */
+export function fakeSeal(
+  bytes: Uint8Array,
+  encrypted: boolean,
+  as?: { item: ContentItem; keyId: string },
+) {
+  if (!encrypted) return toBase64(bytes);
+  return toBase64(fakeEncrypt(bytes, undefined, as ? contentItemData(as.item, as.keyId) : "any"));
 }
 
 /** The bytes `fakeSeal` (or a tab under fakeCrypto) sealed. */
@@ -143,10 +225,12 @@ export function inAnotherTab<T>(open: () => T): T {
 /** The passphrase `handOverKey` derives the clip's key from unless told another. */
 export const HANDED_PASSPHRASE = "the old passphrase";
 
-/** Hands every tab the fake clip's key, as creating the clip does the tab it was made in. */
-export function handOverKey(salt = "saltsaltsaltsalt", passphrase = HANDED_PASSPHRASE) {
-  const key = fakeKey(passphrase, salt);
-  world.handedOver = { key, salt, source: PASSPHRASE_SOURCE, createdAt: null, keptAt: Date.now() };
+/**
+ * Hands every tab the test clip's key `keyId`, as creating the clip does the tab it was made in,
+ * opened as through a passphrase slot of `passphrase`.
+ */
+export function handOverKey(keyId = "keyidkeyidkeyid0", passphrase = HANDED_PASSPHRASE) {
+  world.handedOver = { ...heldKeyOf(keyId, passphrase), createdAt: null, keptAt: Date.now() };
   tabKeysHere().hold("my-clip", world.handedOver);
 }
 
@@ -186,7 +270,7 @@ export function fakeCrypto(actual: typeof SharedCrypto): typeof SharedCrypto {
     },
     forgetStoredKey: async (slug: string, salt: string) => {
       if (world.keyStoreFails) throw new DOMException("Refused", "InvalidStateError");
-      if (world.storedKeys.get(slug)?.salt === salt) world.storedKeys.delete(slug);
+      if (world.storedKeys.get(slug)?.slot.salt === salt) world.storedKeys.delete(slug);
       announceKeyChange();
     },
     forgetStoredKeyIf: async (slug: string, drops: (stored: SharedCrypto.StoredKey) => boolean) => {
@@ -200,30 +284,72 @@ export function fakeCrypto(actual: typeof SharedCrypto): typeof SharedCrypto {
       world.keyWatchers.add(onChange);
       return () => void world.keyWatchers.delete(onChange);
     },
-    importLinkKey: async (secret: string, salt: string) => fakeLinkKey(secret, salt),
-    deriveKey: async (passphrase: string, salt: string, iterations: number) => {
+    // A clip key's parts, as `@copypaste/crypto/clip-keys` makes them, fast (`fake-keys`): a slot's
+    // key and its wrap open only one another, under the label they were made for.
+    contentKey: async (root: Uint8Array<ArrayBuffer>) => fakeContentKey(root),
+    linkSecretsKey: async (root: Uint8Array<ArrayBuffer>) => fakeLinkSecretsKey(root),
+    writeProof: async (root: Uint8Array<ArrayBuffer>) => proofOfRoot(root),
+    passphraseSlotKeys: async (passphrase: string, salt: string, iterations: number) => {
       if (world.deriveFails) throw new DOMException("Unrecognized name", "NotSupportedError");
       world.derivedWith.push(iterations);
-      return fakeKey(passphrase, salt, iterations);
+      const key = fakePassphraseSlotKey(passphrase, salt, iterations);
+      return { wrap: key, unwrap: key };
     },
-    encryptText: async (key: CryptoKey, text: string) => {
+    linkSlotKeys: async (secret: string, salt: string) => {
+      const key = fakeLinkSlotKey(secret, salt);
+      return { wrap: key, unwrap: key };
+    },
+    wrapRootSecret: async (wrap, root, label) => fakeWrapRoot(wrap, root, label),
+    unwrapRootSecret: async (unwrap, wrapped, label) =>
+      Uint8Array.from(fakeUnwrapRoot(unwrap, wrapped, label)),
+    sealLinkSecret: async (secrets, secret, label) => fakeSealSecret(secrets, secret, label),
+    openLinkSecret: async (secrets, sealed, label) => fakeOpenSecret(secrets, sealed, label),
+    newEntryKeyPair: async () => fakeEntryKeyPair(),
+    wrapEntryPrivateKey: async (content, pair, keyId) =>
+      fakeWrapEntryPrivateKey(content, pair.privateKey, keyId),
+    entryKeyMac: async (secret, publicKey, keyId) => fakeEntryKeyMac(secret, publicKey, keyId),
+    isEntryKeyOfLink: async (secret, { publicKey, keyId, mac }) =>
+      fakeEntryKeyMac(secret, publicKey, keyId) === mac,
+    unwrapEntryPrivateKey: async (content, wrapped, keyId, publicKey) =>
+      fakeUnwrapEntryPrivateKey(content, wrapped, keyId, publicKey),
+    sealEntry: async (publicKey, text, keyId, secret) =>
+      fakeSealEntry(publicKey, text, keyId, secret),
+    openEntry: async (privateKey, publicKey, sealed, keyId, secret) =>
+      fakeOpenEntry(privateKey, publicKey, sealed, keyId, secret),
+    contentKeyBits: async (root: Uint8Array<ArrayBuffer>) => fakeContentKeyBits(root),
+    readSlotKeys: async (secret: string) => {
+      const key = fakeReadSlotKey(secret);
+      return { wrap: key, unwrap: key };
+    },
+    wrapContentKey: async (wrap, bits, keyId) => fakeWrapContentKey(wrap, bits, keyId),
+    unwrapContentKey: async (unwrap, wrapped, keyId) =>
+      fakeUnwrapContentKey(unwrap, wrapped, keyId),
+    wrapFileKey: async (content, fileKey, keyId) => fakeWrapFileKey(content, fileKey, keyId),
+    unwrapFileKey: async (content, wrapped, keyId) =>
+      Uint8Array.from(fakeUnwrapFileKey(content, wrapped, keyId)),
+    fileCipherKey: async (fileKey: Uint8Array<ArrayBuffer>) =>
+      fakeKeyFrom(`file:${toBase64(fileKey)}`),
+    encryptText: async (key: CryptoKey, text: string, aad?: BufferSource) => {
       if (text.startsWith("slow")) await new Promise((r) => setTimeout(r, world.slowEncryptMs));
       const id = idOfKey.get(key);
-      return id === undefined ? `enc:${text}` : `enc#${id}:${text}`;
+      const sealed = id === undefined ? `enc:${text}` : `enc#${id}:${text}`;
+      const boundTo = world.textBoundTo.get(sealed) ?? new Set();
+      world.textBoundTo.set(sealed, boundTo.add(aadHash(aad)));
+      return sealed;
     },
     // Like AES-GCM: the IV and tag add 28 bytes, here in front of the bytes as they were.
-    encryptBytes: async (key: CryptoKey, data: BufferSource) => {
+    encryptBytes: async (key: CryptoKey, data: BufferSource, aad?: BufferSource) => {
       const view = ArrayBuffer.isView(data) ? data : new Uint8Array(data);
       const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
       // A Yjs update keeps the text it inserts as UTF-8.
       if (new TextDecoder().decode(bytes).includes("slow")) {
         await new Promise((r) => setTimeout(r, world.slowEncryptMs));
       }
-      return fakeEncrypt(bytes, key);
+      return fakeEncrypt(bytes, key, aad);
     },
-    decryptBytes: async (key: CryptoKey, data: Uint8Array<ArrayBuffer>) => {
-      // Like AES-GCM refusing bytes it didn't seal, or sealed under another key.
-      if (!isFakeSealed(toBase64(data)) || !opens(key, data)) {
+    decryptBytes: async (key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad?: BufferSource) => {
+      // Like AES-GCM refusing bytes it didn't seal, or sealed under another key or item.
+      if (!isFakeSealed(toBase64(data)) || !opens(key, data, aad)) {
         throw new DOMException("Unreadable", "OperationError");
       }
       const opened = data.slice(FAKE_SEAL_BYTES);
@@ -231,12 +357,14 @@ export function fakeCrypto(actual: typeof SharedCrypto): typeof SharedCrypto {
       if (hold && new TextDecoder().decode(opened).includes(hold.marker)) await hold.until;
       return opened.buffer;
     },
-    decryptText: async (key: CryptoKey, payload: string) => {
-      // Like AES-GCM refusing text it didn't seal, or sealed under another key.
+    decryptText: async (key: CryptoKey, payload: string, aad?: BufferSource) => {
+      // Like AES-GCM refusing text it didn't seal, or sealed under another key or item. Tests
+      // read it as "enc:<text>", so what it is bound to is kept beside it (`textOpensWith`).
       const sealed = SEALED_TEXT.exec(payload);
       const id = idOfKey.get(key);
       const under = sealed?.[1] === undefined ? null : Number(sealed[1]);
-      if (!sealed || (id !== undefined && under !== null && id !== under)) {
+      const keyFits = id === undefined || under === null || id === under;
+      if (!sealed || !keyFits || !textOpensWith(payload, aad)) {
         throw new DOMException("Unreadable", "OperationError");
       }
       return payload.slice(sealed[0].length);

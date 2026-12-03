@@ -1,12 +1,19 @@
 import { createHash } from "node:crypto";
 import type { SiteLimits } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import { isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
-import { SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { IDEMPOTENCY_KEY_HEADER, isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, expectRefusal, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
+import {
+  clipRow,
+  expectRefusal,
+  IN_SLOTS,
+  proofHeaders,
+  SLOT_ROWS,
+  TO_CLIP_ROW,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 
@@ -95,41 +102,29 @@ describe("PUT /api/clip creating a clip", () => {
     expect(world.current).toMatchObject({ content: "" });
   });
 
-  const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+  const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
   it.each([
     [
       "a plain clip",
       {},
-      {
-        encrypted: false,
-        salt: null,
-        key_kind: null,
-        kdf_iterations: null,
-        burn_after_read: false,
-      },
+      { encrypted: false, key_id: null, write_proof_hash: null, burn_after_read: false },
     ],
     ["a burn-after-read clip", { burnAfterRead: true }, { burn_after_read: true }],
     [
       "an encrypted clip",
       {
         encrypted: true,
-        salt: SALT,
-        keyKind: "passphrase",
-        kdfIterations: 600_000,
-        keyCheck: SAVE_CASE.keyCheck,
+        keyId: KEY_ID,
+        keySlots: [PASSPHRASE_SLOT],
+        keyProof: SAVE_CASE.keyProof,
+        entryKey: SAVE_CASE.entryKey,
       },
       {
         encrypted: true,
-        salt: SALT,
-        key_kind: "passphrase",
-        kdf_iterations: 600_000,
+        key_id: KEY_ID,
+        write_proof_hash: sha256(SAVE_CASE.keyProof),
         burn_after_read: false,
       },
-    ],
-    [
-      "a clip under a link's key",
-      { encrypted: true, salt: SALT, keyKind: "link", keyCheck: SAVE_CASE.keyCheck },
-      { encrypted: true, salt: SALT, key_kind: "link", kdf_iterations: null },
     ],
   ])("creates %s with the settings sent", async (_case, settings, stored) => {
     world.current = null;
@@ -137,11 +132,103 @@ describe("PUT /api/clip creating a clip", () => {
     expect(world.current).toMatchObject(stored);
   });
 
-  it("makes a plain clip with no key's kind nor count", async () => {
+  it("creates an encrypted clip: its slots, and its key's proof by its hash alone", async () => {
+    world.current = null;
+    const res = await putClip({
+      content: "sealed",
+      createOnly: true,
+      encrypted: true,
+      keyId: SAVE_CASE.keyId,
+      keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+      keyProof: SAVE_CASE.keyProof,
+      entryKey: SAVE_CASE.entryKey,
+    });
+    expect(res.status).toBe(201);
+    expect(world.inserts).toEqual([
+      expect.objectContaining({
+        encrypted: true,
+        key_id: SAVE_CASE.keyId,
+        write_proof_hash: sha256(SAVE_CASE.keyProof),
+        key_slots: SLOT_ROWS.map(({ key_id: _key, created_at: _at, seq: _seq, ...slot }) => slot),
+        entry_key: {
+          public_key: SAVE_CASE.entryKey.publicKey,
+          private_key: SAVE_CASE.entryKey.wrappedPrivateKey,
+        },
+      }),
+    ]);
+    const answer = await res.text();
+    expect(JSON.parse(answer)).toMatchObject({
+      created: true,
+      clip: {
+        encrypted: true,
+        keyId: SAVE_CASE.keyId,
+        keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+        pendingEntries: 0,
+      },
+    });
+    // The private key is the database's alone, wrapped: no response carries it.
+    expect(answer).not.toContain("wrappedPrivateKey");
+    expect(answer).not.toContain(SAVE_CASE.keyProof);
+    expect(answer).not.toContain(sha256(SAVE_CASE.keyProof));
+  });
+
+  it.each([
+    ["a plain clip", {}, 409, "encryption"],
+    // It proves no key of that clip, which it may change with none.
+    ["a clip under another key", IN_SLOTS, 403, "keyRequired"],
+  ] as const)(
+    "refuses the create of an encrypted clip that finds the name taken by %s, writing nothing",
+    async (_, taken, status, code) => {
+      world.current = clipRow(taken);
+      const keyId = "bmV3a2V5bmV3a2V5bmV3aw==";
+      const res = putClip({
+        content: "sealed",
+        encrypted: true,
+        keyId,
+        keySlots: [PASSPHRASE_SLOT],
+        keyProof: SAVE_CASE.keyProof,
+        entryKey: SAVE_CASE.entryKey,
+      });
+      await expectRefusal(res, status, code);
+      expect([world.inserts, world.updates]).toEqual([[], []]);
+    },
+  );
+
+  it("answers the create of an encrypted clip sent again with the clip's slots", async () => {
+    const key = "44444444-4444-4444-8444-444444444444";
+    world.current = clipRow(IN_SLOTS);
+    world.owner = true;
+    world.applied.set(key, { clipId: world.current.id, version: 1, answer: null });
+    const res = await putClip(
+      {
+        content: "sealed",
+        createOnly: true,
+        encrypted: true,
+        keyId: SAVE_CASE.keyId,
+        keySlots: [PASSPHRASE_SLOT],
+        keyProof: SAVE_CASE.keyProof,
+        entryKey: SAVE_CASE.entryKey,
+      },
+      { headers: { [IDEMPOTENCY_KEY_HEADER]: key } },
+    );
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      created: true,
+      clip: { keySlots: [PASSPHRASE_SLOT, LINK_SLOT] },
+    });
+    expect(world.inserts).toEqual([]);
+  });
+
+  it("makes a plain clip with no key, slots nor write proof", async () => {
     world.current = null;
     await putClip({ content: "hi", createOnly: true });
     expect(world.inserts).toEqual([
-      expect.objectContaining({ encrypted: false, key_kind: null, kdf_iterations: null }),
+      expect.objectContaining({
+        encrypted: false,
+        key_id: null,
+        write_proof_hash: null,
+        key_slots: null,
+      }),
     ]);
   });
 
@@ -192,17 +279,29 @@ describe("PUT /api/clip creating a clip", () => {
 });
 
 describe("PUT /api/clip by a create that finds the clip already made", () => {
+  // Sent proving the key of the clip there, which a save of its text needs.
   const create = (body: Record<string, unknown>) =>
-    putClip({ content: "mine", encrypted: false, salt: null, burnAfterRead: false, ...body });
-  const SALT_A = "AAAAAAAAAAAAAAAAAAAAAA==";
-  const SALT_B = "BBBBBBBBBBBBBBBBBBBBBB==";
+    putClip(
+      { content: "mine", encrypted: false, keyId: null, burnAfterRead: false, ...body },
+      { headers: proofHeaders(true) },
+    );
+  const KEY_ID_A = "AAAAAAAAAAAAAAAAAAAAAA==";
+  const KEY_ID_B = "BBBBBBBBBBBBBBBBBBBBBB==";
+  /** A create of an encrypted clip under `keyId`. */
+  const encryptedUnder = (keyId: string) => ({
+    encrypted: true,
+    keyId,
+    keySlots: [PASSPHRASE_SLOT],
+    keyProof: SAVE_CASE.keyProof,
+    entryKey: SAVE_CASE.entryKey,
+  });
 
   beforeEach(() => {
     world.owner = true; // e.g. its creator's other tab, holding the same owner token
   });
 
   it("never writes plain words over an encrypted clip", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT_A });
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID_A });
     const res = await create({});
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "encryption" });
@@ -210,31 +309,17 @@ describe("PUT /api/clip by a create that finds the clip already made", () => {
   });
 
   it("never writes words encrypted with another key", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT_A });
-    expect(
-      (
-        await create({
-          encrypted: true,
-          salt: SALT_B,
-          keyKind: "passphrase",
-          kdfIterations: 600_000,
-          keyCheck: SAVE_CASE.keyCheck,
-        })
-      ).status,
-    ).toBe(409);
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID_A });
+    const res = await create(encryptedUnder(KEY_ID_B));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "encryption" });
     expect(world.updates).toEqual([]);
   });
 
   it("checks the key again when the clip changed while saving", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT_A, version: 4 });
-    world.beforeWrite = () => writeConcurrently({ salt: SALT_B }); // the passphrase changed
-    const res = await create({
-      encrypted: true,
-      salt: SALT_A,
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-      keyCheck: SAVE_CASE.keyCheck,
-    });
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID_A, version: 4 });
+    world.beforeWrite = () => writeConcurrently({ key_id: KEY_ID_B }); // the passphrase changed
+    const res = await create(encryptedUnder(KEY_ID_A));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ code: "encryption" });
     expect(world.updates).toHaveLength(1);
@@ -243,7 +328,8 @@ describe("PUT /api/clip by a create that finds the clip already made", () => {
   it("replaces only the text, keeping the clip's settings", async () => {
     world.current = clipRow({ burn_after_read: true });
     expect((await create({})).status).toBe(200);
-    expect(world.updates[0]).toMatchObject({ content: "mine", encrypted: false });
+    expect(world.updates[0]).toMatchObject({ content: "mine" });
     expect(world.updates[0]).not.toHaveProperty("burn_after_read");
+    expect(world.updates[0]).not.toHaveProperty("encrypted");
   });
 });

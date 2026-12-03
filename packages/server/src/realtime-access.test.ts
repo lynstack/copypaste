@@ -1,9 +1,11 @@
 import { CLIP_NAME_HEADER } from "@copypaste/protocol/api";
+import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
+import { channelMark, clipTopics } from "./live-sync/channel-topics.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, TEST_ROUTE } from "./test/clip-fixtures.ts";
+import { clipRow, IN_SLOTS, proofHeaders, TEST_ROUTE } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { testDeps, testLiveSync } from "./test/test-deps.ts";
 
@@ -47,6 +49,85 @@ beforeEach(() => {
   resetWorld();
   const liveSync = testLiveSync();
   deps.liveSync = () => liveSync;
+});
+
+describe("POST /api/clip/realtime on an encrypted clip", () => {
+  // [requester, its owner token, its key's proof, whether the clip burns, what it may hear]
+  it.each([
+    ["a stranger", false, false, false, "events alone"],
+    ["a stranger", false, false, true, "events alone"],
+    ["a stranger with the key", false, true, false, "its channel and events"],
+    ["the creator", true, false, false, "events alone"],
+    ["the creator", true, false, true, "events alone"],
+    ["the creator with the key", true, true, false, "its channel and events"],
+    ["the creator with the key", true, true, true, "its channel and events"],
+  ])("grants %s (burning: %s, %s) %s", async (_, owner, proves, burns, hears) => {
+    world.current = clipRow({ ...IN_SLOTS, burn_after_read: burns });
+    world.owner = owner;
+    const res = await call(
+      { presenceKey: PRESENCE_KEY, deviceKey: DEVICE_KEY },
+      proofHeaders(proves),
+    );
+    expect(res.status).toBe(200);
+    const grant = (await res.json()) as {
+      topic: string | null;
+      eventsTopic: string;
+      forClip: { createdAt: string; burnAfterRead: boolean | null; channel: string | null };
+      token: string;
+      ownerBadge: object | null;
+    };
+    const claims = claimsOf(grant.token);
+    const joins = hears === "its channel and events";
+    expect([grant.topic !== null, claims.clip_topic !== undefined]).toEqual([joins, joins]);
+    expect(claims.clip_events_topic).toBe(grant.eventsTopic);
+    // Whether it burns, told only with the key: the events alone tell nothing of it.
+    expect(grant.forClip.burnAfterRead).toBe(joins ? burns : null);
+    // Which channel it joins, told with the channel alone: no link moves the notices.
+    expect(grant.forClip.channel).toBe(joins ? channelMark(defined(world.current)) : null);
+    // A badge for its presence on the clip's channel, which it joins only with the key.
+    expect(grant.ownerBadge !== null).toBe(owner && joins);
+  });
+
+  it("grants one proving none of an encrypted clip's key its notice channel, burning or not", async () => {
+    const eventsFor = async (burns: boolean) => {
+      world.current = clipRow({ ...IN_SLOTS, burn_after_read: burns });
+      const grant = (await (await call()).json()) as { eventsTopic: string; token: string };
+      expect(claimsOf(grant.token).clip_events_topic).toBe(grant.eventsTopic);
+      return grant.eventsTopic;
+    };
+    const row = clipRow(IN_SLOTS);
+    const subject = { slug: "my-clip", clip: { ...row, encrypted: true } };
+    const { noticeTopic } = clipTopics(subject, testLiveSync().topicSecret());
+    expect(await eventsFor(false)).toBe(noticeTopic);
+    expect(await eventsFor(true)).toBe(noticeTopic);
+  });
+
+  it("never admits a device granted while the clip was plain, or under its key, after a new key", async () => {
+    const grantOn = async (row: Parameters<typeof clipRow>[0]) => {
+      world.current = clipRow(row);
+      return (await (await call(undefined, proofHeaders(true))).json()) as {
+        topic: string;
+        eventsTopic: string;
+        forClip: { keyId: string | null };
+      };
+    };
+    const NEW_KEY_ID = "BBBBBBBBBBBBBBBBBBBBBB==";
+    const grants = [
+      await grantOn({}),
+      await grantOn(IN_SLOTS),
+      await grantOn({ ...IN_SLOTS, key_id: NEW_KEY_ID }),
+    ];
+    const topics = grants.flatMap((g) => [g.topic, g.eventsTopic]);
+    expect(new Set(topics).size).toBe(topics.length);
+    expect(grants.map((g) => g.forClip.keyId)).toEqual([null, IN_SLOTS.key_id, NEW_KEY_ID]);
+  });
+
+  it("refuses a stranger proving the key the channels of an encrypted burn-after-read clip", async () => {
+    world.current = clipRow({ ...IN_SLOTS, burn_after_read: true });
+    const res = await call(undefined, proofHeaders(true));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { code: string }).code).toBe("deniedLiveSync");
+  });
 });
 
 describe("POST /api/clip/realtime", () => {
@@ -135,18 +216,54 @@ describe("POST /api/clip/realtime", () => {
       burn_after_read: true,
     });
     const firstBurning = await (await call()).json();
+    const readLink = {
+      link_id: "66666666-6666-4666-8666-000000000001",
+      kind: "read" as const,
+      secret: "AbC_-9xyzXYZ0123456789",
+      key_id: null,
+    };
+    const firstShared = clipRow({
+      id: "first",
+      created_at: "2026-01-01T00:00:00.000Z",
+      clip_links: [readLink],
+    });
+    world.current = firstShared;
+    const firstWithLink = await (await call()).json();
     world.current = clipRow({ id: "second", created_at: "2026-01-02T00:00:00.000Z" });
     const second = await (await call()).json();
-    const grants = [free, first, firstBurning, second];
+    const grants = [free, first, firstBurning, firstWithLink, second];
     const topics = grants.flatMap((g) => [g.topic, g.eventsTopic]);
-    // A token granted on the free name, on a clip deleted since, or on a normal clip whose
-    // creator then turned burn-after-read on, admits none of the later channels.
+    // A token granted on the free name, on a clip deleted since, on a normal clip whose creator
+    // then turned burn-after-read on, or on one whose read link was then turned off, admits none
+    // of the later channels.
     expect(new Set(topics).size).toBe(topics.length);
+    const markOf = (row: Parameters<typeof clipRow>[0]) => channelMark(clipRow(row));
     expect(grants.map((g) => g.forClip)).toEqual([
       null,
-      { createdAt: "2026-01-01T00:00:00.000Z", burnAfterRead: false },
-      { createdAt: "2026-01-01T00:00:00.000Z", burnAfterRead: true },
-      { createdAt: "2026-01-02T00:00:00.000Z", burnAfterRead: false },
+      {
+        createdAt: "2026-01-01T00:00:00.000Z",
+        burnAfterRead: false,
+        keyId: null,
+        channel: markOf({ id: "first" }),
+      },
+      {
+        createdAt: "2026-01-01T00:00:00.000Z",
+        burnAfterRead: true,
+        keyId: null,
+        channel: markOf({ id: "first", burn_after_read: true }),
+      },
+      {
+        createdAt: "2026-01-01T00:00:00.000Z",
+        burnAfterRead: false,
+        keyId: null,
+        channel: channelMark(firstShared),
+      },
+      {
+        createdAt: "2026-01-02T00:00:00.000Z",
+        burnAfterRead: false,
+        keyId: null,
+        channel: markOf({ id: "second" }),
+      },
     ]);
   });
 

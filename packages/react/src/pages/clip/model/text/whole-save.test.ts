@@ -1,5 +1,8 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
+import { EntryKey } from "#/shared/api";
 import { KDF_ITERATIONS } from "#/shared/config";
+import { contentKey } from "#/shared/crypto";
 import { NoClipTaken } from "./save-errors";
 import { clipTakenBase, createBody, wholeSaveBody } from "./whole-save";
 
@@ -22,60 +25,60 @@ describe("wholeSaveBody", () => {
   it("names the clip and the version the text was taken over", () => {
     const sealed = { content: "c", state: "s", snapshot: undefined };
     const base = clipTakenBase({ version: 3, createdAt: CREATED_AT });
-    expect(wholeSaveBody(sealed, base, { saveId: "id", expectSalt: null })).toEqual({
+    expect(wholeSaveBody(sealed, base, { saveId: "id", expectKeyId: null })).toEqual({
       content: "c",
       state: "s",
       snapshot: undefined,
       baseVersion: 3,
       baseCreatedAt: CREATED_AT,
       mustExist: true,
-      expectSalt: null,
+      expectKeyId: null,
       saveId: "id",
     });
   });
 });
 
-describe("createBody", () => {
-  const sealed = {
-    content: "c",
-    state: "s",
-    snapshot: "n",
-    encrypted: true,
-    expectSalt: "salt",
-    keyCheck: "check",
-  };
-  const sent = { content: "c", state: "s", snapshot: "n", encrypted: true, salt: "salt" };
+describe("createBody", async () => {
+  const text = { content: "c", state: "s", snapshot: "n" };
+  const slot = {
+    slotId: "00000000-0000-4000-8000-00000000a001",
+    kind: "passphrase",
+    salt: "cGFzc3BocmFzZS1zYWx0IQ==",
+    kdfIterations: KDF_ITERATIONS,
+    wrappedRoot: "w",
+    sealedSecret: null,
+  } as const;
+  const held = {
+    key: await contentKey(new Uint8Array(32)),
+    keyId: "keyid",
+    root: new Uint8Array(),
+    secrets: {} as CryptoKey,
+    proof: "proof",
+    opener: { kind: "passphrase", salt: slot.salt, keys: { unwrap: {} as CryptoKey, wrap: null } },
+    slots: [slot],
+  } as const;
 
-  it.each([
-    [
-      "a passphrase's, with its count",
-      { kind: "passphrase", salt: "salt", kdfIterations: KDF_ITERATIONS } as const,
-      { keyKind: "passphrase", kdfIterations: KDF_ITERATIONS },
-    ],
-    ["a link's, with no count", { kind: "link", salt: "salt" } as const, { keyKind: "link" }],
-  ])("sets the clip's key, named as %s, its key check and burn-after-read", (_c, lock, named) => {
-    expect(createBody({ ...sealed, lock }, { burnAfterRead: true })).toStrictEqual({
-      ...sent,
-      keyCheck: "check",
-      ...named,
+  it("sets the clip's key: its id, slots, proof and a new entry key pair, with burn-after-read", async () => {
+    const body = await createBody({ ...text, encrypted: true, held }, { burnAfterRead: true });
+    expect(body).toStrictEqual({
+      ...text,
+      encrypted: true,
+      keyId: "keyid",
+      keySlots: [slot],
+      keyProof: "proof",
+      entryKey: expect.any(Object),
       burnAfterRead: true,
     });
+    expect(v.is(EntryKey, body.entryKey)).toBe(true);
+    const again = await createBody({ ...text, encrypted: true, held }, { burnAfterRead: true });
+    expect(again.entryKey).not.toEqual(body.entryKey);
   });
 
-  it("names no key for a plain clip", () => {
-    const plain = {
-      ...sealed,
-      encrypted: false,
-      expectSalt: null,
-      keyCheck: undefined,
-      lock: null,
-    };
-    expect(createBody(plain, { burnAfterRead: false })).toStrictEqual({
-      ...sent,
-      encrypted: false,
-      salt: null,
-      keyCheck: undefined,
-      burnAfterRead: false,
-    });
+  it("names no key for a plain clip", async () => {
+    const body = await createBody(
+      { ...text, encrypted: false, held: null },
+      { burnAfterRead: false },
+    );
+    expect(body).toStrictEqual({ ...text, encrypted: false, burnAfterRead: false });
   });
 });

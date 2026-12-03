@@ -2,11 +2,20 @@
 
 import { cva } from "@lynstack/class-recipe";
 import { useEffect, useId, useState } from "react";
-import { openFileMeta, type FileMeta } from "#/entities/clip";
+import { clipKeys, openFileMeta, type FileMeta, type SealKey } from "#/entities/clip";
 import type { ClipFile } from "#/shared/api";
 import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/shared/i18n";
 import { errorMessage } from "#/shared/lib";
-import { Button, ConfirmDeleteButton, Spinner } from "#/shared/ui";
+import {
+  Button,
+  ConfirmDeleteButton,
+  DownloadIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileIcon,
+  Spinner,
+  useAnnouncement,
+} from "#/shared/ui";
 import { FilePreviewPane } from "./file-preview";
 import { previewKind } from "../../lib/preview";
 import {
@@ -14,11 +23,12 @@ import {
   previewOf,
   saveBytes,
   type FilePreview,
+  type FileUrlOf,
 } from "../../model/files/file-bytes";
 import { daysFileLasts } from "../../model/files/file-expiry";
 import { Countdown } from "../panel/countdown";
 
-/** A file's name and type: being opened under the clip's key, open, or not opened by it. */
+/** A file's name and type: being opened under its own key, open, or not opened by it. */
 type ShownMeta = { kind: "opening" } | { kind: "open"; meta: FileMeta } | { kind: "undecryptable" };
 
 /** A file's name: struck through once the server deleted it, so color isn't the only sign. */
@@ -35,25 +45,29 @@ const ignoreExpiry = () => {};
  * removal; once `expired`, only its name and that the server deleted it.
  */
 export function FileRow({
-  slug,
+  fileUrlOf,
   file,
   expired,
   showsExpiry,
-  cryptoKey,
+  clipKey,
   canEdit,
   onDelete,
 }: {
-  slug: string;
+  /** Where its download link comes from: by the clip's name, or by a link to it. */
+  fileUrlOf: FileUrlOf;
   file: ClipFile;
   expired: boolean;
   /** Whether to count down to its expiry: not when its clip goes first. */
   showsExpiry: boolean;
-  cryptoKey: CryptoKey | null;
+  /**
+   * The key of the clip, encrypted, the file's own key is wrapped under; null: an unencrypted clip.
+   */
+  clipKey: SealKey | null;
   canEdit: boolean;
   onDelete: () => void;
 }) {
   const [shown, setShown] = useState<ShownMeta>(
-    cryptoKey ? { kind: "opening" } : { kind: "open", meta: { name: file.name, mime: file.mime } },
+    clipKey ? { kind: "opening" } : { kind: "open", meta: { name: file.name, mime: file.mime } },
   );
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,18 +78,26 @@ export function FileRow({
   const t = m.clip.files;
   const say = useSay();
   const { locale } = useLocale();
+  const errorShown = error && !expired ? say(error.words) : "";
+  // Read wherever focus is, the clip's sheet open over the page or not.
+  useAnnouncement(errorShown, { politeness: "assertive" });
 
+  const { name: sealedName, wrappedKey } = file;
   useEffect(() => {
-    if (!cryptoKey) return;
+    if (!clipKey) return;
     // A name opened under a key or name since replaced must not overwrite the current one.
     let current = true;
-    void openFileMeta(cryptoKey, file.name).then((meta) => {
-      if (current) setShown(meta ? { kind: "open", meta } : { kind: "undecryptable" });
-    });
+    void clipKeys
+      .fileKeyOf(clipKey, { wrappedKey })
+      .then((fileKey) => openFileMeta(fileKey, sealedName))
+      .catch(() => null)
+      .then((meta) => {
+        if (current) setShown(meta ? { kind: "open", meta } : { kind: "undecryptable" });
+      });
     return () => {
       current = false;
     };
-  }, [cryptoKey, file.name]);
+  }, [clipKey, sealedName, wrappedKey]);
 
   useEffect(() => {
     return () => {
@@ -83,7 +105,8 @@ export function FileRow({
     };
   }, [preview]);
 
-  const loadBytes = () => loadFileBytes(slug, file, cryptoKey);
+  const loadBytes = async () =>
+    loadFileBytes(fileUrlOf, file, clipKey && (await clipKeys.fileKeyOf(clipKey, file)));
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -109,8 +132,14 @@ export function FileRow({
 
   return (
     <li className="py-2">
-      {/* On phones the name gets its own line and the actions wrap below it. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+      {/* One line on phones too: there the actions show their icons alone, their names read. */}
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+        >
+          <FileIcon />
+        </span>
         <div className="min-w-0 flex-1">
           <p id={nameId} className={fileName({ expired })}>
             {nameShown}
@@ -133,11 +162,12 @@ export function FileRow({
           </p>
         </div>
         {!expired && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-0.5">
             {busy && <Spinner />}
             {kind && (
               <Button
-                variant="outline"
+                variant="ghost"
+                size="xs"
                 disabled={busy || shown.kind === "opening"}
                 aria-describedby={nameId}
                 aria-expanded={preview !== null}
@@ -148,20 +178,24 @@ export function FileRow({
                     : run(async () => setPreview(previewOf(await loadBytes(), kind, mime)))
                 }
               >
-                {preview ? t.hide : t.preview}
+                {preview ? <EyeOffIcon /> : <EyeIcon />}
+                <span className="max-sm:sr-only">{preview ? t.hide : t.preview}</span>
               </Button>
             )}
             <Button
-              variant="outline"
+              variant="ghost"
+              size="xs"
               disabled={busy || shown.kind === "opening"}
               aria-describedby={nameId}
               onClick={() => run(async () => saveBytes(await loadBytes(), meta?.name || t.unnamed))}
             >
-              {t.download}
+              <DownloadIcon />
+              <span className="max-sm:sr-only">{t.download}</span>
             </Button>
             {canEdit && (
               <ConfirmDeleteButton
-                size="sm"
+                look="ghost"
+                size="xs"
                 label={t.remove}
                 confirmLabel={t.confirmRemove}
                 onConfirm={onDelete}
@@ -171,11 +205,7 @@ export function FileRow({
           </div>
         )}
       </div>
-      {error && !expired && (
-        <p role="alert" className="mt-1 text-xs text-destructive">
-          {say(error.words)}
-        </p>
-      )}
+      {errorShown && <p className="mt-1 text-xs text-destructive">{errorShown}</p>}
       {preview && !expired && (
         <FilePreviewPane id={previewId} preview={preview} name={meta?.name ?? null} />
       )}

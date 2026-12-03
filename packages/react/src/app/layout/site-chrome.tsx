@@ -4,7 +4,7 @@ import { ThemeSwitch } from "#/app/theme";
 import { clientConfig, pagePath, SITE_NAME } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
-import { Logo } from "#/shared/ui";
+import { Logo, PlusIcon, PRESSABLE } from "#/shared/ui";
 import { LanguageSwitch } from "./language-switch";
 
 export function SiteHeader() {
@@ -23,8 +23,9 @@ export function SiteHeader() {
           <LanguageSwitch />
           <Link
             href={pagePath("/")}
-            className="grid items-center text-sm whitespace-nowrap text-muted-foreground hover:text-foreground pointer-coarse:min-h-11"
+            className={`inline-flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-primary hover:bg-primary/15 pointer-coarse:min-h-11 ${PRESSABLE}`}
           >
+            <PlusIcon />
             {m.site.newClip}
           </Link>
           <ThemeSwitch />

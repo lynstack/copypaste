@@ -17,7 +17,7 @@ export const SET = "set";
  * it: autosave's retry, or `saveIfUnsaved` where a caller outside autosave sent it.
  */
 export const SAVE_REMOVED = "save-removed";
-/** Origin of a doc an earlier load of this tab kept, merged back: this device's own words. */
+/** Origin of a doc an earlier load of this tab kept, merged back: this device's own text. */
 export const RESTORED = "restored";
 
 /** Whether a change by `origin` is this device's, not merged from elsewhere. */
@@ -72,7 +72,7 @@ export class TextDoc {
 
   /**
    * Calls `listener` when the doc, grown from no seed, takes one without being replaced: the
-   * server's text loaded into words typed on an unused name, or into a locked clip's empty doc.
+   * server's text loaded into text typed on an unused name, or into a locked clip's empty doc.
    */
   onSeeded(listener: () => void) {
     this.seededListeners.add(listener);
@@ -86,7 +86,7 @@ export class TextDoc {
 
   /**
    * The text without this device's unsaved changes: what they were typed over. Null while changes
-   * from elsewhere wait there on changes it lacks, as on this device's unsaved words: the text
+   * from elsewhere wait there on changes it lacks, as on this device's unsaved text: the text
    * would leave them out, and a merge against it would make them again.
    */
   get sharedText(): string | null {
@@ -100,7 +100,7 @@ export class TextDoc {
     return rootOf(this.doc);
   }
 
-  /** `selection`, offsets into the text shown, as positions that stay beside its words. */
+  /** `selection`, offsets into the text shown, as positions that stay beside its characters. */
   encodeCursor(selection: LocalSelection) {
     return encodeCursor(this.doc, selection.anchor, selection.head);
   }
@@ -112,7 +112,7 @@ export class TextDoc {
 
   /**
    * Roots a text not loaded from the server in the empty start every device on an unused name
-   * shares, so their words merge once one of them creates the clip. Words typed already stay.
+   * shares, so their text merges once one of them creates the clip. Text typed already stays.
    */
   startNew() {
     if (this.root !== undefined) return;
@@ -123,7 +123,7 @@ export class TextDoc {
 
   /**
    * Whether `incoming` merges into the text here: grown from the same seed, or from none yet.
-   * Otherwise taking it replaces this text, and this device's unsaved words with it.
+   * Otherwise taking it replaces this text, and this device's unsaved text with it.
    */
   fits(incoming: Incoming) {
     const root = this.root;

@@ -25,12 +25,12 @@ const IDLE_STEP_MS = 20;
 export { advance };
 
 /**
- * Lets the words just typed reach the channel, if they may: the latest typing is broadcast,
+ * Lets the text just typed reach the channel, if it may: the latest typing is broadcast,
  * yet before the debounced save sends it (`clip-editor-tabs.test.ts` pins that order).
  */
 export const pastTypingBroadcast = () => advance(BROADCAST_INTERVAL_MS);
 
-/** Lets the debounced save of the words just typed go out, if it may. */
+/** Lets the debounced save of the text just typed go out, if it may. */
 export const pastSaveDebounce = () => advance(SAVE_DEBOUNCE_MS);
 
 /**
@@ -92,8 +92,8 @@ export function setupClipEditorTests() {
     vi.stubGlobal("jest", { advanceTimersByTime: vi.advanceTimersByTime.bind(vi) });
     resetWorld();
   });
-  // A save still running here would land in the next test's clip. Unmounting flushes edits
-  // through steps that haven't reached the server yet, and retries them until they land, so
+  // A save still running here would commit to the next test's clip. Unmounting flushes edits
+  // through steps that haven't reached the server yet, and retries them until they commit, so
   // let the server take them, run everything left, then check.
   afterEach(async () => {
     world.failSave = null;
@@ -101,7 +101,7 @@ export function setupClipEditorTests() {
     cleanup();
     await act(() => vi.runAllTimersAsync());
     await eventually(() => expect(world.savesInFlight).toBe(0));
-    // Words a closed editor left would otherwise reach the next test's editor.
+    // Rescued text a closed editor left would otherwise reach the next test's editor.
     inEveryTab(() => clipInTab("my-clip").claimWords(() => {})());
   });
 }
@@ -134,8 +134,20 @@ export function selectIn(field: HTMLElement, from: number, to: number) {
   act(() => editorView(field).dispatch({ selection: { anchor: from, head: to } }));
 }
 
-/** The name of the banner for words kept under a passphrase the clip no longer uses. */
+/** The name of the banner for text kept under a passphrase the clip no longer uses. */
 const LOCKED_DRAFT = /encrypted with an earlier passphrase/i;
+
+/**
+ * Opens the clip panel's row `title` ("Encryption", "Devices") on every page in `where`
+ * (the whole document unless given) where it is closed, so its controls show.
+ */
+export function openPanelRows(title: string, where: HTMLElement = document.body) {
+  const lines = within(where).queryAllByRole("button", {
+    name: new RegExp(`^${title}`),
+    expanded: false,
+  });
+  for (const line of lines) fireEvent.click(line);
+}
 
 /**
  * Opens the page of the clip `slug` names, `my-clip` unless given, in another tab or device, at a
@@ -149,7 +161,24 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
   const tab = within(container);
   const user = setupUser();
   const field = () => editorField(container);
+  /** The line of the panel's row `title` ("Encryption", "Devices"), which opens it. */
+  const rowLine = (title: string) =>
+    tab.queryByRole("button", { name: new RegExp(`^${title}`), expanded: false }) ??
+    tab.getByRole("button", { name: new RegExp(`^${title}`), expanded: true });
+  /** The expiry's card, at the top of the clip's panel. */
+  const expiryCard = () => tab.getByRole("region", { name: "Expiry" });
+  /** Opens the lifetimes to pick in the expiry's card, unless they are open already. */
+  const openLifetimes = async () => {
+    const change = within(expiryCard()).queryByRole("button", { name: "Change", expanded: false });
+    if (change) await user.click(change);
+  };
+  /** Opens the panel's row `title`, unless it is open already. */
+  const openRow = async (title: string) => {
+    const line = rowLine(title);
+    if (line.getAttribute("aria-expanded") !== "true") await user.click(line);
+  };
   return {
+    openRow,
     text: () => editorText(field()),
     /** The editor's text field, e.g. to see whether it holds focus. */
     field,
@@ -176,7 +205,10 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
       Array.from(container.querySelectorAll(".cm-peer-selection"), (el) => el.textContent).join(""),
     /** Undoes this tab's last edit with the keyboard. */
     undo: () => fireEvent.keyDown(field(), { key: "z", ctrlKey: true }),
-    /** Hands `words` to the editor, as another editor of its tab gives them up as it closes. */
+    /**
+     * Hands `words` to the tab's record (`handOverWords`), as another editor of the tab hands over
+     * its rescued text when it closes.
+     */
     handWords: (words: Rescued) =>
       act(() => {
         const current = world.tab;
@@ -188,7 +220,7 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
         }
       }),
     hasRescueBanner: () => tab.queryByRole("button", { name: "Copy my changes" }) !== null,
-    /** Copies the words the rescue banner offers and returns them. */
+    /** Copies the rescued text the rescue banner offers and returns it. */
     copyRescued: async () => {
       await user.click(tab.getByRole("button", { name: "Copy my changes" }));
       return settle(navigator.clipboard.readText());
@@ -198,29 +230,34 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     findText: (text: Matcher) => eventually(() => tab.getByText(text)),
     queryText: (text: RegExp) => tab.queryByText(text),
     queryAllText: (text: RegExp) => tab.queryAllByText(text),
-    /** Copy link and Share, in the top bar and in a phone's bottom bar (CSS shows one set). */
+    /** Copy link and Share, in the link's card and in the bottom bar (CSS shows one set). */
     shareButtons: () => tab.queryAllByRole("button", { name: /^(Copy link|Share)$/ }),
-    openDevices: () => user.click(tab.getByRole("button", { name: /devices/ })),
+    openDevices: () => openRow("Devices"),
+    /** Whether the header offers to join live sync again. */
+    offersLiveSyncRetry: () => tab.queryByRole("button", { name: "Try again" }) !== null,
+    retryLiveSync: () => user.click(tab.getByRole("button", { name: "Try again" })),
+    /** Opens what the live sync badge says live sync being down means. */
+    openLiveSyncBadge: () => user.click(tab.getByRole("button", { name: /^Live sync/ })),
     encrypt: async (passphrase: string) => {
-      await user.click(tab.getByRole("button", { name: /encrypt with passphrase/i }));
+      await openRow("Encryption");
       await user.type(tab.getByLabelText("Passphrase"), `${passphrase}{Enter}`);
     },
     /**
      * Whether this tab is done encrypting, as a person sees it: its passphrase form closed (and
      * with it, in the same render, its focus handed on), and the control to remove encryption
-     * shown.
+     * shown in its row.
      */
     encryptionSettled: () =>
       tab.queryByLabelText("Passphrase") === null &&
       tab.queryByRole("button", { name: "Remove encryption" }) !== null,
-    /** Whether the banner for words kept under an old passphrase shows. */
+    /** Whether the banner for text kept under an old passphrase shows. */
     lockedDraftShown: () => tab.queryByRole("region", { name: LOCKED_DRAFT }) !== null,
-    /** Opens the words an earlier load kept under an old passphrase with `passphrase`. */
+    /** Opens the text an earlier load kept under an old passphrase with `passphrase`. */
     unlockDraft: async (passphrase: string) => {
       const banner = await eventually(() => tab.getByRole("region", { name: LOCKED_DRAFT }));
       await user.type(within(banner).getByLabelText("Earlier passphrase"), `${passphrase}{Enter}`);
     },
-    /** Discards the words an earlier load kept under an old passphrase, confirming it. */
+    /** Discards the text an earlier load kept under an old passphrase, confirming it. */
     discardDraft: async () => {
       await user.click(tab.getByRole("button", { name: "Discard" }));
       await user.click(tab.getByRole("button", { name: "Discard for good" }));
@@ -233,30 +270,43 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     },
     /** Turns a secret link on from the clip's panel, agreeing to its confirm. */
     turnOnSecretLink: async () => {
-      await user.click(tab.getByRole("button", { name: "Secret link" }));
+      await openRow("Encryption");
+      // Its card's Turn on, then its confirm's.
+      await user.click(tab.getByRole("button", { name: "Turn on" }));
       await user.click(tab.getByRole("button", { name: "Turn on" }));
     },
+    /** Turns encryption off from the end of the encryption row, agreeing to its confirm. */
     turnEncryptionOff: async () => {
+      await openRow("Encryption");
       await user.click(tab.getByRole("button", { name: "Remove encryption" }));
       await user.click(tab.getByRole("button", { name: "Remove" }));
     },
     paste: (file: File) =>
       fireEvent.paste(field(), { clipboardData: { files: [file], types: ["Files"] } }),
-    /** Adds time from the clip's panel, e.g. `addTime("+1h")`. */
-    addTime: (label: string) => user.click(tab.getByRole("button", { name: label })),
-    /** Whether the panel offers time to add. */
-    offersTimeToAdd: () => tab.queryByRole("group", { name: "Add time" }) !== null,
-    /** Picks a lifetime from now in the clip's panel, e.g. `pickLifetime("2 hours")`. */
-    pickLifetime: (label: string) => {
-      const group = tab.getByRole("group", { name: /counting from now$/ });
+    /** Adds time from the expiry's card in the clip's panel, e.g. `addTime("+1h")`. */
+    addTime: async (label: string) => {
+      const group = tab.getByRole("group", { name: "Add time" });
       return user.click(within(group).getByRole("button", { name: label }));
     },
-    /** Keeps the clip while in use from its panel, offered while it expires. */
-    keepWhileUsed: () => user.click(tab.getByRole("button", { name: "Keep while in use" })),
-    /** Whether the panel says the clip is kept while in use. */
-    showsKept: () => tab.queryByText("Kept while in use", { selector: "p" }) !== null,
-    /** The expiry time the panel shows ("Expires at 14:32"). */
-    expiryShown: async () => tab.getByText(/^Expires at /).textContent,
+    /** Whether the expiry's card offers time to add. */
+    offersTimeToAdd: async () => tab.queryByRole("group", { name: "Add time" }) !== null,
+    /** Picks a lifetime from now in the expiry's card, e.g. `pickLifetime("2 hours")`. */
+    pickLifetime: async (label: string) => {
+      await openLifetimes();
+      const group = tab.getByRole("group", { name: /^(Or delete after|Start over, from now)$/ });
+      return user.click(within(group).getByRole("button", { name: label }));
+    },
+    /** Keeps the clip while in use from the expiry's card, offered while it expires. */
+    keepWhileUsed: async () => {
+      await openLifetimes();
+      return user.click(tab.getByRole("button", { name: "Keep while in use" }));
+    },
+    /** Whether the expiry's card says the clip is kept while in use. */
+    showsKept: () => expiryCard().textContent.includes("Kept while in use"),
+    /** The time the expiry's card says the clip is deleted at ("02:32 PM"). */
+    expiryShown: async () =>
+      /deleted at (.+)$/.exec(within(expiryCard()).getByText(/deleted at /).textContent)?.[1] ??
+      null,
     /** Removes the one attached file from the clip's file list. */
     removeFile: async () => {
       await user.click(tab.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
@@ -289,7 +339,7 @@ export async function expectConverged(content: string, ...tabs: Tab[]) {
   });
 }
 
-/** Whether any message sent on the channel carries `text`, in plain or encrypted form. */
+/** Whether any message sent on the channel carries `text`, as plaintext or encrypted. */
 export function sentText(text: string) {
   return world.sent.some((m) => {
     if (m.event !== "update") return JSON.stringify(m).includes(text);
@@ -307,7 +357,7 @@ export function sentInPlain(text: string) {
   );
 }
 
-/** The text an update inserts if its bytes are a plain update; "" for sealed bytes. */
+/** The text an update inserts if its bytes are an unencrypted update; "" for sealed bytes. */
 function readableText(bytes: Uint8Array) {
   try {
     return typedText(bytes);
@@ -331,6 +381,8 @@ function typedText(update: Uint8Array) {
 /** Delivers a message to every open tab at once. */
 export function broadcast(...messages: ClipMessage[]) {
   act(() => {
-    for (const m of world.members) for (const message of messages) m.onMessage(message);
+    for (const m of [...world.members, ...world.eventListeners]) {
+      for (const message of messages) m.onMessage(message);
+    }
   });
 }

@@ -49,7 +49,7 @@ where one exists (`http.request.method`, `http.route`, `error.type`, …), plus
 | Event                    | Level | When                                                                                                             |
 | ------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------- |
 | `api_error`              | error | An API route failed unexpectedly.                                                                                |
-| `request_failed`         | warn  | An API route answered 500 or more on purpose, e.g. 503 `busy`.                                                   |
+| `request_failed`         | warn  | An API route responded 500 or more on purpose, e.g. 503 `busy`.                                                  |
 | `request_error`          | error | Any other server error the framework caught.                                                                     |
 | `announce_error`         | error | A live-sync announcement failed.                                                                                 |
 | `burn_link_failed`       | error | A burn-after-read clip's file links couldn't be signed.                                                          |
@@ -102,7 +102,7 @@ Each request is a trace of:
 - Next.js's own spans: the request (`GET /copypaste-app/[lang]/clip`, by its route), rendering,
   and each `fetch` the server makes (Supabase's API, the file store);
 - one per API request, named by its route's template (`PUT /api/clip`), with
-  `http.route` and `http.response.status_code`, an error when it answers 500 or more;
+  `http.route` and `http.response.status_code`, an error when it responds 500 or more;
 - one per database call, named by its SQL function (`find_and_renew_clip`), a client span with
   `db.system.name` and `db.stored_procedure.name`, and its SQLSTATE as `error.type` when it fails.
 
@@ -117,11 +117,12 @@ status, an `exception` event), so every span is sent through `redactSpans`
 (`@lynstack/copypaste/host/instrumentation`). It cuts each URL attribute (`http.target`, `http.url`,
 `url.full`, `url.path`, `url.query`), on the span and its links, to its origin, or removes it when
 it has none, and every place the name repeats a whole URL alike; removes each request header's
-(`http.request.header.*`, which hold the clip's name in `x-clip-name`), should an instrumentation
+(`http.request.header.*`, which hold the clip's name in `x-clip-name` and a link's token in
+`x-clip-link`), should an instrumentation
 record them; keeps `next.route` only where
 `http.route` says the same, the route's template; and drops every error message, keeping an
 exception's type and its stack's frames alone. An end-to-end test
-(`apps/host-next/e2e/traces.spec.ts`) checks that what a collector receives names no clip, its words
+(`apps/host-next/e2e/traces.spec.ts`) checks that what a collector receives names no clip, its text
 or a signed link.
 
 **Sampling.** Every trace is kept by default. On a busy site keep a share:
@@ -136,17 +137,17 @@ stops may be lost. Our realtime server makes no spans: its health is its `realti
 ## Health check
 
 `GET /api/health`, at the host's root whatever the base path and open with a site password,
-answers `200 {"ok": true}` once the server reaches its database and its file store, else `503`
+responds `200 {"ok": true}` once the server reaches its database and its file store, else `503`
 naming what it couldn't reach (logged as `request_failed`). Each call reads one indexed row and
 asks the store for one object's size, so call it every 30 seconds or so, not every second. The
-self-hosted stack's container checks it. Our realtime server answers `GET /health`.
+self-hosted stack's container checks it. Our realtime server responds to `GET /health`.
 
 ## Rate limiting
 
 Rate limiting is the host's job.
 
 - **Vercel**: one Vercel Firewall rule, 1,000 requests a minute per IP to anything under `/api/`.
-  An office of devices behind one IP stays well under it. Over the limit, Vercel answers 429
+  An office of devices behind one IP stays well under it. Over the limit, Vercel responds 429
   without running a function, and the editor retries. The rule stops floods, not a slow drain:
   watch usage, and turn on attack mode (`vercel firewall attack-mode`) under attack.
 - **Node server and self-hosting**: set it in the reverse proxy (nginx's `limit_req`, Caddy with a
@@ -157,9 +158,13 @@ limiting the connections each client holds and opens a minute.
 
 ## Analytics
 
-Analytics are the host's choice. A generated host adds Vercel Web Analytics on Vercel only, and
-none elsewhere. Every clip page is reported as `/clip`, without its name, query or hash.
-`@lynstack/copypaste/host/privacy` says what any tracker may see; in a Next.js host,
+Analytics are the host's choice. A generated host adds Vercel Web Analytics and Speed Insights on
+Vercel only, and none elsewhere. The home page and `/clip` are reported by their path, without
+the hash, which holds a clip's name and key (`/clip#<name>`), and with only two kinds of query
+parameter: `lang` naming a language, and the campaign's `utm_*`, whose values reach the tracker
+as the link's author wrote them. Any other path, where a clip's name may have been typed, is
+reported as `/not-found`, with no query. `reportedUrl` (`@lynstack/copypaste/host/privacy`) makes
+a URL what any tracker may see; in a Next.js host,
 `useReportedPage` (`@lynstack/copypaste/next/analytics`) gives it the page shown.
 
 ## Browser errors
@@ -183,16 +188,17 @@ each one thrown or rejected on the app's pages (`uncaught`), reaches it as
 a `ClientErrorReport`: `error.type` (its code, else its name), `exception.stacktrace` (its frames
 alone), `react.error.digest` (which the server's `request_error` line carries) and `url.full`
 (`reportedUrl`). **Never the message**, which can quote a clip's text (a JSON parse error does),
-and never the page's address: the stack's frames name it by `reportedUrl` too. A tracker that
+and never the page's address: the stack's frames name it by `reportedUrl` too, and the app's
+build files without their query. A tracker that
 records more of its own (the page's URL, its requests, the console) must be set not to:
 see [Analytics](#analytics).
 
 ## New versions
 
 Each build carries a deployment ID (`NEXT_DEPLOYMENT_ID`, or Vercel's). While a tab is visible, at
-most every 30 minutes, it asks `GET /api/version`. It also asks when an answer of the API is one it
+most every 30 minutes, it asks `GET /api/version`. It also asks when an API response is one it
 can't make out (a refusal code it doesn't know, or a body past the contract it was built with): at
-once, or a minute after the last check such an answer asked for. Such a refusal stops the save it
-answered, keeping the words on screen, rather than retrying on a guess. When the answer names
-another deployment, a bar offers a reload. The page never reloads by itself, so no unsaved words are
+once, or a minute after the last check such a response asked for. Such a refusal stops the save it
+responded to, keeping the text on screen, rather than retrying on a guess. When the response names
+another deployment, a bar offers a reload. The page never reloads by itself, so no unsaved text is
 lost. A build without a deployment ID never asks.

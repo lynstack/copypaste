@@ -1,11 +1,10 @@
-import { clipKeyOf } from "#/entities/clip";
 import type { ClipFile, ClipPayload, ClipSaveResponse, HeldClip } from "#/shared/api";
-import { lockOf, type SourcedKey } from "#/shared/crypto";
+import type { HeldKey } from "#/shared/crypto";
 import type { Message } from "#/shared/i18n";
 import { serialQueue } from "#/shared/lib";
 import type { Notice } from "#/shared/ui";
 import type { ClipFields, ClipSnapshot, Phase } from "./clip-state.types";
-import { EncryptionChanges } from "./encryption-changes";
+import { EncryptionChanges, type ClipShown } from "./encryption-changes";
 import { compareClipVersions, isNextVersion, type ClipVersion } from "../../lib/clip-order";
 import type { SaveState } from "../text/autosave";
 import { ClipText } from "../text/clip-text";
@@ -13,8 +12,8 @@ import type { Rescued } from "../text/rescued";
 
 /** A clip's text as stored: its content, its state, the updates beyond it, and their version. */
 type StoredText = Pick<ClipPayload, "content" | "state" | "updates" | "version">;
-/** The key a clip's stored text is sealed under, by its salt and count, or none. */
-type StoredEncryption = Pick<ClipPayload, "encrypted" | "salt" | "keyKind" | "kdfIterations">;
+/** The key a clip's stored text is sealed under, by its key id and slots, or none. */
+type StoredEncryption = Pick<ClipPayload, "encrypted" | "keyId" | "keySlots">;
 
 /** The fields `showTabWrites` takes from the tab. */
 const TAB_WRITES_SHOWN = ["burnGuess", "expiryGuess", "stuckWrite", "burnForNewClip"] as const;
@@ -32,7 +31,7 @@ const SHOWS_TEXT: Record<Phase["kind"], boolean> = {
 };
 
 /**
- * `clip` as the tab's expiry and burn-after-read changes on their way for it will make it: those
+ * `clip` as the tab's expiry and burn-after-read changes in flight for it will make it: those
  * chosen for another clip under the name are not drawn over it. `clip` itself when none is.
  */
 function withGuesses(clip: ClipPayload, { expiryGuess, burnGuess }: ClipFields): ClipPayload {
@@ -53,8 +52,9 @@ function withGuesses(clip: ClipPayload, { expiryGuess, burnGuess }: ClipFields):
 export class ClipState {
   readonly doc = new ClipText(() => this.changed());
   /**
-   * Runs the session's changes of state one at a time (saves and their answers, loads taken,
-   * setting and encryption changes, reveals), so none lands between another's read and write.
+   * Runs the session's changes of state one at a time (saves and their responses, loads applied,
+   * setting and encryption changes, reveals), so none is applied between another's read and
+   * write.
    */
   readonly serialize = serialQueue();
   /** The tab's encryption changes, and what they let this session store or send. */
@@ -64,9 +64,7 @@ export class ClipState {
     phase: { kind: "loading" },
     clip: null,
     files: [],
-    key: null,
-    salt: null,
-    keySource: null,
+    held: null,
     keyRemembered: false,
     burnedAt: null,
     ended: null,
@@ -81,9 +79,9 @@ export class ClipState {
     notices: [],
     saveState: "idle",
   };
-  // The version `clip`'s text is of: answers that bring no text move the clip's past it.
+  // The version `clip`'s text is of: responses that bring no text move the clip's past it.
   private storedVersion = 0;
-  // The key `clip`'s text is sealed under: answers that bring no text may name a newer one.
+  // The key `clip`'s text is sealed under: responses that bring no text may name a newer one.
   private storedEncryption: StoredEncryption | null = null;
   private snapshot: ClipSnapshot | null = null;
   private readonly listeners = new Set<() => void>();
@@ -127,9 +125,28 @@ export class ClipState {
   get textWritable() {
     return this.textShown && !this.ended;
   }
-  /** The clip as the server last told this tab, without a setting change still on its way. */
+  /** The clip as the server last told this tab, without a setting change still in flight. */
   get clip() {
     return this.fields.clip;
+  }
+  /**
+   * Whether the page shows a clip the name holds: whole (`clip`), or locked on one whose locked
+   * form is all the server told this tab of it. False while it waits on a free name, or loads.
+   */
+  get showsClip() {
+    return this.clipAsShown !== null;
+  }
+
+  /**
+   * The clip the page shows, by its identity, version and key: locked, the one it is locked on,
+   * the newest the server told this tab of, whole or as its locked form; else the whole clip
+   * (`clip`). Null while none shows.
+   */
+  get clipAsShown(): ClipShown | null {
+    const { clip, phase } = this.fields;
+    if (phase.kind !== "locked") return clip;
+    const { createdAt, version, keyId } = phase.on;
+    return { createdAt, version, encrypted: true, keyId };
   }
   /** The expiry the page shows: a pending change's for the clip shown, or the server's. */
   get expiryShown() {
@@ -139,11 +156,12 @@ export class ClipState {
   get files() {
     return this.fields.files;
   }
+  /** The content key of the key this session holds; null: none. */
   get key() {
-    return this.fields.key;
+    return this.fields.held?.key ?? null;
   }
-  get salt() {
-    return this.fields.salt;
+  get keyId() {
+    return this.fields.held?.keyId ?? null;
   }
   get ended() {
     return this.fields.ended;
@@ -163,48 +181,41 @@ export class ClipState {
   }
 
   /**
-   * Takes the key words are sealed under. A change tells `onKeyChanged`'s listeners: the tab holds
+   * Takes the key text is sealed under. A change tells `onKeyChanged`'s listeners: the tab holds
    * the new key and forgets this session's old one, the device forgets a key it kept, and kept
    * drafts open and are sealed under the new key.
    */
-  setKey(held: SourcedKey | null) {
+  setKey(held: HeldKey | null) {
     this.setKeyAnd(held, {});
   }
 
-  /**
-   * The session's key, its salt and what it was made from; null when it holds none. What
-   * `setKey` takes back.
-   */
-  get sourcedKey(): SourcedKey | null {
-    const { key, salt, keySource: source } = this.fields;
-    if (!key || salt === null || !source) return null;
-    return { key, salt, source };
+  /** The clip's key the session holds, as `setKey` took it; null when it holds none. */
+  get heldKey(): HeldKey | null {
+    return this.fields.held;
   }
 
   /**
-   * Takes `held`, under which another session of the tab encrypted the clip, with the encryption
+   * Takes `held`, under which another session in this tab encrypted the clip, with the encryption
    * it gave the clip, at once: the load that brings the clip's text under it comes later.
    */
-  takeTabEncryption(held: SourcedKey) {
+  takeTabEncryption(held: HeldKey) {
     const { clip } = this.fields;
-    const keyed = clipKeyOf(lockOf(held.salt, held.source));
+    const keyed = { encrypted: true, keyId: held.keyId, keySlots: [...held.slots] };
     this.setKeyAnd(held, { clip: clip && { ...clip, ...keyed } });
   }
 
-  private setKeyAnd(held: SourcedKey | null, patch: Partial<ClipFields>) {
-    const key = held?.key ?? null;
-    const salt = held?.salt ?? null;
-    const changed = key !== this.fields.key || salt !== this.fields.salt;
-    this.set({ ...patch, key, salt, keySource: held?.source ?? null });
+  private setKeyAnd(held: HeldKey | null, patch: Partial<ClipFields>) {
+    const changed = held?.key !== this.key || (held?.keyId ?? null) !== this.keyId;
+    this.set({ ...patch, held });
     if (changed) for (const listener of this.keyListeners) listener();
   }
 
-  /** Calls `listener` after each change of the key or its salt. */
+  /** Calls `listener` after each change of the key or its key id. */
   onKeyChanged(listener: () => void) {
     this.keyListeners.add(listener);
   }
 
-  /** Calls `listener` with each clip `takeWholeClip` takes, a load's or an answer's. */
+  /** Calls `listener` with each clip `takeWholeClip` takes, a load's or a response's. */
   onClipTaken(listener: (clip: ClipPayload) => void) {
     this.takenListeners.add(listener);
   }
@@ -231,9 +242,9 @@ export class ClipState {
   }
 
   /**
-   * The clip as this tab holds all of it, for a GET to answer 304 while it is still so: its text
-   * shown here, merged up to the version its settings and files are of, both as the server
-   * answered them. Null when they part (an answer without text moved the clip on), so the GET
+   * The clip as this tab holds all of it, for a GET to respond 304 while it is still so: its text
+   * shown here, merged up to the version its settings and files are of, both from the server's
+   * responses. Null when they part (a response without text moved the clip on), so the GET
    * loads it whole.
    */
   get heldForEtag(): HeldClip | null {
@@ -249,7 +260,7 @@ export class ClipState {
    * nothing else was written in between. Called when a change of this tab's that brings no text
    * (a setting, a file) moved the clip to `at`, and when the text took an announced save of
    * another device at `at` (`LiveText.receiveSaved`), which moved the text already. Run it in the
-   * session's queue, so no save's answer lands between.
+   * session's queue, so no save's response is applied between.
    */
   advanceIfNextVersion(at: ClipVersion) {
     const { doc } = this;
@@ -265,29 +276,37 @@ export class ClipState {
   }
 
   /**
-   * Replaces the whole clip with `clip`, as fetched or created: its text, settings and files, and
-   * the version and key its stored text is of; then tells `onClipTaken`'s listeners.
+   * Replaces the whole clip with `clip`, as fetched or created: its text, settings and files, the
+   * version and key its stored text is of, and the slots of the key the session holds, when it is
+   * the clip's (another device may have added or dropped one); then tells `onClipTaken`'s
+   * listeners.
    */
   takeWholeClip(clip: ClipPayload) {
     this.storedVersion = clip.version;
-    const { encrypted, salt, keyKind, kdfIterations } = clip;
-    this.storedEncryption = { encrypted, salt, keyKind, kdfIterations };
-    this.set({ clip, files: clip.files });
+    const { encrypted, keyId, keySlots } = clip;
+    this.storedEncryption = { encrypted, keyId, keySlots };
+    const { held } = this.fields;
+    const sameKey = held !== null && encrypted && held.keyId === keyId;
+    this.set({
+      clip,
+      files: clip.files,
+      ...(sameKey ? { held: { ...held, slots: keySlots } } : {}),
+    });
     for (const listener of this.takenListeners) listener(clip);
   }
 
   /**
-   * Applies the answer to a save of the whole text, `sent` as stored (sealed for an encrypted
-   * clip), which it doesn't echo. An answer older than the clip shown (a newer version was
-   * fetched while it was on its way) changes nothing; returns whether it applied.
+   * Applies the response to a save of the whole text, `sent` as stored (sealed for an encrypted
+   * clip), which it doesn't echo. A response older than the clip shown (a newer version was
+   * fetched while the save was in flight) changes nothing; returns whether it applied.
    */
   applySaved(res: ClipSaveResponse, sent: Pick<StoredText, "content" | "state">): boolean {
     return this.applyAnswer(res, { ...sent, updates: [], version: res.clip.version });
   }
 
   /**
-   * Applies the answer to a change that stores no whole text: a setting, or an append, whose
-   * update the doc holds. The stored text keeps its version and its key, which the answer may
+   * Applies the response to a change that stores no whole text: a setting, or an append, whose
+   * update the doc holds. The stored text keeps its version and its key, which the response may
    * name a newer one of after a key change elsewhere. Returns whether it applied, as `applySaved`.
    */
   applyWithoutText(res: Extract<ClipSaveResponse, { created: false }>): boolean {
@@ -310,11 +329,12 @@ export class ClipState {
   }
 
   /**
-   * Whether `clip`, fetched or answered, is older than the clip shown: an earlier version of it,
-   * or a clip under the name from before the one shown was created (deleted since).
+   * Whether `clip`, fetched or in a response, is older than the clip shown (`clipAsShown`): an
+   * earlier version of it, or a clip under the name from before the one shown was created
+   * (deleted since).
    */
   isOlderThanShown(clip: ClipVersion): boolean {
-    const shown = this.fields.clip;
+    const shown = this.clipAsShown;
     return shown !== null && compareClipVersions(clip, shown) === "older";
   }
 
@@ -337,7 +357,7 @@ export class ClipState {
   }
 
   /**
-   * Shows the tab's writes on their way: its newest burn-after-read (`TabBurn.newest`) and expiry
+   * Shows the tab's writes in flight: its newest burn-after-read (`TabBurn.newest`) and expiry
    * (`ClipInTab.expiry`) changes, each drawn over the clip it was chosen for, null while none is,
    * the kind of its oldest write that can't reach the server yet (`ClipInTab.stuckWrite`), and the
    * burn-after-read chosen for a clip the tab has yet to create (`TabBurn.forNewClip`).

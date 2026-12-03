@@ -21,14 +21,16 @@ export type CatchUpCase = {
   outcome: CatchUpCaseOutcome;
 };
 
-const { createdAt, otherCreatedAt, salt, saveId } = SAVE_CASE;
+const { createdAt, otherCreatedAt, keyId, saveId } = SAVE_CASE;
 
-/** A text save typed on the plain clip made at `SAVE_CASE.createdAt`, missing its last write. */
+/**
+ * A text save typed on the unencrypted clip made at `SAVE_CASE.createdAt`, missing its last write.
+ */
 const behindText = {
   content: "x",
   baseCreatedAt: createdAt,
   mustExist: true,
-  expectSalt: null,
+  expectKeyId: null,
   saveId,
 } as const;
 
@@ -37,7 +39,7 @@ const behindText = {
  * stale, carrying what the device lacks to catch up when it may read the text, of this clip, under
  * the key it saves with, and the clip's stored state has a snapshot. The route's tests and the
  * fake server the clip page's tests use both run every case. Whether an append is behind is
- * `APPEND_CASES`'s; it is answered by the same rule.
+ * `APPEND_CASES`'s; one that is gets the same refusal (`refusedAsBehind`).
  */
 export const CATCH_UP_CASES: readonly CatchUpCase[] = [
   {
@@ -69,7 +71,7 @@ export const CATCH_UP_CASES: readonly CatchUpCase[] = [
     // The version is checked before the key: behind, then the device learns the key changed.
     when: "text behind the clip, under a key it doesn't have",
     clip: { stored: "with state", appendsSince: 1 },
-    body: { ...behindText, expectSalt: salt },
+    body: { ...behindText, expectKeyId: keyId },
     outcome: null,
   },
 ];

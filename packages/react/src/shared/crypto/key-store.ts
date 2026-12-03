@@ -1,9 +1,10 @@
 "use client";
 
+import type { SlotKind } from "@copypaste/crypto/clip-keys";
 import { appStorageKey, clipStorageKey } from "#/shared/lib";
 
 // A CryptoKey survives IndexedDB's structured clone with `extractable: false` intact, so the
-// page can use a stored key but never read its bytes; the passphrase is never stored.
+// page can use a stored key but never read its bytes; no passphrase nor link secret is stored.
 /** Where the keys are kept: the database, and the object store in it. */
 export const KEY_STORE = { db: appStorageKey("keys"), store: "keys" } as const;
 const { db: DB_NAME, store: STORE } = KEY_STORE;
@@ -11,12 +12,13 @@ const { db: DB_NAME, store: STORE } = KEY_STORE;
 const CHANGES = appStorageKey("key-changes");
 
 /**
- * `createdAt`: the clip the key was kept for, null when none was made yet. `keptAt` and `until`:
- * epoch ms, this device's clock.
+ * The key of a slot a clip opens through, kept on this device: the slot's kind and salt, and the
+ * key that opens it (`SlotOpener`'s `unwrap`), which can't seal into it. It opens the clip's key as
+ * long as the clip keeps the slot, through new keys of the clip too. `createdAt`: the clip the key
+ * was kept for, null when none was made yet. `keptAt` and `until`: epoch ms, this device's clock.
  */
 export type StoredKey = {
-  key: CryptoKey;
-  salt: string;
+  slot: { kind: SlotKind; salt: string; unwrap: CryptoKey };
   createdAt: string | null;
   keptAt: number;
   until: number;
@@ -28,8 +30,11 @@ function isStoredKey(value: unknown): value is StoredKey {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Partial<StoredKey>;
   return (
-    v.key instanceof CryptoKey &&
-    typeof v.salt === "string" &&
+    typeof v.slot === "object" &&
+    v.slot !== null &&
+    v.slot.unwrap instanceof CryptoKey &&
+    (v.slot.kind === "passphrase" || v.slot.kind === "link") &&
+    typeof v.slot.salt === "string" &&
     (typeof v.createdAt === "string" || v.createdAt === null) &&
     typeof v.keptAt === "number" &&
     typeof v.until === "number"
@@ -120,11 +125,11 @@ export async function loadStoredKey(slug: string, now = Date.now()): Promise<Sto
 }
 
 /**
- * Deletes the key kept for `slug` if it is the one under `salt`, never a newer one, and every key
- * that ran out. Opens no storage in a browser that never kept a key.
+ * Deletes the key kept for `slug` if it is the one of the slot salted `salt`, never a newer one,
+ * and every key that ran out. Opens no storage in a browser that never kept a key.
  */
 export async function forgetStoredKey(slug: string, salt: string): Promise<void> {
-  await forgetStoredKeyIf(slug, (stored) => stored.salt === salt);
+  await forgetStoredKeyIf(slug, (stored) => stored.slot.salt === salt);
 }
 
 /**

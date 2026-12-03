@@ -1,13 +1,30 @@
 import { isLiveFile } from "@copypaste/core/files";
 import type {
+  ChannelSubjectRow,
   ClipCatchUpRow,
   ClipMetaRow,
   ClipWithFiles,
   ClipWithoutText,
 } from "@copypaste/db/rows";
 
-// What each read of a clip answers, as the SQL function each mirrors shapes it, for the doubles in
+// What each read of a clip returns, as the SQL function each mirrors shapes it, for the doubles in
 // ./clip-route-world.ts.
+
+/**
+ * Like `channel_subject_of`: what `row`'s channels are of, as a write returns it under the clip's
+ * lock (`announce_on`).
+ */
+export const channelSubjectOf = (
+  row: Pick<ChannelSubjectRow, "id" | "burn_after_read" | "encrypted" | "key_id"> & {
+    clip_links: readonly Pick<ChannelSubjectRow["clip_links"][number], "link_id" | "kind">[];
+  },
+): ChannelSubjectRow => ({
+  id: row.id,
+  burn_after_read: row.burn_after_read,
+  encrypted: row.encrypted,
+  key_id: row.key_id,
+  clip_links: row.clip_links.map(({ link_id, kind }) => ({ link_id, kind })),
+});
 
 /**
  * Like `clip_files_of`: the clip with its files pending, or uploaded and not yet expired

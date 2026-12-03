@@ -27,7 +27,7 @@ export type TransportChannel = {
   join: (onStatus: (status: JoinStatus) => void) => void;
   /**
    * Publishes this device's presence; false when the channel isn't joined, or the server refused
-   * it or didn't answer.
+   * it or didn't reply.
    */
   track: (payload: Record<string, unknown>) => Promise<boolean>;
   /** Broadcasts to the others on the channel; only once it is joined. */

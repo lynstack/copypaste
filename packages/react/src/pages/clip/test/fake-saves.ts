@@ -1,11 +1,11 @@
 import { textFits } from "@copypaste/core/text-size";
-import { refusalOfIssue } from "@copypaste/protocol/api";
+import { changesBurnAlone, refusalOfIssue } from "@copypaste/protocol/api";
 import * as v from "valibot";
-import { keyChangeBlockedByFiles, shownFileLiveness } from "#/entities/clip";
 import type * as SharedApi from "#/shared/api";
 import type { ClipPayload, SaveClipBody } from "#/shared/api";
 import { fitsBroadcast, MAX_LOG_UPDATES, MAX_STORED_CRDT_STATE_BYTES } from "#/shared/config";
-import { channelOf, FREE_CHANNEL, serverAnnounce } from "./fake-realtime";
+import { takeEntries } from "./fake-entries";
+import { serverAnnounce } from "./fake-realtime";
 import { fakeServer, tabCan } from "./fake-server";
 import {
   appendedElsewhere,
@@ -16,16 +16,7 @@ import {
   serverText,
   stateWriteVersion,
 } from "./fake-server-text";
-import { clipFixture, type SentSaveBody, world } from "./fake-world";
-
-/**
- * Mirrors the server's `changesKey`: whether `sent` turns encryption on or off, sends another
- * salt, or names another way the key is made.
- */
-const changesKey = (clip: ClipPayload, sent: SaveClipBody) =>
-  (sent.encrypted !== undefined && sent.encrypted !== clip.encrypted) ||
-  (sent.salt !== undefined && sent.salt !== clip.salt) ||
-  (sent.encrypted === true && sent.keyKind !== clip.keyKind);
+import { clipFixture, holdLinks, type SentSaveBody, world } from "./fake-world";
 
 /** Saves and appends of the clip's text, backed by `world`, as the server takes them. */
 export function fakeSaves(actual: typeof SharedApi) {
@@ -35,13 +26,13 @@ export function fakeSaves(actual: typeof SharedApi) {
    * text, of this clip, under the key it saves with.
    */
   const behind = (sent: SaveClipBody, clip: ClipPayload) => {
-    const sameKey = sent.expectSalt === (clip.encrypted ? clip.salt : null);
+    const sameKey = sent.expectKeyId === (clip.encrypted ? clip.keyId : null);
     const readable = tabCan("readText", clip) && sameKey && sent.baseCreatedAt === clip.createdAt;
     const catchUp = readable ? catchUpOf(clip) : undefined;
     if (catchUp) world.caughtUp++;
     return refuse("stale", catchUp);
   };
-  /** Like the server: who may change burn-after-read or encryption, and when. */
+  /** Like the server: who may change burn-after-read, and when. */
   const assertSettingsChange = (sent: SaveClipBody, clip: ClipPayload) => {
     // Like the server: every change counts, so only the creator may send one.
     if (sent.burnAfterRead !== undefined) assertCan("changeBurn");
@@ -50,17 +41,8 @@ export function fakeSaves(actual: typeof SharedApi) {
     if (burnBase !== undefined && burnBase !== clip.burnVersion) {
       throw refuse("settingChanged");
     }
-    if (!changesKey(clip, sent)) return;
-    assertCan("changeEncryption");
-    // Like the server (`checkUpdate`): a new key makes the stored text unreadable unless replaced.
-    if (sent.content === undefined) {
-      throw new actual.ApiError(400, "refused");
-    }
-    if (keyChangeBlockedByFiles(clip.files.map(shownFileLiveness))) {
-      throw refuse("filesBlockEncryption");
-    }
   };
-  /** Like the server: appends `sent.update`, answering what was saved since its base. */
+  /** Like the server: appends `sent.update`, responding with what was saved since its base. */
   const appendOnServer = async (sent: SaveClipBody & { update: string }) => {
     const first = world.savedFirst.shift();
     if (first) appendedElsewhere(first);
@@ -76,7 +58,7 @@ export function fakeSaves(actual: typeof SharedApi) {
     if (sent.baseCreatedAt !== undefined && clip.createdAt !== sent.baseCreatedAt) {
       throw refuse("stale");
     }
-    if (sent.expectSalt !== (clip.encrypted ? clip.salt : null)) {
+    if (sent.expectKeyId !== (clip.encrypted ? clip.keyId : null)) {
       throw refuse("encryption");
     }
     if (forcedStale) throw refuse("stale");
@@ -92,6 +74,8 @@ export function fakeSaves(actual: typeof SharedApi) {
     ) {
       throw refuse("logFull");
     }
+    // Like the server: the entries its update merges taken as it is stored, or nothing stored.
+    if (sent.entries && !takeEntries(sent.entries)) throw refuse("entriesChanged");
     const seq = appendToClip(sent.update);
     if (sent.saveId) world.lastSave = { id: sent.saveId, version: seq };
     world.saves++;
@@ -108,6 +92,7 @@ export function fakeSaves(actual: typeof SharedApi) {
         ...(update !== undefined ? { update } : {}),
       },
     });
+    if (sent.entries) serverAnnounce({ event: "entries-changed", payload: {} });
     if (world.loseNextAnswer) {
       world.loseNextAnswer = false;
       throw new actual.ApiError(0, "offline");
@@ -144,7 +129,7 @@ export function fakeSaves(actual: typeof SharedApi) {
   };
   /**
    * Like the server's `replaySave`: a save carried out before, for its creator, while the name
-   * holds the clip it made or changed, answered with the clip as it is now.
+   * holds the clip it made or changed; the response holds the clip as it is now.
    */
   const replaySave = (sent: SentSaveBody, { createdAt }: { createdAt: string }) => {
     const clip = world.clip;
@@ -169,15 +154,16 @@ export function fakeSaves(actual: typeof SharedApi) {
           code: "stale",
         });
       }
-      const expectSalt = sent.encrypted ? (sent.salt ?? null) : null;
+      const expectKeyId = sent.encrypted ? (sent.keyId ?? null) : null;
       // Like the server's `textSaveFromCreate`.
-      body = { content: sent.content, expectSalt, saveId: sent.saveId, keyCheck: null };
+      body = { content: sent.content, expectKeyId, saveId: sent.saveId };
     }
     const first =
       body.baseVersion !== undefined && body.content !== undefined && world.savedFirst.shift();
     if (first) world.clip = savedElsewhere(first);
-    // Like the server: whether the requester may edit at all comes before the version and key.
-    if (world.clip) assertCan("edit");
+    // Like the server (`checkUpdate`): whether the requester may edit at all, or change
+    // burn-after-read when that alone is sent, comes before the version and key.
+    if (world.clip) assertCan(changesBurnAlone(body) ? "changeBurn" : "edit");
     const forcedStale = body.baseVersion !== undefined && world.staleSaves > 0;
     if (forcedStale) world.staleSaves--;
     const otherClip =
@@ -198,8 +184,8 @@ export function fakeSaves(actual: typeof SharedApi) {
       world.clip.version !== body.baseVersion &&
       !isBesideOwnSave(body, world.clip);
     if (moved && world.clip) throw behind(body, world.clip);
-    const salt = world.clip?.encrypted ? world.clip.salt : null;
-    const wrongKey = body.expectSalt !== undefined && body.expectSalt !== salt;
+    const keyId = world.clip?.encrypted ? world.clip.keyId : null;
+    const wrongKey = body.expectKeyId !== undefined && body.expectKeyId !== keyId;
     if (world.clip && wrongKey) {
       throw new actual.ApiError(409, "refused", {
         code: "encryption",
@@ -209,8 +195,8 @@ export function fakeSaves(actual: typeof SharedApi) {
     if (world.failSave) {
       throw failWith(world.failSave, world.failSaveRetryAfterMs);
     }
-    // Like the server's `assertTextFits` for plain text, against the site's limit now; the tab's
-    // record is told of the refusal as the real client tells it (`onRefused`).
+    // Like the server's `assertTextFits` for unencrypted text, against the site's limit now; the
+    // tab's record is told of the refusal as the real client tells it (`onRefused`).
     const plain = !(body.encrypted ?? world.clip?.encrypted ?? false);
     if (
       plain &&
@@ -222,9 +208,16 @@ export function fakeSaves(actual: typeof SharedApi) {
     }
     const created = !world.clip && !body.mustExist;
     if (created) {
+      // Like the server: an encrypted clip keeps them, and its key's proof by its hash.
+      const keySlots = body.keySlots ?? [];
+      if (body.keyId && body.keyProof) world.proofs.set(body.keyId, body.keyProof);
+      if (body.keyId && body.entryKey) world.entryKeys.set(body.keyId, body.entryKey);
       world.clip = clipFixture({
         content: body.content ?? "",
         state: body.state ?? null,
+        encrypted: body.encrypted ?? false,
+        keyId: body.encrypted ? (body.keyId ?? null) : null,
+        keySlots,
         version: 0,
       });
     }
@@ -249,17 +242,17 @@ export function fakeSaves(actual: typeof SharedApi) {
       // Like the server: text saved without a state clears the stored one.
       state: body.content === undefined ? clip.state : (body.state ?? null),
       updates: keptUpdates,
-      encrypted: body.encrypted ?? clip.encrypted,
-      salt: body.encrypted === false ? null : (body.salt ?? clip.salt),
-      // Like the server's `saveClip`: how the key is made goes with the key.
-      ...(changesKey(clip, body)
-        ? { keyKind: body.keyKind ?? null, kdfIterations: body.kdfIterations ?? null }
-        : {}),
       burnAfterRead: body.burnAfterRead ?? clip.burnAfterRead,
       // Like the server: every change of the setting counts, its value new or not.
       burnVersion: clip.burnVersion + (body.burnAfterRead !== undefined ? 1 : 0),
       version: clip.version + 1,
     };
+    // Like `clips_drop_links`: a clip that burns after reading holds no link.
+    if (world.clip.burnAfterRead && !clip.burnAfterRead) {
+      world.readSlots.clear();
+      world.entryKeyMacs.clear();
+      holdLinks([]);
+    }
     if (body.saveId) world.lastSave = { id: body.saveId, version: clip.version + 1 };
     carriedOut(key, { createdAt: world.clip.createdAt });
     world.saves++;
@@ -267,10 +260,10 @@ export function fakeSaves(actual: typeof SharedApi) {
     if (body.encrypted !== undefined) await world.settingGate;
     if (created) {
       // Like the server: tabs waiting on the free name hear of the new clip.
-      serverAnnounce({ event: "changed", payload: {} }, FREE_CHANNEL);
-    } else if (body.burnAfterRead !== undefined || body.encrypted !== undefined) {
+      serverAnnounce({ event: "changed", payload: {} }, null);
+    } else if (body.burnAfterRead !== undefined) {
       // Like the server: on the channel of the clip before the change, which its devices joined.
-      serverAnnounce({ event: "changed", payload: {} }, channelOf(clip));
+      serverAnnounce({ event: "changed", payload: {} }, clip);
     } else if (body.content !== undefined) {
       const snapshot = meta.burnAfterRead ? undefined : body.snapshot;
       serverAnnounce(
@@ -283,7 +276,7 @@ export function fakeSaves(actual: typeof SharedApi) {
             ...(snapshot !== undefined ? { snapshot } : {}),
           },
         },
-        channelOf(clip),
+        clip,
       );
     }
     if (body.burnAfterRead !== undefined) await world.burnAnswerGate;
@@ -291,7 +284,7 @@ export function fakeSaves(actual: typeof SharedApi) {
       world.loseNextAnswer = false;
       throw new actual.ApiError(0, "offline");
     }
-    // Like the server: the answer is the row as this save wrote it, however late it arrives.
+    // Like the server: the response is the row as this save wrote it, however late it arrives.
     const answer = created
       ? { created: true as const, clip: current(), ownerToken: "owner" }
       : { created: false as const, clip: meta };
@@ -308,7 +301,8 @@ export function fakeSaves(actual: typeof SharedApi) {
     try {
       // Like the route: parsed first, then carried out once.
       const sent = received(body);
-      // A server erroring answers no copy, a carried-out one included.
+      // A 5xx is returned as is, never a stored response, even when an earlier attempt of the
+      // write committed.
       if (world.failSave && world.failSave >= 500) {
         throw failWith(world.failSave, world.failSaveRetryAfterMs);
       }

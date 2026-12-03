@@ -201,11 +201,13 @@ export const TEST_RESTRICTIONS = [
       `MemberExpression[property.name=/^(toBeTruthy|toBeDefined)$/] > CallExpression.object[callee.name="expect"] > CallExpression:matches([callee.name=/^((get|find)(All)?By\\w+|findText)$/], [callee.property.name=/^((get|find)(All)?By\\w+|findText)$/])`,
       `MemberExpression[property.name=/^(toBeTruthy|toBeDefined)$/] > CallExpression.object[callee.name="expect"] > AwaitExpression > CallExpression:matches([callee.name=/^((get|find)(All)?By\\w+|findText)$/], [callee.property.name=/^((get|find)(All)?By\\w+|findText)$/])`,
     ].join(", "),
-    message: "The query already throws when nothing matches: let it stand alone (AGENTS.md).",
+    message:
+      "The query already throws when nothing matches: let it stand alone (copypaste-testing skill).",
   },
   {
     selector: `CallExpression[arguments.length=0] > MemberExpression.callee[property.name="toThrow"] > MemberExpression.object[property.name="rejects"]`,
-    message: "Name the error it rejects with, e.g. rejects.toMatchObject({ code }) (AGENTS.md).",
+    message:
+      "Name the error it rejects with, e.g. rejects.toMatchObject({ code }) (copypaste-testing skill).",
   },
 ];
 
@@ -297,7 +299,7 @@ export function rules({
     },
     {
       // Each package's test setup restores mocks, stubs, timers and the DOM after every test; a
-      // suite that does it again hides which of its hooks do real work (AGENTS.md).
+      // suite that does it again hides which of its hooks do real work (copypaste-testing skill).
       files: [TESTS, "src/**/test/**"],
       rules: { "no-restricted-syntax": ["error", ...TEST_RESTRICTIONS] },
     },

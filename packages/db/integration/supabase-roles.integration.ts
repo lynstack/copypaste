@@ -1,9 +1,10 @@
 import {
   CLIP_EVENTS_TOPIC_CLAIM,
   CLIP_TOPIC_CLAIM,
+  CLIP_WATCH_TOPIC_CLAIM,
   LIVE_SYNC_ROLE,
 } from "@copypaste/protocol/claims";
-import { TOPIC_CASES } from "@copypaste/protocol/topic-cases";
+import { type CaseClaims, TOPIC_CASES } from "@copypaste/protocol/topic-cases";
 import { describe, expect, it } from "vitest";
 import { makeClip, sql } from "./live-db.ts";
 import { DB_SCHEMA } from "../src/database.ts";
@@ -11,7 +12,7 @@ import { DB_SCHEMA } from "../src/database.ts";
 /** Thrown to roll a transaction back once its checks are done. */
 class Undone extends Error {}
 
-/** Runs `act` in a transaction rolled back after it, its answer kept. */
+/** Runs `act` in a transaction rolled back after it, its result kept. */
 async function undone<T>(act: (tx: typeof sql) => Promise<T>): Promise<T> {
   let answer: T | undefined;
   await sql
@@ -146,12 +147,13 @@ describe("tables", () => {
 });
 
 describe("realtime channel policies", () => {
-  /** A token's claims: the channel it talks on and the events channel it hears. */
-  type Claims = { topic: string; eventsTopic?: string } | null;
+  /** A token's claims: the channel it talks on, the events channel it hears, one it watches. */
+  type Claims = CaseClaims | null;
 
   /**
    * Runs `act` on `topic` as a client holding a token with `claims`, in a transaction rolled back
-   * after it; false on an RLS refusal.
+   * after it, the server having sent a message of `extension` on `serverSent` when named; false on
+   * an RLS refusal.
    */
   async function asClient(
     claims: Claims,
@@ -159,18 +161,20 @@ describe("realtime channel policies", () => {
     act: (tx: typeof sql) => Promise<boolean>,
     serverSent?: string,
     role = LIVE_SYNC_ROLE,
+    extension = "broadcast",
   ) {
     return undone(async (tx) => {
       if (serverSent) {
         await tx`
           insert into realtime.messages (topic, extension, private)
-          values (${serverSent}, 'broadcast', true)`;
+          values (${serverSent}, ${extension}, true)`;
       }
       const jwt = claims
         ? {
             role,
-            [CLIP_TOPIC_CLAIM]: claims.topic,
+            ...(claims.topic ? { [CLIP_TOPIC_CLAIM]: claims.topic } : {}),
             ...(claims.eventsTopic ? { [CLIP_EVENTS_TOPIC_CLAIM]: claims.eventsTopic } : {}),
+            ...(claims.watchTopic ? { [CLIP_WATCH_TOPIC_CLAIM]: claims.watchTopic } : {}),
           }
         : {};
       await tx`select set_config('request.jwt.claims', ${JSON.stringify(jwt)}, true)`;
@@ -198,26 +202,29 @@ describe("realtime channel policies", () => {
       role,
     );
 
-  /** Whether a client with `claims` would hear a message the server sent on `topic`. */
-  const hears = (claims: Claims, topic: string, role?: string) =>
+  /** Whether a client with `claims` would hear a message of `extension` sent on `topic`. */
+  const hears = (claims: Claims, topic: string, role?: string, extension = "broadcast") =>
     asClient(
       claims,
       topic,
       async (tx) => (await tx`select 1 from realtime.messages where topic = ${topic}`).length > 0,
       topic,
       role,
+      extension,
     );
 
   // The same table CopyPaste's realtime server's rule runs (packages/protocol/src/claims.test.ts).
   it.each(TOPIC_CASES)("$name: $admitted", async ({ claims, topic, act, admitted }) => {
-    const asClaims: Claims =
-      claims?.topic === undefined ? null : { topic: claims.topic, eventsTopic: claims.eventsTopic };
     if (act === "receive") {
-      expect(await hears(asClaims, topic)).toBe(admitted);
+      expect(await hears(claims, topic)).toBe(admitted);
       return;
     }
-    expect(await sendAs(asClaims, topic, "broadcast")).toBe(admitted);
-    expect(await sendAs(asClaims, topic, "presence")).toBe(admitted);
+    if (act === "hearPresence") {
+      expect(await hears(claims, topic, undefined, "presence")).toBe(admitted);
+      return;
+    }
+    expect(await sendAs(claims, topic, "broadcast")).toBe(admitted);
+    expect(await sendAs(claims, topic, "presence")).toBe(admitted);
   });
 
   it("admit a host's signed-in user to no clip channel, even with a token's claims", async () => {

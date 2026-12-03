@@ -1,13 +1,16 @@
+import { MAX_CLIP_LINKS } from "@copypaste/core/limits";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
   CatchUp,
   ClipAppendResponse,
   ClipGetResponse,
+  ClipKeyResponse,
   ClipMeta,
   ClipOpenResponse,
   ClipPayload,
   ClipSaveResponse,
+  ClipLocked,
   ClipSealed,
   ExpiryResponse,
   FileResponse,
@@ -18,15 +21,15 @@ import {
   RemovedFileResponse,
   StaleRefusal,
 } from "./clip-responses.ts";
+import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "../../cases/index.ts";
 
 describe("ClipPayload", () => {
   const clip = {
     slug: "my-clip",
     content: "hello",
     encrypted: false,
-    salt: null,
-    keyKind: null,
-    kdfIterations: null,
+    keyId: null,
+    keySlots: [],
     burnAfterRead: false,
     version: 1,
     burnVersion: 0,
@@ -36,7 +39,10 @@ describe("ClipPayload", () => {
     updatedAt: "2026-01-01T00:00:00.000Z",
     expiresAt: null,
     isOwner: false,
+    pendingEntries: 0,
     files: [],
+    channel: "0123456789abcdef",
+    links: [],
   };
 
   it("takes a clip only with its state, null for none, and the updates past it", () => {
@@ -56,14 +62,14 @@ const FILE = {
   size: 3,
   createdAt: AT,
   expiresAt: AT,
+  wrappedKey: null,
   url: "u",
 };
 const META = {
   slug: "my-clip",
   encrypted: false,
-  salt: null,
-  keyKind: null,
-  kdfIterations: null,
+  keyId: null,
+  keySlots: [],
   burnAfterRead: false,
   version: 2,
   burnVersion: 0,
@@ -73,7 +79,18 @@ const META = {
   expiresAt: null,
   keptDays: 7,
   isOwner: true,
+  pendingEntries: 0,
   files: [FILE],
+  channel: "0123456789abcdef",
+  links: [{ linkId: "66666666-6666-4666-8666-000000000001", kind: "read" }],
+};
+/** An encrypted clip: its key id, its slots, its files' keys wrapped. */
+const ENCRYPTED = {
+  ...META,
+  encrypted: true,
+  keyId: "s",
+  keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+  files: [{ ...FILE, wrappedKey: SAVE_CASE.wrappedKey }],
 };
 const PAYLOAD = { ...META, content: "hello", state: null, updates: [] };
 const SEALED = {
@@ -81,35 +98,34 @@ const SEALED = {
   sealed: true,
   encrypted: false,
   createdAt: AT,
+  version: 1,
   expiresAt: AT,
-  salt: null,
-  keyKind: null,
-  kdfIterations: null,
-  keyCheck: null,
+  keyId: null,
 };
 const SEALED_ENCRYPTED = {
   ...SEALED,
   encrypted: true,
-  salt: "s",
-  keyCheck: "k",
-  keyKind: "passphrase",
-  kdfIterations: 600_000,
+  keyId: "s",
+  keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
 };
-const SEALED_UNDER_LINK = { ...SEALED_ENCRYPTED, keyKind: "link", kdfIterations: null };
+const LOCKED = {
+  slug: "my-clip",
+  locked: true,
+  createdAt: AT,
+  version: 1,
+  expiresAt: AT,
+  keyId: "s",
+  keySlots: [PASSPHRASE_SLOT, LINK_SLOT],
+};
 const MOVED = { createdAt: AT, version: 3 };
 const CATCH_UP = { version: 3, createdAt: AT, snapshot: "AA==", updates: ["AQ=="] };
 
-/** Each answer a client checks, as the server sends it. */
+/** Each response a client checks, as the server sends it. */
 const ANSWERS: [string, v.GenericSchema, Record<string, unknown>][] = [
   ["ClipMeta", ClipMeta, META],
   ["ClipSealed", ClipSealed, SEALED],
   ["ClipSealed, encrypted", ClipSealed, SEALED_ENCRYPTED],
-  ["ClipSealed, under a link's key", ClipSealed, SEALED_UNDER_LINK],
-  [
-    "ClipMeta, under a link's key",
-    ClipMeta,
-    { ...META, encrypted: true, salt: "s", keyKind: "link", kdfIterations: null },
-  ],
+  ["ClipMeta, encrypted", ClipMeta, ENCRYPTED],
   ["ClipGetResponse, sealed", ClipGetResponse, { clip: SEALED }],
   ["ClipGetResponse, whole", ClipGetResponse, { clip: PAYLOAD }],
   ["ClipOpenResponse", ClipOpenResponse, { clip: PAYLOAD, burned: true }],
@@ -127,6 +143,7 @@ const ANSWERS: [string, v.GenericSchema, Record<string, unknown>][] = [
   ["CatchUp", CatchUp, CATCH_UP],
   ["StaleRefusal", StaleRefusal, { catchUp: CATCH_UP }],
   ["ExpiryResponse", ExpiryResponse, { clip: META }],
+  ["ClipKeyResponse", ClipKeyResponse, { clip: ENCRYPTED }],
   ["OkResponse", OkResponse, { ok: true }],
   ["FileUrlResponse", FileUrlResponse, { url: "u" }],
   [
@@ -154,24 +171,10 @@ describe.each(ANSWERS)("%s", (_, schema, answer) => {
 
 it.each([
   ["a sealed clip that isn't", ClipSealed, { ...SEALED, sealed: false }],
-  [
-    "an encrypted sealed clip without its key check",
-    ClipSealed,
-    { ...SEALED_ENCRYPTED, keyCheck: null },
-  ],
-  ["a plain sealed clip with a key check", ClipSealed, { ...SEALED, keyCheck: "k" }],
-  ["a plain sealed clip with a key kind", ClipSealed, { ...SEALED, keyKind: "link" }],
-  [
-    "a passphrase's sealed clip without its count",
-    ClipSealed,
-    { ...SEALED_ENCRYPTED, kdfIterations: null },
-  ],
-  [
-    "a link's sealed clip with a count",
-    ClipSealed,
-    { ...SEALED_UNDER_LINK, kdfIterations: 600_000 },
-  ],
-  ["a key kind not in KEY_KINDS", ClipMeta, { ...META, keyKind: "pin" }],
+  ["an encrypted sealed clip with no key id", ClipSealed, { ...SEALED_ENCRYPTED, keyId: null }],
+  ["a plain sealed clip with a key id", ClipSealed, { ...SEALED, keyId: "s" }],
+  ["a locked clip that isn't", ClipLocked, { ...LOCKED, locked: false }],
+  ["a locked clip with no key id", ClipLocked, { ...LOCKED, keyId: null }],
   [
     "a save answered as created with only the meta",
     ClipSaveResponse,
@@ -185,6 +188,12 @@ it.each([
   ["a replay marked false", ClipSaveResponse, { created: false, clip: META, replayed: false }],
   ["a negative setting version", ClipMeta, { ...META, burnVersion: -1 }],
   ["a fractional setting version", ClipMeta, { ...META, expiryVersion: 0.5 }],
+  ["a link named by no uuid", ClipMeta, { ...META, links: [{ linkId: "l", kind: "read" }] }],
+  [
+    "more links than a clip holds",
+    ClipMeta,
+    { ...META, links: Array.from({ length: MAX_CLIP_LINKS + 1 }, () => META.links[0]) },
+  ],
   ["no days kept", ClipMeta, { ...META, keptDays: 0 }],
   ["days kept in part", ClipMeta, { ...META, keptDays: 1.5 }],
   ["a log with no counts", ClipAppendResponse, { created: false, clip: META, missed: [], log: {} }],

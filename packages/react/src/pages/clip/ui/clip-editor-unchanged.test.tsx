@@ -77,12 +77,12 @@ describe("ClipEditor loading only what changed", () => {
     world.storageAnswers = true;
     const a = await openLive();
     const answerSave = holdMarked("slow", "slow");
-    a.type("hello slow"); // saved at once, answered late: the session's queue waits on it
+    a.type("hello slow"); // saved at once, its response late: the session's queue waits on it
     await eventually(() => expect(serverText()).toBe("hello slow"));
     const answerLoad = holdAt("getGate");
     await catchUp(); // a load reads the clip with no file
     world.getGate = null;
-    await answerLoad(); // its answer waits in the queue behind the save's
+    await answerLoad(); // its response waits in the queue behind the save's
 
     a.paste(new File(["x"], "pasted.txt", { type: "text/plain" }));
     await eventually(() => expect(world.clip?.files).toHaveLength(1));

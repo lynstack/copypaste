@@ -27,171 +27,48 @@ describe("PassphraseForm", () => {
 });
 
 describe("EncryptionControl", () => {
-  it("closes a form that can no longer be used, keeping focus on why, and never reopens it", async () => {
-    const user = userEvent.setup();
-    const control = (disabledReason: string | null) => (
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={disabledReason}
-        onEnable={vi.fn(async () => true)}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />
-    );
-    const { rerender } = render(control(null));
-    await user.click(screen.getByRole("button", { name: "Encrypt with passphrase" }));
-    await user.type(screen.getByPlaceholderText("Passphrase"), "half-typ");
+  const REASON = "Remove attached files to change encryption";
+  const control = (
+    disabledReason: string | null,
+    onEnable = vi.fn(async () => true),
+    onEnableSecretLink = vi.fn(async () => true),
+  ) => (
+    <EncryptionControl
+      disabledReason={disabledReason}
+      onEnable={onEnable}
+      onEnableSecretLink={onEnableSecretLink}
+    />
+  );
+  const reason = () => screen.getByText(REASON).closest("[tabindex]");
 
-    rerender(control("Remove attached files to change encryption"));
-    expect(document.activeElement).toBe(
-      screen.getByText("Remove attached files to change encryption").closest("[tabindex]"),
-    );
-
-    rerender(control(null));
-    expect(screen.queryByPlaceholderText("Passphrase")).toBeNull();
-    screen.getByRole("button", { name: "Encrypt with passphrase" });
-
-    // Shown again later, with no form closing, it takes no focus.
-    (document.activeElement as HTMLElement | null)?.blur();
-    rerender(control("Remove attached files to change encryption"));
+  it("shows both ways at once, taking no focus as the page loads", () => {
+    render(control(null));
+    screen.getByPlaceholderText("Passphrase");
+    screen.getByRole("button", { name: "Encrypt" });
+    screen.getByRole("button", { name: "Turn on", description: /full link opens it/ });
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("moves focus to the passphrase when the user opens the form, and not before", async () => {
-    const user = userEvent.setup();
-    render(<PassphraseForm submitLabel="Unlock" purpose="current" onSubmit={async () => true} />);
-    expect(document.activeElement).toBe(document.body); // a page that just loaded keeps focus
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={vi.fn(async () => true)}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
-    const fields = screen.getAllByPlaceholderText("Passphrase");
-    expect(document.activeElement).toBe(fields.at(-1));
-  });
-
-  it("cancels its form on Escape, keeping the key from the sheet around it", async () => {
-    const user = userEvent.setup();
-    const reachedPage = vi.fn();
-    document.addEventListener("keydown", reachedPage);
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={vi.fn(async () => true)}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
-    await user.type(screen.getByPlaceholderText("Passphrase"), "half typed{Escape}");
-    expect(screen.queryByPlaceholderText("Passphrase")).toBeNull();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: /encrypt with passphrase/i }),
-    );
-    expect(reachedPage).not.toHaveBeenCalledWith(expect.objectContaining({ key: "Escape" }));
-    document.removeEventListener("keydown", reachedPage);
-  });
-
-  it("asks for a passphrase before encrypting", async () => {
+  it("encrypts under the passphrase typed in its card", async () => {
     const user = userEvent.setup();
     const onEnable = vi.fn(async () => true);
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={onEnable}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
+    render(control(null, onEnable));
     await user.type(screen.getByPlaceholderText("Passphrase"), "s3cret{Enter}");
     expect(onEnable).toHaveBeenCalledWith("s3cret");
-    await screen.findByRole("button", { name: /encrypt with passphrase/i });
   });
 
-  it("offers to remove encryption when the clip is encrypted", async () => {
-    const user = userEvent.setup();
-    const onDisable = vi.fn(async () => true);
-    render(
-      <EncryptionControl
-        encrypted
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={vi.fn()}
-        onDisable={onDisable}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /remove encryption/i }));
-    expect(onDisable).not.toHaveBeenCalled();
-    screen.getByText(/store this clip as plain text/i);
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-    expect(onDisable).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the confirmation open when removing fails", async () => {
+  it("keeps the passphrase typed when encrypting fails, saying no wrong passphrase", async () => {
     const user = userEvent.setup();
     render(
-      <EncryptionControl
-        encrypted
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={vi.fn()}
-        onDisable={async () => false}
-      />,
+      control(
+        null,
+        vi.fn(async () => false),
+      ),
     );
-    await user.click(screen.getByRole("button", { name: /remove encryption/i }));
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-    screen.getByText(/store this clip as plain text/i);
-  });
-
-  it("disables Remove while the request runs, so it can't be sent twice", async () => {
-    const user = userEvent.setup();
-    let finish: (done: boolean) => void = () => {};
-    const onDisable = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
-    render(
-      <EncryptionControl
-        encrypted
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={vi.fn()}
-        onDisable={onDisable}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /remove encryption/i }));
-    const remove = screen.getByRole("button", { name: "Remove" }) as HTMLButtonElement;
-    await user.click(remove);
-    expect(remove.disabled).toBe(true);
-    await user.click(remove);
-    expect(onDisable).toHaveBeenCalledOnce();
-    finish(true);
-    await screen.findByRole("button", { name: /remove encryption/i });
-  });
-
-  it("keeps the passphrase form open when encrypting fails", async () => {
-    const user = userEvent.setup();
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={async () => false}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: /encrypt with passphrase/i }));
     await user.type(screen.getByPlaceholderText("Passphrase"), "s3cret{Enter}");
-    screen.getByPlaceholderText("Passphrase");
+    expect(screen.getByPlaceholderText<HTMLInputElement>("Passphrase").value).toBe("s3cret");
     // A new passphrase can't be wrong; the failure's own message is shown elsewhere.
     expect(screen.queryByText(/wrong passphrase/i)).toBeNull();
-    // The button comes back once the attempt has settled.
     await waitFor(() =>
       expect(screen.getByRole<HTMLButtonElement>("button", { name: "Encrypt" }).disabled).toBe(
         false,
@@ -199,78 +76,78 @@ describe("EncryptionControl", () => {
     );
   });
 
-  it("explains why encryption can't change", () => {
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason="Remove attached files to change encryption"
-        onEnable={vi.fn()}
-        onEnableSecretLink={vi.fn()}
-        onDisable={vi.fn()}
-      />,
-    );
+  it("explains why encryption can't change, offering nothing", () => {
+    render(control(REASON));
     expect(screen.queryByRole("button")).toBeNull();
-    screen.getByText(/remove attached files/i);
+    screen.getByText(REASON);
   });
 
-  it("turns a secret link on once its confirm is agreed to, then shows encryption on", async () => {
+  it("moves focus from a half-typed passphrase to why, once it can no longer change", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(control(null));
+    await user.type(screen.getByPlaceholderText("Passphrase"), "half-typ");
+    rerender(control(REASON));
+    expect(document.activeElement).toBe(reason());
+  });
+
+  it("closes the secret link's confirm for good when it can no longer change, focus on why", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(control(null));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    rerender(control(REASON));
+    expect(document.activeElement).toBe(reason());
+    rerender(control(null));
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    // Shown again later, with nothing open, it takes no focus.
+    (document.activeElement as HTMLElement | null)?.blur();
+    rerender(control(REASON));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("turns a secret link on once its confirm is agreed to", async () => {
     const user = userEvent.setup();
     const onEnableSecretLink = vi.fn(async () => true);
-    const control = (encrypted: boolean) => (
-      <EncryptionControl
-        encrypted={encrypted}
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={onEnableSecretLink}
-        onDisable={vi.fn()}
-      />
-    );
-    const { rerender } = render(control(false));
-    await user.click(screen.getByRole("button", { name: "Secret link" }));
+    render(control(null, vi.fn(), onEnableSecretLink));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
     screen.getByText(/only its new link opens it/i);
     expect(onEnableSecretLink).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(onEnableSecretLink).toHaveBeenCalledOnce();
-    rerender(control(true));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Remove encryption" }),
-      ),
-    );
-    expect(screen.queryByRole("button", { name: "Secret link" })).toBeNull();
   });
 
   it("cancels the secret link's confirm, turning nothing on and giving its button focus", async () => {
     const user = userEvent.setup();
     const onEnableSecretLink = vi.fn(async () => true);
-    render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={onEnableSecretLink}
-        onDisable={vi.fn()}
-      />,
-    );
-    await user.click(screen.getByRole("button", { name: "Secret link" }));
+    render(control(null, vi.fn(), onEnableSecretLink));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onEnableSecretLink).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Secret link" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Turn on" }));
+  });
+
+  it("cancels the secret link's confirm on Escape, keeping the key from the sheet around it", async () => {
+    const user = userEvent.setup();
+    const reachedPage = vi.fn();
+    document.addEventListener("keydown", reachedPage);
+    render(control(null));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(reachedPage).not.toHaveBeenCalledWith(expect.objectContaining({ key: "Escape" }));
+    document.removeEventListener("keydown", reachedPage);
   });
 
   it("keeps the secret link's confirm open when turning it on failed", async () => {
     const user = userEvent.setup();
     render(
-      <EncryptionControl
-        encrypted={false}
-        disabledReason={null}
-        onEnable={vi.fn()}
-        onEnableSecretLink={async () => false}
-        onDisable={vi.fn()}
-      />,
+      control(
+        null,
+        vi.fn(),
+        vi.fn(async () => false),
+      ),
     );
-    await user.click(screen.getByRole("button", { name: "Secret link" }));
     await user.click(screen.getByRole("button", { name: "Turn on" }));
-    screen.getByRole("button", { name: "Turn on" });
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    screen.getByRole("button", { name: "Cancel" });
   });
 });

@@ -61,7 +61,7 @@ function decorate(view: EditorView): DecorationSet {
       to,
       enter: (node) => {
         const { name } = node;
-        // A reference link, `[text][label]`, would read as plain words with its brackets gone.
+        // A reference link, `[text][label]`, would read as plain text with its brackets gone.
         if (name === "Image" || (name === "Link" && !node.node.getChild("URL"))) {
           open.add(key(node));
           return;

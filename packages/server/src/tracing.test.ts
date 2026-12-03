@@ -11,7 +11,7 @@ type ApiRoutes = ReturnType<typeof createApiRoutes>;
 
 const SECRET = "secret-clip-name";
 
-/** Routes that each answer `status`, or throw `thrown` when it is null. */
+/** Routes that each respond with `status`, or throw `thrown` when it is null. */
 const routesAnswering = (status: number | null, thrown: unknown = new TypeError("crashed")) =>
   new Proxy({} as ApiRoutes, {
     get: () => async () => {

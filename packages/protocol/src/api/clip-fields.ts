@@ -6,10 +6,11 @@ import * as v from "valibot";
 // the held clip's entity tag, shared by the server and the browser so both check one contract.
 // Each message names the first problem found, in words the person reading it can act on.
 
-export const SALT_RE = /^[A-Za-z0-9+/=]{16,64}$/;
-/** A key check as `sealKeyCheck` makes it: a short text sealed under the key, base64. */
-export const KEY_CHECK_RE = /^[A-Za-z0-9+/=]{16,128}$/;
+/** A clip key's id, base64 (`newKeyId`). */
+export const KEY_ID_RE = /^[A-Za-z0-9+/=]{16,64}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+/** A key's write proof as `writeProof` makes it: 32 bytes, base64url without padding. */
+const KEY_PROOF_RE = /^[A-Za-z0-9_-]{43}$/;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -22,6 +23,19 @@ export const CLIP_NAME_HEADER = "x-clip-name";
 export const OWNER_TOKEN_HEADER = "x-owner-token";
 
 /**
+ * The header that carries the write proofs of an encrypted clip's keys (`writeProof` in
+ * `@copypaste/crypto/clip-keys`), bearer secrets of which the server keeps only a hash: the key a
+ * device holds, and one a change of its gives the clip, with no response yet, as a list (`a, b`).
+ */
+export const CLIP_KEY_PROOF_HEADER = "x-clip-key-proof";
+
+/**
+ * The most key proofs one request carries (`CLIP_KEY_PROOF_HEADER`): the key a device holds, and
+ * the one a change of its gives the clip while it waits on its response.
+ */
+export const MAX_KEY_PROOFS = 2;
+
+/**
  * The header naming, by its `createdAt`, the clip a change was asked for on: refused with code
  * "replaced" once the name holds another clip. A save names it in `baseCreatedAt` instead.
  */
@@ -30,7 +44,7 @@ export const CLIP_CREATED_AT_HEADER = "x-clip-created-at";
 /**
  * The standard header (IETF draft "The Idempotency-Key HTTP Header Field") naming a write by a
  * UUID the device makes for it, the same each time it sends it: the server carries it out once
- * and answers a copy sent again as it did. Every write but a text save names one.
+ * and responds to a retry as it did to the first copy. Every write but a text save names one.
  */
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
@@ -82,8 +96,8 @@ export type ClipRef = { slug: string; createdAt: string };
 
 /**
  * What a device holds of a clip, all of it current at `version`: the clip by its `createdAt`, and
- * whether it was answered as the creator. A GET naming it in If-None-Match (`clipEtag`) is
- * answered 304 while the clip is still so.
+ * whether it was returned to the creator. A GET naming it in If-None-Match (`clipEtag`) gets a
+ * 304 while the clip is still so.
  */
 export type HeldClip = { createdAt: string; version: number; isOwner: boolean };
 
@@ -105,7 +119,7 @@ const SERVER_TIMESTAMP_RE =
 const MAX_VERSION = 2 ** 31 - 1;
 
 /**
- * The clip an If-None-Match names, as `clipEtag` wrote it from the server's own answer; null for
+ * The clip an If-None-Match names, as `clipEtag` wrote it from the server's own response; null for
  * anything else, so nothing the database can't hold reaches it (a version past an `int`, a day
  * the month doesn't have, a time not in the server's form).
  */
@@ -121,7 +135,7 @@ export function parseClipEtag(header: string | null): HeldClip | null {
   return { createdAt, version, isOwner: role === "owner" };
 }
 
-export const salt = (message: string) => v.pipe(v.string(message), v.regex(SALT_RE, message));
+export const keyId = (message: string) => v.pipe(v.string(message), v.regex(KEY_ID_RE, message));
 
 export const uuid = (message: string) => v.pipe(v.string(message), v.regex(UUID_RE, message));
 
@@ -134,6 +148,35 @@ export const base64 = (key: string, maxBytes: number) =>
     v.maxBytes(maxBytes, `${key} is too large`),
     v.regex(BASE64_RE, `${key} must be base64`),
   );
+
+/** Base64 of exactly `length` characters: a stored form whose size the crypto format fixes. */
+export const fixedBase64 = (key: string, length: number) => {
+  const message = `${key} must be ${length} characters of base64`;
+  return v.pipe(v.string(message), v.length(length, message), v.regex(BASE64_RE, message));
+};
+
+/** A key's write proof (`KEY_PROOF_RE`), in a body or in `CLIP_KEY_PROOF_HEADER`. */
+export const keyProof = (key: string) =>
+  v.pipe(
+    v.string(`${key} must be a key proof`),
+    v.regex(KEY_PROOF_RE, `${key} must be a key proof`),
+  );
+
+/** `proofs` as `CLIP_KEY_PROOF_HEADER` carries them: a list, read back by `KeyProofHeader`. */
+export const keyProofHeader = (proofs: readonly string[]) => proofs.join(", ");
+
+const KEY_PROOFS_MESSAGE = `${CLIP_KEY_PROOF_HEADER} must be up to ${MAX_KEY_PROOFS} key proofs`;
+
+/**
+ * The value of `CLIP_KEY_PROOF_HEADER` (`keyProofHeader`): one key proof or a list of them, up to
+ * `MAX_KEY_PROOFS`, read as the list.
+ */
+export const KeyProofHeader = v.pipe(
+  v.string(KEY_PROOFS_MESSAGE),
+  v.transform((value) => value.split(",").map((proof) => proof.trim())),
+  v.array(keyProof(CLIP_KEY_PROOF_HEADER)),
+  v.maxLength(MAX_KEY_PROOFS, KEY_PROOFS_MESSAGE),
+);
 
 /** A saved doc's snapshot as a save or a peer sends it; see `SaveClipFields.snapshot`. */
 export const SavedSnapshot = base64("snapshot", MAX_SNAPSHOT_BYTES);

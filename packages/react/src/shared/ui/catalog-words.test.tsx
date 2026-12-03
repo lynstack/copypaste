@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MESSAGES, verbatim } from "#/shared/i18n";
@@ -35,13 +35,13 @@ describe("@copypaste/ui's controls with words, given the catalogs'", () => {
   });
 
   it("says each notice's words, and names its close button", () => {
-    render(
+    const { container } = render(
       <Notices
         notices={[{ id: 1, tone: "error", text: verbatim("Upload failed") }]}
         onDismiss={vi.fn()}
       />,
     );
-    expect(screen.getByRole("alert").textContent).toContain("Upload failed");
+    expect(within(container).getByText("Upload failed")).toBeInstanceOf(HTMLParagraphElement);
     screen.getByRole("button", { name: common.dismiss });
   });
 });

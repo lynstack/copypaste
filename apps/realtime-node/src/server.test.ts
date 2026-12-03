@@ -26,8 +26,8 @@ const SECRET = "s".repeat(32);
 const BURST_FRAMES = 24;
 /** How often a test's server logs its stats: often, so a test sees a line soon after it joins. */
 const TEST_STATS_MS = 50;
-const A = { topic: "clip-a", eventsTopic: "clip-events-a" };
-const B = { topic: "clip-b", eventsTopic: "clip-events-b" };
+const A = { topic: "clip-a", eventsTopic: "clip-events-a", watchTopic: null };
+const B = { topic: "clip-b", eventsTopic: "clip-events-b", watchTopic: null };
 
 async function setup({
   pingMs,
@@ -104,7 +104,7 @@ const ABNORMAL_CLOSURE = 1006;
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
- * Waits until `check` holds, checked each turn of the event loop, as real sockets answer in their
+ * Waits until `check` holds, checked each turn of the event loop, as real sockets respond in their
  * own time: with no budget of its own, which a busy machine outruns, but the test's timeout.
  */
 async function until(check: () => boolean) {
@@ -232,7 +232,7 @@ describe("the realtime server, through the copypaste transport", () => {
   });
 
   it("drops a connection that stops answering its pings", async () => {
-    // Only the server's pings on a fake clock: the sockets answer in their own time.
+    // Only the server's pings on a fake clock: the sockets respond in their own time.
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const PING_MS = 1_000;
     const { wsUrl } = await setup({ pingMs: PING_MS });
@@ -248,7 +248,7 @@ describe("the realtime server, through the copypaste transport", () => {
     const pinged = new Promise((resolve) => answering.once("ping", resolve));
     vi.advanceTimersByTime(PING_MS);
     await pinged;
-    // A ping of its own answered: the server has read its pong, sent before.
+    // A pong to a ping of its own: the server has read the pong it was sent before.
     const answered = new Promise((resolve) => answering.once("pong", resolve));
     answering.ping();
     await answered;
@@ -278,7 +278,7 @@ describe("the realtime server, through the copypaste transport", () => {
     const { origin, post } = await setup();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const { hostname, port } = new URL(origin);
-    // A raw socket that stops writing mid-body, yet still reads the answer.
+    // A raw socket that stops writing mid-body, yet still reads the response.
     const socket = connect({ host: hostname, port: Number(port) });
     onTestFinished(() => void socket.destroy());
     let answer = "";

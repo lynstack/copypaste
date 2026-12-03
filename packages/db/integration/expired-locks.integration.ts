@@ -48,9 +48,9 @@ describe("a write that waited on the lock past the clip's expiry", () => {
     [
       "a deletion (delete_clip_as_authorized)",
       (run: Session["run"], clipId: string) =>
-        run<{ r: string }[]>`
-          select copypaste.delete_clip_as_authorized(${clipId}, false, now()) as r`.then(
-          ([row]) => row?.r,
+        run<{ r: { status: string } }[]>`
+          select copypaste.delete_clip_as_authorized(${clipId}, false, null, now()) as r`.then(
+          ([row]) => row?.r.status,
         ),
       "gone",
     ],
@@ -65,7 +65,7 @@ describe("a write that waited on the lock past the clip's expiry", () => {
     await holder.rollback();
     expect(await waiting).toEqual(gone);
     await writer.commit();
-    // Not brought back: its window was not renewed by a write that landed.
+    // Not brought back: its window was not renewed by a write that committed.
     const [row] = await sql<{ expired: boolean; content: string }[]>`
       select expires_at < now() as expired, content from copypaste.clips where id = ${clipId}`;
     expect(row).toEqual({ expired: true, content: "" });

@@ -1,6 +1,6 @@
 import { DbError, type DbDriver } from "../db-driver.ts";
 
-/** What the fake driver records, and what its next call answers: `data`, or `error` raised. */
+/** What the fake driver records, and what its next call returns: `data`, or `error` raised. */
 export const fake = {
   answer: { data: null, error: null } as {
     data: unknown;
@@ -14,7 +14,7 @@ export function resetFake() {
   fake.answer = { data: null, error: null };
 }
 
-/** A driver that records each call and answers with `fake.answer`. */
+/** A driver that records each call and returns `fake.answer`'s data, or raises its error. */
 export const fakeDb: DbDriver = {
   async call(fn, args) {
     fake.rpcCalls.push([fn, args]);

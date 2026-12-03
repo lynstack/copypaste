@@ -1,10 +1,16 @@
 import { sealedBase64Bytes } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import { SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
+import { PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { clipRow, expectRefusal, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
+import {
+  clipRow,
+  expectRefusal,
+  IN_SLOTS,
+  proofHeaders,
+  TO_CLIP_ROW,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 
@@ -22,7 +28,7 @@ vi.mock("@copypaste/db/queries", async (importOriginal) => ({
 }));
 vi.mock("./announce.ts", async () => (await import("./test/clip-route-world.ts")).announceDoubles);
 
-const SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+const KEY_ID = "AAAAAAAAAAAAAAAAAAAAAA==";
 
 beforeEach(resetWorld);
 
@@ -53,45 +59,36 @@ describe("PUT /api/clip by the site's text limit, on the plaintext", () => {
     const body = {
       content: ciphertext,
       encrypted: true,
-      salt: SALT,
-      keyKind: "passphrase",
-      kdfIterations: 600_000,
-      keyCheck: SAVE_CASE.keyCheck,
+      keyId: KEY_ID,
+      keySlots: [PASSPHRASE_SLOT],
+      keyProof: SAVE_CASE.keyProof,
+      entryKey: SAVE_CASE.entryKey,
       createOnly: true,
     };
     expect((await putClip(body)).status).toBe(201);
   });
 
+  // Sent proving the clip's key, which a save of its text needs.
+  const withKey = { headers: proofHeaders(true) };
+
   it("takes the ciphertext of the largest text for an encrypted clip", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT });
-    const res = await putClip({ content: ciphertext, ...TO_CLIP_ROW, expectSalt: SALT });
-    expect(res.status).toBe(200);
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID });
+    const body = { content: ciphertext, ...TO_CLIP_ROW, expectKeyId: KEY_ID };
+    expect((await putClip(body, withKey)).status).toBe(200);
   });
 
   it("refuses ciphertext of more than the largest text", async () => {
-    world.current = clipRow({ encrypted: true, salt: SALT });
-    const res = await putClip({ content: `${ciphertext}AAAA`, ...TO_CLIP_ROW, expectSalt: SALT });
-    expect(res.status).toBe(413);
-  });
-
-  it("refuses plain text over the limit when encryption is turned off", async () => {
-    world.owner = true;
-    world.current = clipRow({ encrypted: true, salt: SALT });
-    const res = await putClip({
-      content: plainOver,
-      baseCreatedAt: world.current.created_at,
-      mustExist: true,
-      encrypted: false,
-    });
-    expect(res.status).toBe(413);
-    expect(world.updates).toEqual([]);
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID });
+    const body = { content: `${ciphertext}AAAA`, ...TO_CLIP_ROW, expectKeyId: KEY_ID };
+    expect((await putClip(body, withKey)).status).toBe(413);
   });
 
   it("checks the limit again when the clip changed while saving", async () => {
-    // A save without expectSalt is last-write-wins: it lands on whatever the clip became.
-    world.current = clipRow({ encrypted: true, salt: SALT, version: 4 });
-    world.beforeWrite = () => writeConcurrently({ encrypted: false, salt: null });
-    expect((await putClip({ content: plainOver, ...TO_CLIP_ROW })).status).toBe(413);
+    // A save without expectKeyId is last-write-wins: it commits over whatever the clip became.
+    world.current = clipRow({ ...IN_SLOTS, key_id: KEY_ID, version: 4 });
+    world.beforeWrite = () =>
+      writeConcurrently({ encrypted: false, key_id: null, write_proof_hash: null });
+    expect((await putClip({ content: plainOver, ...TO_CLIP_ROW }, withKey)).status).toBe(413);
     expect(world.updates).toHaveLength(1);
   });
 });

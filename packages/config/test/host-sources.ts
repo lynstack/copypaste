@@ -34,6 +34,7 @@ export const HOST_SOURCES: CopypasteSources = {
     keptWhileUsedDays: env("CLIP_KEPT_WHILE_USED_DAYS"),
     fileLifetimeDays: env("CLIP_FILE_LIFETIME_DAYS"),
     maxLiveDevices: env("LIVE_SYNC_MAX_DEVICES"),
+    maxLinksPerKind: env("CLIP_MAX_LINKS_PER_KIND"),
     databaseSizeMb: env("DATABASE_SIZE_LIMIT_MB"),
     fileStorageMb: env("FILE_STORAGE_LIMIT_MB"),
   },

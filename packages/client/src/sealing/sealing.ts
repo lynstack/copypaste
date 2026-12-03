@@ -2,18 +2,25 @@ import { OPAQUE_MIME } from "@copypaste/core/files";
 import * as CORE_LIMITS from "@copypaste/core/limits";
 import { fromBase64, toBase64 } from "@copypaste/crypto/base64";
 import type * as CipherModule from "@copypaste/crypto/cipher";
-import type * as LinkKeyModule from "@copypaste/crypto/link-key";
+import {
+  type ContentItem,
+  contentItemData,
+  type FileItem,
+  fileItemData,
+} from "@copypaste/crypto/clip-keys";
 import type { ClipPayload, SaveClipRequest } from "@copypaste/protocol/api";
 import * as v from "valibot";
-import { newClipRequester } from "./new-clip.ts";
+import type { FileKey } from "./clip-key.ts";
 import { ApiError } from "../api/api-error.ts";
 
 /** The cipher a client seals with: `@copypaste/crypto/cipher`'s, or a test's stand-in for it. */
 export type Cipher = Pick<
   typeof CipherModule,
-  "encryptText" | "decryptText" | "encryptBytes" | "decryptBytes" | "deriveKey" | "newSalt"
-> &
-  Pick<typeof LinkKeyModule, "importLinkKey">;
+  "encryptText" | "decryptText" | "encryptBytes" | "decryptBytes"
+>;
+
+/** A clip's key as sealing takes it: the key its items are sealed under, and the id naming it. */
+export type SealKey = { key: CryptoKey; keyId: string };
 
 /** What an encrypted file's server-side `name` holds, encrypted: its real name and type. */
 const FileMeta = v.object({ name: v.string(), mime: v.string() });
@@ -21,12 +28,15 @@ export type FileMeta = v.InferOutput<typeof FileMeta>;
 
 /** A file as an upload sends it: what the server records of it, and the bytes stored. */
 export type SealedFile = {
-  /** Its `name` (sealed with its type when encrypted), `mime` and the key's salt (null: plain). */
-  meta: { name: string; mime: string; salt: string | null };
+  /**
+   * Its `name` (sealed with its type when encrypted), `mime`, the clip key's id and its own key
+   * wrapped under the clip's content key (both null: unencrypted).
+   */
+  meta: { name: string; mime: string; keyId: string | null; wrappedKey: string | null };
   body: Blob;
 };
 
-/** A clip's text as a save takes it: the words, and the doc they are as Yjs encodes it. */
+/** A clip's text as a save takes it: the string, and the doc it is as Yjs encodes it. */
 export type TextToSeal = {
   text: string;
   state: Uint8Array<ArrayBuffer>;
@@ -42,11 +52,9 @@ export type SealedText = {
   /** Left out when too large to send: the save then clears the stored state. */
   state?: string;
   snapshot?: string;
-  expectSalt: string | null;
-  /** Whether it is sealed under a key; not sent, as the server knows it by `expectSalt`. */
+  expectKeyId: string | null;
+  /** Whether it is sealed under a key; not sent, as the server knows it by `expectKeyId`. */
   encrypted: boolean;
-  /** The key check (`sealKeyCheck`) under the same key, when asked for and there is a key. */
-  keyCheck?: string;
 };
 
 /** Changes a doc holds beyond a version of the clip, as an append takes them. */
@@ -66,7 +74,7 @@ export type SealedAppend = {
   update: string;
   /** Left out past `maxSnapshotBytes`: peers then fetch the save. */
   snapshot?: string;
-  expectSalt: string | null;
+  expectKeyId: string | null;
   baseVersion: number;
   baseCreatedAt: string;
   mustExist: true;
@@ -86,7 +94,7 @@ export const needsFold = (err: unknown) =>
 
 /** A clip's text as the server holds it, opened under the clip's key. */
 export type OpenedText = {
-  /** The words of `content`, which saves of the whole text keep and appends leave behind. */
+  /** The text of `content`, which saves of the whole text keep and appends leave behind. */
   text: string;
   /** The doc's stored state; null when there is none or it doesn't open (the text is seeded). */
   state: Uint8Array | null;
@@ -128,26 +136,53 @@ export const sealLimitsOf = (caps: SealCaps): SealLimits => ({
 /** The server's caps (`@copypaste/core/limits`). */
 export const SEAL_LIMITS: SealLimits = sealLimitsOf(CORE_LIMITS);
 
-/** What a key check seals: no secret, only a text a key either opens or doesn't. */
-const KEY_CHECK_TEXT = "copypaste key check";
-
 const bodyBytes = (body: object) => new TextEncoder().encode(JSON.stringify(body)).length;
 
 /**
  * How a clip's text, its doc and its files' names are sealed for the server under the clip's key
- * (null: a plain clip, sent as it is), and opened again, with `cipher`, under `limits`.
+ * (null: an unencrypted clip, sent as it is), and opened again, with `cipher`, under `limits`.
  */
 export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) {
-  /** `bytes` as they go to the server or the channel: base64, encrypted under `key` if any. */
-  async function sealBytes(key: CryptoKey | null, bytes: Uint8Array<ArrayBuffer>) {
-    return toBase64(key ? await cipher.encryptBytes(key, bytes) : bytes);
+  /**
+   * `bytes`, a clip's `item`, as they go to the server or the channel: base64, encrypted under
+   * `under` if any, bound to the item's kind and the key's id (`contentItemData`).
+   */
+  async function sealBytes(
+    under: SealKey | null,
+    item: ContentItem,
+    bytes: Uint8Array<ArrayBuffer>,
+  ): Promise<string> {
+    if (!under) return toBase64(bytes);
+    const aad = contentItemData(item, under.keyId);
+    return toBase64(await cipher.encryptBytes(under.key, bytes, aad));
   }
 
-  /** The bytes `sealBytes` sealed. Throws if they don't decode or decrypt under `key`. */
-  async function openBytes(key: CryptoKey | null, sealed: string): Promise<Uint8Array> {
+  /**
+   * The bytes `sealBytes` sealed as `item`. Throws if they don't decode, or don't decrypt under
+   * `under` as that item.
+   */
+  async function openBytes(
+    under: SealKey | null,
+    item: ContentItem,
+    sealed: string,
+  ): Promise<Uint8Array> {
     const bytes = fromBase64(sealed);
-    return key ? new Uint8Array(await cipher.decryptBytes(key, bytes)) : bytes;
+    if (!under) return bytes;
+    const aad = contentItemData(item, under.keyId);
+    return new Uint8Array(await cipher.decryptBytes(under.key, bytes, aad));
   }
+
+  /** `text`, a clip's `item`, as `sealBytes` seals it but as text, unchanged with no key. */
+  const sealString = (under: SealKey | null, item: ContentItem, text: string) =>
+    under ? cipher.encryptText(under.key, text, contentItemData(item, under.keyId)) : text;
+
+  /** `bytes`, a file's `item`, encrypted under its `key` (`fileItemData`). */
+  const sealFileItem = (key: CryptoKey, item: FileItem, bytes: BufferSource) =>
+    cipher.encryptBytes(key, bytes, fileItemData(item));
+
+  /** A file's bytes as `sealFile` sealed them, opened under its `key`. Throws under another. */
+  const openFileBytes = (key: CryptoKey, stored: Uint8Array<ArrayBuffer>) =>
+    cipher.decryptBytes(key, stored, fileItemData("fileBytes"));
 
   /**
    * A sealed Yjs snapshot as a save sends it beside its text or update: none past
@@ -156,74 +191,55 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
   const snapshotWithin = (sealed: string): { snapshot?: string } =>
     sealed.length > limits.maxSnapshotBytes ? {} : { snapshot: sealed };
 
-  /**
-   * The key check an encrypted clip keeps (`keyCheck`), sealed under `key`: a device opens it
-   * (`opensKeyCheck`) to tell a passphrase is right without the clip's text.
-   */
-  const sealKeyCheck = (key: CryptoKey) => sealBytes(key, new TextEncoder().encode(KEY_CHECK_TEXT));
-
-  /** Whether `check`, as `sealKeyCheck` made it, opens under `key`: false for any other key. */
-  async function opensKeyCheck(key: CryptoKey, check: string): Promise<boolean> {
-    try {
-      return new TextDecoder().decode(await openBytes(key, check)) === KEY_CHECK_TEXT;
-    } catch {
-      return false;
-    }
-  }
-
-  /** An encrypted file's name and type, as its server-side `name`. */
+  /** An encrypted file's name and type, as its server-side `name`, under the file's `key`. */
   const sealFileMeta = (key: CryptoKey, meta: FileMeta) =>
-    cipher.encryptText(key, JSON.stringify(meta));
+    cipher.encryptText(key, JSON.stringify(meta), fileItemData("fileMeta"));
 
   /**
-   * The file `body`, named `meta`, as an upload to a clip sealed under `key` (null: plain), whose
-   * salt is `salt`, sends it: under a key, its name and type sealed into `name` (`sealFileMeta`),
-   * recorded as `OPAQUE_MIME`, and its bytes encrypted; else all of it as it is.
+   * The file `body`, named `meta`, as an upload sends it, under its own `fileKey` (null: to an
+   * unencrypted clip): its name and type sealed into `name` (`sealFileMeta`), recorded as
+   * `OPAQUE_MIME`, and its bytes encrypted, both as a file's items (`fileItemData`), its key's wrap
+   * sent beside them; unencrypted, all of it as it is.
    */
   async function sealFile(
-    key: CryptoKey | null,
-    salt: string | null,
+    fileKey: FileKey | null,
     meta: FileMeta,
     body: Blob,
   ): Promise<SealedFile> {
-    if (!key) return { meta: { ...meta, salt: null }, body };
+    if (!fileKey) return { meta: { ...meta, keyId: null, wrappedKey: null }, body };
+    const { key, keyId, wrapped } = fileKey;
+    const sealedMeta = { name: await sealFileMeta(key, meta), mime: OPAQUE_MIME };
     return {
-      meta: { name: await sealFileMeta(key, meta), mime: OPAQUE_MIME, salt },
-      body: new Blob([await cipher.encryptBytes(key, await body.arrayBuffer())]),
+      meta: { ...sealedMeta, keyId, wrappedKey: wrapped },
+      body: new Blob([await sealFileItem(key, "fileBytes", await body.arrayBuffer())]),
     };
   }
 
   /** The metadata `sealFileMeta` sealed; null if `key` can't open it or it isn't metadata. */
   async function openFileMeta(key: CryptoKey, sealed: string): Promise<FileMeta | null> {
     try {
-      return v.parse(FileMeta, JSON.parse(await cipher.decryptText(key, sealed)));
+      const text = await cipher.decryptText(key, sealed, fileItemData("fileMeta"));
+      return v.parse(FileMeta, JSON.parse(text));
     } catch {
       return null;
     }
   }
 
   /**
-   * `sent` sealed under `key` (null: plain), whose salt is `salt`, whatever the clip's key: with
-   * its state and snapshot when they fit `limits`, else without; with `keyCheck`, the key check
-   * a body that sets the key (a create, a key changed) must bring.
+   * `sent` sealed under `under` (null: unencrypted), whatever the clip's key: with its state and
+   * snapshot when they fit `limits`, else without.
    */
-  async function sealText(
-    key: CryptoKey | null,
-    salt: string | null,
-    sent: TextToSeal,
-    { keyCheck = false }: { keyCheck?: boolean } = {},
-  ): Promise<SealedText> {
+  async function sealText(under: SealKey | null, sent: TextToSeal): Promise<SealedText> {
     const sealed: SealedText = {
-      content: key ? await cipher.encryptText(key, sent.text) : sent.text,
-      expectSalt: salt,
-      encrypted: !!key,
-      ...(key && keyCheck ? { keyCheck: await sealKeyCheck(key) } : {}),
+      content: await sealString(under, "text", sent.text),
+      expectKeyId: under?.keyId ?? null,
+      encrypted: !!under,
     };
     if (sent.state.length > limits.maxStateBytes) return sealed;
     const chosen = {
       ...sealed,
-      state: await sealBytes(key, sent.state),
-      ...snapshotWithin(await sealBytes(key, Uint8Array.from(sent.snapshot))),
+      state: await sealBytes(under, "doc", sent.state),
+      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot))),
     };
     // Plain text full of characters JSON escapes can take the body past what the server takes.
     const { encrypted: _encrypted, ...sentFields } = chosen;
@@ -237,48 +253,51 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
   }
 
   /**
-   * `sent` as an append to a clip sealed under `key` (null: plain), whose salt is `salt`, sends
-   * it: its update and snapshot sealed, over the version it was taken at, to a clip that must
-   * exist. Throws FoldNeeded for an update past `limits.maxUpdateBytes`.
+   * `sent` as an append to a clip sealed under `under` (null: unencrypted) sends it: its update and
+   * snapshot sealed, over the version it was taken at, to a clip that must exist. Throws
+   * FoldNeeded for an update past `limits.maxUpdateBytes`.
    */
-  async function sealAppend(
-    key: CryptoKey | null,
-    salt: string | null,
-    sent: ChangesToAppend,
-  ): Promise<SealedAppend> {
-    const update = await sealBytes(key, sent.update);
+  async function sealAppend(under: SealKey | null, sent: ChangesToAppend): Promise<SealedAppend> {
+    const update = await sealBytes(under, "doc", sent.update);
     if (update.length > limits.maxUpdateBytes) throw new FoldNeeded();
     return {
       update,
-      ...snapshotWithin(await sealBytes(key, Uint8Array.from(sent.snapshot))),
-      expectSalt: salt,
+      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot))),
+      expectKeyId: under?.keyId ?? null,
       baseVersion: sent.version,
       baseCreatedAt: sent.createdAt,
       mustExist: true,
     } satisfies SaveClipRequest;
   }
 
-  /** `clip`'s text opened under `key` (null: plain). Throws if its content doesn't decrypt. */
-  async function openText(clip: ClipPayload, key: CryptoKey | null): Promise<OpenedText> {
-    const text = key ? await cipher.decryptText(key, clip.content) : clip.content;
-    const state = clip.state === null ? null : await openBytes(key, clip.state).catch(() => null);
-    const opened = await Promise.all(clip.updates.map((u) => openBytes(key, u).catch(() => null)));
+  /**
+   * `clip`'s text opened under `under` (null: unencrypted), as items of its key: a whole clip's,
+   * or one a read-only link's holder reads (`LinkedClip`). Throws if its content doesn't decrypt.
+   */
+  async function openText(
+    clip: Pick<ClipPayload, "content" | "state" | "updates">,
+    under: SealKey | null,
+  ): Promise<OpenedText> {
+    const text = under
+      ? await cipher.decryptText(under.key, clip.content, contentItemData("text", under.keyId))
+      : clip.content;
+    const openDoc = (sealed: string) => openBytes(under, "doc", sealed).catch(() => null);
+    const state = clip.state === null ? null : await openDoc(clip.state);
+    const opened = await Promise.all(clip.updates.map(openDoc));
     return { text, state, updates: opened.filter((u) => u !== null), stored: clip.content };
   }
 
   return {
     sealBytes,
     openBytes,
-    sealKeyCheck,
-    opensKeyCheck,
     snapshotWithin,
     sealFileMeta,
     openFileMeta,
     sealFile,
+    openFileBytes,
     sealText,
     sealAppend,
     openText,
-    newClipRequest: newClipRequester(cipher, sealKeyCheck),
   };
 }
 

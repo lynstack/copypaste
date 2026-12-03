@@ -53,7 +53,7 @@ describe("ClipEditor opened or left after another editor of the tab encrypted th
     const c = openTab();
     await c.findText(/not saved yet/i);
     c.type("new words");
-    // In plain: fakeCrypto seals text as "enc:" and the words.
+    // Unencrypted: fakeCrypto seals text as "enc:" followed by the text.
     await eventually(() => expect(serverContent()).toBe("new words"));
   });
 
@@ -65,7 +65,7 @@ describe("ClipEditor opened or left after another editor of the tab encrypted th
     await eventually(() => expect(uploads).toHaveBeenCalledOnce());
     expect(world.clip?.encrypted).toBe(true);
     const [, meta] = uploads.mock.calls[0] ?? [];
-    expect(meta?.salt).toBe(world.clip?.salt);
+    expect(meta?.keyId).toBe(world.clip?.keyId);
     // Sealed, as fakeCrypto seals text under the key it names.
     expect(meta?.name).toMatch(/^enc#\d+:/);
   });

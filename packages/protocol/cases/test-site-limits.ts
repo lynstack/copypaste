@@ -13,6 +13,7 @@ export const TEST_SITE_LIMITS: SiteLimits = {
   keptWhileUsedDays: 3,
   fileLifetimeDays: 2,
   maxLiveDevices: 4,
+  maxLinksPerKind: 2,
 };
 
 const problems = siteLimitsProblems(TEST_SITE_LIMITS);

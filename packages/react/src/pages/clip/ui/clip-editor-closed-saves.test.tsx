@@ -45,7 +45,7 @@ describe("ClipEditor saving a closed editor's words", () => {
     a.type("hello, mine");
     a.close();
 
-    // Each append lands over whatever others saved since, so one goes for these words.
+    // Each append commits over whatever others saved since, so one request saves this text.
     await eventually(() => expect(serverContent()).toBe("1: hello, mine"));
     expect(world.bodies).toHaveLength(1);
     const reopened = openTab();
@@ -177,13 +177,13 @@ describe("ClipEditor saving a closed editor's words", () => {
   it("offers a closed editor's words once, though its refusal and the reload both give them up", async () => {
     handOverKey();
     world.slowEncryptMs = 1_000;
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const old = openTab();
     await eventually(() => expect(old.text()).toBe("hello"));
     old.type("slow words");
     await pastSaveDebounce(); // the save is encrypting
     old.close();
-    world.clip = { ...world.clip, salt: "newsaltnewsaltns", version: world.clip.version + 1 };
+    world.clip = { ...world.clip, keyId: "newkeyidnewkeyid", version: world.clip.version + 1 };
     await pastLongestSaveRetry();
 
     const reopened = openTab();
@@ -194,7 +194,7 @@ describe("ClipEditor saving a closed editor's words", () => {
   it("keeps a closed editor's words when only its own save changed the version", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
-    world.loseNextAnswer = true; // "first" is saved, but this tab never hears so
+    world.loseNextAnswer = true; // "first" is saved, but this tab never gets the response
     a.type("first");
     await eventually(() => expect(serverContent()).toBe("first"));
     a.type("first and second");
@@ -222,14 +222,14 @@ describe("ClipEditor saving a closed editor's words", () => {
 
   it("gives up a closed editor's words once the passphrase changed elsewhere", async () => {
     handOverKey();
-    world.clip = clipFixture({ encrypted: true, salt: "saltsaltsaltsalt", content: "enc:hello" });
+    world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     await closeWhileSaveFails(a, "my words");
     // Re-encrypted under a new passphrase; the text reads the same, but not with a's key.
     world.clip = {
       ...storedClip(),
-      salt: "newsaltnewsaltns",
+      keyId: "newkeyidnewkeyid",
       version: storedClip().version + 1,
     };
 
@@ -248,7 +248,7 @@ describe("ClipEditor saving a closed editor's words", () => {
     a.type("B");
     await eventually(() => expect(serverContent()).toBe("B"));
     await closeWhileSaveFails(a, "C");
-    // Another device puts back the words "A".
+    // Another device puts back the text "A".
     world.clip = { ...storedClip(), content: "A", version: storedClip().version + 1 };
 
     await pastLongestSaveRetry();

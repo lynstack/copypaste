@@ -20,7 +20,7 @@ describe("ClipEditor appends past the snapshot's cap", () => {
     a.type("hello!");
     await eventually(() => expect(serverText()).toBe("hello!"));
     const [body] = world.bodies;
-    expect(body).toMatchObject({ mustExist: true, expectSalt: null });
+    expect(body).toMatchObject({ mustExist: true, expectKeyId: null });
     expect(body).toHaveProperty("update");
     expect(body).not.toHaveProperty("snapshot");
     await eventually(() => expect(b.text()).toBe("hello!"));

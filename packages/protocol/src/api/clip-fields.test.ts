@@ -5,22 +5,27 @@ import { describe, expect, it } from "vitest";
 import {
   base64,
   CLIP_CREATED_AT_HEADER,
+  CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
   ClipCreatedAtHeader,
   clipEtag,
   HELD_CLIP_HEADER,
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKeyHeader,
+  KeyProofHeader,
+  keyProofHeader,
+  MAX_KEY_PROOFS,
   OWNER_TOKEN_HEADER,
   parseClipEtag,
   refusalOfIssue,
   refusingUnless,
-  salt,
+  fixedBase64,
+  keyId,
   SavedSnapshot,
   uuid,
 } from "./clip-fields.ts";
 
-it.each([CLIP_NAME_HEADER, OWNER_TOKEN_HEADER, CLIP_CREATED_AT_HEADER])(
+it.each([CLIP_NAME_HEADER, OWNER_TOKEN_HEADER, CLIP_CREATED_AT_HEADER, CLIP_KEY_PROOF_HEADER])(
   "spells %s as one of our own",
   (header) => {
     expect(header).toMatch(NAME_CASE.header);
@@ -36,13 +41,15 @@ const problem = (schema: v.GenericSchema, value: unknown) =>
   v.safeParse(schema, value).issues?.[0]?.message ?? null;
 
 describe("the fields bodies are built from", () => {
-  const SALT = "c2FsdHNhbHRzYWx0c2FsdA==";
+  const KEY_ID = "c2FsdHNhbHRzYWx0c2FsdA==";
   const UUID = "11111111-1111-4111-8111-111111111111";
+  /** A write proof: 32 bytes, base64url. */
+  const PROOF = "cHJvb2Zwcm9vZnByb29mcHJvb2Zwcm9vZnByb29mcHI";
 
   it.each([
-    [salt("bad salt"), SALT, null],
-    [salt("bad salt"), `.${SALT}`, "bad salt"],
-    [salt("bad salt"), `${SALT}.`, "bad salt"],
+    [keyId("bad key id"), KEY_ID, null],
+    [keyId("bad key id"), `.${KEY_ID}`, "bad key id"],
+    [keyId("bad key id"), `${KEY_ID}.`, "bad key id"],
     [uuid("bad id"), UUID, null],
     [uuid("bad id"), `x${UUID}`, "bad id"],
     [uuid("bad id"), `${UUID}x`, "bad id"],
@@ -55,8 +62,34 @@ describe("the fields bodies are built from", () => {
     [IdempotencyKeyHeader, "key", "idempotency-key must be a UUID"],
     [ClipCreatedAtHeader, 1, "x-clip-created-at must be a timestamp"],
     [ClipCreatedAtHeader, "today", "x-clip-created-at must be a timestamp"],
+    [fixedBase64("blob", 4), "AAA=", null],
+    [fixedBase64("blob", 4), "AAA", "blob must be 4 characters of base64"],
+    [fixedBase64("blob", 4), "AAAAA", "blob must be 4 characters of base64"],
+    [fixedBase64("blob", 4), "AA.=", "blob must be 4 characters of base64"],
+    [KeyProofHeader, PROOF, null],
+    [KeyProofHeader, `${PROOF}, ${PROOF.replace("c", "d")}`, null],
+    [KeyProofHeader, `${PROOF},${PROOF}`, null],
+    [KeyProofHeader, `${PROOF}, ${PROOF}, ${PROOF}`, "x-clip-key-proof must be up to 2 key proofs"],
+    [KeyProofHeader, `${PROOF}, `, "x-clip-key-proof must be a key proof"],
+    [KeyProofHeader, "", "x-clip-key-proof must be a key proof"],
+    [KeyProofHeader, PROOF.slice(1), "x-clip-key-proof must be a key proof"],
+    [KeyProofHeader, `${PROOF}A`, "x-clip-key-proof must be a key proof"],
+    [KeyProofHeader, `${PROOF.slice(1)}+`, "x-clip-key-proof must be a key proof"],
+    [KeyProofHeader, `${PROOF.slice(1)}=`, "x-clip-key-proof must be a key proof"],
   ] as const)("%#: %j is refused with %j", (schema, value, message) => {
     expect(problem(schema, value)).toBe(message);
+  });
+});
+
+describe("the key proofs a request carries", () => {
+  const PROOFS = ["cHJvb2Zwcm9vZnByb29mcHJvb2Zwcm9vZnByb29mcHI", "A".repeat(43)];
+
+  it.each([[PROOFS.slice(0, 1)], [PROOFS]])("reads back %j as the header carries it", (proofs) => {
+    expect(v.parse(KeyProofHeader, keyProofHeader(proofs))).toEqual(proofs);
+  });
+
+  it("carries as many as a device sends: its key's, and one on its way", () => {
+    expect(MAX_KEY_PROOFS).toBe(2);
   });
 });
 

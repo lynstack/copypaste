@@ -3,6 +3,8 @@ import {
   API_PATHS,
   CLIP_SUBROUTES,
   clipFileRoute,
+  clipLinkRoute,
+  byLinkFileRoute,
   isReservedBasePath,
   pathBelow,
 } from "./paths.ts";
@@ -66,7 +68,17 @@ describe("a clip's API routes", () => {
       files: "/files",
       reveal: "/open",
       realtime: "/realtime",
+      keySlots: "/key-slots",
+      rekey: "/key",
+      links: "/links",
+      byLink: "/by-link",
+      byLinkRealtime: "/by-link/realtime",
+      byLinkInbox: "/by-link/inbox",
+      byLinkEntries: "/by-link/entries",
+      entries: "/entries",
     });
+    expect(byLinkFileRoute("f1")).toBe("/by-link/files/f1");
     expect(clipFileRoute("f1")).toBe("/files/f1");
+    expect(clipLinkRoute("l1")).toBe("/links/l1");
   });
 });

@@ -21,7 +21,10 @@ const exported = (spans: { name: string; attributes: object }[]) =>
 describe("tracedDriver", () => {
   it("makes each call a client span named by its function, never with its arguments", async () => {
     const { result, spans } = await recordSpans(() =>
-      driver(async () => "row" as never).call("find_and_renew_clip", { p_slug: SECRET }),
+      driver(async () => "row" as never).call("find_and_renew_clip", {
+        p_slug: SECRET,
+        p_write_proof_hashes: [],
+      }),
     );
     expect(result).toBe("row");
     expect(spans).toHaveLength(1);
@@ -37,7 +40,10 @@ describe("tracedDriver", () => {
   it("makes the call's span a child of the span it was made in", async () => {
     const { spans } = await recordSpans(() =>
       trace.getTracer("test").startActiveSpan("request", async (request) => {
-        await driver(async () => null as never).call("find_and_renew_clip", { p_slug: SECRET });
+        await driver(async () => null as never).call("find_and_renew_clip", {
+          p_slug: SECRET,
+          p_write_proof_hashes: [],
+        });
         request.end();
       }),
     );
@@ -69,7 +75,7 @@ describe("tracedDriver", () => {
   ])("marks a call an error when $case, and rejects as it did", async ({ error, attributes }) => {
     const { result, spans } = await recordSpans(() =>
       driver(() => Promise.reject(error))
-        .call("find_and_renew_clip", { p_slug: SECRET })
+        .call("find_and_renew_clip", { p_slug: SECRET, p_write_proof_hashes: [] })
         .catch((thrown: unknown) => thrown),
     );
     expect(result).toBe(error);

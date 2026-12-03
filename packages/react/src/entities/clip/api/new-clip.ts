@@ -8,16 +8,19 @@ import {
 } from "#/shared/api";
 import { ShownError } from "#/shared/i18n";
 
-/** A new clip's create, under the name it is to take. */
-export type NewClipAttempt = { slug: string; body: SaveClipRequest };
+/**
+ * A new clip's create, under the name it is to take, its body made for that name: a clip's slots
+ * are bound to its name (`NewKeyedClip.bodyFor`).
+ */
+export type NewClipAttempt = { slug: string; bodyFor: (slug: string) => Promise<SaveClipRequest> };
 
 const MAX_NAMES = 3;
 
 /**
- * Creates `attempt`'s clip and answers with the name it took. Each name's create goes again
- * while its answer may be lost (`sendUntilAnswered`), which the server answers as it did; while
- * names are taken it writes a fresh one into `attempt.slug`. `retrying` is told while it waits to
- * go again.
+ * Creates `attempt`'s clip and returns the name it took. Each name's create, its body made once
+ * for it, is retried while its response may be lost (`sendUntilAnswered`), and the server responds
+ * to a retry as it did to the first; while names are taken it writes a fresh one into
+ * `attempt.slug` and sends a new create. `retrying` is told while a retry waits.
  */
 export async function createUnderFreeName(
   attempt: NewClipAttempt,
@@ -26,7 +29,7 @@ export async function createUnderFreeName(
   for (let tries = 0; tries < MAX_NAMES; tries++) {
     try {
       const { slug } = attempt;
-      const body = { ...attempt.body, createOnly: true };
+      const body = { ...(await attempt.bodyFor(slug)), createOnly: true };
       const saved = await sendUntilAnswered(
         (idempotencyKey) => api.save(slug, body, { idempotencyKey }),
         { retrying },

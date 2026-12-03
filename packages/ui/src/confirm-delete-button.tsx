@@ -1,26 +1,40 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "./button.tsx";
+import { Button, type ButtonVariant } from "./button.tsx";
 import { TrashIcon } from "./icons.tsx";
 
 /** How long the button waits for its second click before it disarms. */
 export const CONFIRM_ARMED_MS = 4_000;
 
-/** Delete button that asks for a second click; it disarms after `CONFIRM_ARMED_MS`. */
+/** How the button looks before its first click: bordered, or quiet beside other quiet actions. */
+const UNARMED: Record<"outline" | "ghost", ButtonVariant> = {
+  outline: "destructive-outline",
+  ghost: "destructive-ghost",
+};
+
+/**
+ * Delete button that asks for a second click, filled while it waits; it disarms after
+ * `CONFIRM_ARMED_MS`.
+ */
 export function ConfirmDeleteButton({
   label,
   confirmLabel,
   onConfirm,
   size = "default",
+  look = "outline",
   describedBy,
+  className,
 }: {
   label: string;
   confirmLabel: string;
   onConfirm: () => void;
-  size?: "default" | "sm";
+  size?: "default" | "sm" | "xs";
+  look?: keyof typeof UNARMED;
   /** Id of the element naming what is deleted, when several such buttons share a screen. */
   describedBy?: string;
+  /** Layout classes, such as its width. */
+  className?: string;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -30,8 +44,9 @@ export function ConfirmDeleteButton({
   }, [armed]);
   return (
     <Button
-      variant={armed ? "destructive" : "destructive-outline"}
+      variant={armed ? "destructive" : UNARMED[look]}
       size={size}
+      className={className}
       aria-describedby={describedBy}
       onClick={() => (armed ? onConfirm() : setArmed(true))}
     >

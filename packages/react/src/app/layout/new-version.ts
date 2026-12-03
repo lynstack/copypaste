@@ -7,20 +7,23 @@ import { fetchAppVersion, onServerMayBeNewer } from "#/shared/api";
 export const VERSION_CHECK_MS = 30 * 60_000;
 /** How often a shown tab looks whether a check is due; looking costs no request. */
 const DUE_POLL_MS = 60_000;
-/** How soon after the last check an unreadable answer asked for, such an answer asks again. */
+/** How soon after the last check an unreadable response asked for, such a response asks again. */
 export const MAY_BE_NEWER_GAP_MS = 60_000;
 
 /**
  * Asks the server which deployment it runs, at most once every `VERSION_CHECK_MS` and only while
- * the tab is shown, and when the tab meets an answer it can't make out (`onServerMayBeNewer`): at
- * once, or `MAY_BE_NEWER_GAP_MS` after the last check such an answer asked for, once for all met
+ * the tab is shown, and when the tab meets a response it can't make out (`onServerMayBeNewer`): at
+ * once, or `MAY_BE_NEWER_GAP_MS` after the last check such a response asked for, once for all met
  * meanwhile. Calls `onNewer` once when the deployment isn't `current`. Returns a function that
  * stops the checks.
  */
 export function watchForNewVersion(current: string, onNewer: () => void): () => void {
   let lastCheck = Date.now();
   let lastAskedByAnswer = Number.NEGATIVE_INFINITY;
-  /** The check answers met within the gap asked for, due at its end; null when none waits. */
+  /**
+   * The check asked for by unreadable responses met within the gap, due at its end; null when none
+   * waits.
+   */
   let askingAfterGap: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
   const stop = () => {

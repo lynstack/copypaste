@@ -12,6 +12,7 @@ import {
   eventually,
   openTab,
   setupClipEditorTests,
+  openPanelRows,
 } from "../test/clip-editor-tabs";
 import { ATTACHED_FILE, clipFixture, world } from "../test/fake-world";
 
@@ -115,7 +116,7 @@ describe("ClipEditor files at their expiry", () => {
     const attach = screen.getByRole("button", { name: "Attach files" });
     expect(attach).toHaveProperty("disabled", false);
 
-    // Storage never answers: the upload stays under way.
+    // Storage never responds: the upload stays under way.
     a.paste(new File(["hi"], "b.txt", { type: "text/plain" }));
     await eventually(() => expect(world.uploadBodies).toHaveLength(1));
     expect(attach).toHaveProperty("disabled", true);
@@ -124,9 +125,10 @@ describe("ClipEditor files at their expiry", () => {
   it("keeps the key while an upload is under way, the clip holding no file yet", async () => {
     world.clip = clipFixture({ expiresAt: null, files: [] });
     const a = await openLoaded();
+    openPanelRows("Encryption");
     expect(a.queryText(/Remove attached files to change encryption/)).toBeNull();
 
-    // Storage never answers: the upload stays under way.
+    // Storage never responds: the upload stays under way.
     a.paste(new File(["hi"], "b.txt", { type: "text/plain" }));
     await eventually(() => expect(world.uploadBodies).toHaveLength(1));
     expect(a.queryText(/Remove attached files to change encryption/)).not.toBeNull();
@@ -136,6 +138,7 @@ describe("ClipEditor files at their expiry", () => {
     const file = attachedNow();
     world.clip = clipFixture({ expiresAt: null, files: [file] });
     const a = await openLoaded();
+    openPanelRows("Encryption");
     expect(a.queryText(/Remove attached files to change encryption/)).not.toBeNull();
 
     await advance(untilExpiry(file));

@@ -1,8 +1,9 @@
-// A tab's unsaved words, kept in its sessionStorage while the page is hidden (`DraftKeeper`).
-// Storage may be unavailable or full; the words then live in memory alone.
+// A tab's unsaved text, kept in its sessionStorage while the page is hidden (`DraftKeeper`).
+// Storage may be unavailable or full; the text then lives in memory alone.
 
-import type { KeyLock } from "#/entities/clip";
-import { KDF_ITERATIONS } from "#/shared/config";
+import * as v from "valibot";
+import type { ClipKeyLock } from "#/entities/clip";
+import { KeySlot } from "#/shared/api";
 import { clipStorageKey, fromBase64, isRecord, randomUuid, toBase64 } from "#/shared/lib";
 import type { DraftDoc } from "./clip-text.types";
 
@@ -16,21 +17,23 @@ let page: string | null = null;
 /** This page load. Its own drafts are still in memory, so only a later load takes them. */
 const thisPage = () => (page ??= randomUuid());
 
-/** What one draft holds: words offered to copy, or a doc with unsaved words to merge back. */
+/** What one draft holds: rescued text offered to copy, or a doc with unsaved text to merge back. */
 export type DraftItem = { words: string } | { doc: DraftDoc };
 
 /**
- * A draft as kept: its item in plain, or sealed under the key `lock` names (`KeyLock`): made
- * again from a passphrase, or from a secret link's secret, which is never kept beside it.
+ * A draft as kept: its item as plaintext, or sealed under the clip key `lock` names
+ * (`ClipKeyLock`): its id, and a copy of its slots, which a passphrase, a secret link's secret or
+ * a slot key the tab holds opens again, though the clip has a new key since. Neither secret is
+ * kept beside it.
  */
-export type Draft = { lock: null; item: DraftItem } | { lock: KeyLock; sealed: string };
+export type Draft = { lock: null; item: DraftItem } | { lock: ClipKeyLock; sealed: string };
 
 /** A draft sealed under a key. */
-export type SealedDraft = Extract<Draft, { lock: KeyLock }>;
+export type SealedDraft = Extract<Draft, { lock: ClipKeyLock }>;
 
 type StoredDoc = { text: string; state: string; createdAt: string | null; base: string | null };
 type StoredItem = { words: string } | { doc: StoredDoc };
-type StoredDraft = { lock: null; item: StoredItem } | { lock: KeyLock; sealed: string };
+type StoredDraft = { lock: null; item: StoredItem } | { lock: ClipKeyLock; sealed: string };
 /** The drafts one keeper wrote, and the page load it belongs to. */
 type Kept = { page: string; drafts: StoredDraft[] };
 /** What is stored under `storageKeyFor`: each keeper's drafts, by its id. */
@@ -85,7 +88,10 @@ function put(slug: string, id: string, kept: Kept | null) {
   write(slug, { v: FORMAT, kept: kept ? { ...others, [id]: kept } : others });
 }
 
-/** A plain doc's text kept as words instead, to fit where its state doesn't. */
+/**
+ * An unencrypted doc kept as its text alone (a `words` item), to fit where its state doesn't: it
+ * is offered to copy instead of merged.
+ */
 const withoutState = (draft: Draft): Draft =>
   draft.lock || "words" in draft.item
     ? draft
@@ -93,8 +99,9 @@ const withoutState = (draft: Draft): Draft =>
 
 /**
  * Keeps `drafts` in this tab as those of the keeper `id` on `slug`, replacing those it kept
- * before. When they don't fit, keeps plain docs' text as words instead; when nothing fits, drops
- * them, so older ones are never offered in their place.
+ * before. When they don't fit, keeps each unencrypted doc's text alone instead (a `words` item,
+ * offered to copy instead of merged); when nothing fits, drops them, so older ones are never
+ * offered in their place.
  */
 export function keepDrafts(slug: string, id: string, drafts: readonly Draft[]) {
   const at = thisPage();
@@ -157,13 +164,14 @@ function readDraft(draft: Partial<StoredDraft>): Draft[] {
   return lock && typeof sealed === "string" ? [{ lock, sealed }] : [];
 }
 
-function readLock(lock: unknown): KeyLock | null {
-  if (!isRecord(lock) || typeof lock.salt !== "string") return null;
-  const { salt } = lock;
-  if (lock.kind === "link") return { kind: "link", salt };
-  // A count no clip is derived with would only make the passphrase look wrong, or run long.
-  const passphrase = lock.kind === "passphrase" && lock.kdfIterations === KDF_ITERATIONS;
-  return passphrase ? { kind: "passphrase", salt, kdfIterations: KDF_ITERATIONS } : null;
+// A slot as a clip's response holds it: one whose count no clip is derived with would only make the
+// passphrase look wrong, or run long.
+const StoredSlots = v.array(KeySlot);
+
+function readLock(lock: unknown): ClipKeyLock | null {
+  if (!isRecord(lock) || typeof lock.keyId !== "string") return null;
+  const slots = v.safeParse(StoredSlots, lock.slots);
+  return slots.success ? { keyId: lock.keyId, slots: slots.output } : null;
 }
 
 function readItem(item: unknown): DraftItem | null {

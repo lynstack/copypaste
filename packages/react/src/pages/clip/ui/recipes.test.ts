@@ -5,15 +5,15 @@ import { fileName } from "./files/file-row";
 import { workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
-import { optionGrid } from "./panel/expiry";
+import { qrCode } from "./panel/share-menu";
 
 describe("clip page recipes", () => {
   it.each(
     Object.entries({
       editorText,
       fileName,
-      optionGrid,
       passphraseForm,
+      qrCode,
       remainingTime,
       workspace,
     }),

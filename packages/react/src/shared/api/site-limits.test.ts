@@ -3,7 +3,7 @@ import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { describe, expect, it, vi } from "vitest";
 import { createSiteLimitsRecord, SITE_LIMITS_RETRY_MS } from "./site-limits";
 
-/** A server the record asks: each ask waits until the test answers or fails it. */
+/** A server the record asks: each ask waits until the test responds to or fails it. */
 function server() {
   const asks: {
     fresh: boolean;

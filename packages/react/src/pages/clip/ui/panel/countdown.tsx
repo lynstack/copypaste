@@ -5,15 +5,50 @@ import { useEffect, useState } from "react";
 import { useLocale, useMessages, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 
+/** How close to expiring a clip is "soon": the countdown turns red, and it is announced. */
+export const SOON_MS = 60_000;
+
+/** How close to expiring a clip is "near": the countdown turns the warning's color. */
+export const NEAR_MS = 5 * 60_000;
+
+/** How close a clip is to expiring: far, near (`NEAR_MS`) or soon (`SOON_MS`). */
+export type ExpiryPhase = "far" | "near" | "soon";
+
+/** The phase of a clip with `remaining` ms left. */
+function phaseOf(remaining: number): ExpiryPhase {
+  if (remaining < SOON_MS) return "soon";
+  return remaining < NEAR_MS ? "near" : "far";
+}
+
+/** The countdown's and the expiry's words, in its phase's color. */
 export const remainingTime = cva({
-  base: "font-mono tabular-nums",
-  variants: { soon: { true: "text-destructive", false: "" } },
+  base: "tabular-nums",
+  variants: {
+    phase: { far: "", near: "text-warning-foreground", soon: "text-destructive" },
+  },
 });
 
 /**
- * How close to expiring a clip is "expiring soon": the countdown turns red, and it is announced.
+ * The phase of a clip expiring at `expiresAt` (null: kept while in use, always far), renewed as
+ * each threshold passes, and from far again when the expiry changes.
  */
-export const SOON_MS = 60_000;
+export function useExpiryPhase(expiresAt: string | null): ExpiryPhase {
+  const [reached, setReached] = useState<{ at: string; phase: ExpiryPhase } | null>(null);
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const left = new Date(expiresAt).getTime() - serverNow();
+    const thresholds: [number, ExpiryPhase][] = [
+      [NEAR_MS, "near"],
+      [SOON_MS, "soon"],
+    ];
+    // Both at once for a clip already past them, near first, so it ends soon.
+    const timers = thresholds.map(([ms, phase]) =>
+      setTimeout(() => setReached({ at: expiresAt, phase }), Math.max(0, left - ms)),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [expiresAt]);
+  return reached !== null && reached.at === expiresAt ? reached.phase : "far";
+}
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -66,7 +101,7 @@ export function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire
 
   return (
     <span
-      className={remainingTime({ soon: remaining < SOON_MS })}
+      className={remainingTime({ phase: phaseOf(remaining) })}
       title={new Date(expiresAt).toLocaleString(locale)}
     >
       {formatRemaining(remaining, m)}

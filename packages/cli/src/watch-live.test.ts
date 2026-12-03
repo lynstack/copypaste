@@ -2,15 +2,19 @@ import { readFile } from "node:fs/promises";
 import type { JoinStatus, TransportChannel } from "@copypaste/client/realtime";
 import { setupTestSite } from "@copypaste/server/test-site";
 import { describe, expect, it, vi } from "vitest";
+import { PASSPHRASE_ENV } from "./passphrase.ts";
 import {
   advanceSettled,
   CLIP_ROUTE,
   cliOnSite,
   deleteAs,
   fakeTimers,
+  giveReadLinkAs,
   PLAIN,
+  rekeyAs,
   seedClip,
   SLUG,
+  turnOffLinkAs,
 } from "./test/cli-site.ts";
 import { ioDouble } from "./test/io-double.ts";
 import { LIVE_SYNC_BACK, LIVE_SYNC_DOWN, POLL_MS, watchClip } from "./watch.ts";
@@ -62,8 +66,11 @@ const LIVE = { driver: "copypaste" as const, url: "wss://rt.example" };
 const GRANT_ROUTE = "/api/clip/realtime";
 const GRANT = `POST ${GRANT_ROUTE}`;
 
-/** Watches `SLUG` live, its channels hearing what the site broadcasts, until `stop`. */
-async function watchingLive() {
+/**
+ * Watches `SLUG` live, its channels hearing what the site broadcasts, until `stop`; its io holds
+ * `passphrase` when given.
+ */
+async function watchingLive(passphrase?: string) {
   joined.clear();
   connected.tokens.length = 0;
   connected.closed = 0;
@@ -71,7 +78,7 @@ async function watchingLive() {
   onBroadcast(async ({ topic, event, payload }) => {
     await joined.get(topic)?.hear.get(event)?.(payload);
   });
-  const { io, written } = ioDouble();
+  const { io, written } = ioDouble({ env: passphrase ? { [PASSPHRASE_ENV]: passphrase } : {} });
   const stopper = new AbortController();
   const done = watchClip(cliOnSite(io), SLUG, {
     liveSync: LIVE,
@@ -86,7 +93,7 @@ const gets = () => sent().filter((r) => r === `GET ${CLIP_ROUTE}`).length;
 
 /**
  * Waits until the watch sends nothing more: a switch of channels is a chain of requests (a load,
- * a grant, a join, the load the join asks for), each sent once the one before is answered.
+ * a grant, a join, the load the join asks for), each sent once the one before got its response.
  */
 async function untilQuiet() {
   for (let before = -1; before !== site.requests.length;) {
@@ -140,6 +147,68 @@ describe("watchClip, live", () => {
     expect(watch.written.stderr).toBe(
       "The clip was deleted. Waiting for the name to hold one again.\n",
     );
+    const loaded = gets();
+    await advance(POLL_MS * 3);
+    expect(gets()).toBe(loaded);
+    await watch.stop();
+  });
+
+  it("follows the clip's channel under its new key once it is given one", async () => {
+    fakeTimers();
+    const { by } = await seedClip("one");
+    const watch = await watchingLive("right");
+    const [topicBefore] = joined.keys();
+    await rekeyAs(by, "right");
+    // Opening a slot runs on Web Crypto, off the faked clock: done once it follows the new key.
+    await vi.waitFor(async () => {
+      await untilQuiet();
+      expect(sent().filter((r) => r === GRANT)).toHaveLength(2);
+    });
+    // The same text under the new key: written once.
+    expect(watch.written.stdout).toBe("one\n");
+    expect([...joined.keys()]).toHaveLength(2);
+    expect(connected.closed).toBe(1);
+
+    // Sent on the new key's channel alone, which one granted while the clip was unencrypted never
+    // hears.
+    await putText(by, SLUG, "two", PLAIN);
+    await untilQuiet();
+    const [, topicAfter] = joined.keys();
+    const saved = site.broadcasts.filter((b) => b.event === "saved" && b.topic !== topicBefore);
+    expect(saved.map((b) => b.topic)).toContain(topicAfter);
+    expect(site.broadcasts.filter((b) => b.topic === topicBefore).map((b) => b.event)).toEqual([
+      "changed",
+    ]);
+    await vi.waitFor(() => expect(watch.written.stdout).toBe("one\ntwo\n"));
+    const loaded = gets();
+    await advance(POLL_MS * 3);
+    expect(gets()).toBe(loaded);
+    await watch.stop();
+  });
+
+  // A read link's holder hears the clip's channel: giving one or turning it off moves it.
+  it("follows the clip's channel once its read links moved it, hearing its saves there", async () => {
+    fakeTimers();
+    const { by } = await seedClip("one");
+    const watch = await watchingLive();
+    const { linkId } = await giveReadLinkAs(by);
+    await untilQuiet();
+    await turnOffLinkAs(by, linkId);
+    await untilQuiet();
+    // Moved by the link, then back to the channel of a clip with no read link, as it began.
+    expect(sent().filter((r) => r === GRANT)).toHaveLength(3);
+    const [first, withLink] = joined.keys();
+    expect(joined.size).toBe(2);
+    expect(connected.closed).toBe(2);
+    // Each told on the channel it was on: the link given on the first, turned off on its own.
+    expect(site.broadcasts.slice(-2).map((b) => b.topic)).toEqual([first, withLink]);
+
+    // Heard on the channel it moved to: a save loads, and nothing polls.
+    await putText(by, SLUG, "two", PLAIN);
+    await untilQuiet();
+    expect(site.broadcasts.at(-1)).toMatchObject({ topic: first, event: "saved" });
+    // Its text written once, unchanged by the links.
+    expect(watch.written.stdout).toBe("one\ntwo\n");
     const loaded = gets();
     await advance(POLL_MS * 3);
     expect(gets()).toBe(loaded);

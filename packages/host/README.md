@@ -15,11 +15,11 @@ framework's adapter only carries them out: [`@copypaste/next`](../next) is Next.
 `decideProxy(config, request)` says what to do with a request, before every request, static files
 included:
 
-| `kind`   | What the adapter does                                                                                       |
-| -------- | ----------------------------------------------------------------------------------------------------------- |
-| `host`   | Nothing of the app's: the path is the host's own (`pathOwner`); the host's own proxy, if any, decides       |
-| `answer` | Answers `response`; the app is never reached                                                                |
-| `pass`   | Goes on to the app, with `requestHeaders` in place of the request's, adding `responseHeaders` to its answer |
+| `kind`   | What the adapter does                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| `host`   | Nothing of the app's: the path is the host's own (`pathOwner`); the host's own proxy, if any, decides         |
+| `answer` | Responds with `response`; the app is never reached                                                            |
+| `pass`   | Goes on to the app, with `requestHeaders` in place of the request's, adding `responseHeaders` to its response |
 
 An adapter is tested by `describeProxy` from `/testing`, the suite every adapter runs: give it how
 to make the adapter's proxy on a config and how to tell, from a response, that a request went on
@@ -50,7 +50,7 @@ describeProxy({
 | `@copypaste/host/instrumentation` | `redactSpans`, an exporter a tracing SDK sends spans through, with no URL but its origin |
 | `@copypaste/host/tracing`         | `startConfiguredTracing`: registers OpenTelemetry's SDK on the settings, spans redacted  |
 | `@copypaste/host/log`             | The log events and request IDs                                                           |
-| `@copypaste/host/privacy`         | `reportedPath`, `reportedUrl`: a clip page's URL with the name removed, for a tracker    |
+| `@copypaste/host/privacy`         | `reportedPath`, `reportedUrl`: a page's URL with no clip name or key, for a tracker      |
 | `@copypaste/host/testing`         | `describeProxy`; `shellConfig`, `testLog` and `pngSize` for a host's tests               |
 
 ## Notes

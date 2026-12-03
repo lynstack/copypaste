@@ -3,6 +3,41 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   copypaste: {
     Tables: {
+      clip_entries: {
+        Row: {
+          clip_id: string;
+          entry: string;
+          key_id: string | null;
+          seq: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          clip_id: string;
+          entry: string;
+          key_id?: string | null;
+          seq?: never;
+        };
+        Update: {
+          clip_id?: string;
+          entry?: string;
+          key_id?: string | null;
+          seq?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "clip_entries_clip_id_fkey";
+            columns: ["clip_id"];
+            referencedRelation: "clips";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "clip_entries_clip_id_key_id_fkey";
+            columns: ["clip_id", "key_id"];
+            referencedRelation: "clips";
+            referencedColumns: ["id", "key_id"];
+          },
+        ];
+      };
       clip_files: {
         Row: {
           clip_id: string;
@@ -10,11 +45,14 @@ export type Database = {
           created_at: string;
           expires_at: string | null;
           id: string;
+          key_id: string | null;
           mime: string;
           name: string;
+          seq: number;
           size: number;
           storage_path: string;
           uploaded: boolean;
+          wrapped_key: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -23,11 +61,14 @@ export type Database = {
           created_at?: string;
           expires_at?: string | null;
           id?: string;
+          key_id?: string | null;
           mime: string;
           name: string;
+          seq?: never;
           size: number;
           storage_path: string;
           uploaded?: boolean;
+          wrapped_key?: string | null;
         };
         Update: {
           clip_id?: string;
@@ -35,15 +76,118 @@ export type Database = {
           created_at?: string;
           expires_at?: string | null;
           id?: string;
+          key_id?: string | null;
           mime?: string;
           name?: string;
+          seq?: never;
           size?: number;
           storage_path?: string;
           uploaded?: boolean;
+          wrapped_key?: string | null;
         };
         Relationships: [
           {
             foreignKeyName: "clip_files_clip_id_fkey";
+            columns: ["clip_id"];
+            referencedRelation: "clips";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "clip_files_clip_id_key_id_fkey";
+            columns: ["clip_id", "key_id"];
+            referencedRelation: "clips";
+            referencedColumns: ["id", "key_id"];
+          },
+        ];
+      };
+      clip_key_slots: {
+        Row: {
+          clip_id: string;
+          created_at: string;
+          kdf_iterations: number | null;
+          key_id: string;
+          kind: string;
+          salt: string;
+          sealed_secret: string | null;
+          seq: number;
+          slot_id: string;
+          wrapped_root: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          clip_id: string;
+          created_at?: string;
+          kdf_iterations?: number | null;
+          key_id: string;
+          kind: string;
+          salt: string;
+          sealed_secret?: string | null;
+          seq?: never;
+          slot_id: string;
+          wrapped_root: string;
+        };
+        Update: {
+          clip_id?: string;
+          created_at?: string;
+          kdf_iterations?: number | null;
+          key_id?: string;
+          kind?: string;
+          salt?: string;
+          sealed_secret?: string | null;
+          seq?: never;
+          slot_id?: string;
+          wrapped_root?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "clip_key_slots_clip_id_key_id_fkey";
+            columns: ["clip_id", "key_id"];
+            referencedRelation: "clips";
+            referencedColumns: ["id", "key_id"];
+          },
+        ];
+      };
+      clip_links: {
+        Row: {
+          clip_id: string;
+          created_at: string;
+          entry_key_mac: string | null;
+          key_id: string | null;
+          kind: string;
+          link_id: string;
+          read_slot: string | null;
+          secret: string;
+          seq: number;
+          token_hash: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          clip_id: string;
+          created_at?: string;
+          entry_key_mac?: string | null;
+          key_id?: string | null;
+          kind: string;
+          link_id: string;
+          read_slot?: string | null;
+          secret: string;
+          seq?: never;
+          token_hash: string;
+        };
+        Update: {
+          clip_id?: string;
+          created_at?: string;
+          entry_key_mac?: string | null;
+          key_id?: string | null;
+          kind?: string;
+          link_id?: string;
+          read_slot?: string | null;
+          secret?: string;
+          seq?: never;
+          token_hash?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "clip_links_clip_id_fkey";
             columns: ["clip_id"];
             referencedRelation: "clips";
             referencedColumns: ["id"];
@@ -110,21 +254,21 @@ export type Database = {
           crdt_state: string | null;
           created_at: string;
           encrypted: boolean;
+          entry_private_key: string | null;
+          entry_public_key: string | null;
           expires_at: string;
           expiry_version: number;
           id: string;
-          kdf_iterations: number | null;
           kept_days: number | null;
           kept_while_used: boolean;
-          key_check: string | null;
-          key_kind: string | null;
+          key_id: string | null;
           last_save_id: string | null;
           owner_token_hash: string;
-          salt: string | null;
           slug: string;
           snapshot_version: number;
           updated_at: string;
           version: number;
+          write_proof_hash: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -135,21 +279,21 @@ export type Database = {
           crdt_state?: string | null;
           created_at?: string;
           encrypted?: boolean;
+          entry_private_key?: string | null;
+          entry_public_key?: string | null;
           expires_at: string;
           expiry_version?: number;
           id?: string;
-          kdf_iterations?: number | null;
           kept_days?: number | null;
           kept_while_used?: boolean;
-          key_check?: string | null;
-          key_kind?: string | null;
+          key_id?: string | null;
           last_save_id?: string | null;
           owner_token_hash: string;
-          salt?: string | null;
           slug: string;
           snapshot_version?: number;
           updated_at?: string;
           version?: number;
+          write_proof_hash?: string | null;
         };
         Update: {
           burn_after_read?: boolean;
@@ -159,21 +303,21 @@ export type Database = {
           crdt_state?: string | null;
           created_at?: string;
           encrypted?: boolean;
+          entry_private_key?: string | null;
+          entry_public_key?: string | null;
           expires_at?: string;
           expiry_version?: number;
           id?: string;
-          kdf_iterations?: number | null;
           kept_days?: number | null;
           kept_while_used?: boolean;
-          key_check?: string | null;
-          key_kind?: string | null;
+          key_id?: string | null;
           last_save_id?: string | null;
           owner_token_hash?: string;
-          salt?: string | null;
           slug?: string;
           snapshot_version?: number;
           updated_at?: string;
           version?: number;
+          write_proof_hash?: string | null;
         };
         Relationships: [];
       };
@@ -204,15 +348,39 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_clip_link_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_clip_id: string;
+          p_idempotency_key?: string;
+          p_key_id: string;
+          p_link: Json;
+          p_max_links: number;
+          p_replaces?: string;
+        };
+        Returns: Json;
+      };
+      add_key_slot_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_clip_id: string;
+          p_expect_key_id: string;
+          p_idempotency_key?: string;
+          p_slot: Json;
+        };
+        Returns: Json;
+      };
       append_clip_update_as_authorized: {
         Args: {
           p_after: number;
           p_beside?: string;
           p_burn_after_read: boolean;
           p_clip_id: string;
+          p_entries_count?: number;
+          p_entries_through?: number;
+          p_key_id: string;
           p_max_bytes: number;
           p_max_updates: number;
-          p_salt: string;
           p_save_id?: string;
           p_update: string;
         };
@@ -225,6 +393,7 @@ export type Database = {
           p_copy_path: string;
           p_copy_window: string;
           p_file_id: string;
+          p_key_id: string;
         };
         Returns: string;
       };
@@ -232,11 +401,12 @@ export type Database = {
         Args: {
           p_clip_id: string;
           p_delete_after: string;
-          p_expect_salt: string;
+          p_expect_key_id: string;
           p_idempotency_key?: string;
         };
         Returns: Json;
       };
+      channel_subject_of: { Args: { p_clip_id: string }; Returns: Json };
       claim_due_storage_objects: {
         Args: { p_limit: number };
         Returns: string[];
@@ -255,7 +425,10 @@ export type Database = {
       };
       clip_files_of: { Args: { p_clip_id: string }; Returns: Json };
       clip_is_live: { Args: { p_expires_at: string }; Returns: boolean };
+      clip_key_slots_of: { Args: { p_clip_id: string }; Returns: Json };
+      clip_links_of: { Args: { p_clip_id: string }; Returns: Json };
       clip_updates_of: { Args: { p_clip_id: string }; Returns: Json };
+      clip_with_files: { Args: { p_clip_id: string }; Returns: Json };
       clip_without_text: { Args: { p_clip_id: string }; Returns: Json };
       confirm_clip_file_as_authorized: {
         Args: {
@@ -263,6 +436,7 @@ export type Database = {
           p_clip_id: string;
           p_file_days: number;
           p_file_id: string;
+          p_key_id: string;
           p_size: number;
           p_storage_path: string;
         };
@@ -279,16 +453,16 @@ export type Database = {
           p_crdt_snapshot: string;
           p_crdt_state: string;
           p_encrypted: boolean;
+          p_entry_key?: Json;
           p_expires_at: string;
           p_idempotency_key?: string;
-          p_kdf_iterations: number;
           p_kept_days?: number;
-          p_key_check: string;
-          p_key_kind: string;
+          p_key_id: string;
+          p_key_slots: Json;
           p_last_save_id: string;
           p_owner_token_hash: string;
-          p_salt: string;
           p_slug: string;
+          p_write_proof_hash: string;
         };
         Returns: Json;
       };
@@ -303,19 +477,48 @@ export type Database = {
           p_clip_id: string;
           p_delete_after: string;
           p_idempotency_key?: string;
+          p_key_id: string;
         };
-        Returns: string;
+        Returns: Json;
       };
       delete_expired_clip: { Args: { p_clip_id: string }; Returns: boolean };
+      drop_clip_entries_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_clip_id: string;
+          p_count: number;
+          p_key_id: string;
+          p_through: number;
+        };
+        Returns: Json;
+      };
       file_storage_bytes: { Args: Record<PropertyKey, never>; Returns: number };
       find_and_renew_clip: {
-        Args: { p_created_at?: string; p_slug: string; p_version?: number };
+        Args: {
+          p_created_at?: string;
+          p_slug: string;
+          p_version?: number;
+          p_write_proof_hashes: string[];
+        };
+        Returns: Json;
+      };
+      find_and_renew_clip_by_link: {
+        Args: {
+          p_renewing_kinds: string[];
+          p_token_hash: string;
+          p_with_text: boolean;
+        };
         Returns: Json;
       };
       find_applied_request: { Args: { p_key: string }; Returns: Json };
       find_clip_catch_up: { Args: { p_clip_id: string }; Returns: Json };
+      find_clip_entries: { Args: { p_clip_id: string }; Returns: Json };
       find_clip_without_text: { Args: { p_slug: string }; Returns: Json };
       forget_storage_objects: { Args: { p_paths: string[] }; Returns: number };
+      insert_key_slots: {
+        Args: { p_clip_id: string; p_key_id: string; p_slots: Json };
+        Returns: undefined;
+      };
       is_copy_path_of: {
         Args: { p_copy_path: string; p_storage_path: string };
         Returns: boolean;
@@ -347,24 +550,53 @@ export type Database = {
           p_confirm_by: string;
           p_file_id: string;
           p_idempotency_key?: string;
+          p_key_id: string;
           p_link_window: string;
           p_max_files: number;
           p_max_stored_bytes: number;
           p_mime: string;
           p_name: string;
-          p_salt: string;
           p_size: number;
           p_storage_path: string;
           p_upload_path: string;
           p_upload_window: string;
+          p_wrapped_key: string;
         };
         Returns: string;
+      };
+      rekey_clip_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_change: Json;
+          p_clip_id: string;
+          p_entry_key?: Json;
+          p_expect_key_id: string;
+          p_expect_slot_ids: string[];
+          p_file_keys: Json;
+          p_idempotency_key?: string;
+          p_key_id: string;
+          p_key_slots: Json;
+          p_links: Json;
+          p_version: number;
+          p_write_proof_hash: string;
+        };
+        Returns: Json;
       };
       remove_clip_file_as_authorized: {
         Args: {
           p_burn_after_read: boolean;
           p_clip_id: string;
           p_file_id: string;
+          p_key_id: string;
+        };
+        Returns: Json;
+      };
+      remove_clip_link_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_clip_id: string;
+          p_key_id: string;
+          p_link_id: string;
         };
         Returns: Json;
       };
@@ -373,8 +605,27 @@ export type Database = {
           p_burn_after_read: boolean;
           p_clip_id: string;
           p_file_id: string;
+          p_key_id: string;
         };
         Returns: string;
+      };
+      renew_kept_while_used: { Args: { p_clip_id: string }; Returns: undefined };
+      send_clip_entry_as_authorized: {
+        Args: {
+          p_burn_after_read: boolean;
+          p_clip_id: string;
+          p_entry: string;
+          p_idempotency_key?: string;
+          p_key_id: string;
+          p_link_id: string;
+          p_max_bytes: number;
+          p_max_entries: number;
+        };
+        Returns: Json;
+      };
+      take_clip_entries: {
+        Args: { p_clip_id: string; p_count: number; p_through: number };
+        Returns: boolean;
       };
       update_clip_at_version: {
         Args: {
@@ -385,6 +636,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      whole_clip: { Args: { p_clip_id: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

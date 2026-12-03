@@ -10,26 +10,27 @@ import {
   RefusalStands,
   TextNotShown,
   TextTooLarge,
+  refusedForItsKey,
 } from "./save-errors";
 import type { ClipSession } from "../session/clip-session";
 
 /**
- * What a failed save means for the words, and what autosave does next: try again, at once,
- * after `retryAfterMs` or once `after` settles; hold them; or stop. On the way it may offer the
- * words to copy, reload the clip or end the session where the failure says the clip is gone.
+ * What a failed save means for the text, and what autosave does next: retry, at once, after
+ * `retryAfterMs` or once `after` settles; hold it; or stop. On the way it may offer the
+ * text to copy, reload the clip or end the session where the failure says the clip is gone.
  */
 export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailure {
   const { state, autosave, loader, words } = session;
   // Over a limit the tab didn't know yet, the server refuses it as the tab itself would.
   if (err instanceof TextTooLarge || (err instanceof ApiError && err.code === "tooLarge")) {
-    // Held while the editor is open, so closing it later still offers the words.
+    // Held while the editor is open, so closing it later still offers the text.
     if (!autosave.isClosed()) return "hold";
     words.rescueUnsaved(tooLargeWords(err));
     return "stop";
   }
   if (err instanceof ApiError && err.clipGone) {
     const reason: Message = (m) => m.clip.unsaved.gone;
-    // An open editor keeps the words on screen.
+    // An open editor keeps the text on screen.
     if (autosave.isClosed()) words.rescueUnsaved(reason);
     session.end(reason);
     return "stop";
@@ -37,16 +38,16 @@ export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailu
   // Offered to copy as the page stopped showing the text: nothing is sent for it.
   if (err instanceof TextNotShown) return "stop";
   if (err instanceof EncryptionPending) {
-    // Saved again once it may, under the key the tab gave the clip once taken.
+    // Retried once it may, under the key the tab gave the clip once taken.
     return { after: state.encryption.plainMayLeave() };
   }
   if (err instanceof RefusalStands) {
-    // A clip the refetch sealed, locked or ended has offered the words already; one it
+    // A clip the refetch sealed, locked or ended has offered the text already; one it
     // couldn't reach (offline, a server error) is fetched and merged again later.
     return state.textWritable ? "retry" : "stop";
   }
-  if (err instanceof EncryptionChanged || (err instanceof ApiError && err.code === "encryption")) {
-    if (!state.clip) {
+  if (err instanceof EncryptionChanged || refusedForItsKey(err)) {
+    if (!state.showsClip) {
       void loader.openCreatedElsewhere(ENCRYPTION_CHANGED, () => {});
       return "stop";
     }
@@ -69,11 +70,11 @@ export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailu
   if (!(err instanceof ApiError)) return "retry";
   if (!err.transient) {
     // Denied an edit: the clip turned burn-after-read, which only a refetch shows (sealed,
-    // offering the words) when no broadcast said so.
+    // offering the text) when no broadcast said so.
     if (err.code === "deniedEdit") void loader.reload();
     const refusal = errorMessage(err);
     const reason: Message = (m) => m.clip.unsaved.refused(refusal(m));
-    if (!state.clip) {
+    if (!state.showsClip) {
       void loader.openCreatedElsewhere(reason, () => state.notify(refusal));
     } else if (autosave.isClosed()) words.rescueUnsaved(reason);
     else state.notify(refusal);

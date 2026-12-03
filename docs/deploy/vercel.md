@@ -56,7 +56,8 @@ Set up a bucket as [File storage](../file-storage.md) describes, Cloudflare R2 o
 1. Import your project's repository.
 2. Add the environment variables from [Configuration](../configuration.md). Leave `SITE_URL`
    and `NEXT_DEPLOYMENT_ID` empty: the app reads Vercel's own.
-3. Turn on **Web Analytics** in the project's Analytics tab, if you want it.
+3. Turn on **Web Analytics** (the Analytics tab) and **Speed Insights** (the Speed Insights tab),
+   if you want them.
 4. Deploy.
 
 Its `vercel.json` schedules the [cleanup](../operations.md#cleanup) once a day. It sets
