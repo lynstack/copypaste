@@ -1,5 +1,5 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
-import { type SiteLimits } from "@copypaste/core/limits";
+import { type SiteLimits, withoutFiles } from "@copypaste/core/limits";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { CronSecret } from "@copypaste/protocol/settings";
@@ -28,6 +28,7 @@ import { logDefaults, type LogSources, readLog } from "./log-settings.ts";
 import { optional, readSettings, required, settingName, TEXT } from "./read-settings.ts";
 import { UNSET, type Source } from "./source.ts";
 import {
+  hasFileStore,
   readStorage,
   STORAGE_DRIVER_KEY,
   type StorageSettings,
@@ -104,7 +105,10 @@ export type CopypasteConfig = {
   log: () => LogSettings;
   /** How the server's traces are kept; null when it makes none (`readTracing`). */
   tracing: () => TracingSettings | null;
-  /** The limits the server holds clips to and tells its clients. */
+  /**
+   * The limits the server holds clips to and tells its clients: the operator's, with no files
+   * (`NO_FILES`) on a host that runs without a file store.
+   */
   siteLimits: () => SiteLimits;
   /** The database's size, in bytes, the daily cleanup warns near. */
   databaseSizeLimitBytes: () => number;
@@ -113,7 +117,13 @@ export type CopypasteConfig = {
   db: () => DbSettings;
   /** The plain Postgres's URL, whichever driver the app runs on: what its migrations go to. */
   postgresUrl: () => string;
+  /** The file store's settings; throws for a host that runs without one (`hasFileStore`). */
   storage: () => StorageSettings;
+  /**
+   * Whether the host runs a file store: false when its driver setting says `NO_FILE_STORE` or
+   * is unset.
+   */
+  hasFileStore: () => boolean;
   liveSync: LiveSyncConfig;
   /**
    * What an error names each driver's setting by: the variable a host reads it from, whatever
@@ -182,12 +192,16 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     cronSecret: () => readSettings({ secret: optional(sources.cronSecret, CronSecret) }).secret,
     log: () => readLog(sources.log, DEFAULT_LOG_SETTINGS.serviceName),
     tracing: () => (sources.tracing ? readTracing(sources.tracing) : null),
-    siteLimits: () => readSiteLimits(sources.limits),
+    siteLimits: () => {
+      const limits = readSiteLimits(sources.limits);
+      return hasFileStore(sources.storage) ? limits : withoutFiles(limits);
+    },
     databaseSizeLimitBytes: () => readDatabaseSizeLimit(sources.limits.databaseSizeMb),
     fileStorageLimitBytes: () => readFileStorageLimit(sources.limits.fileStorageMb),
     db: () => readDb(sources.db, { project: supabase, url: at("supabase.url") }),
     postgresUrl: () => readPostgresUrl(sources.db),
     storage: () => readStorage(sources.storage),
+    hasFileStore: () => hasFileStore(sources.storage),
     liveSync: liveSyncSettings(
       sources.liveSync,
       { driver: at(REALTIME_DRIVER_KEY), copypasteUrl: at("liveSync.copypaste.url") },

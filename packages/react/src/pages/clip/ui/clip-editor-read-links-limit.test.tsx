@@ -10,7 +10,7 @@ import { clipFixture, world } from "../test/fake-world";
 setupClipEditorTests();
 
 const body = () => within(document.body);
-const MOST = TEST_SITE_LIMITS.maxLinksPerKind;
+const MOST = TEST_SITE_LIMITS.maxReadLinks;
 const FULL_NOTE = `A clip can have ${MOST} read-only links at once on this site. Turn one off to create another.`;
 
 /** The panel's read-only links row, opened. */
@@ -172,7 +172,7 @@ describe("ClipEditor's read-only links, as many as the site lets a clip hold", (
   });
 
   it("gives no second where the site lets a clip hold one, and says nothing of a most", async () => {
-    siteTells({ ...TEST_SITE_LIMITS, maxLinksPerKind: 1 });
+    siteTells({ ...TEST_SITE_LIMITS, maxReadLinks: 1 });
     world.clip = clipFixture({ content: "hello" });
     world.links = [readLink(1)];
     openTab();

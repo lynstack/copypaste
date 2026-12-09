@@ -1,27 +1,37 @@
-import { STORAGE_DRIVERS } from "../storage-settings.ts";
+import { NO_FILE_STORE } from "../storage-settings.ts";
 import {
-  chosenDriver,
+  chosenStorage,
   inWorkspace,
   not,
   onSupabaseProject,
   supabaseParts,
   outsideWorkspace,
   realtimeOn,
+  withFiles,
+  withLiveSync,
   storageOn,
+  type ChoicesMatch,
 } from "./choices.ts";
 import type { EnvSection } from "./env-variable.ts";
+
+const filesInWorkspace: ChoicesMatch = (choices) => withFiles(choices) && inWorkspace(choices);
+const filesOutsideWorkspace: ChoicesMatch = (choices) =>
+  withFiles(choices) && outsideWorkspace(choices);
 
 /** The app's own settings: its Supabase project, cleanup, file store and site. */
 export const APP_SECTIONS: readonly EnvSection[] = [
   {
-    // Named for what of Supabase's the host runs: its database's API, its Realtime, both or none.
+    // Named for what of Supabase's the host runs: its database's API, its Realtime, both or none;
+    // a host without live sync on a database elsewhere reads nothing here.
     title: (choices) =>
-      ({
-        both: "Database and live sync (Supabase)",
-        db: "Database (Supabase) and live sync",
-        realtime: "Live sync (Supabase)",
-        none: "Live sync",
-      })[supabaseParts(choices)],
+      withLiveSync(choices)
+        ? {
+            both: "Database and live sync (Supabase)",
+            db: "Database (Supabase) and live sync",
+            realtime: "Live sync (Supabase)",
+            none: "Live sync",
+          }[supabaseParts(choices)]
+        : "Database (Supabase)",
     intro: [],
     blocks: [
       [
@@ -58,8 +68,7 @@ export const APP_SECTIONS: readonly EnvSection[] = [
         {
           name: "REALTIME_SIGNING_KEY",
           comment: [
-            "Required for live sync, with REALTIME_TOPIC_SECRET; leave both empty to run without it, and",
-            'pages still save and load. Server only. An ES256 private key as a JWK (with "kid") that signs',
+            'Required for live sync. Server only. An ES256 private key as a JWK (with "kid") that signs',
             "short-lived tokens for the private live-sync channels.",
             {
               when: realtimeOn("supabase"),
@@ -79,6 +88,7 @@ export const APP_SECTIONS: readonly EnvSection[] = [
             },
           ],
           value: '{"kty":"EC","crv":"P-256","d":"...","x":"...","y":"...","kid":"..."}',
+          when: withLiveSync,
         },
         {
           name: "REALTIME_TOPIC_SECRET",
@@ -88,6 +98,7 @@ export const APP_SECTIONS: readonly EnvSection[] = [
             "away. Changing it moves every clip to a new channel: open devices rejoin within the hour.",
           ],
           value: "replace-with-openssl-rand-base64-32",
+          when: withLiveSync,
         },
       ],
     ],
@@ -120,25 +131,36 @@ export const APP_SECTIONS: readonly EnvSection[] = [
     title: "File storage",
     intro: [
       {
-        when: inWorkspace,
+        when: filesInWorkspace,
         line: "Where attached files live. docs/file-storage.md says how to set each store up;",
       },
-      { when: inWorkspace, line: "`pnpm test:storage` checks the one these name." },
+      { when: filesInWorkspace, line: "`pnpm test:storage` checks the one these name." },
       {
-        when: outsideWorkspace,
+        when: filesOutsideWorkspace,
         line: "Where attached files live. docs/file-storage.md says how to set each store up.",
       },
+      { when: not(withFiles), line: "Where attached files live: nowhere. docs/file-storage.md." },
     ],
     blocks: [
       [
         {
           name: "STORAGE_DRIVER",
           comment: [
-            "The store's API: s3 (the default, and the only one), which Cloudflare R2, AWS S3, Supabase",
-            "Storage, SeaweedFS and MinIO all speak.",
+            {
+              when: withFiles,
+              line: "The store's API: s3, which Cloudflare R2, AWS S3, Supabase Storage, SeaweedFS and MinIO all",
+            },
+            {
+              when: withFiles,
+              line: `speak. Unset or ${NO_FILE_STORE}, the site takes no files, and reads none of the settings below.`,
+            },
+            {
+              when: not(withFiles),
+              line: `${NO_FILE_STORE}: this host installs no storage driver, so the site takes no files: clips hold text`,
+            },
+            { when: not(withFiles), line: "alone." },
           ],
-          value: chosenDriver("storage", STORAGE_DRIVERS[0]),
-          when: storageOn("s3"),
+          value: chosenStorage,
         },
       ],
       [
@@ -203,16 +225,17 @@ export const APP_SECTIONS: readonly EnvSection[] = [
           name: "SITE_URL",
           comment: [
             "Optional. Read at build. The address the site is reached at, e.g. https://paste.example.com,",
-            "for absolute URLs in page metadata (the home page's hreflang links). Empty, Vercel's",
-            "production domain (VERCEL_PROJECT_PRODUCTION_URL), else http://localhost:27100.",
+            "for absolute URLs in page metadata (the home page's hreflang links and link previews) and",
+            "in sitemap.xml and robots.txt. Empty, Vercel's production domain",
+            "(VERCEL_PROJECT_PRODUCTION_URL), else http://localhost:27100: set it where neither fits.",
           ],
           readAtBuild: true,
         },
         {
           name: "COPYPASTE_BASE_PATH",
           comment: [
-            "Optional. Read at build. The path the app is mounted under, e.g. /paste: its pages, API,",
-            "manifest and icons are served below it, and its cookies scoped to it. Empty, at the root.",
+            "Optional. Read at build. The path the app is mounted under, e.g. /paste: its pages, API",
+            "and files are served below it, and its cookies scoped to it. Empty, at the root.",
           ],
           readAtBuild: true,
         },

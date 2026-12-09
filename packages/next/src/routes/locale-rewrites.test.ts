@@ -1,7 +1,7 @@
 import { CLIP_LINK_PAGE, HOST_ROOT_PATHS } from "@copypaste/core/paths";
 import { pickLocale } from "@copypaste/react/locales";
 import { describe, expect, it } from "vitest";
-import { mountRewrites } from "./locale-rewrites";
+import { appFileFallbacks, mountRewrites } from "./locale-rewrites";
 import { serve } from "../testing";
 
 describe("localeRewrites", () => {
@@ -33,7 +33,7 @@ describe("localeRewrites", () => {
     expect(serve({ path: "/a/b" }, { "accept-language": "vi" })).toBe("/copypaste-app/vi/a/b");
   });
 
-  it("serves the clip link's page in the reader's language, the clip's name never in its path", () => {
+  it("serves the clip address's page in the reader's language, the clip's name never in its path", () => {
     expect(serve({ path: CLIP_LINK_PAGE }, { "accept-language": "vi" })).toBe(
       "/copypaste-app/vi/clip",
     );
@@ -59,7 +59,8 @@ describe("localeRewrites", () => {
     ]) {
       expect(serve({ path, cookies: { lang: "vi" } }), path).toBe(path);
     }
-    expect(serve({ path: "/robots.txt" })).toBe("/copypaste-app/en/robots.txt");
+    // Any other file at the root is taken for a page, which isn't found.
+    expect(serve({ path: "/humans.txt" })).toBe("/copypaste-app/en/humans.txt");
   });
 
   it.each(["vi", "VI", "vi-VN,vi;q=0.9", "Vi-vn", " vi ;q=1", "en-US,vi;q=0.9", "video", "fr", ""])(
@@ -96,12 +97,15 @@ describe("the app mounted under a base path", () => {
     expect(under(`/paste${CLIP_LINK_PAGE}`)).toBe("/copypaste-app/vi/clip");
   });
 
-  it("sends its API, manifest and icons below the base path to their routes", () => {
+  it("sends its API and files below the base path to their routes", () => {
     expect(under("/paste/api/clip")).toBe("/copypaste-app/api/clip");
     expect(under("/paste/manifest.webmanifest")).toBe(
       "/copypaste-app/api/app-files/manifest.webmanifest",
     );
     expect(under("/paste/icon-192.png")).toBe("/copypaste-app/api/app-files/icon-192.png");
+    expect(under("/paste/download-worker.js")).toBe(
+      "/copypaste-app/api/app-files/download-worker.js",
+    );
   });
 
   it("matches the base path in any case, as Next.js does", () => {
@@ -144,6 +148,7 @@ describe("mountRewrites", () => {
     expect(serve({ path: "/manifest.webmanifest" })).toBe(
       "/copypaste-app/api/app-files/manifest.webmanifest",
     );
+    expect(serve({ path: "/robots.txt" })).toBe("/copypaste-app/api/app-files/robots.txt");
     expect(serve({ path: "/icon-maskable-512.png" })).toBe(
       "/copypaste-app/api/app-files/icon-maskable-512.png",
     );
@@ -156,10 +161,28 @@ describe("mountRewrites", () => {
       "/api/cron/cleanup",
       "/api/health",
       "/manifest.webmanifest",
+      "/download-worker.js",
       "/icon-192.png",
       "/icon-512.png",
       "/icon-maskable-512.png",
     ]);
+  });
+});
+
+describe("appFileFallbacks", () => {
+  it.each([
+    ["", "/robots.txt"],
+    ["", "/sitemap.xml"],
+    ["/paste", "/paste/robots.txt"],
+  ])("below %j serves the app's %s where the host has none of its own", (basePath, path) => {
+    const file = path.slice(path.lastIndexOf("/"));
+    expect(serve({ path }, {}, basePath)).toBe(`/copypaste-app/api/app-files${file}`);
+    expect(serve({ path, hostServes: [path] }, {}, basePath)).toBe(path);
+  });
+
+  it("comes after the host's files, never before them", () => {
+    expect(mountRewrites().map((rule) => rule.source)).not.toContain("/robots.txt");
+    expect(appFileFallbacks().map((rule) => rule.source)).toEqual(["/robots.txt", "/sitemap.xml"]);
   });
 });
 

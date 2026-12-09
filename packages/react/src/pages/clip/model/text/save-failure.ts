@@ -39,7 +39,7 @@ export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailu
   if (err instanceof TextNotShown) return "stop";
   if (err instanceof EncryptionPending) {
     // Retried once it may, under the key the tab gave the clip once taken.
-    return { after: state.encryption.plainMayLeave() };
+    return { after: state.encryption.untilPlainMayLeave() };
   }
   if (err instanceof RefusalStands) {
     // A clip the refetch sealed, locked or ended has offered the text already; one it

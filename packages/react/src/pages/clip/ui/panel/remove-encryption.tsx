@@ -72,7 +72,7 @@ export function RemoveEncryption({
         <Button
           variant="destructive"
           size="sm"
-          disabled={busy}
+          busy={busy}
           onClick={() =>
             startTransition(async () => {
               if (await onDisable()) setOpen(false);
@@ -82,7 +82,7 @@ export function RemoveEncryption({
           {busy && <Spinner />}
           {t.removeShort}
         </Button>
-        <Button variant="secondary" size="sm" disabled={busy} onClick={close}>
+        <Button variant="secondary" size="sm" busy={busy} onClick={close}>
           {m.common.cancel}
         </Button>
       </div>

@@ -1,24 +1,52 @@
 "use client";
 
-import { LOCALES, MESSAGES, useLocale } from "#/shared/i18n";
+import { LOCALES, MESSAGES, useLocale, useMessages, type Locale } from "#/shared/i18n";
+import { buttonVariants, ChevronDownIcon, RadioMenu, SegmentedControl } from "#/shared/ui";
 import { LanguageFlag } from "./language-flag";
 
-/**
- * Offers every other language, each named in itself beside its flag, so a reader of any can find
- * it; on a phone's narrow header, the flag alone shows, the name still read out.
- */
-export function LanguageSwitch() {
+/** Every language, each named in itself beside its flag, so a reader of any can find it. */
+const LANGUAGES = LOCALES.map((locale) => ({
+  value: locale,
+  label: MESSAGES[locale].language.name,
+  icon: <LanguageFlag locale={locale} />,
+  lang: locale,
+}));
+
+/** The header's language menu: its button shows the language's flag and code, named in full. */
+export function LanguageMenu() {
   const { locale, setLocale } = useLocale();
-  return LOCALES.filter((other) => other !== locale).map((other) => (
-    <button
-      key={other}
-      type="button"
-      lang={other}
-      className="inline-flex min-h-6 min-w-6 items-center justify-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
-      onClick={() => setLocale(other)}
-    >
-      <LanguageFlag locale={other} />
-      <span className="max-sm:sr-only">{MESSAGES[other].language.name}</span>
-    </button>
-  ));
+  const m = useMessages();
+  return (
+    <RadioMenu<Locale>
+      align="end"
+      className="w-48"
+      label={m.site.languageMenu}
+      triggerLabel={m.site.languageButton(m.language.code, m.language.name)}
+      triggerClassName={buttonVariants({ variant: "ghost" })}
+      trigger={
+        <>
+          <LanguageFlag locale={locale} />
+          {m.language.code}
+          <ChevronDownIcon />
+        </>
+      }
+      value={locale}
+      options={LANGUAGES}
+      onValueChange={setLocale}
+    />
+  );
+}
+
+/** The languages as one row of choices, for the phone's menu sheet. */
+export function LanguageChoiceRow() {
+  const { locale, setLocale } = useLocale();
+  const m = useMessages();
+  return (
+    <SegmentedControl<Locale>
+      label={m.site.languageMenu}
+      value={locale}
+      options={LANGUAGES}
+      onValueChange={setLocale}
+    />
+  );
 }

@@ -13,7 +13,7 @@ import { MAX_FRESH_NAMES } from "./commands/put.ts";
 import { NO_CLIPBOARD } from "./desktop.ts";
 import { uploadFiles } from "./files.ts";
 import { HELP_WIDTH } from "./help.ts";
-import { PASSPHRASE_ENV } from "./passphrase.ts";
+import { PASSPHRASE_ENV, SHORT_PASSPHRASE } from "./passphrase.ts";
 import { COMMAND_NAMES, runCli } from "./program.ts";
 import { qrCode } from "./qr.ts";
 import { printable } from "./terminal.ts";
@@ -558,6 +558,23 @@ describe("runCli", () => {
     const asked = ioDouble({ interactive: true, answers: ["p", "p"], stdin: "words" });
     expect((await run(["put", "--encrypt"], asked)).code).toBe(0);
     expect(asked.written.asked).toEqual(["New passphrase: ", "Repeat it: ", STDIN_READ]);
+  });
+
+  it("says once that the clip it made is under a short passphrase, whatever names it tried", async () => {
+    // A clip that exists is made under no passphrase of this command's: nothing is said of it.
+    await seedClip("x", { by: elsewhere("p"), encrypt: true });
+    const existing = ioDouble({ interactive: true, answers: ["p"], stdin: "words" });
+    expect((await run(["put", SLUG], existing)).code).toBe(0);
+    expect(existing.written.stderr).not.toContain(SHORT_PASSPHRASE);
+
+    onNext("PUT", CLIP_ROUTE, (req) => createClip(elsewhere(), slugOf(req), "theirs", PLAIN));
+    const short = ioDouble({ interactive: true, answers: ["p", "p"], stdin: "words" });
+    expect((await run(["put", "--encrypt"], short)).code).toBe(0);
+    expect(short.written.stderr.split(SHORT_PASSPHRASE)).toHaveLength(2);
+
+    const long = ioDouble({ env: { [PASSPHRASE_ENV]: "fifteen-letters" }, stdin: "words" });
+    expect((await run(["put", "--encrypt"], long)).code).toBe(0);
+    expect(long.written.stderr).not.toContain(SHORT_PASSPHRASE);
   });
 
   it("reaches the site before reading text for a new name: a locked site's password comes first", async () => {

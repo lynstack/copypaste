@@ -1,0 +1,79 @@
+# Interface
+
+This page is for anyone who changes what a person sees: the words, the checklist every screen
+meets, and how it is styled. The styling rules hold for every package that draws a screen:
+`@copypaste/react`, `@copypaste/next`, `@copypaste/host`, `@copypaste/ui` and `apps/host-next`.
+
+## Words
+
+- The interface speaks English and Vietnamese: short, plain words a non-technical user
+  understands. Say what happened and what to do next ("Couldn't save. Retrying when you're back
+  online."), never an error code alone.
+- Every word a person sees comes from the catalogs in `packages/react/src/shared/i18n/messages`:
+  add it to the page's file under `en/` and `vi/` (`site.ts` for words every page shows) in the
+  same change, never as a literal in a component (ESLint `react/jsx-no-literals`, and
+  `no-restricted-syntax` for words in shown attributes and picked by a condition; only punctuation
+  is allowed).
+- Code that shows words later (a notice, a refusal) holds a `Message`, not a string.
+- The API's `error` stays English, for developers; a refusal a person can meet also gets a `code`
+  the page words.
+
+## Checklist
+
+Every screen is checked against this list when it is built or changed, in a real browser, light
+and dark, at phone and desktop width:
+
+- **Mobile first.** Works at 360 px wide with no horizontal scroll, and at desktop width. Touch
+  targets are at least 44 px. Pasting, dropping and picking files all work on a phone.
+- **Every state is designed**: loading (skeleton matching the final layout, no layout jump),
+  empty, saving, saved, offline, error, expired, deleted, burn-after-read sealed, encrypted and
+  locked, and an upload in progress, failed or canceled.
+- **Accessible, WCAG 2.2 AA.** Text contrast at least 4.5:1, control borders 3:1, in both
+  themes. Everything works with the keyboard, focus is always visible and lands somewhere sensible
+  after a screen changes. Status changes reach screen readers without interrupting typing:
+  where a modal (the clip's sheet) can be open over them, through the announcer
+  (`useAnnouncement`, `@copypaste/ui/live-announcer`), as a modal hides the page's own live
+  regions. Color is never the only signal. Motion respects `prefers-reduced-motion`.
+- **Fast to use.** The first action needs no setup; a clip opens with no extra round trip where
+  a prefetch can avoid it. Changes apply optimistically and roll back with a message if the
+  server refuses.
+- **Honest.** The interface never claims a save, a deletion or encryption that did not happen.
+  Destructive or irreversible actions (delete, reveal a burn-after-read clip, turn encryption
+  off) say so before they run.
+
+## Components
+
+`@copypaste/ui` is a generic component library, meant to serve every lynstack app: no business
+logic and no words, every label a prop (ESLint `react/jsx-no-literals` there too). The app wraps a
+control with words in `@copypaste/react`'s `shared/ui`, giving it the catalogs'.
+
+- Popovers, dialogs and sheets come from Ark UI (`@ark-ui/react`), imported per component
+  (`@ark-ui/react/dialog`). Use only what Ark v6 keeps or what its codemods migrate, so the
+  [upgrade](https://github.com/chakra-ui/ark/blob/v6/V6_MIGRATION_GUIDE.md) stays mechanical.
+  `asChild` is fine. Avoid what needs migrating by hand: Ark's data attributes in JavaScript or in
+  selectors that don't pair scope and part, `portalled` (use `Portal`), a `z-index` left to zag
+  (set our own on positioners and backdrops), and parts the Ark docs mark Preview (Drawer).
+- A button whose work is in flight, and those beside it, take `Button`'s `busy`, never `disabled`:
+  Chrome and Firefox drop the focus of a focused button once it is disabled. `disabled` is for a
+  button with nothing to do yet (an empty field).
+
+## Colors
+
+Styling uses Tailwind with the tokens in `packages/ui/styles.css`, named and written (OKLCH) in
+shadcn/ui's structure (`bg-card`, `text-muted-foreground`, …). A new color is a new token, named
+for what it is for (`identity-1`), with a value for both light and dark.
+
+A raw color appears only where its purpose fixes it (the QR code's quiet zone, `THEME_COLORS`, a
+scrim, the flags, the app icon, the lock page): each package's `raw-colors.test.ts` lists those in
+its files and fails on any other; the component library's allows only its tokens.
+
+## Classes
+
+Classes that depend on props or state come from recipes (`cva`, `sva`, `cx` from
+`@lynstack/class-recipe`), never from a lookup object or a ternary.
+
+Classes are joined without tailwind-merge, so every recipe is conflict-free: each CSS property of
+an element is set in one place, and a caller's `className` only adds properties the recipe leaves
+alone (layout, margins, width). To change one it sets, add an option. Each recipe is listed in its
+slice's (or the component library's) `recipes.test.ts`, which compiles every selection with
+Tailwind and fails when two classes set one property.

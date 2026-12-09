@@ -16,7 +16,7 @@ export const UNSTORABLE_TEXT =
  */
 export const REFUSALS = {
   notFound: { status: 404, error: "Clip not found or expired" },
-  alreadyOpened: { status: 404, error: "Clip was already opened" },
+  alreadyRevealed: { status: 404, error: "Clip was already revealed" },
   fileNotFound: { status: 404, error: "File not found" },
   nameTaken: { status: 409, error: "That clip name is already taken" },
   // Transient, so a write is retried under its key: an earlier attempt may still be committing.
@@ -75,6 +75,8 @@ export const REFUSALS = {
     status: 409,
     error: "This site's files take all the room it has. Try again once some have expired.",
   },
+  // A site with no file store (`takesFiles`): a 409, as `storageFull`, which no retry mends.
+  filesOff: { status: 409, error: "This site doesn't take files" },
   tooLarge: { status: 413, error: CONTENT_TOO_LARGE },
   fileTooLarge: { status: 413, error: FILE_TOO_LARGE },
   emptyFile: { status: 400, error: EMPTY_FILE },
@@ -130,6 +132,7 @@ export const LIMIT_REFUSALS: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "tooLarge",
   "fileTooLarge",
   "filesFull",
+  "filesOff",
   "lifetimeNotOffered",
   "linksFull",
 ]);
@@ -160,14 +163,15 @@ export const MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
 /**
  * The 409s a load mends nothing of: a log to fold (`logFull`, a whole save instead), a lifetime
  * the site stopped offering (`LIMIT_REFUSALS`), an upload storage never received, a site whose
- * files take all its room, a clip with no room for another key slot or link of that kind, or
- * for another entry, or with a slot of the id sent already.
+ * files take all its room or that takes none, a clip with no room for another key slot or link
+ * of that kind, or for another entry, or with a slot of the id sent already.
  */
 export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "logFull",
   "lifetimeNotOffered",
   "uploadMissing",
   "storageFull",
+  "filesOff",
   "keySlotsFull",
   "linksFull",
   "slotTaken",

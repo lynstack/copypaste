@@ -1,3 +1,4 @@
+import { NO_FILES } from "@copypaste/core/limits";
 import { describe, expect, it } from "vitest";
 import { formatSize, say } from "#/shared/i18n";
 import { admitFiles as admit } from "./attachments";
@@ -20,6 +21,17 @@ const countProblem = (skipped: string) =>
   `A clip holds up to ${MAX_FILES_PER_CLIP} files, so ${skipped} skipped.`;
 
 describe("admitFiles", () => {
+  it("admits none on a site that takes no files, saying so alone", () => {
+    const offered = [file("ok"), file("blank", 0), file("huge", MAX_FILE_BYTES + 1)];
+    const { admitted, problem } = admit(offered, 0, { ...LIMITS, maxFiles: NO_FILES });
+    expect(admitted).toEqual([]);
+    expect(problem && say(problem, "en")).toBe("This site doesn't take files.");
+    expect(admit([], 0, { ...LIMITS, maxFiles: NO_FILES })).toEqual({
+      admitted: [],
+      problem: null,
+    });
+  });
+
   it("admits everything that fits, with no message", () => {
     const files = [file("a"), file("b")];
     expect(admitFiles(files, 5)).toEqual({ admitted: files, problem: null });

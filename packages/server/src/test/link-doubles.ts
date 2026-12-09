@@ -7,7 +7,7 @@ import type {
   ClipLinkRow,
   RemoveClipLinkResult,
 } from "@copypaste/db/queries";
-import type { ClipWithFiles, ClipWithoutText } from "@copypaste/db/rows";
+import type { WholeClip, ClipWithoutText } from "@copypaste/db/rows";
 import { channelSubjectOf, withLoadedFiles, withoutText } from "./clip-read-shapes.ts";
 import { lockedUnderKey, moveOn, runBeforeWrite, world } from "./clip-route-state.ts";
 
@@ -36,7 +36,7 @@ export const linkDoubles = {
     // A clip that burns after reading holds no link, whatever the write was authorized against.
     if (row.burn_after_read) return { status: "changed" };
     const applied = key === null ? undefined : world.applied.get(key);
-    if (applied?.clipId === row.id) {
+    if (applied?.clipId === row.id && applied.kind === "add_link") {
       const { link_id } = applied.answer as { link_id: string };
       return { status: "replayed", link_id, links: row.clip_links };
     }
@@ -63,6 +63,7 @@ export const linkDoubles = {
     if (key !== null) {
       world.applied.set(key, {
         clipId: row.id,
+        kind: "add_link",
         version: moved.version,
         answer: { link_id: given.link_id },
       });
@@ -97,7 +98,7 @@ export const linkDoubles = {
   // has, a link the clip no longer holds, or a clip that expired.
   findAndRenewClipByLink: async (
     ...[, tokenHash, renewingKinds, withText]: Parameters<typeof DbModule.findAndRenewClipByLink>
-  ): Promise<ClipByLink<ClipWithFiles | ClipWithoutText> | null> => {
+  ): Promise<ClipByLink<WholeClip | ClipWithoutText> | null> => {
     const clip = world.current;
     const linkId = world.linkTokens.get(tokenHash);
     const link = clip?.clip_links.find((l) => l.link_id === linkId);

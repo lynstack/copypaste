@@ -5,7 +5,7 @@ import type * as DbModule from "@copypaste/db/queries";
 import type {
   AppendResult,
   AppliedRequest,
-  BurnResult,
+  RevealResult,
   RenewedBy,
   TakenEntries,
 } from "@copypaste/db/queries";
@@ -108,17 +108,17 @@ export const dbDoubles = {
     const answered = { ...metaOf(moved), clip_files: withLoadedFiles(moved).clip_files };
     return { status: "ok", clip: answered, missed: [], log: { updates: 1, bytes: 4 } };
   },
-  // Like `burn_clip`: returns the clip as it was, but what its reader isn't shown (its write
+  // Like `burn_on_reveal`: returns the clip as it was, but what its reader isn't shown (its write
   // proof's hash), deleting it
   // only while burn-after-read is on, refusing as "notFound" one expired under its lock, and as
   // "encryption" a clip under another key than the one the reader checked (`expectKeyId`).
-  burnClip: async (
+  burnOnReveal: async (
     _db: DbDriver,
     clipId: string,
     expectKeyId: string | null,
     deleteAfter: Date,
     key: string | null,
-  ): Promise<BurnResult> => {
+  ): Promise<RevealResult> => {
     runBeforeWrite();
     world.burns.push({ clipId, expectKeyId, deleteAfter, key });
     const found = world.current;
@@ -194,7 +194,12 @@ export const dbDoubles = {
       clip_updates: [],
     });
     if (key !== null)
-      world.applied.set(key, { clipId: world.current.id, version: 1, answer: null });
+      world.applied.set(key, {
+        clipId: world.current.id,
+        kind: "create",
+        version: 1,
+        answer: null,
+      });
     const {
       clip_files: _files,
       clip_key_slots: _slots,
@@ -243,12 +248,12 @@ export const dbDoubles = {
   ...storageQueueDoubles,
 
   // Like `update_clip_at_version`: commits only on the clip it read, at the version it read, still
-  // live (`lock_live_clip`), its key kept with the version it moved the clip to.
+  // live (`lock_live_clip`), its request kept with the version it moved the clip to.
   updateClipAtVersion: async (
     _db: DbDriver,
     clip: { id: string; version: number },
     change: object,
-    key: string | null,
+    request: DbModule.UpdateRequest | null,
   ) => {
     runBeforeWrite();
     world.updates.push({ ...change, version: clip.version + 1 });
@@ -262,8 +267,13 @@ export const dbDoubles = {
       return { status: "notAtVersion" as const };
     }
     const moved = moveOn(current, change);
-    if (key !== null)
-      world.applied.set(key, { clipId: clip.id, version: moved.version, answer: null });
+    if (request !== null)
+      world.applied.set(request.key, {
+        clipId: clip.id,
+        kind: request.kind,
+        version: moved.version,
+        answer: null,
+      });
     return { status: "ok" as const, clip: metaOf(moved) };
   },
 };

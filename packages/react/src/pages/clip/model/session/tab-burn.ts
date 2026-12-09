@@ -160,7 +160,7 @@ export class TabBurn {
    * Whether the clip made at `createdAt` is, or may be made, burn-after-read: the newest setting
    * the server told the tab is, or a change of the tab's with no response yet turns it on.
    */
-  mayTurnOn(createdAt: string): boolean {
+  isOrMayBecomeBurn(createdAt: string): boolean {
     if (this.known?.createdAt === createdAt && this.known.burnAfterRead) return true;
     return this.changes.some((u) => u.value && u.createdAt === createdAt);
   }

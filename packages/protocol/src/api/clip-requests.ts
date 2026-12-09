@@ -355,7 +355,7 @@ export const NewFileRequest = v.pipe(
 export type NewFileRequest = v.InferOutput<typeof NewFileRequest>;
 
 /**
- * Body of `POST /api/clip/open`: the key the reader checked its passphrase against, by its
+ * Body of `POST /api/clip/reveal`: the key the reader checked its passphrase against, by its
  * key id (null for an unencrypted clip). A burn-after-read clip under another key since is refused
  * with 409 and code "encryption", deleting nothing, for the reader to load it and try again.
  */

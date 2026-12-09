@@ -16,6 +16,7 @@ describe("GET /api/live-sync", () => {
     [
       {
         basePath: "",
+        realtimeDriver: "supabase",
         supabaseUrl: "https://p.supabase.co",
         supabasePublishableKey: "sb_publishable_key",
       },
@@ -30,15 +31,22 @@ describe("GET /api/live-sync", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("says null, logging nothing, for a site that names no live sync", async () => {
-    expect(await answer(on({ basePath: "" }))).toEqual({ liveSync: null });
+  it.each([
+    { basePath: "", realtimeDriver: "none" },
+    // Naming no driver, a site runs without live sync as well.
+    { basePath: "" },
+    // Its database's project, which its live sync reaches nothing of.
+    { basePath: "", realtimeDriver: "none", supabaseUrl: "https://p.supabase.co" },
+    { basePath: "", supabaseUrl: "https://p.supabase.co" },
+  ])("says null, logging nothing, for a site that runs without live sync: %j", async (client) => {
+    expect(await answer(on(client))).toEqual({ liveSync: null });
     expect(log).not.toHaveBeenCalled();
   });
 
   it.each([
     { basePath: "", realtimeDriver: "copypaste" },
     { basePath: "", realtimeDriver: "pusher", realtimeUrl: "wss://rt.example" },
-    { basePath: "", supabaseUrl: "https://p.supabase.co" },
+    { basePath: "", realtimeDriver: "supabase", supabaseUrl: "https://p.supabase.co" },
   ])("says null for live sync a client can't reach, and logs it: %j", async (client) => {
     expect(await answer(on(client))).toEqual({ liveSync: null });
     expect(log.mock.calls).toEqual([

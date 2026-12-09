@@ -15,7 +15,7 @@ export const MAX_SLOTS_OF_KIND: Readonly<Record<KeyKind, number>> = {
 
 /**
  * The most read-only links a clip may hold on any site, and as many write-only links: the ceiling
- * of a site's own `maxLinksPerKind`, which the database holds a clip to as well
+ * of a site's own `maxReadLinks` and `maxWriteLinks`, which the database holds a clip to as well
  * (`add_clip_link_as_authorized`).
  */
 export const MAX_CLIP_LINKS_OF_A_KIND = 8;

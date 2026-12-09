@@ -12,6 +12,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select coalesce(
     jsonb_agg(to_jsonb(s) - 'clip_id' order by s.seq),
@@ -27,6 +28,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select coalesce(
     jsonb_agg(
@@ -49,6 +51,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select jsonb_build_object(
     'id', c.id,
@@ -72,11 +75,12 @@ $$;
 -- (`pending_entries`): `ClipMetaRow`
 -- (`@copypaste/db`'s clip-rows.ts), which the response for a sealed clip is built from. Null if
 -- no clip has the id.
-create function copypaste.clip_without_text(p_clip_id uuid)
+create function copypaste.clip_meta(p_clip_id uuid)
 returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select to_jsonb(r) || jsonb_build_object(
     'clip_key_slots', copypaste.clip_key_slots_of(r.id),
@@ -103,6 +107,7 @@ returns boolean
 language sql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select coalesce(
     case when p_uploaded then p_expires_at else p_confirm_by end > clock_timestamp(),
@@ -119,6 +124,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select coalesce(jsonb_agg(to_jsonb(f) order by f.seq), '[]'::jsonb)
   from copypaste.clip_files f
@@ -132,6 +138,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select coalesce(
     jsonb_agg(jsonb_build_object('seq', u.seq, 'crdt_update', u.crdt_update) order by u.seq),
@@ -150,6 +157,7 @@ returns void
 language sql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
   update copypaste.clips set expires_at = now() + make_interval(days => kept_days)
     where id = (
@@ -170,6 +178,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select to_jsonb(c) - 'entry_private_key' || jsonb_build_object(
     'clip_files', copypaste.clip_files_of(c.id),
@@ -186,7 +195,7 @@ $$;
 -- one (`p_write_proof_hashes`, the hashes of the proofs sent; empty: none sent); one without it
 -- can't keep it alive. Returns {"held": false, "clip": ...}, the clip whole (whole_clip); or,
 -- when it is still the clip made at `p_created_at` at version `p_version` (nulls: none held),
--- {"held": true, "clip": ...}, the clip being only clip_without_text, read without the text.
+-- {"held": true, "clip": ...}, the clip being only clip_meta, read without the text.
 -- Null if the name is free.
 create function copypaste.find_and_renew_clip(
   p_slug text,
@@ -197,6 +206,7 @@ create function copypaste.find_and_renew_clip(
 language plpgsql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   perform copypaste.renew_kept_while_used(c.id) from copypaste.clips c
@@ -207,7 +217,7 @@ begin
   return (
     select case
       when c.created_at = p_created_at and c.version = p_version
-        then jsonb_build_object('held', true, 'clip', copypaste.clip_without_text(c.id))
+        then jsonb_build_object('held', true, 'clip', copypaste.clip_meta(c.id))
       else jsonb_build_object('held', false, 'clip', copypaste.whole_clip(c.id))
     end
     from copypaste.clips c where c.slug = p_slug
@@ -215,16 +225,17 @@ begin
 end;
 $$;
 
--- The clip `p_clip_id` as a request whose response carries no text reads it: clip_without_text
+-- The clip `p_clip_id` as a request whose response carries no text reads it: clip_meta
 -- with its `clip_files`, its `last_save_id` and whether it has a CRDT state stored
 -- (`has_crdt_state`), which a whole save over the version before needs. Null for no clip.
-create function copypaste.clip_with_files(p_clip_id uuid)
+create function copypaste.clip_without_text(p_clip_id uuid)
 returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
-  select copypaste.clip_without_text(c.id) || jsonb_build_object(
+  select copypaste.clip_meta(c.id) || jsonb_build_object(
     'last_save_id', c.last_save_id,
     'has_crdt_state', c.crdt_state is not null,
     'clip_files', copypaste.clip_files_of(c.id)
@@ -232,26 +243,28 @@ as $$
   from copypaste.clips c where c.id = p_clip_id
 $$;
 
--- Loads the clip named `p_slug`, expired or not, without its text (clip_with_files). Null if the
+-- Loads the clip named `p_slug`, expired or not, without its text (clip_without_text). Null if the
 -- name is free.
 create function copypaste.find_clip_without_text(p_slug text)
 returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
-  select copypaste.clip_with_files(c.id) from copypaste.clips c where c.slug = p_slug
+  select copypaste.clip_without_text(c.id) from copypaste.clips c where c.slug = p_slug
 $$;
 
--- What a text save refused for being behind the clip catches up from: clip_without_text with
+-- What a text save refused for being behind the clip catches up from: clip_meta with
 -- its `crdt_snapshot` and `clip_updates`. Null if the clip is gone.
 create function copypaste.find_clip_catch_up(p_clip_id uuid)
 returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
-  select copypaste.clip_without_text(c.id) || jsonb_build_object(
+  select copypaste.clip_meta(c.id) || jsonb_build_object(
     'crdt_snapshot', c.crdt_snapshot,
     'clip_updates', copypaste.clip_updates_of(c.id)
   )
@@ -261,7 +274,7 @@ $$;
 -- Loads the live clip a link's token hash names, by its id, never its name, which another clip
 -- can take: {"link": {"link_id", "kind", "read_slot", "entry_key_mac"}, "clip": ...}, the clip
 -- whole (whole_clip)
--- with `p_with_text`, else without its text (clip_with_files). Renews it if kept while in use
+-- with `p_with_text`, else without its text (clip_without_text). Renews it if kept while in use
 -- (renew_kept_while_used) when the link is of a kind in `p_renewing_kinds` (none: a request that
 -- isn't a load). Null when no link has that hash, its clip expired, or the clip no longer holds it
 -- when read (turned off, or dropped with a key change, meanwhile): a request racing that write
@@ -274,6 +287,7 @@ create function copypaste.find_and_renew_clip_by_link(
 language plpgsql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   found_link copypaste.clip_links;
@@ -296,7 +310,7 @@ begin
         'read_slot', found_link.read_slot, 'entry_key_mac', found_link.entry_key_mac
       ),
       'clip', case when p_with_text then copypaste.whole_clip(c.id)
-        else copypaste.clip_with_files(c.id)
+        else copypaste.clip_without_text(c.id)
       end
     )
     from copypaste.clips c
@@ -320,6 +334,7 @@ returns jsonb
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select jsonb_build_object(
     'entry_key', case when c.key_id is not null then jsonb_build_object(
@@ -350,9 +365,9 @@ revoke execute on function
   copypaste.find_and_renew_clip_by_link(text, text[], boolean),
   copypaste.renew_kept_while_used(uuid),
   copypaste.whole_clip(uuid),
-  copypaste.clip_with_files(uuid),
-  copypaste.clip_key_slots_of(uuid),
   copypaste.clip_without_text(uuid),
+  copypaste.clip_key_slots_of(uuid),
+  copypaste.clip_meta(uuid),
   copypaste.clip_file_is_live(boolean, timestamptz, timestamptz),
   copypaste.clip_files_of(uuid),
   copypaste.clip_updates_of(uuid),
@@ -368,9 +383,9 @@ grant execute on function
   copypaste.find_and_renew_clip_by_link(text, text[], boolean),
   copypaste.renew_kept_while_used(uuid),
   copypaste.whole_clip(uuid),
-  copypaste.clip_with_files(uuid),
-  copypaste.clip_key_slots_of(uuid),
   copypaste.clip_without_text(uuid),
+  copypaste.clip_key_slots_of(uuid),
+  copypaste.clip_meta(uuid),
   copypaste.clip_file_is_live(boolean, timestamptz, timestamptz),
   copypaste.clip_files_of(uuid),
   copypaste.clip_updates_of(uuid),
@@ -382,5 +397,5 @@ to service_role;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

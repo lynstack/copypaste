@@ -61,8 +61,16 @@ beforeEach(() => {
   fetchMock.mockClear();
 });
 
+/** The file store the settings choose of `from`'s, which a test that asks for it names. */
+function fileStore(from = drivers) {
+  const store = from.storage();
+  if (store === null) throw new Error("The settings name no file store");
+  return store;
+}
+
 /** An R2 bucket, set as S3 settings the way docs/file-storage.md says. */
 function stubR2Env() {
+  vi.stubEnv("STORAGE_DRIVER", "s3");
   vi.stubEnv("S3_ENDPOINT", "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
   vi.stubEnv("S3_REGION", "auto");
   vi.stubEnv("S3_FORCE_PATH_STYLE", "true");
@@ -83,14 +91,13 @@ function stubS3Env() {
 }
 
 describe("storage", () => {
-  it("is S3 when no driver is named, R2's bucket in the path of the account's host", async () => {
-    vi.stubEnv("STORAGE_DRIVER", "");
+  it("is S3 when named, R2's bucket in the path of the account's host", async () => {
     stubR2Env();
-    const url = new URL(await drivers.storage().downloadUrl("clip/file", 300));
+    const url = new URL(await fileStore().downloadUrl("clip/file", 300));
     expect(url.origin).toBe("https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
     expect(url.pathname).toBe("/files/clip/file");
     expect(url.searchParams.get("X-Amz-Credential")).toMatch(/^key-id\/\d{8}\/auto\/s3\//);
-    expect(drivers.storage().browserOrigins()).toEqual([
+    expect(fileStore().browserOrigins()).toEqual([
       "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
     ]);
   });
@@ -99,7 +106,7 @@ describe("storage", () => {
     stubR2Env();
     vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
     try {
-      const upload = await drivers.storage().directUpload("clip/a file", 1234, 900);
+      const upload = await fileStore().directUpload("clip/a file", 1234, 900);
       expect(upload.url).toBe(
         signUrl({
           method: "PUT",
@@ -121,39 +128,39 @@ describe("storage", () => {
   it("sends R2 links through the proxy host when one is set", async () => {
     stubR2Env();
     vi.stubEnv("S3_PUBLIC_URL", "files.example.test");
-    expect(new URL((await drivers.storage().directUpload("k", 5, 60)).url).host).toBe(
+    expect(new URL((await fileStore().directUpload("k", 5, 60)).url).host).toBe(
       "files.example.test",
     );
-    expect(drivers.storage().browserOrigins()).toEqual(["https://files.example.test"]);
+    expect(fileStore().browserOrigins()).toEqual(["https://files.example.test"]);
   });
 
   it("is any S3-compatible store when named s3", async () => {
     vi.stubEnv("STORAGE_DRIVER", "s3");
     stubS3Env();
-    const url = new URL(await drivers.storage().downloadUrl("clip/file", 300));
+    const url = new URL(await fileStore().downloadUrl("clip/file", 300));
     expect(url.origin).toBe("https://files.s3.eu-test-1.example.test");
     expect(url.searchParams.get("X-Amz-Credential")).toMatch(/\/eu-test-1\/s3\//);
 
     vi.stubEnv("S3_FORCE_PATH_STYLE", "true");
-    expect(new URL(await drivers.storage().downloadUrl("clip/file", 300)).pathname).toBe(
+    expect(new URL(await fileStore().downloadUrl("clip/file", 300)).pathname).toBe(
       "/files/clip/file",
     );
   });
 
   it("names the drivers there are when given another", () => {
     vi.stubEnv("STORAGE_DRIVER", "dropbox");
-    expect(() => drivers.storage()).toThrow("STORAGE_DRIVER must be one of s3");
+    expect(() => drivers.storage()).toThrow("STORAGE_DRIVER must be one of s3, none");
     vi.stubEnv("STORAGE_DRIVER", "toString");
-    expect(() => drivers.storage()).toThrow("STORAGE_DRIVER must be one of s3");
+    expect(() => drivers.storage()).toThrow("STORAGE_DRIVER must be one of s3, none");
   });
 
   it.each([
-    ["", stubR2Env],
-    ["s3", stubS3Env],
-  ])("loads the driver %j names alone, at its first call, once per store", async (name, stub) => {
-    vi.stubEnv("STORAGE_DRIVER", name);
+    ["R2", stubR2Env],
+    ["another S3 store", stubS3Env],
+  ])("loads the s3 driver alone for %s, at its first call, once per store", async (_, stub) => {
+    vi.stubEnv("STORAGE_DRIVER", "s3");
     stub();
-    const store = drivers.storage();
+    const store = fileStore();
     expect(store.browserOrigins()).toHaveLength(1);
     expect(loaded).toEqual([]);
     await store.downloadUrl("clip/file", 300);
@@ -164,7 +171,7 @@ describe("storage", () => {
   it("points the browser where the driver's links go, from the settings alone", async () => {
     vi.stubEnv("STORAGE_DRIVER", "s3");
     stubS3Env();
-    const store = drivers.storage();
+    const store = fileStore();
     expect(store.browserOrigins()).toEqual(["https://files.s3.eu-test-1.example.test"]);
     expect(loaded).toEqual([]);
     expect(new URL(await store.downloadUrl("clip/file", 300)).origin).toBe(
@@ -187,7 +194,9 @@ describe("storage", () => {
     const failing = async () => {
       throw new Error("module not found");
     };
-    const store = createDrivers(appConfig, { ...EVERY_DRIVER, storage: { s3: failing } }).storage();
+    const store = fileStore(
+      createDrivers(appConfig, { ...EVERY_DRIVER, storage: { s3: failing } }),
+    );
     expect(store.browserOrigins()).toEqual([
       "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
     ]);
@@ -201,14 +210,14 @@ describe("storage", () => {
   it("deletes through the loaded driver, resolving with the keys it couldn't delete", async () => {
     stubR2Env();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
-    await expect(drivers.storage().deleteObjects(["a"])).resolves.toEqual(["a"]);
+    await expect(fileStore().deleteObjects(["a"])).resolves.toEqual(["a"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fetchMock.mockResolvedValueOnce(new Response("<DeleteResult/>", { status: 200 }));
-    await expect(drivers.storage().deleteObjects(["a"])).resolves.toEqual([]);
+    await expect(fileStore().deleteObjects(["a"])).resolves.toEqual([]);
   });
 
   it("names the settings a driver is missing", () => {
-    vi.stubEnv("STORAGE_DRIVER", "");
+    vi.stubEnv("STORAGE_DRIVER", "s3");
     vi.stubEnv("S3_BUCKET", "");
     expect(() => drivers.storage()).toThrow(/Missing S3_/);
   });
@@ -304,6 +313,11 @@ describe("a driver the host doesn't install, its setting renamed or set in the c
 });
 
 describe("the realtime driver", () => {
+  // No driver is the default: a host that runs live sync names its own.
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "supabase");
+  });
+
   it("is Supabase's, refused without its settings", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb_secret_key");
@@ -364,7 +378,7 @@ describe("the realtime driver on NEXT_PUBLIC_REALTIME_DRIVER=copypaste", () => {
   it("is refused for a driver name with none", () => {
     vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "pusher");
     expect(() => drivers.realtime()).toThrow(
-      "NEXT_PUBLIC_REALTIME_DRIVER must be one of supabase, copypaste",
+      "NEXT_PUBLIC_REALTIME_DRIVER must be one of supabase, copypaste, none",
     );
   });
 });
@@ -384,11 +398,33 @@ describe("the signing key", () => {
 });
 
 describe("the API's dependencies on the settings", () => {
-  it("leaves live sync off only while both of its settings are unset", () => {
+  it("gives no file store for a host that names no driver, or says it runs without", () => {
     const deps = serverDeps(appConfig, drivers);
+    vi.stubEnv("STORAGE_DRIVER", "none");
+    expect(deps.storage()).toBeNull();
+    vi.stubEnv("STORAGE_DRIVER", "");
+    expect(deps.storage()).toBeNull();
+    vi.stubEnv("STORAGE_DRIVER", "s3");
+    // Named, with a setting missing: it throws, rather than passing for none.
+    vi.stubEnv("S3_BUCKET", "");
+    expect(() => deps.storage()).toThrow(/Missing S3_/);
+    stubR2Env();
+    expect(deps.storage()?.browserOrigins()).toEqual([
+      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    ]);
+  });
+
+  it("leaves live sync off for a host that names no driver, or says it runs without", () => {
+    const deps = serverDeps(appConfig, drivers);
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "none");
+    expect(deps.liveSync()).toBeNull();
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "");
+    expect(deps.liveSync()).toBeNull();
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "supabase");
+    // On with its secrets unset: it throws where one is read, rather than passing for off.
     vi.stubEnv("REALTIME_SIGNING_KEY", "");
     vi.stubEnv("REALTIME_TOPIC_SECRET", "");
-    expect(deps.liveSync()).toBeNull();
+    expect(() => deps.liveSync()?.topicSecret()).toThrow("Missing REALTIME_TOPIC_SECRET");
     vi.stubEnv("REALTIME_TOPIC_SECRET", "t".repeat(32));
     expect(deps.liveSync()?.topicSecret()).toBe("t".repeat(32));
     expect(deps.liveSync()?.driver).toBe(drivers.realtime);

@@ -22,7 +22,7 @@ it("knows each refusal code by its exact spelling, and nothing else", () => {
 
 it("counts as over a limit the refusals of each limit a site sets, and no other", () => {
   expect([...LIMIT_REFUSALS].sort()).toEqual(
-    ["fileTooLarge", "filesFull", "lifetimeNotOffered", "linksFull", "tooLarge"].sort(),
+    ["fileTooLarge", "filesFull", "filesOff", "lifetimeNotOffered", "linksFull", "tooLarge"].sort(),
   );
   expect(LIMIT_REFUSALS.has("notFound")).toBe(false);
 });

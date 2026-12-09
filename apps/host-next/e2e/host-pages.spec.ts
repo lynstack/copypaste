@@ -1,6 +1,6 @@
 import { APP_ROUTES } from "@copypaste/core/paths";
 import { BASE_PATH, sitePath } from "@copypaste/e2e/servers";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
 
 // The host's own pages and API beside the app's (app/(host)), as a host that embeds it has them.
 

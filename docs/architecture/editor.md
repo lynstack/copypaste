@@ -1,5 +1,9 @@
 # Editor
 
+This page is for a developer changing the clip page's editor. It says how formatted Markdown
+is drawn, why the editor parses Markdown itself, how it works with live sync, and where it is
+still rough.
+
 The clip page's editor is CodeMirror 6, in `packages/react/src/shared/editor`. It is a separate
 bundle (about 100 KB gzipped), so pages without an editor never load it. The home page's text box
 is plain text for the same reason.
@@ -64,5 +68,6 @@ They change only how the text looks, never the text.
   on them.
 - **A fence typed in a list item or a quote** drops the formatting below it until it is closed
   (`unclosed-fence.ts`), the trade for parsing in linear time.
-- **Large clips.** Each keystroke walks the syntax tree for code blocks, about 17 ms at 512 KB in
-  Node; a 512 KB text of nothing but fences reparses in about 95 ms.
+- **Large clips.** Each keystroke walks the syntax tree for code blocks, so a key costs more as
+  the text grows. A text of thousands of fences parses in about the time the same lines take
+  without them, which `unclosed-fence.test.ts` checks.

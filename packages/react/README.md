@@ -30,7 +30,10 @@ export const RealtimeClients = createRealtimeClients({
 });
 ```
 
-Then render a page inside the host's config, with `RealtimeClients` before it:
+Then render a page inside the host's config, with `RealtimeClients` before it. This is what
+`@copypaste/next/layout` does for a Next.js host; `@lynstack/copypaste` publishes the pages and
+`realtime-clients` only, not `shared/*`, so a host outside this workspace renders through that
+layout ([Embedding](../../docs/embedding.md)):
 
 ```tsx
 import { ClipPage } from "@copypaste/react/pages/clip";
@@ -62,7 +65,7 @@ import { RealtimeClients } from "./realtime-clients";
 | `@copypaste/react/pages/<page>`     | `HomePage` (`home`), `ClipPage` (`clip`), `NotFoundPage` (`not-found`), `ErrorPage` (`error`)                                                |
 | `@copypaste/react/app/layout`       | The shell around every page: `SiteHeader`, `SiteFooter`, `NewVersionNotice`, and `GlobalErrorPage`, the document shown when the layout fails |
 | `@copypaste/react/app/theme`        | `DocumentTheme`, which a host renders in `<head>`, `ThemeSwitch`, and `THEME_COLORS`                                                         |
-| `@copypaste/react/shared/<segment>` | `api`, `config`, `crypto`, `i18n`, `lib`, `navigation`, `telemetry`, `ui`                                                                    |
+| `@copypaste/react/shared/<segment>` | `api`, `config`, `crypto`, `download`, `i18n`, `lib`, `navigation`, `telemetry`, `ui`                                                        |
 | `@copypaste/react/locales`          | The supported languages                                                                                                                      |
 | `@copypaste/react/realtime-clients` | `createRealtimeClients`: the live-sync transports a host gives the pages                                                                     |
 | `@copypaste/react/styles.css`       | The stylesheet                                                                                                                               |
@@ -72,12 +75,13 @@ package: its pages import them, a host doesn't.
 
 ## Notes
 
-- Built with [Feature-Sliced Design](https://fsd.how) v2.1: a layer imports only from layers below
-  it, and other slices only through their `index.ts`. ESLint and Steiger enforce this.
+- Built with [Feature-Sliced Design](https://fsd.how) v2.1; its rules here are in
+  [Conventions](../../docs/conventions.md#files-and-packages).
 - The editor and the CRDT are separate segments, so pages without an editor never load them.
 - Every word comes from the catalogs in `src/shared/i18n/messages` (`en/`, `vi/`).
-- The rules a change follows: [AGENTS.md](AGENTS.md) (words, the UI and UX checklist), and the
-  clip page's model's own, [src/pages/clip/AGENTS.md](src/pages/clip/AGENTS.md).
+- The rules a change follows: [Interface](../../docs/interface.md) (words, the checklist every
+  screen meets, styling), and for the clip page's model, [The clip
+  page](../../docs/architecture/clip-page.md).
 
 ## See also
 

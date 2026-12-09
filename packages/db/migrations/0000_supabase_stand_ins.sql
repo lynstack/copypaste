@@ -67,5 +67,5 @@ $$;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

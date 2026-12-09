@@ -136,8 +136,8 @@ export const ClipGetResponse = v.object({
 });
 export type ClipGetResponse = v.InferOutput<typeof ClipGetResponse>;
 
-/** Response of `POST /api/clip/open`: `burned` when this reveal deleted the clip. */
-export const ClipOpenResponse = v.object({ clip: ClipPayload, burned: v.boolean() });
+/** Response of `POST /api/clip/reveal`: `burned` when this reveal deleted the clip. */
+export const ClipRevealResponse = v.object({ clip: ClipPayload, burned: v.boolean() });
 
 /**
  * `PUT /api/clip`: creating returns the full clip and the creator's owner token; updating

@@ -65,11 +65,12 @@ export class EntryMerger {
   }
 
   /**
-   * Reads the clip's entries and merges them, one check at a time: one asked while another runs
-   * runs after it, as entries may have come since it read them. Resolves once the check it asked
-   * for, or the one run for it after, is done; never throws.
+   * Reads the clip's entries and merges them (an append that takes them from the clip), one run
+   * at a time: one asked while another runs runs after it, as entries may have come since it
+   * read them. Resolves once the run it asked for, or the one run for it after, is done; never
+   * throws.
    */
-  check(): Promise<void> {
+  readAndMerge(): Promise<void> {
     if (this.running) {
       this.askedAgain = true;
       return this.running;
@@ -78,20 +79,21 @@ export class EntryMerger {
       this.running = null;
       if (!this.askedAgain) return;
       this.askedAgain = false;
-      return this.check();
+      return this.readAndMerge();
     });
     this.running = checked;
     return checked;
   }
 
   /**
-   * `check`, for a clip that may hold entries no news told this page of: one holding a link its
-   * holders send by, or known to hold some. Nothing asked of any other.
+   * `readAndMerge`, for a clip that may hold entries no news told this page of: one holding a
+   * link its holders send by, or known to hold some. Nothing asked of any other.
    */
-  checkMissed() {
+  mergeMissed() {
     const { clip } = this.session.state;
     const sendable = clip?.links.some((link) => SENDING_LINK_KINDS.includes(link.kind)) ?? false;
-    if (sendable || this.state !== null || (clip?.pendingEntries ?? 0) > 0) void this.check();
+    if (sendable || this.state !== null || (clip?.pendingEntries ?? 0) > 0)
+      void this.readAndMerge();
   }
 
   /**
@@ -100,7 +102,8 @@ export class EntryMerger {
    */
   async mergeKnown() {
     const { clip } = this.session.state;
-    if (this.state !== null || (clip !== null && clip.pendingEntries > 0)) await this.check();
+    if (this.state !== null || (clip !== null && clip.pendingEntries > 0))
+      await this.readAndMerge();
   }
 
   private async run() {
@@ -110,7 +113,7 @@ export class EntryMerger {
       if ((await this.mergeOnce()) === "done") return;
     }
     // Others kept taking them first: what is left shows, to try again. None is left after a
-    // merge: entries that came since are read as a response tells of them (`usePendingEntries`).
+    // merge: entries that came since are read as a response tells of them (`useEntryMerging`).
     if (this.state) this.set({ ...this.state, status: "failed" });
   }
 
@@ -232,7 +235,7 @@ export class EntryMerger {
       if (!entriesChanged(err)) return false;
     }
     this.set(null);
-    void this.check();
+    void this.readAndMerge();
     return true;
   }
 }

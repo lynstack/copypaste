@@ -107,7 +107,7 @@ export async function rekeyClipAsAuthorized(
       p_expect_key_id: expected.keyId,
       p_expect_slot_ids: [...expected.slotIds],
       p_change: text,
-      p_key_id: key?.keyId ?? null,
+      p_new_key_id: key?.keyId ?? null,
       p_write_proof_hash: key?.writeProofHash ?? null,
       p_key_slots: key?.slots ?? null,
       p_file_keys: key?.fileKeys ?? null,

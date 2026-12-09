@@ -1,3 +1,4 @@
+import { maxLinksOfKind } from "@copypaste/core/limits";
 import {
   addClipLinkAsAuthorized,
   removeClipLinkAsAuthorized,
@@ -14,7 +15,7 @@ import {
 } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText, requireActiveClipWithoutText } from "./active-clip.ts";
 import { announce } from "./announce.ts";
-import { assertCan, requesterAllowed, requesterOf } from "./clip-access.ts";
+import { assertCan, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { CHANGED, changeFreshClip } from "./fresh-clip.ts";
 import { hashSecret } from "./hashed-secret.ts";
 import { handle, HttpError, json, type LinkParams, refused } from "./http.ts";
@@ -50,7 +51,7 @@ async function replayAddedLink(
 ): Promise<Response | null> {
   const clip = await findActiveClipWithoutText(deps, ref.slug);
   if (clip?.id !== applied.clipId) return null;
-  requesterAllowed(clip, req, "manageLinks");
+  requireRequesterWhoCan(clip, req, "manageLinks");
   const { link_id: linkId } = applied.answer as { link_id: string };
   return json({ linkId, links: toLinks(clip.clip_links) });
 }
@@ -82,19 +83,21 @@ export const addClipLink = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    async (key) => {
+    ["add_link"],
+    async (idempotencyKey) => {
       // Its token is unique: a copy sent again with no key would meet its own first copy's link.
-      if (key === null) throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
+      if (idempotencyKey === null)
+        throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
       const { outcome } = await changeFreshClip(deps, req, ref, "manageLinks", async (clip) => {
         if (!linkFitsClip(clip.key_id !== null, body)) throw refused("encryption");
-        const maxLinks = deps.siteLimits().maxLinksPerKind;
+        const maxLinks = maxLinksOfKind(deps.siteLimits(), body.kind);
         const result = await addClipLinkAsAuthorized(
           deps.db(),
           clip,
           link,
           maxLinks,
           body.replaces,
-          key,
+          idempotencyKey,
         );
         switch (result.status) {
           case "ok":
@@ -141,12 +144,12 @@ export const removeClipLink = handle(async (deps: ServerDeps, req: Request, ctx:
 });
 
 /**
- * The clip's links, to one that may read its files (`readFiles`), as what a reader sees beside its
+ * The clip's links, to one that may list them (`readLinks`), as what a reader sees beside its
  * text: their secrets as the clip keeps them, sealed under an encrypted clip's key, so only one
  * opening the clip can give a link again.
  */
 export const listClipLinks = handle(async (deps: ServerDeps, req: Request) => {
   const clip = await requireActiveClipWithoutText(deps, parseSlug(req));
-  assertCan("readFiles", clip, requesterOf(clip, req));
+  assertCan("readLinks", clip, requesterOf(clip, req));
   return json({ links: toLinks(clip.clip_links) });
 });

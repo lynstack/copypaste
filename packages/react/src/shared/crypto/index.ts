@@ -32,6 +32,7 @@ export {
   unwrapEntryPrivateKey,
   wrapEntryPrivateKey,
 } from "@copypaste/crypto/entry-keys";
+export { generatePassphrase } from "@copypaste/crypto/generated-passphrase";
 export { newLinkSecret } from "@copypaste/crypto/link-key";
 export { type HeldKey, linkSecretOf } from "./key-source";
 export { newTabKeys, type ProvenKey, type TabKey, type TabKeys, tabKeys } from "./tab-keys";

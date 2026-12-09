@@ -26,7 +26,7 @@ type NotFoundCode = {
 /** Each 404 refusal, by whether it says the clip itself is gone: a new one must be placed here. */
 const SAYS_CLIP_GONE: Record<NotFoundCode, boolean> = {
   notFound: true,
-  alreadyOpened: true,
+  alreadyRevealed: true,
   fileNotFound: false,
   // To a link's holder, the clip is gone as far as it may know, whatever ended the link.
   linkGone: true,
@@ -112,7 +112,7 @@ export class ApiError extends Error {
 
   /**
    * Whether the API refused the call as the clip itself gone (`notFound`: expired or deleted;
-   * `alreadyOpened`: revealed). False for a file of it gone (`fileNotFound`), and for a 404
+   * `alreadyRevealed`: revealed). False for a file of it gone (`fileNotFound`), and for a 404
    * naming no code this client knows: no route returned it (a path the site doesn't serve, a
    * proxy's), or a newer server did (`outOfStep`), neither saying what became of the clip.
    */

@@ -1,9 +1,9 @@
-import { REALTIME_DRIVERS } from "@copypaste/protocol/realtime-drivers";
+import { NO_LIVE_SYNC, REALTIME_DRIVERS } from "@copypaste/protocol/realtime-drivers";
 import { repoFile } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
 import { EVERY_CHOICE } from "../../test/every-choice.ts";
 import { DB_DRIVERS } from "../db-settings.ts";
-import { STORAGE_DRIVERS } from "../storage-settings.ts";
+import { NO_FILE_STORE, STORAGE_DRIVERS } from "../storage-settings.ts";
 import {
   ENV_SECTIONS,
   envExample,
@@ -53,17 +53,44 @@ describe.each(EVERY_CHOICE)("the .env.example of a host of %o", (choices) => {
     expect(listed).toEqual(variablesOf(choices).map((variable) => variable.name));
   });
 
-  it("sets each driver setting to a driver the host installs, or leaves the default it does", () => {
-    const settings = [
-      ["DB_DRIVER", choices.db, DB_DRIVERS[0]],
-      ["STORAGE_DRIVER", choices.storage, STORAGE_DRIVERS[0]],
-      ["NEXT_PUBLIC_REALTIME_DRIVER", choices.realtime, REALTIME_DRIVERS[0]],
-    ] as const;
-    for (const [name, installed, byDefault] of settings) {
-      const value = valueIn(file, name);
-      const expected = (installed as readonly string[]).includes(byDefault) ? "" : installed[0];
-      expect([name, value]).toEqual([name, expected]);
+  it("sets the database driver to one the host installs, or leaves the default it does", () => {
+    const expected = choices.db.includes(DB_DRIVERS[0]) ? "" : choices.db[0];
+    expect(valueIn(file, "DB_DRIVER")).toBe(expected);
+  });
+
+  it("names the storage driver the host runs, as none is the default, or says it runs none", () => {
+    expect(valueIn(file, "STORAGE_DRIVER")).toBe(choices.storage[0] ?? NO_FILE_STORE);
+  });
+
+  it("asks for a store's settings and the files' limits exactly when the host takes files", () => {
+    const takesFiles = choices.storage.length > 0;
+    for (const name of [
+      "S3_ENDPOINT",
+      "S3_BUCKET",
+      "S3_SECRET_ACCESS_KEY",
+      "CLIP_MAX_FILES",
+      "CLIP_MAX_FILE_MB",
+      "CLIP_FILE_LIFETIME_DAYS",
+      "FILE_STORAGE_LIMIT_MB",
+    ]) {
+      expect([name, valueIn(file, name) !== undefined]).toEqual([name, takesFiles]);
     }
+    expect(file.includes("no storage driver")).toBe(!takesFiles);
+    expect(file.includes("The store's API")).toBe(takesFiles);
+  });
+
+  it("names the realtime driver the host runs, as none is the default, or says it runs none", () => {
+    const named = valueIn(file, "NEXT_PUBLIC_REALTIME_DRIVER");
+    expect(named).toBe(choices.realtime[0] ?? NO_LIVE_SYNC);
+  });
+
+  it("asks for live sync's secrets exactly when the host runs live sync", () => {
+    const runsLiveSync = choices.realtime.length > 0;
+    for (const name of ["REALTIME_SIGNING_KEY", "REALTIME_TOPIC_SECRET"]) {
+      expect([name, valueIn(file, name) !== undefined]).toEqual([name, runsLiveSync]);
+    }
+    expect(file.includes("no realtime driver")).toBe(!runsLiveSync);
+    expect(file.includes("What carries it")).toBe(runsLiveSync);
   });
 
   it.runIf(!choices.workspace)("names no script or file of this repository's", () => {

@@ -28,6 +28,7 @@
     "./shared/api": "./src/shared/api/index.ts",
     "./shared/config": "./src/shared/config/index.ts",
     "./shared/crypto": "./src/shared/crypto/index.ts",
+    "./shared/download": "./src/shared/download/index.ts",
     "./shared/i18n": "./src/shared/i18n/index.ts",
     "./shared/lib": "./src/shared/lib/index.ts",
     "./shared/navigation": "./src/shared/navigation/index.ts",
@@ -47,8 +48,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "check": "pnpm lint && pnpm lint:fsd && pnpm typecheck && pnpm test:coverage"
+    "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
     "@ark-ui/react": "^5.40.1",

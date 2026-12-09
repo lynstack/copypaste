@@ -1,5 +1,9 @@
 # Saving
 
+This page is for a developer who changes how the clip page saves text. It says when a save is
+sent, what happens when one fails, and how unsaved text survives a refusal, a closed editor or a
+discarded tab. [Concurrency](concurrency.md) says what the server checks each save against.
+
 **The user's text is never lost.** A failed save keeps the text and retries. A clip that expires
 or is deleted while open stays readable on screen.
 
@@ -43,17 +47,25 @@ holding one or not UTF-8, as a binary file to upload instead (`textFrom`); a fil
 the command line can't hold one, as Node takes it. The rule holds for encrypted clips too, whose
 text is stored as plaintext once encryption is turned off.
 
-An append is a Yjs update the server stores as it came (sealed, for an encrypted clip), so a NUL
-from another client still reaches the text; Yjs's own encoding replaces half a pair. Before any
-whole save (a fold, deleting stored text, an encryption change), the page and the CLI remove each
-such character from the doc (`removeUnstorable` in `@copypaste/crdt/text-state`), an edit of their
-own every device merges, sent with that save: the page's removal (`SAVE_REMOVED`) schedules no save
-of its own, and a save that fails leaves it to the next: autosave's retry, or `saveIfUnsaved` after
-a fold or a change of encryption. Both say so: the page in a notice on every page of the tab
-(`ClipInTab.say`, as the page that saved may be closing), the CLI on standard error once saved. A
-removal, unlike an inserted mark, merges into one when two devices make it at once, and a NUL shows
-nothing to lose. A copy into a new clip sends its text without them (`removeUnstorableText`), and
-the page that shows the copy next says so (`ClipInTab.holdNewsFor`, for that clip only).
+An append is a Yjs update the server stores as it came (sealed, for an encrypted clip). So a NUL
+from another client still reaches the text. Yjs's own encoding replaces half a pair.
+
+Before any whole save (a fold, deleting stored text, an encryption change), the page and the CLI
+remove each such character from the doc (`removeUnstorable` in `@copypaste/crdt/text-state`):
+
+- The removal is an edit of the saving device, which every device merges. It is sent with that
+  whole save.
+- On the page, the removal is marked `SAVE_REMOVED`, so it doesn't schedule a second save. If the
+  whole save fails, the removal stays in the doc as an unsaved change, and the next save sends it.
+  That next save is autosave's retry, or the one `saveIfUnsaved` schedules after a fold or a
+  change of encryption.
+- Both say what they removed. The page shows a notice on every page of the tab (`ClipInTab.say`,
+  because the page that saved may be closing). The CLI writes to standard error once saved.
+- When two devices remove the same character at once, the two removals merge into one. An
+  inserted mark would not, and a NUL shows nothing to lose.
+
+A copy into a new clip sends its text without these characters (`removeUnstorableText`). The page
+that shows the copy next says so (`ClipInTab.holdNewsFor`, for that clip only).
 
 ## Surviving a discarded tab
 
@@ -72,26 +84,37 @@ link that says its clip isn't encrypted: its holder has no key to seal it under,
 an encrypted clip stays in the tab's memory alone, and a discarded tab loses it.
 
 The tab's next load merges the kept document into the same clip (by its creation time) and saves
-it. Anywhere else (a clip deleted, burned or made again under the name since, or text that grew
-from another seed) it offers the kept text to copy instead. A sealed draft keeps a copy of the
-slots of the key it was sealed under, so a key the clip no longer uses still opens it: through the
-slot the tab's key was opened through, when the clip's new key kept it (offered to copy at once),
-else in a banner asking for that key's passphrase. Those under a key only secret links open wait
-for one: once the link's clip has ended (or was never created), the ended screen offers to copy
-those the link's secret opens; others aren't offered again, as no passphrase opens them.
+it. Anywhere else it offers the kept text to copy instead: a clip deleted, burned or made again
+under the name since, or text that grew from another seed.
+
+A sealed draft keeps a copy of the slots of the key it was sealed under, so a key the clip no
+longer uses still opens it. How it opens depends on the slots:
+
+- **The clip's new key kept the slot the tab's key was opened through.** The draft opens through
+  that slot, and its text is offered to copy at once.
+- **The old key has a passphrase slot.** A banner asks for that key's passphrase, and the text is
+  offered to copy once it is given.
+- **Only secret links open the old key.** No passphrase opens the draft, so no banner asks for
+  one. The draft waits until the page is opened by such a link whose clip has ended or was never
+  created. The ended screen then offers to copy each draft the link's secret opens. A draft that
+  secret doesn't open isn't offered again.
 
 ## Merging without a shared state
 
 Edits from several devices merge by their CRDT only while their texts grew from the same seed.
-Text saved without its CRDT state (once the state passes 2 MB) starts a new one, and empties the
-undo history. Text other devices had sent the saving device but not saved yet becomes its own, so
-a device that pastes back the copy it is offered doubles it. Text another device hadn't saved
-yet is merged by a three-way text merge instead, line by line and then word by word (`mergeText`):
 
-- where both devices changed the same part, the newer text stays, and the device's own
-  text there is offered to copy;
-- a merge that can't finish within 200 ms (`MERGE_TIME_LIMIT_MS`) gives up and offers all of the
-  device's unsaved text.
+Text is saved without its CRDT state once the state passes 2 MB. Such a save starts a new CRDT
+state from the saved text alone, on every device, and empties the undo history. Two things follow:
+
+- Text that other devices had sent the saving device over the channel, but had not saved
+  themselves yet, is saved as the saving device's own text. Such a device may then be offered its
+  unsaved text to copy. If the person pastes that copy back, the text appears twice.
+- Text another device hadn't saved yet no longer merges by the CRDT. It is merged by a three-way
+  text merge instead, line by line and then word by word (`mergeText`):
+  - where both devices changed the same part, the newer text stays, and the device's own
+    text there is offered to copy;
+  - a merge that can't finish within 200 ms (`MERGE_TIME_LIMIT_MS`) gives up and offers all of the
+    device's unsaved text.
 
 ## What a person sees
 

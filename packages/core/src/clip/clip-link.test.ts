@@ -3,7 +3,7 @@ import { LINK_KINDS } from "./access.ts";
 import {
   CLIP_NAME_IN_LOCATION,
   clipInLocation,
-  clipLinkPath,
+  clipAddressPath,
   type ClipLocation,
   holderLinkPath,
   linkFitsEncryption,
@@ -82,7 +82,7 @@ describe("clipInLocation", () => {
     (basePath) => {
       for (const name of ["my-clip", "a", "0-9"]) {
         for (const secret of [null, SECRET]) {
-          const link = new URL(`https://h${basePath}${clipLinkPath(name, secret)}`);
+          const link = new URL(`https://h${basePath}${clipAddressPath(name, secret)}`);
           expect(clipInLocation(link.pathname, link.hash)).toEqual({ form: "link", name, secret });
         }
       }
@@ -128,8 +128,8 @@ describe("clipInLocation", () => {
   });
 
   it("writes the name, and the secret after it, in the link's fragment", () => {
-    expect(clipLinkPath("my-clip")).toBe("/clip#my-clip");
-    expect(clipLinkPath("my-clip", SECRET)).toBe(`/clip#my-clip.k1${SECRET}`);
+    expect(clipAddressPath("my-clip")).toBe("/clip#my-clip");
+    expect(clipAddressPath("my-clip", SECRET)).toBe(`/clip#my-clip.k1${SECRET}`);
   });
 });
 

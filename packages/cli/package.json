@@ -1,6 +1,6 @@
 {
   "name": "@lynstack/copypaste-cli",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Read and write CopyPaste clips from a terminal: text, files, encryption and live watch.",
   "keywords": [
     "clipboard",
@@ -39,13 +39,13 @@
   },
   "scripts": {
     "build": "tsdown",
+    "prepublishOnly": "pnpm build",
     "start": "node src/main.mts",
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "tsdown && playwright test",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+    "test:e2e": "tsdown && playwright test"
   },
   "dependencies": {
     "commander": "15.1.0",

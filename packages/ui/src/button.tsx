@@ -1,5 +1,5 @@
 import { cva, type VariantsOf } from "@lynstack/class-recipe";
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 
 /** A control's least height, 44 px on touch screens; a placeholder for one takes it too. */
 export const CONTROL_HEIGHT = {
@@ -67,20 +67,31 @@ export type ButtonVariant = NonNullable<ButtonVariants["variant"]>;
 export type ButtonSize = NonNullable<ButtonVariants["size"]>;
 export type ButtonShape = NonNullable<ButtonVariants["shape"]>;
 
-/** A `type="button"` unless told otherwise, so it never submits a form by accident. */
+/** Also keeps a submit button, pressed or by Enter in a field, from submitting its form. */
+const ignorePress = (e: MouseEvent) => e.preventDefault();
+
+/**
+ * A `type="button"` unless told otherwise, so it never submits a form by accident. While `busy`
+ * (its work, or the work of a button beside it, is in flight) it ignores every press and reads as
+ * disabled, but keeps the focus `disabled` would drop.
+ */
 export function Button({
   variant,
   size,
   shape,
   className,
   type = "button",
+  busy = false,
+  onClick,
   ...props
-}: ComponentProps<"button"> & ButtonVariants) {
+}: ComponentProps<"button"> & ButtonVariants & { busy?: boolean }) {
   return (
     <button
       type={type}
       className={buttonVariants({ variant, size, shape, className })}
       {...props}
+      {...(busy && { "aria-disabled": true })}
+      onClick={busy ? ignorePress : onClick}
     />
   );
 }

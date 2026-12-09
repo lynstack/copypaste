@@ -1,15 +1,23 @@
-import { DEFAULT_REALTIME_DRIVER } from "@copypaste/protocol/realtime-drivers";
+import { NO_LIVE_SYNC } from "@copypaste/protocol/realtime-drivers";
 import { DB_DRIVERS } from "../db-settings.ts";
 import {
   chosenDriver,
+  chosenRealtime,
   dbOn,
   inWorkspace,
   not,
   outsideWorkspace,
   realtimeOn,
   runsWith,
+  withLiveSync,
+  type ChoicesMatch,
 } from "./choices.ts";
 import type { EnvSection } from "./env-variable.ts";
+
+const liveSyncInWorkspace: ChoicesMatch = (choices) =>
+  withLiveSync(choices) && inWorkspace(choices);
+const liveSyncOutsideWorkspace: ChoicesMatch = (choices) =>
+  withLiveSync(choices) && outsideWorkspace(choices);
 
 /** The settings of the drivers beside the Supabase project's. */
 export const DRIVER_SECTIONS: readonly EnvSection[] = [
@@ -110,7 +118,7 @@ export const DRIVER_SECTIONS: readonly EnvSection[] = [
     ],
   },
   {
-    // A host on Supabase Realtime alone reads only its driver here.
+    // A host on Supabase Realtime alone, or without live sync, reads only its driver here.
     title: (choices) => {
       if (!realtimeOn("copypaste")(choices)) return "Live sync driver";
       return realtimeOn("supabase")(choices)
@@ -123,18 +131,37 @@ export const DRIVER_SECTIONS: readonly EnvSection[] = [
         {
           name: "NEXT_PUBLIC_REALTIME_DRIVER",
           comment: [
-            `Optional. Read at build. ${DEFAULT_REALTIME_DRIVER} (the default: the project's Realtime) or copypaste (our`,
             {
-              when: inWorkspace,
-              line: "realtime server, `pnpm realtime`). Picks both the browser's transport and how the server announces",
+              when: withLiveSync,
+              line: "Required for live sync. Read at build. What carries it: supabase (the Supabase project's",
             },
             {
-              when: outsideWorkspace,
-              line: "realtime server). Picks both the browser's transport and how the server announces",
+              when: liveSyncInWorkspace,
+              line: `Realtime), copypaste (our realtime server, \`pnpm realtime\`) or ${NO_LIVE_SYNC}. It picks both the`,
             },
-            "changes. docs/architecture/live-sync.md.",
+            {
+              when: liveSyncOutsideWorkspace,
+              line: `Realtime), copypaste (our realtime server) or ${NO_LIVE_SYNC}. It picks both the`,
+            },
+            {
+              when: withLiveSync,
+              line: `browser's transport and how the server announces changes. Unset or ${NO_LIVE_SYNC}, the host runs without`,
+            },
+            {
+              when: withLiveSync,
+              line: "live sync: pages still save and load, and catch up when looked at.",
+            },
+            {
+              when: not(withLiveSync),
+              line: `Read at build. ${NO_LIVE_SYNC}: this host installs no realtime driver, so it runs without live sync.`,
+            },
+            {
+              when: not(withLiveSync),
+              line: "Pages still save and load, and catch up when looked at.",
+            },
+            "docs/architecture/live-sync.md.",
           ],
-          value: chosenDriver("realtime", DEFAULT_REALTIME_DRIVER),
+          value: chosenRealtime,
           readAtBuild: true,
         },
         {

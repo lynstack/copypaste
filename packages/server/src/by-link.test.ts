@@ -208,6 +208,13 @@ describe("GET /api/clip/by-link/files/[fileId]", () => {
     expect(await res.json()).toEqual({ url: expect.stringContaining("http") });
   });
 
+  it("refuses it as filesOff on a host that runs without a file store", async () => {
+    world.hasFileStore = false;
+    linkedClip({ clip_files: [fileRow({ id: FILE_ID })] });
+    expect(await outcomeOf(await fileUrl())).toBe("filesOff");
+    expect(world.downloadLinks).toEqual([]);
+  });
+
   it.each<[string, () => void, Record<string, string>, string, string]>([
     [
       "a write-only link",

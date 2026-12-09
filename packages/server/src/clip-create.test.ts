@@ -198,7 +198,7 @@ describe("PUT /api/clip creating a clip", () => {
     const key = "44444444-4444-4444-8444-444444444444";
     world.current = clipRow(IN_SLOTS);
     world.owner = true;
-    world.applied.set(key, { clipId: world.current.id, version: 1, answer: null });
+    world.applied.set(key, { clipId: world.current.id, kind: "create", version: 1, answer: null });
     const res = await putClip(
       {
         content: "sealed",

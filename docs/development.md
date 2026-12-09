@@ -1,5 +1,10 @@
 # Development
 
+This page is for a developer working on this repository. It says how to run the app locally,
+what each command does, how the tests are run, and where each kind of code goes.
+[Conventions](conventions.md) and [Interface](interface.md) hold the rules a change follows, and
+[Releasing](releasing.md) says how a version is published.
+
 ## Requirements
 
 - Node 26. Run `nvm use` in the repository: under another version, import sorting differs from
@@ -27,11 +32,6 @@ applied:
 `pnpm stack:env <stack>` prints the app's settings for a stack, and `pnpm stack:env standalone
 --realtime` our realtime server's, for `apps/realtime-node/.env`. `pnpm stack:down <stack>` stops
 it; add `--volumes` to delete its data.
-
-`pnpm dev` shows a runtime error on every 404 under `app/copypaste-app/[lang]/[...rest]` ("cannot
-have a negative time stamp"), from React's performance tracks, which only development runs: a
-Next.js bug ([vercel/next.js#86060](https://github.com/vercel/next.js/issues/86060)), absent from
-a production build.
 
 ## Commands
 
@@ -63,6 +63,32 @@ a production build.
 | `pnpm db:types`                              | Regenerate the database types and `packages/db/schema.sql` from the local Supabase stack                                             |
 | `pnpm docker:up`                             | Build and run the reference host's image and its cleanup (`apps/host-next/compose.yml`), on `apps/host-next/.env`                    |
 | `pnpm selfhost:init` / `up` / `down`         | The self-hosted stack ([Self-hosting](deploy/self-hosting.md))                                                                       |
+| `pnpm changeset`                             | Note a change for the changelogs ([Releasing](releasing.md#note-a-change))                                                           |
+| `pnpm release:version`                       | Move the published packages to the next version and write their changelogs ([Releasing](releasing.md#make-a-release))                |
+| `pnpm release:pack`                          | Pack a release's tarballs and notes, as its workflow does (`tooling/release`)                                                        |
+
+## What to run for a change
+
+CI ([below](#ci)) runs each of these, or the check it stands for, on every push and pull request.
+Run locally what your change touches:
+
+| What you changed                                                                  | Run                                                                  |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Anything, before every commit                                                     | `pnpm check`: lint, FSD lint, knip, typecheck, formatting, the tests |
+| Routing, `app/`, `next.config.ts`, caching, server rendering, a package's exports | `pnpm build`: some errors only show there                            |
+| The generator's `templates/` or `src/generated/`                                  | `pnpm generate:host`, `pnpm build`, `pnpm test:combinations`         |
+| `@lynstack/copypaste`'s subpaths or build                                         | `pnpm test:e2e:published` (on the supabase stack)                    |
+| A migration                                                                       | `pnpm db:types` on a fresh supabase stack, and commit what it writes |
+| A lock, a grant, a policy or a database driver: what PGlite can't show            | `pnpm test:db` (on the supabase stack)                               |
+| Creating, saving, live sync, encryption, burn-after-read, files                   | `pnpm test:e2e` and `pnpm test:e2e:standalone`, each on its stack    |
+| The base path, the rewrites, links or cookies' paths                              | `pnpm test:e2e:base-path` (on the supabase stack)                    |
+| A storage driver                                                                  | `pnpm test:storage`, on a stack's settings (`pnpm stack:env`)        |
+| The realtime protocol, its drivers or `apps/realtime-node`                        | `pnpm test` runs its conformance suite; CI runs it on the image too  |
+| A host's `compose.yml` or a Dockerfile                                            | `pnpm docker:up`, as CI's Docker image job                           |
+
+Every command a person or CI runs is a script in `package.json`. A command run more than once
+becomes a script, listed in [Commands](#commands). Both local stacks migrate through
+`pnpm db:migrate`, as a host does.
 
 ## Tests
 
@@ -102,6 +128,9 @@ pnpm --filter host-next exec playwright install chromium
 pnpm test:e2e
 ```
 
+A spec imports `test` from `@copypaste/e2e/test`, which closes every browser context the test
+opened itself (a second device) once it ends; ESLint refuses Playwright's own in a spec.
+
 `pnpm test:e2e:standalone` runs them on the standalone stack instead (`pnpm stack:up standalone`
 first), starting our realtime server itself.
 
@@ -115,7 +144,8 @@ It needs the network, for npm.
 
 ### CI
 
-CI (`.github/workflows/ci.yml`) runs, on every push to `main` and every pull request:
+CI (`.github/workflows/ci.yml`) runs, on every push to `main`, every pull request and every
+release ([Releasing](releasing.md#make-a-release)):
 
 - `pnpm check` and `pnpm build`;
 - `pnpm test:combinations`, each combination the generator lists as proven by its build;
@@ -127,14 +157,6 @@ CI (`.github/workflows/ci.yml`) runs, on every push to `main` and every pull req
   (`.github/actions/realtime-image`);
 - the Docker image: built, started with placeholder settings, serving pages, static files, the
   API, and scheduling the cleanup.
-
-[AGENTS.md's Commands](../AGENTS.md#commands) says which of these to run locally for a change.
-
-The realtime server ships as a container image, `ghcr.io/lynstack/copypaste-realtime-node`, tagged
-with the version of `@lynstack/copypaste` it goes with. **Publish the realtime image**
-(`.github/workflows/publish-realtime-image.yml`), run by hand on `main` with that version,
-builds the image, runs the suite against it and pushes that same image, refusing a version
-already published.
 
 ### Ports
 
@@ -150,18 +172,19 @@ the Supabase CLI's 5432x). Inside a container each service keeps its own.
 | 27120–27121 | The `standalone` stack: Postgres and S3 (SeaweedFS)                    |
 | 27130–27134 | The reference host's end-to-end servers                                |
 | 27140–27141 | The CLI's end-to-end servers                                           |
+| 27195       | The Postgres `pnpm test:combinations` migrates generated hosts against |
 
 ## How the code is organized
 
 A pnpm workspace run by Turborepo.
 
-| Folder               | Holds                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `apps/host-next`     | The Next.js app: a host the generator writes, with this repository's tests and pages beside its files                      |
-| `apps/realtime-node` | Our realtime server                                                                                                        |
-| `packages/*`         | The app itself, as packages (below)                                                                                        |
-| `tooling/*`          | Shared ESLint, TypeScript, Vitest and tsdown settings, the end-to-end steps, and the realtime protocol's conformance suite |
-| `infra/docker`       | The local stacks and the self-hosting Compose file                                                                         |
+| Folder               | Holds                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/host-next`     | The Next.js app: a host the generator writes, with this repository's tests and pages beside its files                                            |
+| `apps/realtime-node` | Our realtime server                                                                                                                              |
+| `packages/*`         | The app itself, as packages (below)                                                                                                              |
+| `tooling/*`          | Shared ESLint, TypeScript, Vitest and tsdown settings, the end-to-end steps, the realtime protocol's conformance suite, and what packs a release |
+| `infra/docker`       | The local stacks and the self-hosting Compose file                                                                                               |
 
 | Package                      | Holds                                                                        |
 | ---------------------------- | ---------------------------------------------------------------------------- |
@@ -184,70 +207,139 @@ A pnpm workspace run by Turborepo.
 | `@lynstack/create-copypaste` | The generator: a host's files from what it is made of                        |
 | `@lynstack/copypaste`        | The published package: every subpath a host imports, from the packages above |
 
-`apps/host-next` is what `@lynstack/create-copypaste` writes from its `REFERENCE_HOST`
-(`src/reference-host.ts`), which installs every driver so the host runs on either local stack, and
-the scripts and tools of its tests: change a host file in the
-generator's `templates/` (or the code that writes it, `src/generated/`) and run
-`pnpm generate:host`, never the file in `apps/host-next`. Its `test/generated-host.test.ts` fails
-on a file that differs from what the generator writes, and on one neither generated nor listed as
-the host's own (its tests and their tools, the pages in `app/(host)`). The versions a host
-installs are the generator's (`src/host-packages.ts`), the catalog's where it holds them; update
-them there. Its `.env.example`, like every host's, is written from the registry of variables in
-`@copypaste/config/variables`, each with its comment and the drivers that read it: a host lists
-only those it reads, and its Dockerfile's build arguments are those of them read at build.
-
 Each package has a README. Packages export by subpath (`@copypaste/core/slug`), never from one
 root.
 
-The `@copypaste/*` packages are private. A host installs `@lynstack/copypaste`, which holds no code:
-each file in its `src/` re-exports one of their subpaths under the same path, and
-`pnpm --filter @lynstack/copypaste build` (tsdown) builds them all into its `dist/`, each module at
-its own path so its `"use client"` stays, with the React Compiler run on the modules marked
-`"use client"` alone (the others may render as server components, which it would break). In
-the workspace its `exports` point at `src/`, so `apps/host-next` runs on the sources with no build;
-`publishConfig.exports`, which tsdown writes beside them, point at `dist/`: publish it with
-`pnpm publish`, which reads them, never `npm publish`, which ships the `src/` ones. `pnpm` packs
-every package with no `devDependencies` (`beforePacking` in `.pnpmfile.cjs`): no one who installs
-it needs them, and they name the private packages, which npm doesn't hold. A release adds
-each migration it holds to `RELEASED_MIGRATIONS` (packages/db/AGENTS.md) before it is published:
-publishing runs `pnpm --filter @copypaste/db check:release` first (`prepublishOnly`), which fails,
-naming each migration not listed and its hash, or one changed since its release, until it does. Its
-dependencies are the private packages' npm dependencies and peers, but for `BUILT_IN_NPM`
-(`@copypaste/tsdown-config`), the packages the workspace patches and their importer, which both
-published packages build in with their licenses, since a patch applies only in this workspace.
-tsdown fails on any other it would build in, and `apps/host-next/test/published-package.test.ts` on
-any other difference. `apps/host-next` imports it alone, but in its tests, which reach the private
-packages' test helpers.
+`apps/host-next` is written by the generator: change a host file in
+`packages/create-copypaste` and run `pnpm generate:host`, never the file in `apps/host-next`
+([The generated host](#the-generated-host)).
+
+The `@copypaste/*` packages are private. A host installs `@lynstack/copypaste`, which holds no
+code of its own: each file in its `src/` re-exports one of their subpaths under the same path. In
+the workspace its `exports` point at `src/`, so `apps/host-next` runs on the sources with no
+build. `apps/host-next` imports that package alone, except in its tests, which reach the private
+packages' test helpers. [Releasing](releasing.md) says how the package is built and published.
 
 `@copypaste/react` follows [Feature-Sliced Design](https://fsd.how) v2.1: a layer imports only
 from layers below it, and other slices only through their `index.ts`. ESLint and
 [Steiger](https://github.com/feature-sliced/steiger) enforce it. It imports its own
 layers by `#/` (package.json "imports") where the app says `@/`.
 
-Where each kind of code goes in the app and the packages of its shell. Rows marked `host:`,
-`next:` and `react:` are inside `packages/host`, `packages/next` and `packages/react`; the rest
-inside `apps/host-next`, which has no layers: its code sits at its root by job.
+### Where code goes
 
-| Path                         | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`                       | Next.js routing only, the app's in `app/copypaste-app` (`APP_ROUTES`), the host's own in `(host)`. Each file re-exports from `@lynstack/copypaste`, on `server/`'s config                                                                                                                                                                                                                                                                                                                                   |
-| `copypaste.config.ts`        | Every setting of the app and the environment variable it comes from (`@copypaste/config`); `next.config.ts` and the global error page load it too                                                                                                                                                                                                                                                                                                                                                           |
-| `server/`                    | Server only (`import "server-only"`): the drivers the settings choose (`drivers.ts`) and the `log`; tracing is started from `instrumentation.ts`                                                                                                                                                                                                                                                                                                                                                            |
-| `server/configured-*.ts`     | The API's config, the proxy's shell and the site's (pages, version) on those, apart so the pages load no driver                                                                                                                                                                                                                                                                                                                                                                                             |
-| next: `src/routes/`          | Each route's Next.js glue: metadata, and `notFound()` for paths no page has                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| host: `src/proxy/`           | What happens before every request, for any framework to carry out: request ID, `SITE_PASSWORD` lock, headers                                                                                                                                                                                                                                                                                                                                                                                                |
-| next: `src/proxy/`           | Carries that out as Next.js runs a proxy (root `proxy.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| next: `src/instrumentation/` | Next.js server hooks (root `instrumentation.ts`): logs errors no Route Handler caught                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| next: `src/layout/`          | Root layout, metadata, Next.js's router and link for the pages                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ui/`                        | Fonts, `globals.css` (which takes `@lynstack/copypaste/styles.css`: `@copypaste/next`'s styles, on `@copypaste/ui`'s tokens), the live-sync transports it installs (`realtime-clients.tsx`) and its analytics                                                                                                                                                                                                                                                                                               |
-| next: `src/error/`           | The error pages (`app/copypaste-app/[lang]/error.tsx`, `app/global-error.tsx`), from react's, on Next.js's link                                                                                                                                                                                                                                                                                                                                                                                             |
-| react: `src/app/`            | The shell around every page, with no framework's: `layout` (header, footer, new-version notice, the global error page), `theme` (the light or dark theme and its switch)                                                                                                                                                                                                                                                                                                                                    |
-| react: `src/pages/<page>/`   | One slice per screen (`home`, `clip`, `not-found`, `error`): `ui/`, `model/` (hooks, state), `lib/`, each grouped by job in folders once large; `test/`: doubles its tests share                                                                                                                                                                                                                                                                                                                            |
-| react: `src/entities/clip/`  | The clip itself: its rules from `@copypaste/core` (who may do what, expiry, name, text size), file limits, UI                                                                                                                                                                                                                                                                                                                                                                                               |
-| react: `src/shared/`         | What every layer uses. The clip's rules are `entities/clip`'s, but for those a segment's own mechanism carries out: `api` (the API's client; asks the limits again after a refusal over one), `auth`, `crypto` (the cipher, the keys this browser keeps), `config`, `i18n` (words, languages), `lib`, `navigation` (the host's router and link), `telemetry` (error reports, URLs for a tracker), `ui`, and the client-only `realtime` (the live-sync channel; keeps the device limit, checks owner proofs) |
-| react: `src/shared/editor`   | The text editor (CodeMirror, Markdown formatting), apart so other pages don't load it                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| react: `src/shared/crdt`     | The clip text as a Yjs doc (seeding, stored state), apart for the same reason                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `test/`                      | Shared test setup and fixtures                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+The app's shell is spread over one app and three packages:
 
-The rules the code follows (architecture, style, tests, review) are in
-[AGENTS.md](../AGENTS.md). Read it before a change.
+| Folder               | Holds                                                                             |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `apps/host-next/app` | Next.js routing only                                                              |
+| `apps/host-next`     | Beside `app/`: the settings, the server's wiring, fonts and styles, test fixtures |
+| `packages/host/src`  | What happens before every request, for any framework to carry out                 |
+| `packages/next/src`  | Next.js's side of the shell: routes, proxy, hooks, layout, error pages            |
+| `packages/react/src` | The screens, in Feature-Sliced Design's layers                                    |
+
+**`apps/host-next`** has no layers: its code sits at its root by job.
+
+- `app/`: the app's routes are in `app/copypaste-app` (`APP_ROUTES`), the host's own in
+  `(host)`. Each file re-exports from `@lynstack/copypaste`, on the config `server/` builds.
+- `copypaste.config.ts`: every setting of the app and the environment variable it comes from
+  (`@copypaste/config`). `next.config.ts` and the global error page load it too.
+- `server/`: server only (`import "server-only"`). It holds the drivers the settings choose
+  (`drivers.ts`) and the `log`. Tracing is started from `instrumentation.ts`.
+- `server/configured-*.ts`: the API's config, the proxy's shell and the site's config (pages,
+  version), built on those. They are apart so the pages load no driver.
+- `ui/`: fonts, `globals.css`, the live-sync transports the host installs
+  (`realtime-clients.tsx`) and its analytics. `globals.css` takes
+  `@lynstack/copypaste/styles.css`, which is `@copypaste/next`'s styles on `@copypaste/ui`'s
+  tokens.
+- `test/`: shared test setup and fixtures.
+
+**`packages/host`**
+
+- `src/proxy/`: what happens before every request, for any framework to carry out: the request
+  ID, the `SITE_PASSWORD` lock, the headers.
+
+**`packages/next`**
+
+- `src/routes/`: each route's Next.js glue: metadata, and `notFound()` for paths no page has.
+- `src/proxy/`: carries out the host package's decisions as Next.js runs a proxy (the root
+  `proxy.ts`).
+- `src/instrumentation/`: Next.js's server hooks (the root `instrumentation.ts`). It logs errors
+  no Route Handler caught.
+- `src/layout/`: the root layout, metadata, and Next.js's router and link for the pages.
+- `src/error/`: the error pages (`app/copypaste-app/[lang]/error.tsx`, `app/global-error.tsx`),
+  made from the React package's, on Next.js's link.
+
+**`packages/react`** ([its README](../packages/react/README.md) lists what it exports)
+
+- `src/app/`: the shell around every page, tied to no framework. `layout` holds the header,
+  footer, new-version notice and global error page. `theme` holds the light or dark theme and
+  its switch.
+- `src/pages/<page>/`: one slice per screen (`home`, `clip`, `not-found`, `error`). Each has
+  `ui/`, `model/` (hooks, state) and `lib/`, grouped by job in folders once large, and `test/`
+  for the doubles its tests share.
+- `src/entities/clip/`: the clip itself. Its rules come from `@copypaste/core` (who may do what,
+  expiry, name, text size), with its file limits and UI.
+- `src/shared/`: what every layer uses, one segment per job (below).
+- `src/shared/editor`: the text editor (CodeMirror, Markdown formatting), apart so other pages
+  don't load it.
+- `src/shared/crdt`: the clip text as a Yjs doc (seeding, stored state), apart for the same
+  reason.
+
+The clip's rules belong to `entities/clip`. A `shared` segment holds a rule only where its own
+mechanism carries the rule out:
+
+| Segment      | Holds                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------- |
+| `api`        | The API's client. It asks the limits again after a refusal over one                   |
+| `auth`       | The owner token this browser holds                                                    |
+| `crypto`     | The cipher, and the keys this browser keeps                                           |
+| `config`     | The client's config and the site's                                                    |
+| `download`   | Saving a file as the browser's own download, through the download worker              |
+| `i18n`       | Words and languages                                                                   |
+| `lib`        | Helpers by kind: async, browser, format, HTTP, storage, text                          |
+| `navigation` | The host's router and link                                                            |
+| `telemetry`  | Error reports, and URLs for a tracker                                                 |
+| `ui`         | Components the pages share, such as the copy button and notices                       |
+| `realtime`   | Client only: the live-sync channel. It keeps the device limit and checks owner proofs |
+
+### The generated host
+
+[Hosts](architecture/hosts.md#a-host-is-generated) says why a host is generated. These are the
+rules for changing the generator. Paths below are from `packages/create-copypaste` unless they
+start at the repository's root.
+
+- **A host is written from here, and `apps/host-next` is one.**
+  `packages/create-copypaste/templates/` holds the files that are the same for every host that
+  takes them (`framework/<name>`, and a folder per choice that adds files), as real TypeScript
+  with no placeholders; `src/generated/` writes the files that differ by what is chosen
+  (package.json, the installed drivers, `vercel.json`, the Dockerfile, Compose, `.env.example`,
+  the README). A path comes from one folder only; the generator refuses two.
+- **The reference host is `REFERENCE_HOST`** (`src/reference-host.ts`): every driver, in this
+  workspace, with the scripts and tools its tests need. After a change to `templates/`,
+  `src/generated/` or `REFERENCE_HOST`, run `pnpm generate:host`, which writes `apps/host-next`
+  again, and commit what it writes. `apps/host-next/test/generated-host.test.ts` fails on a host
+  file that differs from what the generator writes, and on one neither generated nor the host's
+  own (its tests and their tools, the pages in `app/(host)`, its guides): fix the template or the
+  code that writes it, never the host's copy or the test. So the templates are linted, typechecked
+  and tested in `apps/host-next`.
+- **The versions a host installs** live in `src/host-packages.ts`, the workspace catalog's where
+  it holds one (`host-packages.test.ts` compares them): update them there.
+- **Each combination the generator is known to write well is an entry of `COMBINATIONS`**
+  (`src/combinations.ts`), with how far it is proven: `e2e` (the end-to-end suites run on it) or
+  `build` (`pnpm test:combinations` generates it with the packed CLI, as a person would, then
+  installs, typechecks, builds and migrates it and checks its Compose files). A change to what a
+  host is made of runs `pnpm test:combinations`, and `pnpm test:e2e:published` when the reference
+  host's choices are touched (`tooling/e2e`).
+- **A host keeps nothing of the generator's**: once written, its files are its owner's, and
+  nothing writes them again. A change here never assumes an existing host follows it; an upgrade
+  raises `@lynstack/copypaste` alone.
+- **Every `.env.example`** is written from `@copypaste/config/variables`: a new variable goes
+  there ([Settings](conventions.md#settings)), never into a template.
+
+## Known issues
+
+- `pnpm dev` shows a runtime error on every 404 under `app/copypaste-app/[lang]/[...rest]`
+  ("cannot have a negative time stamp"). It comes from React's performance tracks, which only
+  development runs. It is a Next.js bug
+  ([vercel/next.js#86060](https://github.com/vercel/next.js/issues/86060)), absent from a
+  production build.

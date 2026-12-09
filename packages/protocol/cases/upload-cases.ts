@@ -26,6 +26,8 @@ export type UploadCase = {
    * API refuses them (`NewFileRequest`).
    */
   wrappedKey?: boolean;
+  /** The site has no file store (`takesFiles`): it refuses before it reads the clip. */
+  noFileStore?: boolean;
   /** The clip the upload names, by its `createdAt`: the one under the name unless "replaced". */
   names?: "replaced";
   /**
@@ -66,6 +68,31 @@ export const UPLOAD_CASES: readonly UploadCase[] = [
     key: "clip's",
     checkedBy: "route",
     outcome: "registered",
+  },
+  {
+    when: "anyone attaching a file on a site with no file store",
+    clip: plain,
+    noFileStore: true,
+    key: "clip's",
+    checkedBy: "route",
+    outcome: "filesOff",
+  },
+  {
+    // Before the clip is read: whether there is one, and who asks, changes nothing.
+    when: "a file attached to no clip on a site with no file store",
+    clip: null,
+    noFileStore: true,
+    key: "clip's",
+    checkedBy: "route",
+    outcome: "filesOff",
+  },
+  {
+    when: "a stranger attaching a file to a burn-after-read clip on a site with no file store",
+    clip: { ...plain, burnAfterRead: true },
+    noFileStore: true,
+    key: "clip's",
+    checkedBy: "route",
+    outcome: "filesOff",
   },
   {
     when: "a file attached to no clip",

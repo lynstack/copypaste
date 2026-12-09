@@ -1,4 +1,4 @@
-// The lint rules every package of the monorepo shares (AGENTS.md, "Code Style"). A package
+// The lint rules every package of the monorepo shares (docs/conventions.md). A package
 // without Next.js lints with `[...plugins, ...rules({ rootDir })]`; the Next.js app registers
 // the same plugins through eslint-config-next and adds `rules` after it.
 import path from "node:path";
@@ -60,7 +60,7 @@ export function namingPlugin(rootDir, allowFolder) {
 }
 
 /**
- * Only the files a package names as `environmentReaders` read the environment (AGENTS.md), but
+ * Only the files a package names as `environmentReaders` read the environment, but
  * for `process.env.NODE_ENV`, the build's mode, which bundlers write in. Reported, however it is
  * spelled: `process.env` (dotted, computed, through `globalThis`), `env` taken out of
  * `process`, the `process` module imported, and `import.meta.env`.
@@ -73,7 +73,7 @@ export const settingsPlugin = {
         schema: [],
         messages: {
           environment:
-            "Read a setting through @copypaste/config, the one reader of the environment (AGENTS.md).",
+            "Read a setting through @copypaste/config, the one reader of the environment.",
         },
       },
       create(context) {
@@ -130,7 +130,7 @@ export const settingsPlugin = {
 
 /**
  * Every key the app keeps in browser storage comes from `appStorageKey` (or `clipStorageKey`,
- * which hashes a clip's name) in @copypaste/react, never a string written in place (AGENTS.md):
+ * which hashes a clip's name) in @copypaste/react, never a string written in place:
  * reported on Web Storage's `getItem`, `setItem` and `removeItem`, and IndexedDB's `open` and
  * `deleteDatabase`.
  */
@@ -142,7 +142,7 @@ export const storagePlugin = {
         schema: [],
         messages: {
           literalKey:
-            "Name a browser storage key with appStorageKey or clipStorageKey, never in place (AGENTS.md).",
+            "Name a browser storage key with appStorageKey or clipStorageKey, never in place.",
         },
       },
       create(context) {
@@ -201,13 +201,11 @@ export const TEST_RESTRICTIONS = [
       `MemberExpression[property.name=/^(toBeTruthy|toBeDefined)$/] > CallExpression.object[callee.name="expect"] > CallExpression:matches([callee.name=/^((get|find)(All)?By\\w+|findText)$/], [callee.property.name=/^((get|find)(All)?By\\w+|findText)$/])`,
       `MemberExpression[property.name=/^(toBeTruthy|toBeDefined)$/] > CallExpression.object[callee.name="expect"] > AwaitExpression > CallExpression:matches([callee.name=/^((get|find)(All)?By\\w+|findText)$/], [callee.property.name=/^((get|find)(All)?By\\w+|findText)$/])`,
     ].join(", "),
-    message:
-      "The query already throws when nothing matches: let it stand alone (copypaste-testing skill).",
+    message: "The query already throws when nothing matches: let it stand alone.",
   },
   {
     selector: `CallExpression[arguments.length=0] > MemberExpression.callee[property.name="toThrow"] > MemberExpression.object[property.name="rejects"]`,
-    message:
-      "Name the error it rejects with, e.g. rejects.toMatchObject({ code }) (copypaste-testing skill).",
+    message: "Name the error it rejects with, e.g. rejects.toMatchObject({ code }).",
   },
 ];
 
@@ -299,7 +297,7 @@ export function rules({
     },
     {
       // Each package's test setup restores mocks, stubs, timers and the DOM after every test; a
-      // suite that does it again hides which of its hooks do real work (copypaste-testing skill).
+      // suite that does it again hides which of its hooks do real work.
       files: [TESTS, "src/**/test/**"],
       rules: { "no-restricted-syntax": ["error", ...TEST_RESTRICTIONS] },
     },
@@ -310,7 +308,26 @@ export function rules({
       rules: { "vitest/expect-expect": ["error", { assertFunctionNames: ASSERTIONS }] },
     },
     {
-      // A module past 300 lines of code is split by job (AGENTS.md); a test lists its cases.
+      // Playwright closes only its own context; `@copypaste/e2e/test` also closes those a test
+      // opened itself, whose pages would stay live under every test after it.
+      files: ["**/*.spec.ts"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "@playwright/test",
+                importNames: ["test"],
+                message: "Import `test` from @copypaste/e2e/test.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // A module past 300 lines of code is split by job; a test lists its cases.
       files: [SOURCE],
       ignores: [TESTS, "**/*.spec.ts", "**/database.types.ts"],
       rules: { "max-lines": ["error", { max: 300, skipBlankLines: true, skipComments: true }] },

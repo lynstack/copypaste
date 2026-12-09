@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { KeySlotsControl } from "./key-slots-control";
@@ -28,6 +28,20 @@ describe("KeySlotsControl", () => {
     expect(document.activeElement).toBe(confirm);
     await user.click(confirm);
     expect(onRemovePassphrase).toHaveBeenCalledOnce();
+  });
+
+  it("keeps focus on a confirm while its change is made, asking it once", async () => {
+    const { user, onRemovePassphrase } = control();
+    let finish: (made: boolean) => void = () => {};
+    onRemovePassphrase.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await user.click(opensWith().getByRole("button", { name: "Remove" }));
+    const confirm = screen.getByRole("button", { name: "Remove" });
+    await user.click(confirm);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(confirm);
+    expect(onRemovePassphrase).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(confirm);
+    await act(async () => finish(false));
   });
 
   it("gives focus back to the button that opened a confirm once it is canceled", async () => {

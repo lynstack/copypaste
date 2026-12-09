@@ -207,8 +207,8 @@ describe("a file's own key", () => {
     const opener = await keys.fileKeyOf(clipKey, sealed.meta);
     expect(await sealing.openFileMeta(opener, sealed.meta.name)).toEqual(meta);
     expect(await sealing.openFileMeta(clipKey.key, sealed.meta.name)).toBeNull();
-    const stored = new Uint8Array(await sealed.body.arrayBuffer());
-    expect(new TextDecoder().decode(await sealing.openFileBytes(opener, stored))).toBe("bytes");
+    const opened = sealing.openFileStream(opener, sealed.body.stream());
+    expect(await new Response(opened).text()).toBe("bytes");
   });
 
   it("is wrapped again under a new clip key, opening the same file", async () => {

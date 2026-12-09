@@ -6,6 +6,13 @@ export const LOCALE_COOKIE = "lang";
 /** The query parameter that names a page's language in its URL, for search engines. */
 export const LOCALE_PARAM = "lang";
 
+/**
+ * The home page's address in `locale`, from the home page's (`siteRoot`): its own URL for each
+ * language, as search engines send none, English at the root and the others by `?lang=`.
+ */
+export const homePathIn = (home: string, locale: Locale) =>
+  locale === DEFAULT_LOCALE ? home : `${home}?${LOCALE_PARAM}=${locale}`;
+
 export function isLocale(value: unknown): value is Locale {
   return LOCALES.some((locale) => locale === value);
 }

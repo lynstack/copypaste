@@ -1,13 +1,15 @@
+import type * as FsPromises from "node:fs/promises";
 import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { longestResendWait } from "@copypaste/client/outbox";
+import { FILE_CHUNK_BYTES, SEALED_FILE_CHUNK_BYTES, sealedFileBytes } from "@copypaste/core/limits";
 import type * as ClipKeys from "@copypaste/crypto/clip-keys";
 import { newLinkSecret } from "@copypaste/crypto/link-key";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { setupTestSite } from "@copypaste/server/test-site";
 import { defined } from "@copypaste/vitest-config";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Cli, openClip } from "./clips.ts";
 import { NO_ANSWER_TRYING_AGAIN } from "./failure-words.ts";
 import { downloadFiles, listFiles, mimeOf, shownFile, uploadFiles } from "./files.ts";
@@ -33,6 +35,28 @@ vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
   const real = await importOriginal<typeof ClipKeys>();
   const { fastSlotKeys } = await import("./test/fast-keys.ts");
   return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
+});
+
+/** While set, what giving a file a second name, or copying it to a new one, fails with. */
+const fileSystem = { linkFails: null as string | null, copyFails: null as string | null };
+const failingWith = (code: string) => Object.assign(new Error(code), { code });
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof FsPromises>();
+  return {
+    ...real,
+    link: async (...args: Parameters<typeof real.link>) => {
+      if (fileSystem.linkFails) throw failingWith(fileSystem.linkFails);
+      return real.link(...args);
+    },
+    copyFile: async (...args: Parameters<typeof real.copyFile>) => {
+      if (fileSystem.copyFails) throw failingWith(fileSystem.copyFails);
+      return real.copyFile(...args);
+    },
+  };
+});
+afterEach(() => {
+  fileSystem.linkFails = null;
+  fileSystem.copyFails = null;
 });
 
 const { site, failNext, onNext, sent, settled } = setupTestSite();
@@ -134,6 +158,67 @@ describe("uploadFiles and downloadFiles", () => {
     const to = await folder();
     await downloadFrom(cli, [], { folder: to, overwrite: false });
     expect(await readFile(path.join(to, "secret.txt"), "utf8")).toBe("sealed bytes");
+  });
+
+  it("seal and open a file of several chunks through the disk, leaving nothing else on it", async () => {
+    const cli = cliOnSite(ioDouble({ env: { [PASSPHRASE_ENV]: "correct horse" } }).io);
+    const large = Uint8Array.from({ length: 2 * FILE_CHUNK_BYTES + 77 }, (_, i) => i % 251);
+    const from = await folder();
+    await writeFile(path.join(from, "large.bin"), large);
+    const to = await folder();
+    // A temporary folder of the test's own: the system's holds what other tests seal meanwhile.
+    const temporary = await folder();
+    vi.stubEnv("TMPDIR", temporary);
+    await uploadFiles(cli, SLUG, [path.join(from, "large.bin")], { ...plain, encrypt: true });
+    const [stored] = site.stored.values();
+    expect(stored?.length).toBe(sealedFileBytes(large.length));
+    expect(await readdir(temporary)).toEqual([]);
+
+    await downloadFrom(cli, [], { folder: to, overwrite: false });
+    expect(await readdir(to)).toEqual(["large.bin"]);
+    expect(new Uint8Array(await readFile(path.join(to, "large.bin")))).toEqual(large);
+  });
+
+  it("keep the file a download would write over, and leave no other, when its bytes don't open", async () => {
+    const cli = cliOnSite(ioDouble({ env: { [PASSPHRASE_ENV]: "correct horse" } }).io);
+    const at = await filesIn({ "secret.txt": "x".repeat(FILE_CHUNK_BYTES + 5) });
+    await uploadFiles(cli, SLUG, [at("secret.txt")], { ...plain, encrypt: true });
+    // Its last chunk cut off in the store: the first opens, the file doesn't.
+    for (const [key, bytes] of site.stored) {
+      site.stored.set(key, bytes.slice(0, SEALED_FILE_CHUNK_BYTES));
+    }
+    const to = await folder();
+    await writeFile(path.join(to, "secret.txt"), "old");
+    await expect(downloadFrom(cli, [], { folder: to, overwrite: true })).rejects.toMatchObject({
+      name: "OperationError",
+    });
+    expect(await readdir(to)).toEqual(["secret.txt"]);
+    expect(await readFile(path.join(to, "secret.txt"), "utf8")).toBe("old");
+  });
+
+  it("save by a copy on a file system with no second names, still writing over nothing", async () => {
+    await seedClip("");
+    const cli = cliOnSite();
+    const at = await filesIn({ "a.txt": "new" });
+    await uploadFiles(cli, SLUG, [at("a.txt")], plain);
+    fileSystem.linkFails = "EPERM";
+    const to = await folder();
+    const saving = { folder: to, overwrite: false };
+    expect(await downloadFrom(cli, [], saving)).toEqual([path.join(to, "a.txt")]);
+    expect(await readFile(path.join(to, "a.txt"), "utf8")).toBe("new");
+    await writeFile(path.join(to, "a.txt"), "old");
+    await expect(downloadFrom(cli, [], saving)).rejects.toMatchObject({
+      message: `${path.join(to, "a.txt")} exists. Pass --force to write over it.`,
+    });
+    expect(await readFile(path.join(to, "a.txt"), "utf8")).toBe("old");
+    // Neither way: said as the file it couldn't write, nothing left beside it.
+    fileSystem.copyFails = "EACCES";
+    const other = await folder();
+    await expect(downloadFrom(cli, [], { ...saving, folder: other })).rejects.toMatchObject({
+      kind: "usage",
+      message: `Can't write ${path.join(other, "a.txt")}.`,
+    });
+    expect(await readdir(other)).toEqual([]);
   });
 
   it("send nothing when one file can't be read or is too large", async () => {
@@ -293,6 +378,30 @@ describe("attaching to a clip that can't take more", () => {
       message: `A clip holds at most ${MAX_FILES_PER_CLIP} files on this site.`,
     });
     expect(sentToClip()).toEqual([]);
+  });
+
+  it("attaches no file on a site that takes none, making and asking nothing", async () => {
+    site.fileStore = false;
+    const at = await filesIn({ "a.txt": "x" });
+    await expect(uploadFiles(cliOnSite(), SLUG, [at("a.txt")], plain)).rejects.toMatchObject({
+      kind: "refused",
+      code: "filesOff",
+      message: "This site doesn't take files.",
+    });
+    expect(sentToClip()).toEqual([]);
+  });
+
+  it("downloads no file stored before the site stopped taking them, and says why", async () => {
+    await seedClip("");
+    await attachAs("a.txt");
+    site.fileStore = false;
+    const saving = { folder: await folder(), overwrite: false };
+    // The API's refusal, which the program words (`REFUSAL_WORDS`).
+    await expect(downloadFrom(cliOnSite(), [], saving)).rejects.toMatchObject({
+      status: 409,
+      code: "filesOff",
+    });
+    expect(await readdir(saving.folder)).toEqual([]);
   });
 
   it("refuses an empty file before attaching any of the others", async () => {

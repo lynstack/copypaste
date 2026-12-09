@@ -15,7 +15,7 @@ import config from "./copypaste.config"; // the host's config (`@copypaste/confi
 
 const deps: ServerDeps = {
   db: () => driver, // a DbDriver, e.g. connectPostgres({ url }).driver
-  storage: () => store, // a StorageDriver, e.g. createS3Driver({ ... })
+  storage: () => store, // a StorageDriver, e.g. createS3Driver({ ... }); null: no file store
   liveSync: () => null, // or { signingKey, topicSecret, driver }
   cronSecret: config.cronSecret, // null for none
   siteLimits: config.siteLimits, // the limits clips are held to, served at GET /api/settings

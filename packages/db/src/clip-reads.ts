@@ -1,11 +1,11 @@
-import type { ClipCatchUpRow, ClipMetaRow, ClipWithFiles, ClipWithoutText } from "./clip-rows.ts";
+import type { ClipCatchUpRow, ClipMetaRow, WholeClip, ClipWithoutText } from "./clip-rows.ts";
 import type { DbDriver } from "./db-driver.ts";
 
 /** A clip as a device holds it: the one made at `createdAt`, at `version`. */
 export type HeldClipVersion = { createdAt: string; version: number };
 
 /** A clip found: only its row without text while it is as the caller holds it (`held`). */
-export type FoundClip = { held: true; clip: ClipMetaRow } | { held: false; clip: ClipWithFiles };
+export type FoundClip = { held: true; clip: ClipMetaRow } | { held: false; clip: WholeClip };
 
 /**
  * What a requester that reads a clip proves, which may keep an encrypted clip alive: the hashes
@@ -39,7 +39,7 @@ export async function findAndRenewWholeClip(
   db: DbDriver,
   slug: string,
   renewedBy: RenewedBy,
-): Promise<ClipWithFiles | null> {
+): Promise<WholeClip | null> {
   const found = await findAndRenewClip(db, slug, renewedBy);
   if (found?.held) throw new Error("find_and_renew_clip held a clip no version was named for");
   return found?.clip ?? null;

@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import * as Y from "yjs";
 import type { HeldLink } from "#/entities/clip";
 import { api } from "#/shared/api";
 import { pagePath, pageTitle } from "#/shared/config";
 import { textOf } from "#/shared/crdt";
 import { MarkdownEditor, type TextSource } from "#/shared/editor";
-import { useMessages } from "#/shared/i18n";
+import { useMessages, type Messages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
+import { isNotLive } from "#/shared/realtime";
 import {
   AlertIcon,
   Badge,
@@ -21,11 +22,13 @@ import {
   StatusScreen,
   UnlinkIcon,
 } from "#/shared/ui";
+import { CheckForChanges } from "./check-for-changes";
 import { ClipSkeleton } from "./clip-skeleton";
 import { editorText } from "./clip-text-field";
 import { FileRow } from "./files/file-row";
+import { TEXT_FOOTER } from "./layout";
 import type { FileUrlOf } from "../model/files/file-bytes";
-import { readerLinkOf, useReaderClip } from "../model/reader/use-reader-clip";
+import { readerLinkOf, useReaderClip, type ReaderLive } from "../model/reader/use-reader-clip";
 
 /** `doc`'s text for a read-only editor: the same doc throughout, never replaced. */
 function textSourceOf(doc: Y.Doc): TextSource {
@@ -48,7 +51,7 @@ function useTextOf(doc: Y.Doc): string {
 }
 
 /** The text shown, read-only, with Copy: an editor of its own for each doc. */
-function SharedText({ doc }: { doc: Y.Doc }) {
+function SharedText({ doc, footer }: { doc: Y.Doc; footer?: ReactNode }) {
   const m = useMessages();
   const text = useTextOf(doc);
   const [source] = useState(() => textSourceOf(doc));
@@ -71,9 +74,17 @@ function SharedText({ doc }: { doc: Y.Doc }) {
         placeholder=""
         className={editorText({ view: "formatted" })}
       />
+      {footer && <div className={TEXT_FOOTER}>{footer}</div>}
     </div>
   );
 }
+
+/** What the page says of how it follows the clip, in each state of its watch. */
+const liveWords = ({ links }: Messages): Record<ReaderLive, string> => ({
+  connecting: "",
+  live: links.view.live,
+  ...links.view.notLive,
+});
 
 /** Why a read-only link shows no clip, worded, and what to do next. */
 function SharedEndScreen({ phase, retry }: { phase: "gone" | "failed"; retry: () => void }) {
@@ -103,11 +114,12 @@ function SharedEndScreen({ phase, retry }: { phase: "gone" | "failed"; retry: ()
 
 /**
  * A clip as a read-only link's holder sees it: its text, read-only and copyable, changing as its
- * devices type, and its files to download; or why the link shows none.
+ * devices type, and its files to download; or why the link shows none. While it isn't followed
+ * live it says why, and offers `CheckForChanges` under the text, as the editor does.
  */
 export function ReaderView({ secret, encrypted }: HeldLink) {
   const m = useMessages();
-  const { view, retry } = useReaderClip(secret, encrypted);
+  const { view, retry, checkForChanges } = useReaderClip(secret, encrypted);
   if (view.phase === "loading") return <ClipSkeleton />;
   if (view.phase !== "shown") return <SharedEndScreen phase={view.phase} retry={retry} />;
   const fileUrlOf: FileUrlOf = async (fileId) =>
@@ -122,15 +134,28 @@ export function ReaderView({ secret, encrypted }: HeldLink) {
           {m.links.view.viewOnly}
         </Badge>
       </header>
-      <p className="text-sm text-muted-foreground">{m.links.view.about}</p>
-      <p className="text-sm text-muted-foreground" role="status">
-        {view.live === "live"
-          ? m.links.view.live
-          : view.live === "connecting"
-            ? ""
-            : m.links.view.notLive}
+      <p className="text-sm text-muted-foreground">
+        {m.links.view.about(view.live !== "unavailable")}
       </p>
-      <SharedText key={view.doc.guid} doc={view.doc} />
+      <p className="text-sm text-muted-foreground" role="status">
+        {liveWords(m)[view.live]}
+      </p>
+      <SharedText
+        key={view.doc.guid}
+        doc={view.doc}
+        footer={
+          isNotLive(view.live) && (
+            <>
+              <span aria-hidden className="flex-1" />
+              <CheckForChanges
+                check={checkForChanges}
+                why={liveWords(m)[view.live]}
+                loadedAt={view.loadedAt}
+              />
+            </>
+          )
+        }
+      />
       {view.files.length > 0 && (
         <section aria-label={m.links.view.files}>
           <ul className="divide-y divide-border">
@@ -143,7 +168,7 @@ export function ReaderView({ secret, encrypted }: HeldLink) {
                 showsExpiry={false}
                 clipKey={view.key}
                 canEdit={false}
-                onDelete={() => {}}
+                onDelete={async () => {}}
               />
             ))}
           </ul>

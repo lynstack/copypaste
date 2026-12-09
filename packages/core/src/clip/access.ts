@@ -13,6 +13,11 @@ export type ClipAction =
   | "attachFiles"
   | "readText"
   | "readFiles"
+  /**
+   * List the clip's read-only and write-only links, their secrets with them: a name-holder who
+   * may read the clip. No link grants it: a link's holder never learns the clip's other links.
+   */
+  | "readLinks"
   | "liveSync"
   /** Receive the clip's live changes on its channel, sending nothing there. */
   | "followLive"
@@ -58,6 +63,8 @@ export const DENIED_CODE: Readonly<Record<RefusableAction, RefusalCode>> = {
   delete: "deniedDelete",
   attachFiles: "deniedAttachFiles",
   readFiles: "deniedReadFiles",
+  // Denied to a name-holder only where the clip must be revealed first, as its files are.
+  readLinks: "deniedReadFiles",
   liveSync: "deniedLiveSync",
   followLive: "deniedLiveSync",
   sendEntries: "deniedEdit",

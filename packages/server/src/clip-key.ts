@@ -61,7 +61,8 @@ export const addKeySlot = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    async (key) => {
+    ["add_key_slot"],
+    async (idempotencyKey) => {
       const { outcome } = await changeFreshClip(
         deps,
         req,
@@ -73,7 +74,7 @@ export const addKeySlot = handle(async (deps: ServerDeps, req: Request) => {
             clip,
             expectKeyId,
             newKeySlot(slot),
-            key,
+            idempotencyKey,
           );
           switch (result.status) {
             case "ok": {
@@ -133,7 +134,8 @@ export const rekeyClip = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    (key) => carryOutRekey(deps, req, ref, body, key),
+    ["rekey"],
+    (idempotencyKey) => carryOutRekey(deps, req, ref, body, idempotencyKey),
     (applied) => replayKeyChange(deps, req, ref, applied),
   );
 });
@@ -143,7 +145,7 @@ async function carryOutRekey(
   req: Request,
   ref: ClipRef,
   body: RekeyClipRequest,
-  key: string | null,
+  idempotencyKey: string | null,
 ) {
   const { key: sent } = body;
   const newKey: NewClipKey | null = sent && {
@@ -173,7 +175,15 @@ async function carryOutRekey(
       // Over the version its text was sealed at: never retried over a newer one.
       const at = { ...clip, version: body.baseVersion };
       const expected = { keyId: body.expectKeyId, slotIds: body.expectSlotIds };
-      const result = await rekeyClipAsAuthorized(deps.db(), at, expected, text, newKey, links, key);
+      const result = await rekeyClipAsAuthorized(
+        deps.db(),
+        at,
+        expected,
+        text,
+        newKey,
+        links,
+        idempotencyKey,
+      );
       switch (result.status) {
         case "ok":
           return toMeta(result.clip, filesRekeyed(clip, newKey), requester.owner);

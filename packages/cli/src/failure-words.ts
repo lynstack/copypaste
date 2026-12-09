@@ -10,7 +10,7 @@ const ONLY_CREATOR = "Only the device that made this burn-after-read clip can";
  */
 export const REFUSAL_WORDS: Record<RefusalCode, string> = {
   notFound: "No clip by that name: it expired, was deleted, or never existed.",
-  alreadyOpened: "This clip was already opened, which deleted it.",
+  alreadyRevealed: "This clip was already opened, which deleted it.",
   fileNotFound: "That file isn't in this clip any more.",
   nameTaken: "That clip name is taken.",
   busy: "Someone else is changing this clip. Try again.",
@@ -35,7 +35,8 @@ export const REFUSAL_WORDS: Record<RefusalCode, string> = {
   entriesPending: "Text sent into this clip is waiting. Open the clip to take it in first.",
   slotsChanged: "This clip's passphrase or secret link changed on another device. Try again.",
   storageFull: "This site has no room for more files. Try again once older ones expire.",
-  tooLarge: "The text is longer than this site allows. Attach it as a file instead.",
+  filesOff: "This site doesn't take files.",
+  tooLarge: "The text is longer than this site allows.",
   fileTooLarge: "The file is larger than this site allows.",
   emptyFile: "Empty files can't be attached.",
   unstorableText:

@@ -6,13 +6,17 @@ import {
   keptWhileUsedRenewBelowMinutes,
   lifetimeName,
   longestLifetime,
+  maxLinksOfKind,
+  NO_FILES,
   MAX_STORED_TEXT_BYTES,
   offersLifetime,
   parseLifetime,
   SITE_LIMIT_BOUNDS,
   siteLimitsProblems,
+  takesFiles,
   type SiteLimits,
   withinBounds,
+  withoutFiles,
 } from "./site-limits.ts";
 
 const DAY = 24 * 60;
@@ -30,7 +34,8 @@ describe("siteLimitsProblems", () => {
     keptWhileUsedDays,
     fileLifetimeDays,
     maxLiveDevices,
-    maxLinksPerKind,
+    maxReadLinks,
+    maxWriteLinks,
   } = SITE_LIMIT_BOUNDS;
   it.each<[string, Partial<SiteLimits>, string[]]>([
     ["text at its least", { maxTextBytes: maxTextBytes.min }, []],
@@ -50,7 +55,10 @@ describe("siteLimitsProblems", () => {
       { maxFileBytes: maxFileBytes.max + 1 },
       ["maxFileBytes must be a whole number 1048576–4294967296"],
     ],
-    ["files at none", { maxFiles: maxFiles.min - 1 }, ["maxFiles must be a whole number 1–100"]],
+    // What a site with no file store has, which no operator sets by hand.
+    ["no files", { maxFiles: NO_FILES }, []],
+    ["files below none", { maxFiles: -1 }, ["maxFiles must be a whole number 1–100"]],
+    ["files above", { maxFiles: maxFiles.max + 1 }, ["maxFiles must be a whole number 1–100"]],
     ["files in part", { maxFiles: 2.5 }, ["maxFiles must be a whole number 1–100"]],
     [
       "kept for no day",
@@ -63,16 +71,27 @@ describe("siteLimitsProblems", () => {
       { fileLifetimeDays: fileLifetimeDays.max + 1 },
       ["fileLifetimeDays must be a whole number 1–365"],
     ],
-    ["links at their most", { maxLinksPerKind: maxLinksPerKind.max }, []],
+    ["read-only links at their most", { maxReadLinks: maxReadLinks.max }, []],
     [
-      "links above",
-      { maxLinksPerKind: maxLinksPerKind.max + 1 },
-      ["maxLinksPerKind must be a whole number 1–8"],
+      "read-only links above",
+      { maxReadLinks: maxReadLinks.max + 1 },
+      ["maxReadLinks must be a whole number 1–8"],
     ],
     [
-      "links at none",
-      { maxLinksPerKind: maxLinksPerKind.min - 1 },
-      ["maxLinksPerKind must be a whole number 1–8"],
+      "read-only links at none",
+      { maxReadLinks: maxReadLinks.min - 1 },
+      ["maxReadLinks must be a whole number 1–8"],
+    ],
+    ["write-only links at their most", { maxWriteLinks: maxWriteLinks.max }, []],
+    [
+      "write-only links above",
+      { maxWriteLinks: maxWriteLinks.max + 1 },
+      ["maxWriteLinks must be a whole number 1–8"],
+    ],
+    [
+      "write-only links at none",
+      { maxWriteLinks: maxWriteLinks.min - 1 },
+      ["maxWriteLinks must be a whole number 1–8"],
     ],
     [
       "devices above",
@@ -133,6 +152,34 @@ describe("the text's most", () => {
   it("still fits one request plain, each character escaped to six bytes", () => {
     const escaped = JSON.stringify({ content: "\u0001".repeat(max) });
     expect(new TextEncoder().encode(escaped).length).toBeLessThan(MAX_REQUEST_BODY_BYTES);
+  });
+});
+
+describe("takesFiles", () => {
+  it("says a site takes files unless it holds clips to none", () => {
+    expect(takesFiles(DEFAULT_SITE_LIMITS)).toBe(true);
+    expect(takesFiles(limits({ maxFiles: 1 }))).toBe(true);
+    expect(takesFiles(limits({ maxFiles: NO_FILES }))).toBe(false);
+  });
+
+  it("tells a site's limits without files, the rest as its operator set them", () => {
+    const site = limits({ maxFiles: 7, maxTextBytes: 2048 });
+    expect(withoutFiles(site)).toEqual({ ...site, maxFiles: NO_FILES });
+    expect(takesFiles(withoutFiles(site))).toBe(false);
+    expect(site.maxFiles).toBe(7);
+  });
+
+  it("is what no operator's setting says: below the least a site may set", () => {
+    expect(NO_FILES).toBeLessThan(SITE_LIMIT_BOUNDS.maxFiles.min);
+    expect(withinBounds("maxFiles", NO_FILES)).toBe(false);
+  });
+});
+
+describe("maxLinksOfKind", () => {
+  it("gives each kind of link its own limit", () => {
+    const site = limits({ maxReadLinks: 3, maxWriteLinks: 5 });
+    expect(maxLinksOfKind(site, "read")).toBe(3);
+    expect(maxLinksOfKind(site, "write")).toBe(5);
   });
 });
 

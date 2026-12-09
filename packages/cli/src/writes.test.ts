@@ -214,9 +214,18 @@ describe("putText", () => {
 
   it("refuses a text past what a clip holds, sending nothing", async () => {
     const tooLarge = "a".repeat(MAX_CONTENT_BYTES + 1);
+    const over = `The text is over ${MAX_CONTENT_BYTES / 1024} KB, this site's limit for a clip.`;
     await expect(putText(cliOnSite(), SLUG, tooLarge, PLAIN)).rejects.toMatchObject({
       kind: "refused",
       code: "tooLarge",
+      message: `${over} Attach it as a file instead.`,
+    });
+    // A site with no file store has no file to attach it as.
+    site.fileStore = false;
+    await expect(putText(cliOnSite(), SLUG, tooLarge, PLAIN)).rejects.toMatchObject({
+      kind: "refused",
+      code: "tooLarge",
+      message: over,
     });
     expect(sentToClip()).toEqual([]);
   });

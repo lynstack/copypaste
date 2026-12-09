@@ -1,6 +1,6 @@
 "use client";
 
-import { clipLinkPath } from "#/entities/clip";
+import { clipAddressPath } from "#/entities/clip";
 import { pagePath, pageTitle } from "#/shared/config";
 import { richText, useMessages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
@@ -17,7 +17,7 @@ export function NotFoundPage() {
         icon={<UnlinkIcon />}
         title={t.heading}
         description={richText(t.body, {
-          example: <code>{pagePath(clipLinkPath(m.common.exampleClipName))}</code>,
+          example: <code>{pagePath(clipAddressPath(m.common.exampleClipName))}</code>,
         })}
         actions={
           <Link href={pagePath("/")} className={buttonVariants()}>

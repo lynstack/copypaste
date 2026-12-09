@@ -16,6 +16,7 @@ create function copypaste.refuse_encryption_change_with_files()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   if exists (
@@ -44,6 +45,7 @@ create function copypaste.queue_removed_file_object()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   insert into copypaste.storage_gc (storage_path, delete_after, size)
@@ -71,6 +73,7 @@ returns bigint
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select (select coalesce(sum(size), 0) from copypaste.clip_files where uploaded)
     + (select coalesce(sum(size), 0) from copypaste.storage_gc)
@@ -111,6 +114,7 @@ create function copypaste.register_clip_file_as_authorized(
 ) returns text
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -127,7 +131,7 @@ begin
     select 1 from copypaste.clip_requests r
     join copypaste.clip_files f on f.id = (r.answer ->> 'file_id')::uuid
     where r.idempotency_key = p_idempotency_key and r.expires_at > now()
-      and f.clip_id = p_clip_id and not f.uploaded
+      and r.kind = 'register_file' and f.clip_id = p_clip_id and not f.uploaded
       and f.created_at > now() - p_link_window
   ) then
     return 'replayed';
@@ -159,7 +163,8 @@ begin
       clip_key_id, p_wrapped_key
     );
   perform copypaste.record_clip_request(
-    p_idempotency_key, p_clip_id, null, jsonb_build_object('file_id', p_file_id)
+    p_idempotency_key, p_clip_id, 'register_file', null,
+    jsonb_build_object('file_id', p_file_id)
   );
   return 'ok';
 end;
@@ -173,6 +178,7 @@ returns boolean
 language sql
 immutable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select starts_with(p_copy_path, p_storage_path || '.')
     and substr(p_copy_path, length(p_storage_path) + 2)
@@ -201,6 +207,7 @@ create function copypaste.begin_clip_file_copy_as_authorized(
 ) returns text
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -260,6 +267,7 @@ create function copypaste.confirm_clip_file_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -342,6 +350,7 @@ create function copypaste.remove_clip_file_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -384,6 +393,7 @@ create function copypaste.remove_pending_clip_file_as_authorized(
 ) returns text
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -447,5 +457,5 @@ to service_role;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

@@ -8,6 +8,8 @@ type FirstRegistration = {
   ageMs: (windowMs: number) => number;
   /** Whether its record is still kept; an expired one is as none. */
   recordKept: boolean;
+  /** The record its key is under is another kind of write's on this clip, naming the file. */
+  otherWrite?: boolean;
 };
 
 export type RegisterAgainCase = {
@@ -64,6 +66,11 @@ export const REGISTER_AGAIN_CASES: readonly RegisterAgainCase[] = [
   {
     when: "it registered on a clip since made again",
     first: { ...pending, clip: "made before" },
+    outcome: "registers anew",
+  },
+  {
+    when: "its key's record is another kind of write's",
+    first: { ...pending, otherWrite: true },
     outcome: "registers anew",
   },
   {

@@ -27,13 +27,17 @@ announcement and health endpoints. A server in any language passes it or isn't o
   ```
 
   The server reads `REALTIME_PUBLIC_KEY` and `REALTIME_SERVER_SECRET` from those lines; the suite
-  signs its tokens with `REALTIME_SIGNING_KEY`, the private half. `REALTIME_HTTP_ORIGIN` names
-  where it takes announcements when not `REALTIME_URL`'s origin
-  over http(s). CI runs it this way against the image `apps/realtime-node/Dockerfile` builds.
+  signs its tokens with `REALTIME_SIGNING_KEY`, the private half. The suite posts
+  announcements to `REALTIME_URL`'s origin over http(s); set `REALTIME_HTTP_ORIGIN` when the
+  server takes them at another origin. CI runs it this way against the image `apps/realtime-node/Dockerfile` builds.
 
-Tests share the server, each on clips of its own, so they pass in any order. They rely on the
-order a server owes what it sends, which `@copypaste/protocol/wire` states beside `CLOSE_CODES`:
-one connection's frames handled in order, an announcement reaching each member after what came
-before. What a server does
-beyond the protocol (its logs, its ping interval, how much it queues for a slow reader) is its own
-tests' to check.
+Tests share the server, each on clips of its own, so they pass in any order.
+
+The tests rely on a server sending in order. `@copypaste/protocol/wire` states the two rules,
+beside `CLOSE_CODES`:
+
+- a server handles one connection's frames in order;
+- an announcement reaches each member after what was sent to it before.
+
+What a server does beyond the protocol is for its own tests to check: its logs, its ping
+interval, how much it queues for a slow reader.

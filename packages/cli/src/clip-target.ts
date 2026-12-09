@@ -1,7 +1,7 @@
 import type { LinkKind } from "@copypaste/core/access";
 import {
   clipInLocation,
-  clipLinkPath,
+  clipAddressPath,
   type HeldLink,
   type NoClipReason,
   holderLinkPath,
@@ -27,7 +27,7 @@ const NO_CLIP_IN_LINK: Record<NoClipReason, (link: string) => string> = {
 
 /** The link of the clip `slug` on `server`, with `secret` after its name, as the CLI prints it. */
 export const clipUrl = ({ server, slug, secret }: ClipTarget) =>
-  `${server}${clipLinkPath(slug, secret)}`;
+  `${server}${clipAddressPath(slug, secret)}`;
 
 /**
  * A clip by a read-only or write-only link of it: its site, the link's kind, and what the link

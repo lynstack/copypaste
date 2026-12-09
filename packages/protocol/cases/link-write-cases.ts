@@ -1,4 +1,5 @@
 import type { LinkKind } from "@copypaste/core/access";
+import { maxLinksOfKind } from "@copypaste/core/limits";
 import { TEST_SITE_LIMITS } from "./test-site-limits.ts";
 
 /**
@@ -22,7 +23,8 @@ type Authorized = { burnChanged?: boolean; keyChanged?: boolean };
 /**
  * Giving a link (`add_clip_link_as_authorized`): of a kind, in place of none, of one of the clip's
  * links of that kind, of one of the other kind, or of one it no longer holds; a copy of a request
- * that committed already (`replayed`: the clip holds its record).
+ * that committed already (`replayed`: the clip holds its record), or a request whose key the clip
+ * holds another kind of write's record under (`otherWrite`).
  */
 export type AddLinkCase = {
   when: string;
@@ -31,6 +33,7 @@ export type AddLinkCase = {
     kind: LinkKind;
     replaces?: "sameKind" | "otherKind" | "gone";
     replayed?: boolean;
+    otherWrite?: boolean;
     /** Of the id the device chose, one of the clip's links has. */
     idTaken?: boolean;
   };
@@ -49,8 +52,14 @@ export type RemoveLinkCase = {
   takes: boolean;
 };
 
-/** The links of each kind the test site lets a clip hold, which every runner gives the write. */
-const MAX = TEST_SITE_LIMITS.maxLinksPerKind;
+/**
+ * The read-only and the write-only links the test site lets a clip hold, unlike each other; every
+ * runner gives the write its kind's (`maxLinksOfKind`).
+ */
+const MAX = maxLinksOfKind(TEST_SITE_LIMITS, "read");
+const MAX_WRITE = maxLinksOfKind(TEST_SITE_LIMITS, "write");
+if (MAX_WRITE <= MAX)
+  throw new Error("TEST_SITE_LIMITS must let a clip hold more write-only links");
 
 const plain = { keyed: "plain" } as const;
 const full = { keyed: "plain", readLinks: MAX } as const;
@@ -60,7 +69,7 @@ const over = { keyed: "plain", readLinks: MAX + 1 } as const;
 /**
  * Giving a link and what `add_clip_link_as_authorized` returns for each, in the order it checks
  * them: the clip live, what the write was authorized against, the request's own record, the id the
- * device chose, the link replaced, the room: a link given beside the site's `maxLinksPerKind` of
+ * device chose, the link replaced, the room: a link given beside the site's `maxLinksOfKind` of
  * its kind (`TEST_SITE_LIMITS`), never one in place of another. The SQL tests and the route
  * tests' double (`test/link-doubles.ts`) both run every case.
  */
@@ -104,6 +113,13 @@ export const ADD_LINK_CASES: readonly AddLinkCase[] = [
     outcome: "replayed",
   },
   {
+    // Not this request's: carried out as any other.
+    when: "a link under a key another kind of write's record is under",
+    clip: plain,
+    add: { kind: "read", otherWrite: true },
+    outcome: "ok",
+  },
+  {
     when: "a link of an id one of the clip's links has",
     clip: { ...plain, readLinks: 1 },
     add: { kind: "write", idTaken: true },
@@ -133,6 +149,18 @@ export const ADD_LINK_CASES: readonly AddLinkCase[] = [
     clip: full,
     add: { kind: "write" },
     outcome: "ok",
+  },
+  {
+    when: `a write-only link beside ${MAX} of them, the read-only links' most`,
+    clip: { ...plain, writeLinks: MAX },
+    add: { kind: "write" },
+    outcome: "ok",
+  },
+  {
+    when: `a write-only link past ${MAX_WRITE} of them`,
+    clip: { ...plain, writeLinks: MAX_WRITE },
+    add: { kind: "write" },
+    outcome: "full",
   },
   {
     when: `a link past ${MAX + 1} of its kind, held since the limit was lowered`,

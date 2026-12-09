@@ -12,7 +12,7 @@ import {
   assertMay,
   CLI_RESEND_FOR_MS,
   cliResending,
-  keyFor,
+  openKeyFor,
   loadClip,
   MAX_LOCKED_LOADS,
   mayWithoutKey,
@@ -43,7 +43,7 @@ vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
 
 const { failNext, onNext, refusal, sent, settled, stored } = setupTestSite();
 
-const OPEN_ROUTE = "/api/clip/open";
+const OPEN_ROUTE = "/api/clip/reveal";
 const [GET, OPEN] = [`GET ${CLIP_ROUTE}`, `POST ${OPEN_ROUTE}`];
 
 /** The CLI with `passphrase` in its environment. */
@@ -177,13 +177,13 @@ describe("openClip", () => {
   });
 });
 
-describe("keyFor and readClip", () => {
+describe("openKeyFor and readClip", () => {
   it("read a plain clip with no key, asking nothing", async () => {
     const { io, written } = ioDouble({ interactive: true });
     const cli = cliOnSite(io);
     await seedClip("plain");
     const { clip } = await openClip(cli, SLUG, false);
-    expect(await keyFor(cli, clip)).toBeNull();
+    expect(await openKeyFor(cli, clip)).toBeNull();
     expect((await readClip(cli, clip, null)).text).toBe("plain");
     expect(written.asked).toEqual([]);
   });
@@ -245,7 +245,7 @@ describe("keyFor and readClip", () => {
     const { by } = await seedClip("secret", { by: elsewhere("right"), encrypt: true });
     const clip = await wholeClip(by);
     const cli = cliOnSite(withPassphrase("right").io);
-    const key = await keyFor(cli, clip);
+    const key = await openKeyFor(cli, clip);
     expect(key?.keyId).toBe(clip.keyId);
     expect(cli.heldKeys.get(SLUG)).toBe(key);
     expect((await readClip(cli, clip, key)).text).toBe("secret");
@@ -254,7 +254,7 @@ describe("keyFor and readClip", () => {
   it("refuse a clip with no passphrase's slot at a link without a secret, asking nothing", async () => {
     const { io, written } = ioDouble({ interactive: true });
     const clip = { ...ENCRYPTED, keySlots: [LINK_SLOT] };
-    await expect(keyFor(cliOnSite(io), clip)).rejects.toMatchObject({
+    await expect(openKeyFor(cliOnSite(io), clip)).rejects.toMatchObject({
       kind: "passphrase",
       message: "This clip opens only with its full link.",
     });
@@ -264,7 +264,7 @@ describe("keyFor and readClip", () => {
   it("refuse an encrypted clip the server named no key for, as an answer it can't read", async () => {
     const clip = { ...ENCRYPTED, keyId: null };
     const { io, written } = ioDouble({ interactive: true });
-    await expect(keyFor(cliOnSite(io), clip)).rejects.toMatchObject(UNREADABLE_CLIP);
+    await expect(openKeyFor(cliOnSite(io), clip)).rejects.toMatchObject(UNREADABLE_CLIP);
     expect(written.asked).toEqual([]);
   });
 });
@@ -440,9 +440,9 @@ describe("revealing a clip re-keyed since it was loaded", () => {
   it("tries no reveal again that lost the race to burn it inside the server", async () => {
     await sealedUnder("same");
     // Two reveals between the clip's read and its burn: only `pnpm test:db` has two sessions.
-    failNext("POST", OPEN_ROUTE, refusal("alreadyOpened"));
+    failNext("POST", OPEN_ROUTE, refusal("alreadyRevealed"));
     await expect(openClip(cliOnSite(withPassphrase("same").io), SLUG, true)).rejects.toMatchObject({
-      code: "alreadyOpened",
+      code: "alreadyRevealed",
     });
     expect(sent()).toEqual([GET, GET, OPEN]);
   });

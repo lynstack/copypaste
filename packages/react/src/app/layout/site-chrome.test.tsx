@@ -1,12 +1,31 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { defined } from "@copypaste/vitest-config";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setClientConfig } from "#/shared/config";
 import { LocaleProvider } from "#/shared/i18n";
+import { answerNewClip } from "#/shared/lib";
+import { useRouter } from "#/shared/navigation";
 import { SiteFooter, SiteHeader } from "./site-chrome";
 import { stubLightSystemTheme } from "../../../test/system-theme";
 
+vi.mock("#/shared/navigation", async (importOriginal) =>
+  (await import("../../../test/navigation-double")).navigationDouble(importOriginal),
+);
+
 beforeEach(stubLightSystemTheme);
+
+let stopAnswering: (() => void) | null = null;
+afterEach(() => stopAnswering?.());
+
+const renderHeader = () =>
+  render(
+    <LocaleProvider locale="en">
+      <SiteHeader />
+    </LocaleProvider>,
+  );
+/** New clip, as a wide screen shows it, and as a phone's. */
+const newClipLinks = () => screen.getAllByRole("link", { name: "New clip" });
 
 describe("the site's header and footer", () => {
   it("lead home by the site's name and by a new clip, beside the language and theme", () => {
@@ -17,8 +36,12 @@ describe("the site's header and footer", () => {
       </LocaleProvider>,
     );
     expect(screen.getByRole("link", { name: "CopyPaste" }).getAttribute("href")).toBe("/");
-    expect(screen.getByRole("link", { name: "New clip" }).getAttribute("href")).toBe("/");
-    screen.getByRole("button", { name: "Tiếng Việt" });
+    expect(newClipLinks().map((link) => link.getAttribute("href"))).toEqual(["/", "/"]);
+    screen.getByRole("button", { name: "EN · Language: English" });
+    screen.getByRole("button", { name: /^Theme: / });
+    screen.getByRole("textbox", { name: "Open a clip by name" });
+    screen.getByRole("button", { name: "Open a clip by name" });
+    screen.getByRole("button", { name: "Menu" });
     screen.getByText(
       "Clips are deleted automatically when they expire. Anyone with the link can open a clip.",
     );
@@ -46,4 +69,62 @@ describe("the site's header and footer", () => {
       );
     },
   );
+});
+
+describe("New clip", () => {
+  it.each([0, 1])(
+    "puts the caret in the home page's paste box while it shows, leaving nothing (link %i)",
+    (which) => {
+      const focus = vi.fn();
+      stopAnswering = answerNewClip(focus);
+      renderHeader();
+      const pressed = fireEvent.click(defined(newClipLinks()[which]));
+      expect(pressed).toBe(false); // the link's own move is canceled
+      expect(focus).toHaveBeenCalledOnce();
+      expect(useRouter().push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("goes home from any other page", () => {
+    renderHeader();
+    fireEvent.click(defined(newClipLinks()[0]));
+    expect(useRouter().push).toHaveBeenCalledExactlyOnceWith("/");
+    stopAnswering = answerNewClip(vi.fn()); // takes the request home, as the home page would
+  });
+
+  it("leaves a press for a new tab to the browser", () => {
+    renderHeader();
+    expect(fireEvent.click(defined(newClipLinks()[0]), { metaKey: true })).toBe(true);
+    expect(useRouter().push).not.toHaveBeenCalled();
+  });
+});
+
+describe("the phone's menu", () => {
+  it("opens a sheet with the field, the language and the theme", async () => {
+    renderHeader();
+    const menu = screen.getByRole("button", { name: "Menu" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(menu);
+    const sheet = await screen.findByRole("dialog", { name: "Menu" });
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(sheet.querySelector("input[type=text], input:not([type])")).not.toBeNull();
+    screen.getByRole("radiogroup", { name: "Language" });
+    screen.getByRole("radiogroup", { name: "Theme" });
+  });
+});
+
+describe("opening a clip by name from the header", () => {
+  it.each([
+    ["the phone's menu", "Menu", "Menu"],
+    ["the tablet's popover", "Open a clip by name", "Open a clip by name"],
+  ])("closes %s once it opened one", async (_, button, panelName) => {
+    renderHeader();
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const panel = await screen.findByRole("dialog", { name: panelName });
+    const field = within(panel).getByRole("textbox");
+    fireEvent.change(field, { target: { value: "fine-name" } });
+    fireEvent.submit(field);
+    expect(useRouter().push).toHaveBeenCalledExactlyOnceWith("/clip#fine-name");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: panelName })).toBeNull());
+  });
 });

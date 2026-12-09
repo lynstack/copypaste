@@ -1,5 +1,5 @@
-import type { DbDriverName, StorageDriverName } from "@copypaste/config/define";
-import type { RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
+import { NO_FILE_STORE, type DbDriverName, type StorageDriverName } from "@copypaste/config/define";
+import { NO_LIVE_SYNC, type RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
 import { PACKAGE_MANAGER_USE } from "../package-managers.ts";
 import type { Runtime, StandaloneSpec } from "../selection.ts";
 
@@ -24,6 +24,12 @@ const REALTIME_NAMES: Record<RealtimeDriverName, string> = {
   supabase: "Supabase Realtime",
   copypaste: "CopyPaste's realtime server, run from its image (`realtime/`)",
 };
+
+/** What the README says of a host that installs no storage driver. */
+const WITHOUT_FILES = `none (clips hold text alone); \`STORAGE_DRIVER=${NO_FILE_STORE}\` says so`;
+
+/** What the README says of a host that installs no realtime driver. */
+const WITHOUT_LIVE_SYNC = `none (pages still save and load, and catch up when looked at); \`NEXT_PUBLIC_REALTIME_DRIVER=${NO_LIVE_SYNC}\` says so`;
 
 /** "a", or "a and b": no axis offers more than two. */
 const listed = (names: readonly string[]): string => names.join(" and ");
@@ -136,8 +142,8 @@ A [CopyPaste](https://github.com/lynstack/copypaste) site, a temporary online cl
 
 - Runs on: ${listed(selection.runtimes.map((runtime) => RUNTIME_NAMES[runtime]))}
 - Database: ${listed(selection.db.map((driver) => DB_NAMES[driver]))}
-- Files: ${listed(selection.storage.map((driver) => STORAGE_NAMES[driver]))}
-- Live sync: ${listed(selection.realtime.map((driver) => REALTIME_NAMES[driver]))}
+- Files: ${selection.storage.length > 0 ? listed(selection.storage.map((driver) => STORAGE_NAMES[driver])) : WITHOUT_FILES}
+- Live sync: ${selection.realtime.length > 0 ? listed(selection.realtime.map((driver) => REALTIME_NAMES[driver])) : WITHOUT_LIVE_SYNC}
 
 Made with \`@lynstack/create-copypaste\`. The app itself is the \`@lynstack/copypaste\` package;
 these files mount it and hand it its settings, and are yours to change.

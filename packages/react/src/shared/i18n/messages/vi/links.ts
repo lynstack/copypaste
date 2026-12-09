@@ -3,12 +3,19 @@ export const links = {
   view: {
     title: "Clip chỉ xem",
     viewOnly: "Chỉ xem",
-    about:
-      "Bạn đọc và sao chép được clip này, và thấy thay đổi ngay khi người khác gõ. Bạn không sửa được nó.",
+    about: (liveSync: boolean) =>
+      liveSync
+        ? "Bạn đọc và sao chép được clip này, và thấy thay đổi ngay khi người khác gõ. Bạn không sửa được nó."
+        : "Bạn đọc và sao chép được clip này. Bạn không sửa được nó.",
     textLabel: "Nội dung clip",
     files: "Tệp",
     live: "Cập nhật ngay khi gõ",
-    notLive: "Không cập nhật trực tiếp: tải lại trang để xem thay đổi",
+    notLive: {
+      offline:
+        "Không cập nhật trực tiếp. Đang kết nối lại; trang này sẽ cập nhật khi bạn quay lại.",
+      unavailable:
+        "Máy chủ này chưa bật đồng bộ trực tiếp. Trang này sẽ cập nhật khi bạn quay lại.",
+    },
     gone: {
       title: "Link không còn dùng được",
       heading: "Link này không còn dùng được",
@@ -76,8 +83,10 @@ export const links = {
           `Trên trang này, mỗi clip có tối đa ${most} link chỉ xem cùng lúc. Tắt bớt một link để tạo link khác.`,
         overFull: (most: number) =>
           `Trên trang này, mỗi clip có tối đa ${most} link chỉ xem cùng lúc, ít hơn số link clip này đang có. Tắt bớt vài link để tạo link khác.`,
-        about:
-          "Ai có link này đọc được clip và thấy nó thay đổi ngay khi gõ. Họ không sửa được, và link không để lộ tên clip.",
+        about: (liveSync: boolean) =>
+          liveSync
+            ? "Ai có link này đọc được clip và thấy nó thay đổi ngay khi gõ. Họ không sửa được, và link không để lộ tên clip."
+            : "Ai có link này đọc được clip. Họ không sửa được, và link không để lộ tên clip.",
         give: "Tạo link chỉ xem",
         turnOffConfirm: "Ai có link này sẽ không mở được clip nữa.",
       },
@@ -88,7 +97,7 @@ export const links = {
           `Trên trang này, mỗi clip có tối đa ${most} link nhận nội dung cùng lúc. Tắt bớt một link để tạo link khác.`,
         overFull: (most: number) =>
           `Trên trang này, mỗi clip có tối đa ${most} link nhận nội dung cùng lúc, ít hơn số link clip này đang có. Tắt bớt vài link để tạo link khác.`,
-        about:
+        about: () =>
           "Ai có link này gửi được chữ vào clip. Họ không thấy clip, tên clip hay những gì người khác đã gửi.",
         give: "Tạo link nhận nội dung",
         turnOffConfirm: "Ai có link này sẽ không gửi vào clip được nữa.",

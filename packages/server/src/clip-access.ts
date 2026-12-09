@@ -87,7 +87,7 @@ export function canSyncLive(clip: ClipKindRow | null, requester: Requester) {
  * (`assertCan`): what a retried write is checked against, as its first copy was, before it is
  * responded to from its record.
  */
-export function requesterAllowed(
+export function requireRequesterWhoCan(
   clip: ClipKindRow & Pick<ClipRow, "owner_token_hash" | "write_proof_hash">,
   req: Request,
   ...actions: RefusableAction[]

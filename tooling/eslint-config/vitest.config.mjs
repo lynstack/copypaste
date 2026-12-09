@@ -8,6 +8,9 @@ export default defineConfig({
   test: {
     include: ["*.test.mjs"],
     sequence: { shuffle: true },
+    // @copypaste/vitest-config's HEAVY_TEST_TIMEOUT_MS, which this package can't import either:
+    // a typed lint takes under a second alone and past vitest's 5 s under the full suite's load.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["*.mjs"],

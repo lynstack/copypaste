@@ -1,50 +1,31 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, useSiteLimits, type ClipMessage } from "#/shared/api";
+import { api, useSiteLimits, type ClipMessage } from "#/shared/api";
 import { backoffDelay, deviceName } from "#/shared/lib";
 import {
   connectClipChannel,
+  hostRunsLiveSync,
   isNotLive,
-  LiveSyncSetupError,
+  reportFailedJoin,
   type ChannelDevice,
   type ChannelStatus,
   type ClipChannel,
 } from "#/shared/realtime";
-import { reportClientError } from "#/shared/telemetry";
 import { useOwnerBadge } from "./use-owner-badge";
-import { useRecoveryWhileNotLive } from "./use-recovery-while-not-live";
+import {
+  REJOIN_MAX_MS,
+  REJOIN_MS,
+  statusWhileRecovering,
+  useRecoveryWhileNotLive,
+} from "./use-recovery-while-not-live";
 import { type LoadedClip, useRejoinOnMove } from "./use-rejoin-on-move";
 
 /**
- * While live sync is off or full and the tab is shown, try to join again: the network may be
- * back, or a device may have left.
- */
-export const REJOIN_MS = 30_000;
-/** Each retry that fails again waits up to twice as long, up to this (see `backoffDelay`). */
-export const REJOIN_MAX_MS = 5 * 60_000;
-
-/** While off or full, a retry's own steps don't replace it; only its outcome does. */
-function nextStatus(current: ChannelStatus, next: ChannelStatus): ChannelStatus {
-  if (current === "full") return next === "live" ? next : current;
-  if (current === "offline" && next === "connecting") return current;
-  return next;
-}
-
-/**
- * A server without live sync, or a host that set it up wrong (`LiveSyncSetupError`), is told
- * apart from a join that may work next time: neither is tried again.
- */
-const failedJoinStatus = (error: unknown): ChannelStatus =>
-  error instanceof LiveSyncSetupError ||
-  (error instanceof ApiError && error.code === "liveSyncUnavailable")
-    ? "unavailable"
-    : "offline";
-
-/**
  * Joins the clip's live-sync channel while `enabled` and the tab knows the site's limits (how
- * many devices it lists), and lists the devices there. Failing to connect, or finding it full, is
- * not an error: the editor keeps working through the API.
+ * many devices it lists), and lists the devices there; on a host that runs without live sync
+ * (`hostRunsLiveSync`) it joins nothing, and its status is "unavailable" from the start. Failing
+ * to connect, or finding it full, is not an error: the editor keeps working through the API.
  */
 export function useClipChannel(options: {
   slug: string;
@@ -84,7 +65,10 @@ export function useClipChannel(options: {
   const channelOf =
     serverClip &&
     [serverClip.createdAt, serverClip.burnAfterRead, serverClip.keyId, provenKeyId].join(" ");
-  const [status, setStatus] = useState<ChannelStatus>("connecting");
+  // A host that runs without live sync has nothing to join: said at once, with no request.
+  const hostHasNone = !hostRunsLiveSync();
+  const [joinStatus, setStatus] = useState<ChannelStatus>("connecting");
+  const status = hostHasNone ? "unavailable" : joinStatus;
   const [devices, setDevices] = useState<ChannelDevice[]>([]);
   const [presenceKey] = useState(() => crypto.randomUUID());
   const [channel, setChannel] = useState<ClipChannel | null>(null);
@@ -100,7 +84,7 @@ export function useClipChannel(options: {
   });
 
   useEffect(() => {
-    const joins = enabled && maxDevices !== null;
+    const joins = enabled && !hostHasNone && maxDevices !== null;
     if (!joins) return;
     let canceled = false;
     let connected: ClipChannel | null = null;
@@ -120,7 +104,7 @@ export function useClipChannel(options: {
       onEventsJoined: whileCurrent(() => onCatchUpRef.current()),
       onDevices: whileCurrent(setDevices),
       onStatus: whileCurrent((next) => {
-        setStatus((current) => nextStatus(current, next));
+        setStatus((current) => statusWhileRecovering(current, next));
         if (next === "live") rejoins.current = 0;
       }),
     })
@@ -131,9 +115,9 @@ export function useClipChannel(options: {
       })
       .catch((error: unknown) => {
         if (canceled) return;
-        // The host's to fix, so its error reporter hears it; a person sees live sync is off.
-        if (error instanceof LiveSyncSetupError) reportClientError(error, "live-sync");
-        setStatus((current) => nextStatus(current, failedJoinStatus(error)));
+        // A person sees live sync is off; what the host must fix, its error reporter hears.
+        const failed = reportFailedJoin(error);
+        setStatus((current) => statusWhileRecovering(current, failed));
       });
 
     return () => {
@@ -142,9 +126,9 @@ export function useClipChannel(options: {
       connected?.close();
       setChannel(null);
       setDevices([]);
-      setStatus((current) => nextStatus(current, "connecting"));
+      setStatus((current) => statusWhileRecovering(current, "connecting"));
     };
-  }, [enabled, maxDevices, slug, channelOf, presenceKey, joinAttempt]);
+  }, [enabled, hostHasNone, maxDevices, slug, channelOf, presenceKey, joinAttempt]);
 
   // Realtime doesn't rejoin a channel the server closed, and a full channel stays full.
   const notLive = enabled && isNotLive(status) ? status : null;
@@ -183,6 +167,11 @@ export function useClipChannel(options: {
   // The channel clears the list on a disconnect; this also hides it until the next sync arrives.
   const shown = enabled && status === "live" ? devices : [];
   return {
+    /**
+     * Whether the page would join live sync as its clip stands (`enabled`), whether or not the
+     * host runs any: where it would and can't, the header says why.
+     */
+    joins: enabled,
     /** The channel's `ChannelStatus`; always "offline" while disabled. */
     status: enabled ? status : ("offline" as const),
     /** Devices on the channel, including this one; empty unless live. */

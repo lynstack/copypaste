@@ -39,9 +39,19 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
   const token = randomOwnerToken();
   const putOnce = (body: object, key = KEY) =>
     putClip(body, { ownerToken: token, headers: { "idempotency-key": key } });
-  const landed = (over: Partial<{ clipId: string; version: number }> = {}) => ({
+  /** The record of the create that made the clip. */
+  const landed = (over: Partial<{ clipId: string }> = {}) => ({
     clipId: clipRow().id,
+    kind: "create" as const,
     version: 1,
+    answer: null,
+    ...over,
+  });
+  /** The record of a change that moved the clip to its version 2. */
+  const changed = (over: Partial<{ clipId: string }> = {}) => ({
+    clipId: clipRow().id,
+    kind: "save" as const,
+    version: 2,
     answer: null,
     ...over,
   });
@@ -63,7 +73,7 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
       baseBurnVersion: 0,
     });
     expect(world.updates).toHaveLength(1);
-    expect(world.applied.get(KEY)).toEqual(landed({ version: 2 }));
+    expect(world.applied.get(KEY)).toEqual(changed());
   });
 
   /** The clip's files as a load shows them: only those uploaded. */
@@ -115,7 +125,7 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
       version: 4,
       clip_files: files,
     });
-    world.applied.set(KEY, landed({ version: 2 }));
+    world.applied.set(KEY, changed());
     const res = await putOnce({
       burnAfterRead: true,
       baseCreatedAt: world.current.created_at,
@@ -132,6 +142,18 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
     expect(world.announced).toHaveLength(0);
   });
 
+  it("carries out a change under a key a change of the expiry's record is under", async () => {
+    world.applied.set(KEY, { ...changed(), kind: "change_expiry" });
+    const res = await putOnce({
+      burnAfterRead: true,
+      baseCreatedAt: clipRow().created_at,
+      mustExist: true,
+      baseBurnVersion: 0,
+    });
+    expect(await res.json()).not.toHaveProperty("replayed");
+    expect(world.updates).toHaveLength(1);
+  });
+
   // [the change retried, whether it proves the key, the status the retry gets]
   it.each([
     ["text, without the key's proof", { content: "x" }, false, 403],
@@ -146,7 +168,7 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
     "answers its creator's %s to an encrypted clip as its first",
     async (_, change, proves, status) => {
       world.current = clipRow({ ...IN_SLOTS, version: 4 });
-      world.applied.set(KEY, landed({ version: 2 }));
+      world.applied.set(KEY, changed());
       const body = { ...change, baseCreatedAt: world.current.created_at, mustExist: true };
       const res = await putClip(body, {
         ownerToken: token,
@@ -160,7 +182,7 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
   it("answers it again when the first copy landed while this one was checked", async () => {
     world.current = clipRow({ burn_after_read: true, burn_version: 1 });
     // Not carried out when first looked up; carried out by the time the refusal is checked.
-    world.appliedLookups = [null, landed({ version: 2 })];
+    world.appliedLookups = [null, changed()];
     const res = await putOnce({
       burnAfterRead: true,
       baseCreatedAt: world.current.created_at,
@@ -171,7 +193,7 @@ describe("PUT /api/clip sent again under its Idempotency-Key", () => {
   });
 
   it("refuses a change sent again on a clip made since under the name", async () => {
-    world.applied.set(KEY, landed({ clipId: "other" }));
+    world.applied.set(KEY, changed({ clipId: "other" }));
     const res = putOnce({
       burnAfterRead: true,
       mustExist: true,

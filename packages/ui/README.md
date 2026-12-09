@@ -4,7 +4,8 @@ Generic React components built on Tailwind CSS and Ark UI, with design tokens in
 structure: buttons, badges, inputs, popovers, notices, icons and more. They hold no business logic
 and no words (every label is a prop), so any app, in any language, can use them.
 
-> Private to this repository: [`@lynstack/copypaste`](../copypaste) builds it in.
+> Internal to the CopyPaste monorepo: `private`, not published on its own:
+> `@lynstack/copypaste` builds it in.
 
 ## Usage
 
@@ -28,14 +29,14 @@ Your Tailwind builds the stylesheet, so import it from your own CSS:
 
 Each component has its own path, `@copypaste/ui/<name>`:
 
-| Group    | Names                                                                                                 |
-| -------- | ----------------------------------------------------------------------------------------------------- |
-| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch` |
-| Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `notices`, `skeleton`, `status-screen`                  |
-| Overlays | `popover`, `radio-menu`, `layers` (z-index layers)                                                    |
-| Behavior | `error-boundary`, `use-file-drop`, `live-announcer` (words read to screen readers, past a modal)      |
-| Styles   | `styles.css`: the tokens and base styles                                                              |
-| Tests    | `testing`: checks for recipe conflicts and unlisted recipes, the tokens, and raw colors               |
+| Group    | Names                                                                                                                                     |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch`, `segmented-control`, `choice-card` |
+| Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `notices`, `skeleton`, `status-screen`, `summary-rows`, `reveal`                            |
+| Overlays | `popover`, `radio-menu`, `sheet`, `floating-panel` (a panel's classes), `layers` (z-index layers)                                         |
+| Behavior | `error-boundary`, `use-file-drop`, `focus-fallback`, `live-announcer` (words read to screen readers, past a modal)                        |
+| Styles   | `styles.css`: the tokens and base styles                                                                                                  |
+| Tests    | `testing`: checks for recipe conflicts and unlisted recipes, the tokens, and raw colors                                                   |
 
 ## Notes
 
@@ -43,7 +44,8 @@ Each component has its own path, `@copypaste/ui/<name>`:
 - Colors are tokens in shadcn/ui's structure (`bg-card`, `text-muted-foreground`, …), plus tokens
   of our own named for their use (`identity-1` to `identity-5`), each with a light and a dark value.
 - Classes that depend on props come from `@lynstack/class-recipe` recipes.
-- The rules a change follows (tokens, raw colors, recipes, Ark UI): [AGENTS.md](AGENTS.md).
+- The rules a change follows (tokens, raw colors, recipes, Ark UI):
+  [Interface](../../docs/interface.md#components).
 
 ## See also
 

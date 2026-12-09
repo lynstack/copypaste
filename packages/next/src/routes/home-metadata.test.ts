@@ -1,4 +1,5 @@
 import { shellConfig } from "@copypaste/host/testing";
+import { MESSAGES } from "@copypaste/react/shared/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHomeMetadata } from "./home-metadata";
 
@@ -30,5 +31,24 @@ describe("home page metadata", () => {
 
   it("leaves the title to the page, which follows a switch of language", async () => {
     expect((await generateMetadata()).title).toBeNull();
+  });
+
+  it("previews a link to it in its language, with the site's name, title and description", async () => {
+    language.current = "vi";
+    const { openGraph, twitter } = await generateMetadata();
+    expect(openGraph).toEqual({
+      type: "website",
+      siteName: "CopyPaste",
+      title: MESSAGES.vi.site.title(false),
+      description: MESSAGES.vi.site.description,
+      url: "/?lang=vi",
+      locale: "vi_VN",
+      alternateLocale: ["en_US"],
+    });
+    expect(twitter).toEqual({
+      card: "summary",
+      title: MESSAGES.vi.site.title(false),
+      description: MESSAGES.vi.site.description,
+    });
   });
 });

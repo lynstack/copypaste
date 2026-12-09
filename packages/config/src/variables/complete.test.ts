@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { liveSyncSettings } from "@copypaste/client/live-sync-settings";
+import { NO_LIVE_SYNC } from "@copypaste/protocol/realtime-drivers";
 import { repoFile } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import { ENV_SECTIONS, variablesOf, type HostChoices } from "./index.ts";
@@ -7,6 +8,7 @@ import { EVERY_CHOICE } from "../../test/every-choice.ts";
 import { HOST_SOURCES } from "../../test/host-sources.ts";
 import { testKey } from "../../test/signing-key.ts";
 import { defineCopypasteConfig } from "../copypaste-config.ts";
+import { NO_FILE_STORE } from "../storage-settings.ts";
 
 /**
  * A value each variable may hold, filled in as a person following .env.example would: a value
@@ -39,7 +41,8 @@ const FILLED: Record<string, string> = {
   CLIP_KEPT_WHILE_USED_DAYS: "",
   CLIP_FILE_LIFETIME_DAYS: "",
   LIVE_SYNC_MAX_DEVICES: "",
-  CLIP_MAX_LINKS_PER_KIND: "",
+  CLIP_MAX_READ_LINKS: "",
+  CLIP_MAX_WRITE_LINKS: "",
   DATABASE_SIZE_LIMIT_MB: "",
   FILE_STORAGE_LIMIT_MB: "",
   LOG_LEVEL: "",
@@ -66,10 +69,14 @@ const FILLED: Record<string, string> = {
 
 const EVERY_NAME = ENV_SECTIONS.flatMap((section) => section.blocks.flat()).map((v) => v.name);
 
-/** Each run of a host of `choices`: each pair of the database and realtime drivers it installs. */
+/**
+ * Each run of a host of `choices`: each pair of the database and realtime drivers it installs,
+ * the realtime one being no live sync for a host that installs none, on the storage driver its
+ * .env.example names (no file store for a host that installs none).
+ */
 const runsOf = (choices: HostChoices) =>
   choices.db.flatMap((db) =>
-    choices.realtime.map((realtime) => ({
+    (choices.realtime.length > 0 ? choices.realtime : [NO_LIVE_SYNC]).map((realtime) => ({
       name: `${db} and ${realtime}, of ${JSON.stringify(choices)}`,
       choices,
       db,
@@ -88,19 +95,30 @@ describe("a host's .env.example", () => {
     ({ choices, db, realtime }) => {
       const listed = new Set(variablesOf(choices).map((variable) => variable.name));
       for (const name of EVERY_NAME) vi.stubEnv(name, listed.has(name) ? FILLED[name] : undefined);
+      const storage = choices.storage[0] ?? NO_FILE_STORE;
+      vi.stubEnv("STORAGE_DRIVER", storage);
       vi.stubEnv("DB_DRIVER", db);
       vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", realtime);
       const config = defineCopypasteConfig(HOST_SOURCES);
       expect(config.db().driver).toBe(db);
-      expect(config.liveSync.realtime().driver).toBe(realtime);
-      expect(config.storage().driver).toBe("s3");
-      expect(config.liveSync.signingJwk().kid).toBe("test-kid");
-      expect(config.liveSync.topicSecret()).toBe(FILLED.REALTIME_TOPIC_SECRET);
+      // A host without files reads none of a store's settings.
+      expect(config.hasFileStore()).toBe(storage !== NO_FILE_STORE);
+      if (storage !== NO_FILE_STORE) expect(config.storage().driver).toBe(storage);
       expect(config.cronSecret()).toBe(FILLED.CRON_SECRET);
       // What db:migrate reads, on any database.
       expect(config.postgresUrl()).toBe(FILLED.DATABASE_URL);
+      if (realtime === NO_LIVE_SYNC) {
+        // It runs without live sync, which reads none of live sync's settings.
+        expect(config.liveSync.on()).toBe(false);
+        expect(liveSyncSettings(config.clientConfig())).toBeNull();
+        return;
+      }
+      expect(config.liveSync.on()).toBe(true);
+      expect(config.liveSync.realtime().driver).toBe(realtime);
+      expect(config.liveSync.signingJwk().kid).toBe("test-kid");
+      expect(config.liveSync.topicSecret()).toBe(FILLED.REALTIME_TOPIC_SECRET);
       // And what the browser's transport reads, written into the page.
-      expect(liveSyncSettings(config.clientConfig()).driver).toBe(realtime);
+      expect(liveSyncSettings(config.clientConfig())?.driver).toBe(realtime);
     },
   );
 });

@@ -14,7 +14,7 @@ export function normalizeSlug(input: string): string {
 
 /**
  * Matches `SLUG_PATTERN`, as the schema checks. No name is reserved: a clip's name is only ever in
- * its link's fragment (`clipLinkPath`), never a path the site serves.
+ * its link's fragment (`clipAddressPath`), never a path the site serves.
  */
 export function isValidSlug(slug: string): boolean {
   return SLUG_PATTERN.test(slug);

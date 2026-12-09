@@ -7,10 +7,17 @@ clip's page.
 
 ## Exports
 
-| Import                     | Contents                                                                                                                                                                                                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@copypaste/e2e/servers`   | `e2eSite(port)`: Playwright `webServer` entries for the host's production build on the stack `E2E_STACK` names, plus the realtime server when that stack uses it; `HOST_START`, the command that serves that build, of the host `E2E_HOST` names |
-| `@copypaste/e2e/clip-page` | Page steps: type in the editor, encrypt, attach a file, open a second device                                                                                                                                                                     |
+| Import                     | Contents                                                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/e2e/servers`   | `e2eSite(port)`, the site a suite runs against; `HOST_START`, the command that serves its build                                    |
+| `@copypaste/e2e/clip-page` | Page steps: type in the editor, encrypt, attach a file, open a second device                                                       |
+| `@copypaste/e2e/test`      | `test` and `expect`, as every spec imports them: Playwright's, with every browser context a test opened itself closed once it ends |
+
+`@copypaste/e2e/servers` in full:
+
+- `e2eSite(port)` gives Playwright's `webServer` entries: the host's production build on the
+  stack `E2E_STACK` names, plus the realtime server when that stack uses it.
+- `HOST_START` is the command that serves that build, for the host `E2E_HOST` names.
 
 ## Notes
 

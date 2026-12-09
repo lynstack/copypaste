@@ -1,5 +1,5 @@
 import type { Requester } from "@copypaste/core/access";
-import { type ClipMetaRow, type ClipWithFiles, uploadedFiles } from "@copypaste/db/rows";
+import { type ClipMetaRow, type WholeClip, uploadedFiles } from "@copypaste/db/rows";
 import { clipEtag, HELD_CLIP_HEADER, parseClipEtag } from "@copypaste/protocol/api";
 import { findAndRenewActiveClip, findAndRenewActiveClipOrHeldRow } from "./active-clip.ts";
 import { canReadText, requesterOf } from "./clip-access.ts";
@@ -46,7 +46,7 @@ function withheld(clip: ClipMetaRow, requester: Requester) {
 }
 
 /** The clip with its files and tag, or what `withheld` returns when `req` may not read its text. */
-function wholeClip(req: Request, clip: ClipWithFiles | null) {
+function wholeClip(req: Request, clip: WholeClip | null) {
   if (!clip) throw refused("notFound");
   const requester = requesterOf(clip, req);
   const owner = requester.owner;

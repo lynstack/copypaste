@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { NAME_CASE } from "@copypaste/vitest-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserLocale, LOCALE_COOKIE, LOCALE_PARAM, pickLocale } from "./locale";
+import { browserLocale, homePathIn, LOCALE_COOKIE, LOCALE_PARAM, pickLocale } from "./locale";
 
 afterEach(() => {
   document.cookie = "lang=; max-age=0";
@@ -55,4 +55,15 @@ describe("browserLocale", () => {
 it("spells the language cookie and query parameter in snake_case", () => {
   expect(LOCALE_COOKIE).toMatch(NAME_CASE.snake);
   expect(LOCALE_PARAM).toMatch(NAME_CASE.snake);
+});
+
+describe("homePathIn", () => {
+  it.each([
+    ["/", "en", "/"],
+    ["/", "vi", "/?lang=vi"],
+    ["/paste", "en", "/paste"],
+    ["/paste", "vi", "/paste?lang=vi"],
+  ] as const)("gives the home page %s in %s its own address, %s", (home, locale, path) => {
+    expect(homePathIn(home, locale)).toBe(path);
+  });
 });

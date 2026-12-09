@@ -1,13 +1,34 @@
 /** Minutes the expiry control offers to add. */
 export const EXTEND_OPTIONS = [15, 60, 24 * 60] as const;
 
-/** Encrypted text and files carry a 12-byte IV and a 16-byte auth tag on top of the plaintext. */
+/**
+ * Encrypted text, and each chunk of an encrypted file, carries a 12-byte IV and a 16-byte auth tag
+ * on top of the plaintext.
+ */
 export const ENCRYPTION_OVERHEAD_BYTES = 28;
 /** The base64 length of `plainBytes` encrypted: the stored size of a sealed text or doc. */
 export const sealedBase64Bytes = (plainBytes: number) =>
   4 * Math.ceil((plainBytes + ENCRYPTION_OVERHEAD_BYTES) / 3);
-/** The stored size of a file of `plainBytes`, encrypted. */
-export const sealedFileBytes = (plainBytes: number) => plainBytes + ENCRYPTION_OVERHEAD_BYTES;
+/**
+ * The bytes of a file each chunk of an encrypted one holds, but its last, which holds the rest
+ * (none, of an empty file): each chunk is encrypted on its own, so a file is sealed and opened as
+ * a stream.
+ */
+export const FILE_CHUNK_BYTES = 64 * 1024;
+/** The stored size of a whole chunk of an encrypted file. */
+export const SEALED_FILE_CHUNK_BYTES = FILE_CHUNK_BYTES + ENCRYPTION_OVERHEAD_BYTES;
+/** The stored size of a file of `plainBytes`, encrypted: its chunks, at least one. */
+export const sealedFileBytes = (plainBytes: number) =>
+  plainBytes + ENCRYPTION_OVERHEAD_BYTES * Math.max(1, Math.ceil(plainBytes / FILE_CHUNK_BYTES));
+/**
+ * The size of the file an encrypted one of `sealedBytes` holds: `sealedFileBytes`' inverse, and 0
+ * for a size no file is sealed to (less than a chunk's IV and tag), which opens as nothing.
+ */
+export const plainFileBytes = (sealedBytes: number) =>
+  Math.max(
+    0,
+    sealedBytes - ENCRYPTION_OVERHEAD_BYTES * Math.ceil(sealedBytes / SEALED_FILE_CHUNK_BYTES),
+  );
 /**
  * Bytes of a clip's CRDT state (`@copypaste/crdt`) before encryption; a bigger one is seeded
  * anew.

@@ -29,8 +29,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:db": "vitest run --config vitest.integration.config.mts",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage",
-    "check:release": "node src/check-release.mts"
+    "check:release": "node src/check-release.mts",
+    "release:migrations": "node src/release-migrations.mts"
   },
   "dependencies": {
     "@copypaste/logger": "workspace:*",

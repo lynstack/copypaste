@@ -1,5 +1,6 @@
-// `pnpm check:release`, which `@lynstack/copypaste`'s `prepublishOnly` runs: fails unless
-// RELEASED_MIGRATIONS lists every migration the release holds, each as its file holds it now.
+// `pnpm check:release`, which `pnpm release:pack` and `@lynstack/copypaste`'s `prepublishOnly` run:
+// fails unless RELEASED_MIGRATIONS lists every migration the release holds, each as its file holds
+// it now.
 import { notAsReleased, RELEASED_MIGRATIONS } from "./migration-files.ts";
 
 const problems = notAsReleased(RELEASED_MIGRATIONS);

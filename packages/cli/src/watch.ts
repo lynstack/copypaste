@@ -17,7 +17,7 @@ import { CliError, describeFailure } from "./cli-error.ts";
 import {
   type Cli,
   isSealed,
-  keyFor,
+  openKeyFor,
   type LoadedClip,
   readClip,
   sealedRefusal,
@@ -82,7 +82,7 @@ export async function watchClip(
       return;
     }
     if (isSealed(clip)) throw sealedRefusal();
-    if (keyedFor !== clip.keyId) [key, keyedFor] = [await keyFor(cli, clip), clip.keyId];
+    if (keyedFor !== clip.keyId) [key, keyedFor] = [await openKeyFor(cli, clip), clip.keyId];
     const { text } = await readClip(cli, clip, key);
     const sameClip = held?.createdAt === clip.createdAt;
     if (json) {

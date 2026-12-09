@@ -168,6 +168,7 @@ describe("POST /api/clip/by-link/entries", () => {
     expect(world.announcedTo).toMatchObject([{ slug: "my-clip", clip: { id: clipRow().id } }]);
     expect(world.applied.get(KEY)).toEqual({
       clipId: clipRow().id,
+      kind: "send_entry",
       version: clipRow().version,
       answer: { entry: 1 },
     });
@@ -200,7 +201,12 @@ describe("POST /api/clip/by-link/entries", () => {
     linkedClip();
     // The first copy commits after this one's lookup found no record of it.
     world.appliedLookups = [null];
-    world.applied.set(KEY, { clipId: clipRow().id, version: 1, answer: { entry: 7 } });
+    world.applied.set(KEY, {
+      clipId: clipRow().id,
+      kind: "send_entry",
+      version: 1,
+      answer: { entry: 7 },
+    });
     expect(await (await send()).json()).toEqual({ sent: true });
     expect(world.entries).toEqual([]);
     expect(world.announced).toEqual([]);
@@ -208,7 +214,12 @@ describe("POST /api/clip/by-link/entries", () => {
 
   it("takes another write's record under the key for no entry sent", async () => {
     linkedClip();
-    world.applied.set(KEY, { clipId: clipRow().id, version: 1, answer: { link_id: "l1" } });
+    world.applied.set(KEY, {
+      clipId: clipRow().id,
+      kind: "add_link",
+      version: 1,
+      answer: { link_id: "l1" },
+    });
     expect(await outcomeOf(await send())).toBe("ok");
     expect(world.entries).toHaveLength(1);
   });

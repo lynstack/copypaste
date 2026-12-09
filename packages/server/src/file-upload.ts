@@ -12,7 +12,8 @@ import {
 } from "@copypaste/db/queries";
 import type { ClipRef, NewFileRequest } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
-import { requesterAllowed } from "./clip-access.ts";
+import { requireRequesterWhoCan } from "./clip-access.ts";
+import { requireFileStore } from "./file-store.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
 import { handle, json, refused } from "./http.ts";
 import { once } from "./idempotency.ts";
@@ -24,7 +25,8 @@ import type { ServerDeps } from "./server-deps.ts";
  * to a key of the upload's own (`uploadPathOf`). The browser uploads straight to storage, then
  * confirms with POST /files/[fileId], which copies the upload to the file's own key. A request
  * retried under the `Idempotency-Key` it registered the file under gets that file's id and a
- * link again, while the first link would still be valid.
+ * link again, while the first link would still be valid. Refused as `filesOff` on a host that
+ * runs without a file store.
  */
 export const startFileUpload = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
@@ -32,14 +34,15 @@ export const startFileUpload = handle(async (deps: ServerDeps, req: Request) => 
   return once(
     deps,
     req,
-    (key) => registerUpload(deps, req, ref, file, key),
+    ["register_file"],
+    (idempotencyKey) => registerUpload(deps, req, ref, file, idempotencyKey),
     (applied) => replayUpload(deps, req, ref.slug, applied),
   );
 });
 
 /**
  * The upload `applied` registered, while still pending and its first link valid, to a request that
- * may still attach files (`requesterAllowed`, refused otherwise); else null.
+ * may still attach files (`requireRequesterWhoCan`, refused otherwise); else null.
  */
 async function replayUpload(
   deps: ServerDeps,
@@ -51,14 +54,16 @@ async function replayUpload(
   const clip = await findActiveClipWithoutText(deps, slug);
   const file = clip?.id === applied.clipId && clip.clip_files.find((f) => f.id === fileId);
   if (!clip || !file || file.uploaded) return null;
-  requesterAllowed(clip, req, "attachFiles");
+  requireRequesterWhoCan(clip, req, "attachFiles");
   // The window `register_clip_file_as_authorized` replays in: until the link's very end.
   const leftMs = Date.parse(file.created_at) + UPLOAD_URL_TTL_SECONDS * 1000 - Date.now();
   if (leftMs <= 0) return null;
   const seconds = Math.ceil(leftMs / 1000);
-  const upload = await deps
-    .storage()
-    .directUpload(uploadPathOf(file.storage_path), Number(file.size), seconds);
+  const upload = await requireFileStore(deps).directUpload(
+    uploadPathOf(file.storage_path),
+    Number(file.size),
+    seconds,
+  );
   return json({ fileId: file.id, uploadUrl: upload.url, uploadHeaders: upload.headers }, 201);
 }
 
@@ -67,9 +72,10 @@ async function registerUpload(
   req: Request,
   ref: ClipRef,
   file: NewFileRequest,
-  key: string | null,
+  idempotencyKey: string | null,
 ) {
   const { name, mime, size, keyId } = file;
+  const store = requireFileStore(deps);
   const limits = deps.siteLimits();
   // The schema took any site's largest file; the link is bound to the size, so it holds.
   if (size > sealedFileBytes(limits.maxFileBytes)) throw refused("fileTooLarge");
@@ -93,14 +99,16 @@ async function registerUpload(
       keyId,
       // For an encrypted clip and only for one, as the database checks under the clip's lock.
       wrappedKey: file.wrappedKey,
-      idempotencyKey: key,
+      idempotencyKey: idempotencyKey,
     });
     return result === "changed" ? "changed" : { result, storagePath };
   });
   // Another copy of this request registered its file while this one waited for the lock.
   if (result === "replayed") {
-    const applied = key === null ? null : await findAppliedRequest(deps.db(), key);
-    const answer = applied && (await replayUpload(deps, req, ref.slug, applied));
+    const applied =
+      idempotencyKey === null ? null : await findAppliedRequest(deps.db(), idempotencyKey);
+    const answer =
+      applied?.kind === "register_file" ? await replayUpload(deps, req, ref.slug, applied) : null;
     if (answer) return answer;
     throw refused("busy");
   }
@@ -113,8 +121,6 @@ async function registerUpload(
   }
   if (result === "storageFull") throw refused("storageFull");
 
-  const upload = await deps
-    .storage()
-    .directUpload(uploadPathOf(storagePath), size, UPLOAD_URL_TTL_SECONDS);
+  const upload = await store.directUpload(uploadPathOf(storagePath), size, UPLOAD_URL_TTL_SECONDS);
   return json({ fileId: id, uploadUrl: upload.url, uploadHeaders: upload.headers }, 201);
 }

@@ -34,7 +34,11 @@ const preconnects = () =>
   );
 
 it("starts the handshake with the host's Supabase while the page loads", () => {
-  setClientConfig({ basePath: "", supabaseUrl: "https://x.supabase.co" });
+  setClientConfig({
+    basePath: "",
+    realtimeDriver: "supabase",
+    supabaseUrl: "https://x.supabase.co",
+  });
   render(
     <LocaleProvider locale="en">
       <ClipRoute />

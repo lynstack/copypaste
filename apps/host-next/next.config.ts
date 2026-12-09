@@ -1,9 +1,13 @@
-import { localeRewrites, mountRewrites } from "@lynstack/copypaste/next/locale-rewrites";
+import {
+  appFileFallbacks,
+  localeRewrites,
+  mountRewrites,
+} from "@lynstack/copypaste/next/locale-rewrites";
 import type { NextConfig } from "next";
 import config from "./copypaste.config";
 import { projectRoot } from "./project-root";
 
-// The path the app is mounted under: its pages, API, manifest and icons, by rewrites to the routes
+// The path the app is mounted under: its pages, API and files, by rewrites to the routes
 // here. Read at build, as every setting written in below.
 const mountedAt = config.basePath();
 
@@ -32,7 +36,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return {
       beforeFiles: [...mountRewrites(mountedAt), ...localeRewrites(mountedAt)],
-      afterFiles: [],
+      // The app's robots.txt and sitemap.xml, unless the site serves its own.
+      afterFiles: appFileFallbacks(mountedAt),
       fallback: [],
     };
   },

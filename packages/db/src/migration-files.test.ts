@@ -10,12 +10,13 @@ import {
   RELEASED_MIGRATIONS,
   UP_MARKER,
   upPart,
+  releasingEveryMigration,
 } from "./migration-files.ts";
 
 /** The down block every migration ends with: it refuses, as they only go forward. */
 const FORWARD_ONLY = `${DOWN_MARKER}
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;
 `;
 
@@ -91,5 +92,23 @@ describe("notAsReleased", () => {
     ],
   ])("names what a release listing %s lacks", (_case, released, problems) => {
     expect(notAsReleased(released)).toEqual(problems);
+  });
+});
+
+describe("releasingEveryMigration", () => {
+  const first = defined(MIGRATION_FILES[0]);
+
+  it("lists each migration, those not released yet too, as its file holds it", () => {
+    const released = { [first]: migrationHash(migrationText(first)) };
+    const every = releasingEveryMigration(released);
+    expect(Object.keys(every)).toEqual(MIGRATION_FILES);
+    expect(notAsReleased(every)).toEqual([]);
+  });
+
+  it("refuses to list a released migration again with its changed text, naming it", () => {
+    const released = { [first]: migrationHash("-- another text"), "0099_gone.sql": "" };
+    expect(() => releasingEveryMigration(released)).toThrow(
+      `Gone or changed since released: ${first}, 0099_gone.sql`,
+    );
   });
 });

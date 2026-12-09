@@ -9,7 +9,7 @@ const NONE = (): PendingEntries => null;
 
 /**
  * How many entries sent into the clip this page read and hasn't merged (`EntryMerger.pending`):
- * those that wait, shown to copy or drop. Reads them only; `usePendingEntries` asks for them.
+ * those that wait, shown to copy or drop. Reads them only; `useEntryMerging` asks for them.
  */
 export function useWaitingEntries(session: ClipSessionHandle["session"]): number {
   const pending = useSyncExternalStore(
@@ -26,7 +26,7 @@ export function useWaitingEntries(session: ClipSessionHandle["session"]): number
  * a response says it holds entries, under a key the tab just took, and once it may edit a clip it
  * couldn't. News of entries on its channel asks the same (`LiveText.receive`).
  */
-export function usePendingEntries({ session, view }: ClipSessionHandle): PendingEntries {
+export function useEntryMerging({ session, view }: ClipSessionHandle): PendingEntries {
   const { clip, held } = view;
   const pending = useSyncExternalStore(
     session.entries.subscribe,
@@ -42,7 +42,7 @@ export function usePendingEntries({ session, view }: ClipSessionHandle): Pending
   // How many each response says it holds: a save's tells of entries sent since, with no channel.
   const told = clip?.pendingEntries ?? 0;
   useEffect(() => {
-    if (mayHold && mayEdit) void session.entries.check();
+    if (mayHold && mayEdit) void session.entries.readAndMerge();
   }, [session, mayHold, mayEdit, createdAt, keyId, told]);
   return pending;
 }

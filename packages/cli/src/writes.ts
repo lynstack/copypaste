@@ -1,7 +1,7 @@
 import { ApiError } from "@copypaste/client/api";
 import { randomUuid } from "@copypaste/client/http";
 import { type HeldKey, needsFold } from "@copypaste/client/sealing";
-import { lifetimeName, offersLifetime } from "@copypaste/core/limits";
+import { lifetimeName, offersLifetime, takesFiles } from "@copypaste/core/limits";
 import { textFits } from "@copypaste/core/text-size";
 import {
   applyStored,
@@ -22,7 +22,7 @@ import {
   holdKey,
   isLocked,
   type AnsweredClip,
-  keyFor,
+  openKeyFor,
   loadAnswer,
   loadClip,
   mayWithoutKey,
@@ -31,7 +31,7 @@ import {
   untilAnswered,
 } from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
-import { newPassphrase } from "./passphrase.ts";
+import { newPassphrase, noteShortPassphrase } from "./passphrase.ts";
 
 /** How a clip the CLI makes is set up; it changes nothing on a clip that exists. */
 export type NewClip = {
@@ -59,10 +59,12 @@ const CLI_EDIT = "cli";
 
 /** Throws, as the site would refuse it, for a text past what the site's clips hold. */
 export async function assertFits(cli: Cli, text: string) {
-  const { maxTextBytes } = await cli.limits();
+  const limits = await cli.limits();
+  const { maxTextBytes } = limits;
   if (textFits(text, maxTextBytes)) return;
   const limit = `${Math.floor(maxTextBytes / 1024)} KB`;
-  const why = `The text is over ${limit}, this site's limit for a clip. Attach it as a file instead.`;
+  const instead = takesFiles(limits) ? " Attach it as a file instead." : "";
+  const why = `The text is over ${limit}, this site's limit for a clip.${instead}`;
   throw new CliError("refused", why, "tooLarge");
 }
 
@@ -80,7 +82,8 @@ async function assertOffered(cli: Cli, newClip: NewClip) {
  * `newClip`'s settings, encrypted when asked under a new key in one slot, a new passphrase's or a
  * secret link's, retried while its response may be lost. Returns the key it was sealed under,
  * held (`holdKey`), or null for an unencrypted clip; null in place of that, changing nothing, when
- * the name holds a clip by then.
+ * the name holds a clip by then. Says on stderr when the clip it made is under a short passphrase
+ * (`noteShortPassphrase`): once a command, as a command makes one clip.
  */
 export async function createClip(
   cli: Cli,
@@ -90,9 +93,10 @@ export async function createClip(
 ): Promise<{ key: HeldKey | null } | null> {
   const { api, io } = cli;
   await assertOffered(cli, newClip);
+  const passphrase = newClip.encrypt ? await newPassphrase(io) : null;
   const { bodyFor, key } = await cli.newClipRequest({
     text,
-    passphrase: newClip.encrypt ? await newPassphrase(io) : null,
+    passphrase,
     linkSecret: newClip.linkSecret,
     burnAfterRead: newClip.burnAfterRead,
     ttlMinutes: newClip.ttlMinutes,
@@ -100,6 +104,7 @@ export async function createClip(
   const body = await bodyFor(slug);
   try {
     await untilAnswered(cli, (idempotencyKey) => api.save(slug, body, { idempotencyKey }));
+    if (passphrase !== null) noteShortPassphrase(io, passphrase);
     return { key: key && holdKey(cli, slug, key) };
   } catch (err) {
     if (err instanceof ApiError && err.code === "nameTaken") return null;
@@ -252,7 +257,7 @@ async function writeClip(
         continue;
       }
       // A clip re-keyed meanwhile asks for its passphrase again.
-      if (keyedFor !== clip.keyId) [key, keyedFor] = [await keyFor(cli, clip), clip.keyId];
+      if (keyedFor !== clip.keyId) [key, keyedFor] = [await openKeyFor(cli, clip), clip.keyId];
       await change(clip, key);
       return false;
     } catch (err) {
@@ -297,7 +302,7 @@ export async function appendText(
 
 /**
  * `answered` opened as `removeClip` needs it of anyone but its creator: its key opened when locked
- * (`unlockedClip`), and proved when its delete needs it (`keyFor`). Throws when the name holds
+ * (`unlockedClip`), and proved when its delete needs it (`openKeyFor`). Throws when the name holds
  * none, or this device may not delete it, before anything is asked.
  */
 async function deletableClip(cli: Cli, slug: string, answered: AnsweredClip) {
@@ -306,7 +311,7 @@ async function deletableClip(cli: Cli, slug: string, answered: AnsweredClip) {
   // Refused before asking, which would agree to nothing.
   assertMay("delete", clip);
   // An encrypted clip that anyone but its creator deletes needs its key's proof.
-  if (!mayWithoutKey("delete", clip)) await keyFor(cli, clip);
+  if (!mayWithoutKey("delete", clip)) await openKeyFor(cli, clip);
   return clip;
 }
 

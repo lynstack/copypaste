@@ -87,15 +87,15 @@ const ClipMessage = v.variant("event", [
     ),
   }),
   /**
-   * `opened`: the deletion was a reader revealing the burn-after-read clip, which the page words
+   * `revealed`: the deletion was a reader revealing the burn-after-read clip, which the page words
    * as such; absent for any other deletion.
    */
   v.object({
     event: v.literal("deleted"),
     payload: v.pipe(
       v.unknown(),
-      v.transform((p): { opened?: true } =>
-        v.is(v.object({ opened: v.literal(true) }), p) ? { opened: true } : {},
+      v.transform((p): { revealed?: true } =>
+        v.is(v.object({ revealed: v.literal(true) }), p) ? { revealed: true } : {},
       ),
     ),
   }),
@@ -148,7 +148,7 @@ export function parseClipMessage(
  * notice channel: that it was saved at a version, changed, sent into or deleted, and nothing its
  * locked form
  * withholds: no ciphertext (a save's update or snapshot), nothing of burning (a reveal's
- * `opened`).
+ * `revealed`).
  */
 export function noticeOf(message: ServerClipMessage): ServerClipMessage {
   switch (message.event) {

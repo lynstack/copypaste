@@ -1,3 +1,4 @@
+import { isShortPassphrase, PASSPHRASE_ADVISED_CHARACTERS } from "@copypaste/core/limits";
 import { CliError } from "./cli-error.ts";
 import type { CliIo } from "./cli-io.ts";
 
@@ -33,4 +34,14 @@ export async function newPassphrase(io: CliIo): Promise<string> {
   const again = await io.askSecret("Repeat it: ");
   if (again !== first) throw new CliError("passphrase", "The passphrases don't match.");
   return first;
+}
+
+/** What the CLI says of a clip it made under a passphrase `isShortPassphrase` calls short. */
+export const SHORT_PASSPHRASE =
+  `This passphrase is short, so it is easy to guess: ` +
+  `${PASSPHRASE_ADVISED_CHARACTERS} characters or more is safer.\n`;
+
+/** Says `SHORT_PASSPHRASE` on stderr when `made` is a short passphrase a clip was made under. */
+export function noteShortPassphrase(io: CliIo, made: string) {
+  if (isShortPassphrase(made)) io.stderr(SHORT_PASSPHRASE);
 }

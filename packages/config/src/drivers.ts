@@ -98,9 +98,10 @@ export type Drivers = {
   db: () => DbDriver;
   /**
    * The file store, its settings read and its being installed checked on each call, its module
-   * loaded at its first call to the store; `browserOrigins` reads the settings alone.
+   * loaded at its first call to the store; `browserOrigins` reads the settings alone. Null for a
+   * host whose driver setting says it runs without one (`NO_FILE_STORE`) or is unset.
    */
-  storage: () => StorageDriver;
+  storage: () => StorageDriver | null;
   /**
    * The realtime server the app's server announces through, its settings read and its being
    * installed checked on each call, its module loaded at its first broadcast.
@@ -127,6 +128,7 @@ export function createDrivers(config: CopypasteConfig, installed: InstalledDrive
       return made;
     },
     storage: () => {
+      if (!config.hasFileStore()) return null;
       const chosen = config.storage();
       const setting = config.driverSettings().storage;
       const make = maker<StorageSettings, StorageDriver>(setting, installed.storage, chosen);
@@ -147,7 +149,9 @@ export function createDrivers(config: CopypasteConfig, installed: InstalledDrive
 
 /**
  * What the API's routes run on (`ServerDeps`) that the settings give: all but the host's log and
- * its way to run work after a response. Live sync is off while neither of its secrets is set.
+ * its way to run work after a response. Live sync is off for a host whose driver setting says
+ * so (`NO_LIVE_SYNC`) or is unset; on with a secret missing, it throws where that secret is read.
+ * The file store is none for a host whose driver setting says so (`Drivers.storage`).
  */
 export function serverDeps(
   config: CopypasteConfig,
@@ -170,7 +174,7 @@ export function serverDeps(
   return {
     db: drivers.db,
     storage: drivers.storage,
-    liveSync: () => (config.liveSync.requested() ? liveSync : null),
+    liveSync: () => (config.liveSync.on() ? liveSync : null),
     cronSecret: config.cronSecret,
     siteLimits: config.siteLimits,
     databaseSizeLimitBytes: config.databaseSizeLimitBytes,

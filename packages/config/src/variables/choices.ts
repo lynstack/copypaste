@@ -1,13 +1,14 @@
-import type { RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
+import { NO_LIVE_SYNC, type RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
 import type { DbDriverName } from "../db-settings.ts";
-import type { StorageDriverName } from "../storage-settings.ts";
+import { NO_FILE_STORE, type StorageDriverName } from "../storage-settings.ts";
 
 /** The package managers a host may be installed with; a host in the workspace takes pnpm. */
 export const PACKAGE_MANAGERS = ["npm", "pnpm"] as const;
 export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
 /**
- * What decides which variables a host reads: the drivers it installs, whether it sits in this
+ * What decides which variables a host reads: the drivers it installs (no storage driver: it
+ * takes no files; no realtime driver: it runs without live sync), whether it sits in this
  * repository's workspace (whose scripts read a few of their own), and how it runs its scripts.
  */
 export type HostChoices = {
@@ -18,7 +19,8 @@ export type HostChoices = {
   packageManager: PackageManager;
 };
 
-type DriverAxis = "db" | "storage" | "realtime";
+/** The axes one of whose drivers is the default: a host installing it leaves its setting unset. */
+type DriverAxis = "db";
 
 /** Whether a host of some choices reads a variable, or is shown a line of its comment. */
 export type ChoicesMatch = (choices: HostChoices) => boolean;
@@ -45,6 +47,12 @@ export const storageOn = (driver: StorageDriverName) => (choices: HostChoices) =
 export const realtimeOn = (driver: RealtimeDriverName) => (choices: HostChoices) =>
   choices.realtime.includes(driver);
 
+/** Whether the host takes files: it installs a storage driver. */
+export const withFiles: ChoicesMatch = (choices) => choices.storage.length > 0;
+
+/** Whether the host runs live sync: it installs a realtime driver. */
+export const withLiveSync: ChoicesMatch = (choices) => choices.realtime.length > 0;
+
 /** Whether the host reaches a Supabase project: its database's REST API, or its Realtime. */
 export const onSupabaseProject = (choices: HostChoices) =>
   dbOn("postgrest")(choices) || realtimeOn("supabase")(choices);
@@ -68,3 +76,17 @@ export const chosenDriver =
     const installed: readonly string[] = choices[axis];
     return installed.includes(byDefault) ? "" : (installed[0] ?? "");
   };
+
+/**
+ * The value of the realtime driver setting: the first realtime driver the host installs, which
+ * it must name, as no driver is the default; `NO_LIVE_SYNC`, said rather than left unset, for a
+ * host that installs none.
+ */
+export const chosenRealtime = (choices: HostChoices): string => choices.realtime[0] ?? NO_LIVE_SYNC;
+
+/**
+ * The value of the storage driver setting: the first storage driver the host installs, which it
+ * must name, as no driver is the default; `NO_FILE_STORE`, said rather than left unset, for a
+ * host that installs none.
+ */
+export const chosenStorage = (choices: HostChoices): string => choices.storage[0] ?? NO_FILE_STORE;

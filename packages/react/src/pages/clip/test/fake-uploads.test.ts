@@ -1,3 +1,4 @@
+import { NO_FILES } from "@copypaste/core/limits";
 import {
   keyIdOf,
   SAVE_CASE,
@@ -35,8 +36,9 @@ function clipOf(clip: UploadCaseClip) {
 describe("the fake server by the upload cases", () => {
   it.each(UPLOAD_CASES)(
     "answers $when: $outcome",
-    async ({ clip, key, names, outcome, wrappedKey }) => {
+    async ({ clip, key, names, noFileStore, outcome, wrappedKey }) => {
       world.clip = clip && clipOf(clip);
+      if (noFileStore) world.siteLimits = { ...world.siteLimits, maxFiles: NO_FILES };
       holdCaseProof(clip);
       world.filesCap = UPLOAD_LIMITS.files;
       world.siteStorageFull = clip?.siteFull ?? false;

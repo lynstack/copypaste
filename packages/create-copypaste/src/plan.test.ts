@@ -190,6 +190,38 @@ describe("planHost", () => {
     expect(manifest.packageManager?.slice(0, 5)).toBe(pinned);
   });
 
+  it("writes a host without live sync no realtime server, driver or secret, and says so", () => {
+    const without = { ...ONE_EACH, runtimes: ["node"], db: ["postgres"], realtime: [] } as const;
+    const plan = planHost(standaloneHost(without), options);
+    expect([...plan.keys()].filter((at) => at.startsWith("realtime/"))).toEqual([]);
+    expect(String(plan.get("server/drivers.ts"))).toContain("  realtime: {},\n");
+    expect(String(plan.get("ui/realtime-clients.tsx"))).toContain(
+      "export const INSTALLED_CLIENTS: InstalledRealtimeClients = {};\n",
+    );
+    const env = String(plan.get(".env.example"));
+    expect(env).toContain("\nNEXT_PUBLIC_REALTIME_DRIVER=none\n");
+    expect(env).not.toMatch(/^(REALTIME_|NEXT_PUBLIC_REALTIME_URL|NEXT_PUBLIC_SUPABASE)/m);
+    expect(String(plan.get("compose.yml"))).not.toContain("realtime");
+    const readme = String(plan.get("README.md"));
+    expect(readme).toContain("- Live sync: none (pages still save and load");
+    expect(readme).not.toContain("realtime server");
+  });
+
+  it("writes a host without files no storage driver, store setting or file limit, and says so", () => {
+    const plan = planHost(standaloneHost({ ...ONE_EACH, storage: [] }), options);
+    expect(String(plan.get("server/drivers.ts"))).toContain("  storage: {},\n");
+    const env = String(plan.get(".env.example"));
+    expect(env).toContain("\nSTORAGE_DRIVER=none\n");
+    expect(env).not.toMatch(/^(S3_|CLIP_MAX_FILE|CLIP_FILE_|FILE_STORAGE_)/m);
+    expect(String(plan.get("README.md"))).toContain(
+      "- Files: none (clips hold text alone); `STORAGE_DRIVER=none` says so",
+    );
+    // A host that takes files names its store, as no driver is the default.
+    const withFiles = planHost(standaloneHost(ONE_EACH), options);
+    expect(String(withFiles.get(".env.example"))).toContain("\nSTORAGE_DRIVER=s3\n");
+    expect(String(withFiles.get("README.md"))).toContain("- Files: an S3-compatible bucket");
+  });
+
   it("refuses a workspace host on Node without its path in the workspace", () => {
     const host = workspaceHost({ ...ONE_EACH, runtimes: ["node"] });
     expect(() => planHost(host, options)).toThrow("A host in a workspace needs its path in it");

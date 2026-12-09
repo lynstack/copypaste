@@ -1,4 +1,4 @@
-import { inWorkspace, outsideWorkspace } from "./choices.ts";
+import { inWorkspace, outsideWorkspace, withFiles } from "./choices.ts";
 import type { EnvSection } from "./env-variable.ts";
 
 /** The limits, logs, traces and deployment settings, each optional. */
@@ -19,12 +19,15 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           name: "CLIP_MAX_FILE_MB",
           comment: [
             "One attached file, in MB (1024 × 1024 bytes): 1 to 4096 [10]. A bucket's own file size limit,",
-            "if it has one, and a Supabase project's upload size limit must allow this plus 28 bytes.",
+            "if it has one, and a Supabase project's upload size limit must allow this plus 448 bytes",
+            "for each MB.",
           ],
+          when: withFiles,
         },
         {
           name: "CLIP_MAX_FILES",
           comment: ["The files one clip holds: 1 to 100 [10]."],
+          when: withFiles,
         },
         {
           name: "CLIP_LIFETIMES",
@@ -54,6 +57,7 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
             "Days a file lasts after its upload completes, whatever its clip's lifetime: 1 to 365 [2]. A",
             "file keeps the number it was given when it was uploaded.",
           ],
+          when: withFiles,
         },
         {
           name: "LIVE_SYNC_MAX_DEVICES",
@@ -62,11 +66,15 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           ],
         },
         {
-          name: "CLIP_MAX_LINKS_PER_KIND",
+          name: "CLIP_MAX_READ_LINKS",
           comment: [
-            "The read-only links one clip holds, and as many write-only links: 1 to 8 [1]. A clip",
-            "holding more since the setting was lowered keeps them, and gives no new one past it.",
+            "The read-only links one clip holds: 1 to 8 [1]. A clip holding more since the setting was",
+            "lowered keeps them, and gives no new one past it.",
           ],
+        },
+        {
+          name: "CLIP_MAX_WRITE_LINKS",
+          comment: ["The write-only links one clip holds, likewise: 1 to 8 [1]."],
         },
         {
           name: "DATABASE_SIZE_LIMIT_MB",
@@ -81,6 +89,7 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
             "What the site's files may hold together in MB (1,000,000 bytes, as stores count): past it, new",
             "uploads are refused until files expire [8000, within R2's free 10 GB].",
           ],
+          when: withFiles,
         },
       ],
     ],

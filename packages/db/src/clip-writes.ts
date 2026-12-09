@@ -1,7 +1,8 @@
 import * as v from "valibot";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import { ChannelSubjectRow } from "./channel-subject.ts";
-import type { BurnedClip, ClipKeySlotRow, ClipMetaRow, ClipRow } from "./clip-rows.ts";
+import type { UpdateRequest } from "./clip-requests.ts";
+import type { RevealedClip, ClipKeySlotRow, ClipMetaRow, ClipRow } from "./clip-rows.ts";
 import type { DbDriver } from "./db-driver.ts";
 import { refusable, type Refused } from "./refusable.ts";
 
@@ -99,19 +100,19 @@ type UpdateResult = { status: "ok"; clip: ClipMetaRow } | { status: "notAtVersio
 
 /**
  * Applies `change` only if the clip is still at `clip.version`, moving it to the next
- * (`update_clip_at_version`), and keeps the request `idempotencyKey` with it.
+ * (`update_clip_at_version`), and keeps `request` (null: none named) with it.
  */
 export async function updateClipAtVersion(
   db: DbDriver,
   clip: Pick<ClipRow, "id" | "version">,
   change: ClipChange,
-  idempotencyKey: string | null,
+  request: UpdateRequest | null,
 ): Promise<UpdateResult> {
   const data = await db.call("update_clip_at_version", {
     p_clip_id: clip.id,
     p_version: clip.version,
     p_change: change,
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+    ...(request ? { p_idempotency_key: request.key, p_kind: request.kind } : {}),
   });
   return data ? { status: "ok", clip: data as ClipMetaRow } : { status: "notAtVersion" };
 }
@@ -123,24 +124,25 @@ export async function deleteExpiredClip(db: DbDriver, clipId: string): Promise<b
 }
 
 /**
- * `burn_clip`'s result: "gone" for its null (another reader won, or the clip was deleted), and its
- * refusals ("encryption", "notFound") as `Refused`.
+ * `burn_on_reveal`'s result: "ok" with the clip, burned or, when its `burn_after_read` is false,
+ * kept (the setting was turned off meanwhile); "gone" for its null (another reader won, or the
+ * clip was deleted); and its refusals ("encryption", "notFound") as `Refused`.
  */
-export type BurnResult = { status: "ok"; clip: BurnedClip } | { status: "gone" } | Refused;
+export type RevealResult = { status: "ok"; clip: RevealedClip } | { status: "gone" } | Refused;
 
 /**
- * Reveals the clip, deleting it when it burns after reading (`burn_clip`): `expectKeyId` is the
- * key the reader checked its passphrase against, null for an unencrypted clip.
+ * Reveals the clip, deleting it when it burns after reading (`burn_on_reveal`): `expectKeyId` is
+ * the key the reader checked its passphrase against, null for an unencrypted clip.
  */
-export async function burnClip(
+export async function burnOnReveal(
   db: DbDriver,
   clipId: string,
   expectKeyId: string | null,
   deleteAfter: Date,
   idempotencyKey: string | null,
-): Promise<BurnResult> {
+): Promise<RevealResult> {
   const answer = await refusable(
-    db.call("burn_clip", {
+    db.call("burn_on_reveal", {
       p_clip_id: clipId,
       p_expect_key_id: expectKeyId,
       p_delete_after: deleteAfter.toISOString(),
@@ -148,7 +150,7 @@ export async function burnClip(
     }),
   );
   if (answer.status === "refused") return answer;
-  return answer.data ? { status: "ok", clip: answer.data as BurnedClip } : { status: "gone" };
+  return answer.data ? { status: "ok", clip: answer.data as RevealedClip } : { status: "gone" };
 }
 
 const DeleteResult = v.variant("status", [

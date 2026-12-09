@@ -9,7 +9,8 @@ import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
 import { formatExpiry, LifetimeChoice } from "./expiry";
 
 /**
- * The clip's expiry, the one place it shows from `lg` (a phone shows `ExpiryChip` too): the time
+ * The clip's expiry, the one place it shows from `lg` (a phone's settings button shows its
+ * `ExpiryShort` too): the time
  * left and the hour it is deleted at, or that it is kept while in use; time to add, for anyone, on
  * a clip that expires; and for its creator (`canChangeLifetime`), behind Change, a lifetime to
  * pick. Its countdown confirms the expiry when it reaches zero (`onExpire`), and the last minute
@@ -154,32 +155,24 @@ function KeptWhileUsed({ days }: { days: number | null }) {
 const ignoreExpiry = () => {};
 
 /**
- * The expiry on a phone, where the panel is a sheet: the time left in its phase's color, or that
- * the clip is kept, as a button that opens the sheet. `ExpiryCard`'s countdown confirms the expiry.
+ * The expiry in few words, for the phone's settings button: the time left in its largest unit and
+ * its phase's color, or that the clip is kept, as an icon. Each named for screen readers.
+ * `ExpiryCard`'s countdown, in the panel, confirms the expiry.
  */
-export function ExpiryChip({
-  expiresAt,
-  onOpen,
-}: {
-  expiresAt: string | null;
-  onOpen: () => void;
-}) {
+export function ExpiryShort({ expiresAt }: { expiresAt: string | null }) {
   const m = useMessages();
   const phase = useExpiryPhase(expiresAt);
+  if (expiresAt === null) {
+    return (
+      <span role="img" aria-label={m.clipCommon.keptWhileUsed} className="flex">
+        <RenewIcon />
+      </span>
+    );
+  }
   return (
-    <Button variant="secondary" size="chip" shape="pill" onClick={onOpen}>
+    <span className={remainingTime({ phase })}>
       <span className="sr-only">{m.clip.panel.expiry} </span>
-      {expiresAt === null ? (
-        <>
-          <RenewIcon />
-          {m.clipCommon.keptWhileUsed}
-        </>
-      ) : (
-        <span className={remainingTime({ phase, className: "flex items-center gap-1.5" })}>
-          <ClockIcon />
-          <Countdown expiresAt={expiresAt} onExpire={ignoreExpiry} />
-        </span>
-      )}
-    </Button>
+      <Countdown expiresAt={expiresAt} onExpire={ignoreExpiry} short />
+    </span>
   );
 }

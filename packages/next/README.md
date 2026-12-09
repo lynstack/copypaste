@@ -2,12 +2,21 @@
 
 CopyPaste inside a Next.js app: the root layout, error pages, each route's metadata, the proxy
 (site password, security headers, request ID) and the API's routes. Each part is made from one
-config that your app builds from its own settings. What any framework's host shares (the proxy's
-decisions, the config's types, the version and live-sync routes, the app's files, the log's
-events, tracing, a URL without the clip name) is [`@copypaste/host`](../host)'s, which these
-adapters carry out.
+config that your app builds from its own settings.
 
-> Private to this repository: a host installs it as
+These are adapters. [`@copypaste/host`](../host) holds what a host on any framework shares, and
+they carry it out in Next.js:
+
+- the proxy's decisions;
+- the config's types;
+- the version and live-sync routes;
+- the app's files;
+- the log's events;
+- tracing;
+- a URL without the clip name.
+
+> Internal to the CopyPaste monorepo: `private`, not published on its own:
+> `@lynstack/copypaste` builds it in. A host installs it as
 > [`@lynstack/copypaste`](../copypaste)'s `/next/*` subpaths (all but `testing`; the stylesheet is
 > `/styles.css`). [`apps/host-next`](../../apps/host-next) is the reference host.
 
@@ -58,7 +67,7 @@ export const RealtimeClients = createRealtimeClients({
 | `app/copypaste-app/api/[...path]/route.ts`        | `createNextApi` (`/api`), exported as every HTTP method                           |
 | `app/copypaste-app/api/version/route.ts`          | `createAppVersion` (`@copypaste/host/api`)                                        |
 | `app/copypaste-app/api/live-sync/route.ts`        | `createLiveSync` (`@copypaste/host/api`), given the log                           |
-| `app/copypaste-app/api/app-files/[file]/route.ts` | `createAppFiles` (`/app-files`): the manifest and icons                           |
+| `app/copypaste-app/api/app-files/[file]/route.ts` | `createAppFiles` (`/app-files`): the app's files                                  |
 | `proxy.ts`                                        | `createProxy` (`/proxy`)                                                          |
 | `instrumentation.ts`                              | `createOnRequestError` (`/instrumentation`)                                       |
 
@@ -91,7 +100,8 @@ To serve CopyPaste at `/paste` beside your own pages:
 4. The daily cleanup stays at `/api/cron/cleanup`, whatever the base path.
 
 Note: Next.js's `/_next/` is your app's, so the site password does not cover the app's scripts
-and styles (never a clip nor a setting but the base path). A Next.js app that serves CopyPaste
+and styles. They hold the app's code and the base path: no clip, and no other setting. A Next.js
+app that serves CopyPaste
 alone sets `assetPrefix: basePath` to move them below the base path, under the password
 ([Embedding](../../docs/embedding.md#below-a-path)).
 
@@ -103,7 +113,7 @@ alone sets `assetPrefix: basePath` to move them below the base path, under the p
 | `@copypaste/next/routes`          | `createHomeMetadata`, `generateClipMetadata`, `UnknownPage`                                                   |
 | `@copypaste/next/error`           | `ErrorPage`, `GlobalErrorPage`; `setClientErrorReporter`, `reportUncaughtErrors` for a host's error tracker   |
 | `@copypaste/next/api`             | `createNextApi`                                                                                               |
-| `@copypaste/next/app-files`       | `createAppFiles`: the manifest's and icons' route; `APP_FILES_ROUTE`, the route the rewrites use              |
+| `@copypaste/next/app-files`       | `createAppFiles`: the route of the app's files; `APP_FILES_ROUTE`, the route the rewrites use                 |
 | `@copypaste/next/proxy`           | `createProxy`, with a host's own proxy for its paths                                                          |
 | `@copypaste/next/locale-rewrites` | `localeRewrites`, `mountRewrites`                                                                             |
 | `@copypaste/next/instrumentation` | `createOnRequestError`                                                                                        |

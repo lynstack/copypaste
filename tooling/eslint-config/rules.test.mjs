@@ -301,6 +301,13 @@ describe("the shared rules, as a package lints with them", () => {
     ...["e2e/flow.spec.ts", "e2e/steps.ts", "src/flow.spec.ts", "playwright.config.ts"].map(
       (file) => [file, "export const url = process.env.SITE_URL;", []],
     ),
+    [
+      "e2e/flow.spec.ts",
+      'import { test } from "@playwright/test";\nexport { test };',
+      ["no-restricted-imports"],
+    ],
+    ["e2e/flow.spec.ts", 'import { expect } from "@playwright/test";\nexport { expect };', []],
+    ["e2e/steps.ts", 'import { test } from "@playwright/test";\nexport { test };', []],
     ["database.types.ts", longModule.join("\n"), []],
     ...["module.test.mjs", "module.test.mts", "screen.test.tsx"].flatMap((file) => [
       [file, longModule.join("\n"), []],

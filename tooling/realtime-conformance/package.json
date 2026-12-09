@@ -20,8 +20,7 @@
     "secrets": "node src/new-secrets.mts",
     "test:external": "vitest run",
     "lint": "eslint --max-warnings=0",
-    "typecheck": "tsc --noEmit",
-    "check": "pnpm lint && pnpm typecheck"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@copypaste/protocol": "workspace:*",

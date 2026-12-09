@@ -7,13 +7,30 @@ const UNITS: Record<SpanUnit, string> = { day: "ngày", hour: "giờ", minute: "
 
 export const language: Messages["language"] = {
   name: "Tiếng Việt",
+  code: "VI",
 };
 
 export const site: Messages["site"] = {
-  title: `${SITE_NAME}: chia sẻ văn bản và tệp giữa các thiết bị`,
+  title: (files: boolean): string =>
+    files
+      ? `${SITE_NAME}: clipboard online, chia sẻ văn bản và tệp giữa các thiết bị`
+      : `${SITE_NAME}: clipboard online, chia sẻ văn bản giữa các thiết bị`,
   description:
-    "Bộ nhớ tạm trực tuyến. Dán văn bản hoặc tệp, nhận một link riêng, mở ở bất kỳ đâu. Clip tự xoá khi hết hạn.",
+    "Bộ nhớ tạm trực tuyến. Dán văn bản, nhận một link riêng, mở trên thiết bị bất kỳ. Mã hoá ngay trong trình duyệt, đọc xong tự huỷ, tự xoá khi hết hạn. Không cần tài khoản.",
   newClip: "Clip mới",
+  languageMenu: "Ngôn ngữ",
+  languageButton: (code: string, name: string) => `${code} · Ngôn ngữ: ${name}`,
+  menu: "Tuỳ chọn",
+  openClip: {
+    label: "Mở clip theo tên",
+    question: "Đã có tên clip?",
+    search: "Mở clip theo tên",
+    open: "Mở",
+    hint: "Chữ cái, số và dấu gạch ngang. Nếu clip chưa có, bạn sẽ tạo nó.",
+    invalid: "Hãy dùng chữ cái, số và dấu gạch ngang.",
+    opens: "Mở {name}",
+    opensShort: "Mở {name}. Tên ngắn rất dễ đoán: ai thử tên này cũng đọc được clip.",
+  },
   footer: "Clip tự động bị xoá khi hết hạn. Ai có link đều mở được clip.",
   reportAbuse: "Báo lạm dụng hoặc yêu cầu gỡ nội dung:",
   newVersion: {
@@ -70,11 +87,20 @@ export const files: Messages["files"] = {
     `Đã bỏ qua ${list(names)}: mỗi tệp tối đa ${size(maxBytes)}.`,
   skippedOverLimit: (count: number, maxFiles: number) =>
     `Mỗi clip chứa tối đa ${maxFiles} tệp, nên ${count} tệp đã bị bỏ qua.`,
+  filesOff: "Trang này không nhận tệp.",
 };
 
 export const clipCommon: Messages["clipCommon"] = {
   keptWhileUsed: "Đang giữ khi còn dùng",
   shareSeparately: "Hãy gửi mật khẩu riêng, không gửi kèm link.",
+  newPassphrase: {
+    advice: (characters: number) => `Nên dùng từ ${characters} ký tự trở lên.`,
+    short: (characters: number) => `Ngắn, dễ bị đoán. Nên dùng từ ${characters} ký tự.`,
+    generate: "Tạo ngẫu nhiên",
+    generateAnother: "Tạo cái khác",
+    copyNow: "Sao chép ngay: sẽ không hiện lại.",
+    copy: "Sao chép",
+  },
   moveToFile: "Chuyển văn bản vào tệp",
   sizeOf: (used: string, limit: string) => `${used} / ${limit}`,
   sizeOver: (used: string, limit: string) => `${used}, vượt giới hạn ${limit}`,

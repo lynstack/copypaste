@@ -2,8 +2,8 @@
 # their certificates; on `localhost` names it signs them with a local authority of its own.
 
 # A path typed by hand can hold a clip's name, a file link's query is its signature, and the
-# headers carry the site's unlock cookie: no log line names them (AGENTS.md, "The clip name is
-# the secret").
+# headers carry the site's unlock cookie: no log line names them, as whoever has a clip's
+# name has the clip.
 {
 	log default {
 		format filter {

@@ -41,6 +41,19 @@ function loaderEntries<N extends string>(
     .join("\n");
 }
 
+/**
+ * An object literal of `loaderEntries`, its entries indented by `indent` spaces; `{}` for no
+ * names, as Prettier writes an empty one.
+ */
+function loaderObject<N extends string>(
+  names: readonly N[],
+  loaders: Record<N, Loader>,
+  indent: number,
+): string {
+  if (names.length === 0) return "{}";
+  return `{\n${loaderEntries(names, loaders, indent)}\n${" ".repeat(indent - 2)}}`;
+}
+
 /** server/drivers.ts: the drivers the host installs, each loaded once its setting picks it. */
 export function driversFile(selection: HostSelection): string {
   return `import "server-only";
@@ -49,18 +62,13 @@ import config from "@/copypaste.config";
 
 /**
  * The drivers this host installs: DB_DRIVER, STORAGE_DRIVER and NEXT_PUBLIC_REALTIME_DRIVER
- * pick one of each. Each loads only once chosen.
+ * pick one of each (none of storage's: the site takes no files; none of realtime's: the host
+ * runs without live sync). Each loads only once chosen.
  */
 export const INSTALLED_DRIVERS: InstalledDrivers = {
-  db: {
-${loaderEntries(selection.db, DB_LOADERS, 4)}
-  },
-  storage: {
-${loaderEntries(selection.storage, STORAGE_LOADERS, 4)}
-  },
-  realtime: {
-${loaderEntries(selection.realtime, REALTIME_SERVER_LOADERS, 4)}
-  },
+  db: ${loaderObject(selection.db, DB_LOADERS, 4)},
+  storage: ${loaderObject(selection.storage, STORAGE_LOADERS, 4)},
+  realtime: ${loaderObject(selection.realtime, REALTIME_SERVER_LOADERS, 4)},
 };
 
 /** The database, file store and realtime server this host's settings choose. */
@@ -79,11 +87,9 @@ import {
 
 /**
  * The transports of the realtime servers this host installs, as NEXT_PUBLIC_REALTIME_DRIVER
- * picks. The browser downloads only the one chosen.
+ * picks (none: the host runs without live sync). The browser downloads only the one chosen.
  */
-export const INSTALLED_CLIENTS: InstalledRealtimeClients = {
-${loaderEntries(selection.realtime, REALTIME_CLIENT_LOADERS, 2)}
-};
+export const INSTALLED_CLIENTS: InstalledRealtimeClients = ${loaderObject(selection.realtime, REALTIME_CLIENT_LOADERS, 2)};
 
 /** Gives the pages \`INSTALLED_CLIENTS\`, rendered by the root layout. */
 export const RealtimeClients = createRealtimeClients(INSTALLED_CLIENTS);

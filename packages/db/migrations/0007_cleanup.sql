@@ -11,6 +11,7 @@ create function copypaste.reclaim_expired(p_limit int default 5000)
 returns int
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   expired record;
@@ -46,6 +47,7 @@ create function copypaste.claim_due_storage_objects(p_limit int)
 returns text[]
 language sql
 set search_path = ''
+set timezone = 'UTC'
 as $$
   with due as (
     select storage_path from copypaste.storage_gc
@@ -71,6 +73,7 @@ create function copypaste.forget_storage_objects(p_paths text[])
 returns int
 language sql
 set search_path = ''
+set timezone = 'UTC'
 as $$
   with forgotten as (
     delete from copypaste.storage_gc where storage_path in (
@@ -91,6 +94,7 @@ create function copypaste.postpone_storage_objects(p_paths text[], p_delay_secon
 returns int
 language sql
 set search_path = ''
+set timezone = 'UTC'
 as $$
   with postponed as (
     update copypaste.storage_gc
@@ -111,6 +115,7 @@ returns int
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select count(*)::int from copypaste.storage_gc where delete_after <= now()
 $$;
@@ -122,6 +127,7 @@ returns bigint
 language sql
 stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select pg_database_size(current_database())
 $$;
@@ -169,5 +175,5 @@ to service_role;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

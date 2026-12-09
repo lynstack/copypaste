@@ -18,14 +18,15 @@
     "./cipher": "./src/passphrase-cipher.ts",
     "./clip-keys": "./src/clip-keys.ts",
     "./entry-keys": "./src/entry-keys.ts",
+    "./file-cipher": "./src/file-cipher.ts",
+    "./generated-passphrase": "./src/generated-passphrase.ts",
     "./link-key": "./src/link-key.ts"
   },
   "scripts": {
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@copypaste/core": "workspace:*"

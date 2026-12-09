@@ -5,7 +5,6 @@ import { repoFile, ROOT, rootInputs, turboConfig } from "./repo-file.ts";
 const tasks = (inputs: string[]) => ({
   test: { inputs },
   "test:coverage": { inputs },
-  check: { inputs },
 });
 
 describe("repoFile", () => {
@@ -27,10 +26,12 @@ describe("rootInputs", () => {
     expect(rootInputs(turbo)).toEqual([".nvmrc", "docs/**"]);
   });
 
-  it.each(["test:coverage", "check"] as const)("refuses %s listing other root inputs", (task) => {
-    const turbo = { tasks: { ...tasks(["$TURBO_ROOT$/docs/**"]), [task]: { inputs: [] } } };
+  it("refuses test:coverage listing other root inputs", () => {
+    const turbo = {
+      tasks: { ...tasks(["$TURBO_ROOT$/docs/**"]), "test:coverage": { inputs: [] } },
+    };
     expect(() => rootInputs(turbo)).toThrow(
-      `turbo.json's ${task} names other root inputs than test`,
+      "turbo.json's test:coverage names other root inputs than test",
     );
   });
 

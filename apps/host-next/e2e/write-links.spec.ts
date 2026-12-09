@@ -8,7 +8,8 @@ import {
   saved,
   typeInEditor,
 } from "@copypaste/e2e/clip-page";
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
+import { type Page, type Request } from "@playwright/test";
 
 // A clip sent into by its write-only link, end to end: the creator gives the link from the clip's
 // panel, another device sends text by it, reading nothing of the clip and never naming it, and the

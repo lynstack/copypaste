@@ -44,9 +44,6 @@ const SEALED = {
  */
 export type ContentItem = "text" | "doc" | "snapshot" | "cursor" | "draft";
 
-/** What a file's own key seals: its name and type, and its bytes. */
-export type FileItem = "fileMeta" | "fileBytes";
-
 // Each item's label: an item sealed as one kind never opens as another.
 const CONTENT_ITEM: Readonly<Record<ContentItem, string>> = {
   text: "copypaste text v1",
@@ -55,10 +52,11 @@ const CONTENT_ITEM: Readonly<Record<ContentItem, string>> = {
   cursor: "copypaste cursor v1",
   draft: "copypaste draft v1",
 };
-const FILE_ITEM: Readonly<Record<FileItem, string>> = {
+// What a file's own key seals: its name and type, and each chunk of its bytes.
+const FILE_ITEM = {
   fileMeta: "copypaste file meta v1",
   fileBytes: "copypaste file bytes v1",
-};
+} as const;
 
 /** How a slot's key is made: from a passphrase by PBKDF2, or from a link's secret by HKDF. */
 export type SlotKind = "passphrase" | "link";
@@ -110,10 +108,19 @@ export const contentItemData = (item: ContentItem, keyId: string) =>
   associatedData(CONTENT_ITEM[item], [keyId]);
 
 /**
- * The associated data `item` is sealed with under its file's own key: its label alone, as a file
- * keeps its key through a new clip key, and no two files share one.
+ * The associated data a file's name and type are sealed with under the file's own key: their
+ * label alone, as a file keeps its key through a new clip key, and no two files share one.
  */
-export const fileItemData = (item: FileItem) => associatedData(FILE_ITEM[item], []);
+export const fileMetaData = () => associatedData(FILE_ITEM.fileMeta, []);
+
+/**
+ * The associated data chunk `index` (from 0) of a file's bytes is sealed with under the file's own
+ * key: the bytes' label, the chunk's place, and whether it is the `last`. So no chunk opens in
+ * another's place nor as the file's name, and a file cut short, or with chunks added, doesn't
+ * open.
+ */
+export const fileChunkData = (index: number, last: boolean) =>
+  associatedData(FILE_ITEM.fileBytes, [String(index), last ? "last" : "more"]);
 
 const aesKey = (bits: BufferSource, usages: KeyUsage[]) =>
   crypto.subtle.importKey("raw", bits, "AES-GCM", false, usages);
@@ -129,13 +136,13 @@ export async function contentKeyBits(
 }
 
 /** The content key whose bytes are `bits`: it seals the clip's text, updates and file keys. */
-export function contentKeyOf(bits: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+function importContentKey(bits: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   return aesKey(bits, ["encrypt", "decrypt"]);
 }
 
 /** The content key `root` makes (`contentKeyBits`), not extractable. */
 export async function contentKey(root: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
-  return contentKeyOf(await contentKeyBits(root));
+  return importContentKey(await contentKeyBits(root));
 }
 
 /**
@@ -294,7 +301,7 @@ export async function unwrapContentKey(
   keyId: string,
 ): Promise<CryptoKey> {
   const bits = await decryptBytes(unwrap, fromBase64(wrapped), contentKeyData(keyId));
-  return contentKeyOf(new Uint8Array(bits));
+  return importContentKey(new Uint8Array(bits));
 }
 
 /**

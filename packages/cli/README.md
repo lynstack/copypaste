@@ -36,6 +36,15 @@ copypaste open my-notes                       # its page in the browser
 The CLI reads and writes clips exactly as the web page does (encrypted and merged the same way),
 so a page open on a clip shows what the CLI writes at once, and the CLI sees what the page types.
 
+## For agents and scripts
+
+- Use `--json` and check the exit code.
+- Without a terminal, nothing is ever asked. `--no-input` makes that true at a terminal too.
+- Anything that deletes needs explicit consent: `--reveal` to open a burn-after-read clip, `--yes`
+  for `rm`. Without it, the command exits with code 5.
+- A change the site doesn't answer exits 7 and may still have committed: read the clip before
+  running an `append` again ([Edge cases](#edge-cases)).
+
 ## Commands
 
 | Command                      | What it does                                                                             |
@@ -56,14 +65,16 @@ so a page open on a clip shows what the CLI writes at once, and the CLI sees wha
 | `config set <key> <value>`   | Sets a setting. The one setting so far: `server`, the default site.                      |
 | `config unset <key>`         | Unsets a setting.                                                                        |
 
-`<clip>` is a clip's name (lowercase letters, digits and dashes) or its link. `get` also takes a
-read-only link (`/clip#.r1<secret>`): it reads the clip through the link alone, never learning its
-name, and opens an encrypted one with the link's key, asking no passphrase. Every other command
-refuses one. `send` takes a write-only link (`/clip#.w1<secret>`): it sends the text into the clip
-through the link alone, sealed to an encrypted clip's entry key, and reads nothing of the clip,
-whose devices merge the text into it. Every other command refuses one. An encrypted clip's
-read-only or write-only link ends in `.e1`: by one, `get` writes nothing a site hands it as
-unencrypted, and `send` sends nothing unsealed.
+`<clip>` is a clip's name (lowercase letters, digits and dashes) or one of its links:
+
+| What you pass                               | Commands that take it | What the command can do                                                                                  |
+| ------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------- |
+| A name, the clip's address or a secret link | All                   | Everything the device may do to the clip                                                                 |
+| A read-only link (`/clip#.r1<secret>`)      | `get` alone           | Read the clip, never learning its name; an encrypted one opens with the link's key, asking no passphrase |
+| A write-only link (`/clip#.w1<secret>`)     | `send` alone          | Send text into the clip, which its devices merge; it reads nothing of the clip                           |
+
+An encrypted clip's read-only or write-only link ends in `.e1`: by one, `get` writes nothing a
+site hands it as unencrypted, and `send` sends nothing unsealed.
 
 ### Options
 
@@ -98,11 +109,8 @@ carries a key opens the clip by that key alone; one without opens it by its pass
 doesn't open a clip made with a secret link and no passphrase. The key is never sent to the site,
 but a shell's history keeps the link like any argument.
 
-An encrypted clip is opened as the page opens it: the passphrase or the link's key unlocks the
-clip's own key, which never leaves the device. Every request about the clip then proves that key
-to the site, without revealing it. Without the proof, the site returns only the clip's slots, to
-open it with, refuses every change to the clip but its creator's delete, lifetime and
-burn-after-read, and gives out none of its files.
+An encrypted clip's key never leaves the device: the passphrase or the link's key unlocks it
+here ([Security](https://github.com/lynstack/copypaste/blob/main/docs/architecture/security.md)).
 
 ## Output and exit codes
 
@@ -187,6 +195,10 @@ copypaste completion fish | source     # ~/.config/fish/config.fish
 The passphrase and the site password have no command-line option on purpose: they would end up
 in your shell history and the process list.
 
+`--encrypt` takes any passphrase. When the one a clip was made with is under 15 characters, it
+says so on standard error:
+anyone who has the clip's name can try passphrases against it offline, and a short one is found.
+
 The site a bare clip name is on is, first to last: `--server`, the clip's link,
 `COPYPASTE_URL`, then the `server` setting (`copypaste config set server <url>`), which
 `config.json` in the config folder keeps.
@@ -208,12 +220,15 @@ names instead, which could be anyone's. The CLI trades it for a pass
 (`POST /api/site-unlock`), keeps the pass, and sends it on each later call, so later commands need
 no password until the pass expires. A wrong password exits 6 with code `sitePasswordWrong`.
 
-## For agents and scripts
+## Limitations
 
-- Use `--json` and check the exit code.
-- Without a terminal, nothing is ever asked. `--no-input` makes that true at a terminal too.
-- Anything that deletes needs explicit consent: `--reveal` to open a burn-after-read clip, `--yes`
-  for `rm`. Without it, the command exits with code 5.
+- Messages are in English only.
+- The clipboard is reached through the platform's own tool: `pbcopy` and `pbpaste` on macOS,
+  PowerShell on Windows, and `wl-copy`/`wl-paste` (Wayland), `xclip` or `xsel` on Linux, one of
+  which must be installed. `open` uses `open`, `rundll32` or `xdg-open`.
+
+## Edge cases
+
 - Revealing a burn-after-read clip deletes it and its files, so `get --reveal` and
   `download --reveal` both give out all of it: the text on standard output, and every file saved
   into `--output` (beside a file of the same name, as `name (1).txt`, unless `--force`). The folder
@@ -239,20 +254,3 @@ no password until the pass expires. A wrong password exits 6 with code `sitePass
   its creator changes its key meanwhile, the reveal deletes nothing: the CLI loads the clip again
   and unlocks its new key with the same passphrase, up to 3 times, then exits 6 (`keyRequired`).
   If the name holds another clip by then, it exits 6 (`replaced`), revealing nothing.
-
-## Limitations
-
-- Messages are in English only.
-- The clipboard is reached through the platform's own tool: `pbcopy` and `pbpaste` on macOS,
-  PowerShell on Windows, and `wl-copy`/`wl-paste` (Wayland), `xclip` or `xsel` on Linux, one of
-  which must be installed. `open` uses `open`, `rundll32` or `xdg-open`.
-
-## Development
-
-In this repository:
-
-```sh
-pnpm cli <args>                                   # run from source
-pnpm --filter @lynstack/copypaste-cli build       # build dist/copypaste.mjs (workspace packages bundled in)
-pnpm test:e2e                                     # includes e2e/: runs that build against the host
-```

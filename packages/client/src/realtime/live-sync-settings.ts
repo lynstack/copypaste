@@ -4,15 +4,15 @@ import { isBareOrigin, isRealtimeOrigin } from "@copypaste/core/origin";
 import { LoggableError } from "@copypaste/logger/exception";
 import type { LiveSyncSettings } from "@copypaste/protocol/api";
 import {
-  DEFAULT_REALTIME_DRIVER,
-  RealtimeDriver,
+  NO_LIVE_SYNC,
+  RealtimeChoice,
   type RealtimeDriverName,
 } from "@copypaste/protocol/realtime-drivers";
 import * as v from "valibot";
 
 /** How a host names its live sync to its page, as its settings say it; each may be unset. */
 export type HostLiveSync = {
-  /** The realtime server's name (`REALTIME_DRIVERS`); unset for the default. */
+  /** What carries its live sync (`REALTIME_CHOICES`); unset, it runs without (`NO_LIVE_SYNC`). */
   realtimeDriver?: string | undefined;
   /** Supabase's project URL and publishable key, for its Realtime. */
   supabaseUrl?: string | undefined;
@@ -25,21 +25,22 @@ export type HostLiveSync = {
  * A host's live sync set up wrong: a realtime server it names with no driver, without its
  * settings or with a URL of the wrong form, or none it installs. Joining again can't help,
  * unlike a connection that fails. Its message names what is wrong, never a value, and is logged.
+ * A host that runs without live sync (`NO_LIVE_SYNC`) is set up right, and throws none.
  */
 export class LiveSyncSetupError extends LoggableError {
   override name = "LiveSyncSetupError";
 }
 
 /**
- * The realtime server `host` names, the default when unset; throws `LiveSyncSetupError` for a
- * name with none.
+ * The realtime server `host` names; null for a host that runs without live sync: one that says
+ * so (`NO_LIVE_SYNC`), or names nothing. Throws `LiveSyncSetupError` for any other name.
  */
-export function realtimeDriverOf(host: HostLiveSync): RealtimeDriverName {
-  const parsed = v.safeParse(RealtimeDriver, host.realtimeDriver || DEFAULT_REALTIME_DRIVER);
+export function realtimeDriverOf(host: HostLiveSync): RealtimeDriverName | null {
+  const parsed = v.safeParse(RealtimeChoice, host.realtimeDriver || NO_LIVE_SYNC);
   if (!parsed.success) {
     throw new LiveSyncSetupError(`The realtime driver ${parsed.issues[0].message}`);
   }
-  return parsed.output;
+  return parsed.output === NO_LIVE_SYNC ? null : parsed.output;
 }
 
 /**
@@ -72,11 +73,12 @@ const SETTINGS_FROM: { [D in RealtimeDriverName]: (host: HostLiveSync) => LiveSy
 };
 
 /**
- * How a client reaches the live sync `host` sets up; throws `LiveSyncSetupError`, naming what is
- * missing or wrong.
+ * How a client reaches the live sync `host` sets up; null for a host that runs without it
+ * (`NO_LIVE_SYNC`). Throws `LiveSyncSetupError`, naming what is missing or wrong.
  */
-export function liveSyncSettings(host: HostLiveSync): LiveSyncSettings {
-  return SETTINGS_FROM[realtimeDriverOf(host)](host);
+export function liveSyncSettings(host: HostLiveSync): LiveSyncSettings | null {
+  const driver = realtimeDriverOf(host);
+  return driver && SETTINGS_FROM[driver](host);
 }
 
 /** Supabase Realtime's websocket URL, of the project at `url` (`checkedSupabaseUrl`). */
@@ -95,12 +97,14 @@ const CONNECT_ORIGINS: { [D in RealtimeDriverName]: (host: HostLiveSync) => stri
 };
 
 /**
- * The bare origins the browser's live sync connects to, which the CSP allows: none for an unset
- * Supabase project URL, the default driver a site without live sync leaves unset. Throws
- * `LiveSyncSetupError` for a URL of the wrong form, or a driver with none.
+ * The bare origins the browser's live sync connects to, which the CSP allows: none for a host
+ * that runs without live sync, nor for an unset Supabase project URL on the `supabase` driver,
+ * which a page reports where it connects. Throws `LiveSyncSetupError` for a URL of the wrong
+ * form, or a driver with none.
  */
 export function connectOrigins(host: HostLiveSync): string[] {
-  return CONNECT_ORIGINS[realtimeDriverOf(host)](host);
+  const driver = realtimeDriverOf(host);
+  return driver ? CONNECT_ORIGINS[driver](host) : [];
 }
 
 /** The http(s) origin of each realtime server's websocket, from `host`'s URL. */
@@ -113,9 +117,11 @@ const PRECONNECT_ORIGIN: { [D in RealtimeDriverName]: (host: HostLiveSync) => st
 
 /**
  * The http(s) origin the browser's live sync opens its websocket to, for a page to start its
- * handshake early (`<link rel="preconnect">` takes no ws:// URL); null for an unset Supabase
- * project URL. Throws `LiveSyncSetupError` as `connectOrigins` does.
+ * handshake early (`<link rel="preconnect">` takes no ws:// URL); null for a host that runs
+ * without live sync, and for an unset Supabase project URL. Throws `LiveSyncSetupError` as
+ * `connectOrigins` does.
  */
 export function preconnectOrigin(host: HostLiveSync): string | null {
-  return PRECONNECT_ORIGIN[realtimeDriverOf(host)](host);
+  const driver = realtimeDriverOf(host);
+  return driver && PRECONNECT_ORIGIN[driver](host);
 }

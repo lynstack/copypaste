@@ -9,7 +9,7 @@ import {
   type HeldClipVersion,
   type RenewedBy,
 } from "@copypaste/db/queries";
-import { type ClipWithFiles, type ClipWithoutText } from "@copypaste/db/rows";
+import { type WholeClip, type ClipWithoutText } from "@copypaste/db/rows";
 import { refused } from "./http.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
@@ -48,7 +48,7 @@ export function findAndRenewActiveClip(
   deps: ServerDeps,
   slug: string,
   renewedBy: RenewedBy,
-): Promise<ClipWithFiles | null> {
+): Promise<WholeClip | null> {
   const find = (db: DbDriver, name: string) => findAndRenewWholeClip(db, name, renewedBy);
   return deletingExpired(deps, slug, find, itself);
 }

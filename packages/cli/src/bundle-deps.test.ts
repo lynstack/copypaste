@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { patchedDependencies } from "@copypaste/vitest-config";
+import { HEAVY_TEST_TIMEOUT_MS, patchedDependencies } from "@copypaste/vitest-config";
 import { build } from "tsdown";
-import { expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 const PACKAGE = path.join(import.meta.dirname, "..");
 
@@ -15,10 +15,10 @@ const packageOf = (specifier: string) =>
     .slice(0, specifier.startsWith("@") ? 2 : 1)
     .join("/");
 
-/** The CLI's chunks, built into a folder removed when the test ends. */
-async function buildChunks() {
-  const outDir = mkdtempSync(path.join(tmpdir(), "copypaste-cli-build-"));
-  onTestFinished(() => rmSync(outDir, { recursive: true, force: true }));
+type Chunks = Awaited<ReturnType<typeof buildChunks>>;
+
+/** The CLI's chunks, built into `outDir`. */
+async function buildChunks(outDir: string) {
   const handle = await build({
     config: path.join(PACKAGE, "tsdown.config.mts"),
     cwd: PACKAGE,
@@ -28,10 +28,18 @@ async function buildChunks() {
   return handle.bundles.flatMap((b) => b.chunks.flatMap((c) => ("imports" in c ? [c] : [])));
 }
 
+// One build for the file: its tests only read the chunks, and a build takes seconds.
+let outDir: string;
+let chunks: Chunks;
+beforeAll(async () => {
+  outDir = mkdtempSync(path.join(tmpdir(), "copypaste-cli-build-"));
+  chunks = await buildChunks(outDir);
+}, HEAVY_TEST_TIMEOUT_MS);
+afterAll(() => rmSync(outDir, { recursive: true, force: true }));
+
 // knip reads the CLI's sources, not its build, which the @copypaste code and BUILT_IN_NPM are
 // built into; this checks every dependency against the build instead.
-it("depends at run time on exactly the npm packages its build leaves outside", async () => {
-  const chunks = await buildChunks();
+it("depends at run time on exactly the npm packages its build leaves outside", () => {
   const chunkNames = new Set(chunks.map((c) => c.fileName));
   const outside = new Set(
     chunks
@@ -47,8 +55,8 @@ it("depends at run time on exactly the npm packages its build leaves outside", a
 });
 
 // A patch applies in this workspace alone: one installed from npm would run unpatched.
-it.each(patchedDependencies())("builds in $name from its patched copy", async (patched) => {
-  const modules = (await buildChunks())
+it.each(patchedDependencies())("builds in $name from its patched copy", (patched) => {
+  const modules = chunks
     .flatMap((chunk) => chunk.moduleIds)
     .filter((id) => id.includes(`/node_modules/${patched.name}/`));
   // pnpm's store folder: `@scope+name@version_patch_hash=…`, any version for a patch naming none.

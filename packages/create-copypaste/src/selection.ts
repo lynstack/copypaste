@@ -17,13 +17,15 @@ type SomeOf<T> = readonly [T, ...T[]];
 /**
  * What a host is made of. A driver axis takes a set: a host installs every driver it names and
  * its settings pick one (the reference host installs them all, to run on either local stack).
+ * `storage` may name none: the host then takes no files (`NO_FILE_STORE`); and `realtime`
+ * none: it then runs without live sync (`NO_LIVE_SYNC`).
  */
 export type HostSelection = {
   framework: Framework;
   runtimes: SomeOf<Runtime>;
   db: SomeOf<DbDriverName>;
-  storage: SomeOf<StorageDriverName>;
-  realtime: SomeOf<RealtimeDriverName>;
+  storage: readonly StorageDriverName[];
+  realtime: readonly RealtimeDriverName[];
 };
 
 /** A project of its own, installing the published package with `packageManager`. */

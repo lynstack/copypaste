@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import { initialExpiry } from "#/entities/clip";
 import type * as SharedApi from "#/shared/api";
-import { type SiteLimits, offersLifetime } from "#/shared/config";
+import { type SiteLimits, offersLifetime, takesFiles } from "#/shared/config";
 import { fakeEntries } from "./fake-entries";
 import { fakeKeyChanges } from "./fake-key-changes";
 import { fakeLinks } from "./fake-links";
@@ -130,7 +130,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
     const expiryVersion = clip.expiryVersion + 1;
     const keptDays = expiresAt === null ? world.siteLimits.keptWhileUsedDays : null;
     world.clip = { ...clip, expiresAt, keptDays, expiryVersion, version: clip.version + 1 };
-    carriedOut(key, { createdAt: clip.createdAt });
+    carriedOut(key, { kind: "change_expiry", createdAt: clip.createdAt });
     announceChanged(world.clip);
     return { clip: metaOf(world.clip) };
   };
@@ -185,6 +185,8 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
         body: Blob,
         options?: { onProgress?: (loaded: number) => void },
       ) => {
+        // As the route: a site with no file store refuses before it reads the clip.
+        if (!takesFiles(world.siteLimits)) throw refusal("filesOff");
         const held = authorized("attachFiles", ref);
         // Mirrors `register_clip_file_as_authorized`: sealed under the clip's key, its own key
         // wrapped beside it on an encrypted clip, then within its file limit, then within
@@ -227,6 +229,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
       extend: (ref: SharedApi.ClipRef, minutes: number, base: number, named: Named) =>
         once(
           named.idempotencyKey,
+          ["change_expiry"],
           () =>
             new Promise<{ clip: SharedApi.ClipMeta }>((resolve, reject) => {
               const clip = authorized("extend", ref);
@@ -252,6 +255,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
         world.lifetimeRequests.push(named.idempotencyKey);
         return once(
           named.idempotencyKey,
+          ["change_expiry"],
           async () => {
             authorized("extend", ref);
             assertCan("changeLifetime");
@@ -266,12 +270,13 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
           expiryReplay,
         );
       },
-      // Like the server (`revealClip`, `burn_clip`): reading the text unrevealed returns it
+      // Like the server (`revealClip`, `burn_on_reveal`): reading the text unrevealed returns it
       // unburned; only a burn deletes it, under the key the reader was shown, and a retried burn's
       // response is the clip as it burned.
       reveal: (ref: SharedApi.ClipRef, request: { expectKeyId: string | null }, named: Named) =>
         once(
           named.idempotencyKey,
+          ["reveal"],
           async () => {
             world.opens++;
             const clip = current();
@@ -282,16 +287,17 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
             if (clip.keyId !== request.expectKeyId) throw refuse("encryption");
             world.clip = null;
             const burned = { ...clip, isOwner: false };
-            carriedOut(named.idempotencyKey, { createdAt: clip.createdAt, burned });
-            serverAnnounce({ event: "deleted", payload: { opened: true } }, clip);
+            carriedOut(named.idempotencyKey, { kind: "reveal", createdAt: clip.createdAt, burned });
+            serverAnnounce({ event: "deleted", payload: { revealed: true } }, clip);
             loseAnswerIfAsked();
             return { clip: burned, burned: true };
           },
-          ({ burned }) => (burned ? { clip: burned, burned: true } : null),
+          ({ burned }) => ({ clip: burned, burned: true }),
         ),
       remove: (ref: SharedApi.ClipRef, named: Named) =>
         once(
           named.idempotencyKey,
+          ["delete"],
           async () => {
             await world.removeGate;
             if (world.failRemove) {
@@ -300,15 +306,17 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
             const clip = authorized("delete", ref);
             const deleted = world.clip;
             world.clip = null;
-            carriedOut(named.idempotencyKey, { createdAt: clip.createdAt, deleted: true });
+            carriedOut(named.idempotencyKey, { kind: "delete", createdAt: clip.createdAt });
             serverAnnounce({ event: "deleted", payload: {} }, deleted);
             loseAnswerIfAsked();
             return { ok: true as const };
           },
-          ({ deleted }) => (deleted ? { ok: true as const } : null),
+          () => ({ ok: true as const }),
         ),
       fileUrl: async (_slug: string, fileId: string) => {
         authorized("readFiles");
+        // As `getFileUrl`: authorized first, then a site with no file store hands out no link.
+        if (!takesFiles(world.siteLimits)) throw refusal("filesOff");
         return { url: `https://storage.test/${fileId}` };
       },
       removeFile: async (ref: SharedApi.ClipRef, fileId: string) => {

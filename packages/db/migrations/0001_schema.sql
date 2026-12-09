@@ -145,9 +145,9 @@ create table copypaste.clip_files (
   -- A new key of the clip must wrap the file's key again in the same transaction, or not commit.
   constraint clip_files_clip_id_key_id_fkey foreign key (clip_id, key_id)
     references copypaste.clips (id, key_id) on delete cascade deferrable initially deferred,
-  -- MAX_STORED_FILE_BYTES: any site's largest file, 4 GB, plus 28 bytes of IV and auth tag for an
-  -- encrypted one. The API holds a file to its own site's limit.
-  constraint clip_files_size check (size > 0 and size <= 4294967324),
+  -- MAX_STORED_FILE_BYTES: any site's largest file, 4 GB, plus 28 bytes of IV and auth tag for
+  -- each 64 KiB chunk of an encrypted one. The API holds a file to its own site's limit.
+  constraint clip_files_size check (size > 0 and size <= 4296802304),
   -- MAX_FILE_NAME_LENGTH and MAX_MIME_LENGTH. The API counts UTF-16 code units and this counts
   -- characters, so it never refuses what the API accepts.
   constraint clip_files_name_length check (char_length(name) between 1 and 2048),
@@ -313,8 +313,21 @@ create table copypaste.clip_updates (
 create table copypaste.clip_requests (
   idempotency_key uuid primary key,
   clip_id uuid not null,
-  -- The clip's version the request moved it to; null when it deleted the clip.
+  -- Which write it was (`APPLIED_REQUEST_KINDS`, `@copypaste/db`'s clip-requests.ts): a retry is
+  -- answered from a record of its own route's kind alone.
+  kind text not null check (
+    kind in (
+      'create', 'save', 'change_expiry', 'rekey', 'add_key_slot', 'delete', 'reveal', 'add_link',
+      'send_entry', 'register_file'
+    )
+  ),
+  -- The clip's version once the request committed; null for a kind that records none (a delete,
+  -- a reveal that burned the clip, a file registered), and for those alone
+  -- (`APPLIED_REQUEST_KINDS`' `versioned`).
   version integer,
+  constraint clip_requests_version_by_kind check (
+    (version is null) = (kind in ('delete', 'reveal', 'register_file'))
+  ),
   -- What the API's response needs beyond the clip as it is now: a reveal's clip as it burned, an
   -- upload's file id. Null for every other request.
   answer jsonb,
@@ -339,11 +352,11 @@ alter table copypaste.clip_requests enable row level security;
 -- holding any site's largest file encrypted (MAX_STORED_FILE_BYTES). A reset keeps Storage, so a
 -- bucket kept from before takes the same settings.
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('clip-files', 'clip-files', false, 4294967324)
+values ('clip-files', 'clip-files', false, 4296802304)
 on conflict (id) do update
   set public = excluded.public, file_size_limit = excluded.file_size_limit;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

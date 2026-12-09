@@ -5,6 +5,8 @@ export { throttle } from "./async/throttle";
 export { fromBase64, fromBase64url, toBase64, toBase64url } from "@copypaste/crypto/base64";
 export { randomUuid } from "@copypaste/client/http";
 export { guardLeaving } from "./browser/leave-guard";
+export { useMatchesMedia } from "./browser/media-query";
+export { answerNewClip, requestNewClip } from "./browser/new-clip-request";
 export { DEVICE_NAME_SEPARATOR, deviceName } from "./format/device-name";
 export { nameScreenshot } from "./format/screenshot-name";
 export { textFile } from "./format/text-file";

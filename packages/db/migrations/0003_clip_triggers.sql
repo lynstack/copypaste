@@ -12,6 +12,7 @@ returns interval
 language sql
 immutable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select make_interval(days => p_kept_days)
     - least(interval '1 day', make_interval(days => p_kept_days) / 2)
@@ -25,6 +26,7 @@ create function copypaste.keep_while_used()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   if new.expires_at is null then
@@ -57,6 +59,7 @@ create function copypaste.forget_last_save()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   if new.last_save_id is not distinct from old.last_save_id then
@@ -77,6 +80,7 @@ create function copypaste.drop_folded_updates()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   delete from copypaste.clip_updates where clip_id = new.id and seq <= new.snapshot_version;
@@ -99,6 +103,7 @@ create function copypaste.refuse_write_proof_without_new_key()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   raise exception 'A new write proof takes a new key id' using errcode = '22023';
@@ -121,6 +126,7 @@ create function copypaste.drop_clip_links()
 returns trigger
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   delete from copypaste.clip_links where clip_id = new.id;
@@ -159,5 +165,5 @@ to service_role;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

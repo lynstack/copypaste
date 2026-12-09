@@ -261,3 +261,31 @@ export const EyeOffIcon = () => (
     <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
   </Icon>
 );
+
+export const MenuIcon = () => (
+  <Icon>
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </Icon>
+);
+
+export const SearchIcon = () => (
+  <Icon tint={<circle cx="11" cy="11" r="7" />}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </Icon>
+);
+
+export const InfoIcon = () => (
+  <Icon tint={ROUND}>
+    {ROUND}
+    <path d="M12 11v5M12 7.8h.01" />
+  </Icon>
+);
+
+/** Fetch again: one arrow around, unlike `RenewIcon`'s two. */
+export const RefreshIcon = () => (
+  <Icon>
+    <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5" />
+    <path d="M20 3.5v5h-5" />
+  </Icon>
+);

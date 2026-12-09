@@ -26,6 +26,8 @@ export {
   type Setting,
 } from "./read-settings.ts";
 export {
+  NO_FILE_STORE,
+  STORAGE_CHOICES,
   STORAGE_DRIVERS,
   type StorageDriverName,
   type StorageSettings,

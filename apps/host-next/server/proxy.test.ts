@@ -25,8 +25,9 @@ function request(path: string, init: { cookie?: string; method?: string; body?: 
 const isPassedThrough = (response: Response) => response.headers.get("x-middleware-next") === "1";
 
 beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "supabase");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.example.co");
-  vi.stubEnv("STORAGE_DRIVER", "");
+  vi.stubEnv("STORAGE_DRIVER", "s3");
   // An R2 bucket, set as docs/file-storage.md says.
   vi.stubEnv("S3_ENDPOINT", "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
   vi.stubEnv("S3_REGION", "auto");
@@ -78,6 +79,16 @@ describe("proxy's files source", () => {
     /connect-src ([^;]*)/.exec(
       (await proxy(request("/"))).headers.get("content-security-policy") ?? "",
     )?.[1];
+
+  it.each(["none", ""])(
+    "allows no file store, with no error, with the driver %j",
+    async (driver) => {
+      vi.stubEnv("STORAGE_DRIVER", driver);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await connectSrc()).toBe("'self' https://db.example.co wss://db.example.co");
+      expect(logged).not.toHaveBeenCalled();
+    },
+  );
 
   it("allows the S3 store the storage driver names", async () => {
     vi.stubEnv("STORAGE_DRIVER", "s3");

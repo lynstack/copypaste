@@ -1,28 +1,31 @@
 # Live sync
 
+This page is for a developer who changes how devices on one clip hear of each other's changes, or
+who runs a realtime server. It says which channels a clip has, who is admitted to them, what goes
+over them, and how a device recovers when it isn't live.
+
 Every device open on a clip sees changes as they are typed, with each device's caret, who is
 typing, and which device is the clip's creator. Up to 10 devices sync live by default
 (`LIVE_SYNC_MAX_DEVICES`); more still open and save the clip, and catch up when looked at.
 
 Live sync is an enhancement: without it, pages still save and load through the API.
 
-The client is `packages/react/src/shared/realtime` and
-`packages/react/src/pages/clip/model/session/use-clip-channel.ts`, on the transports of
-`@copypaste/realtime`. The server's side is `packages/server/src/realtime-access.ts` (the grant),
-`announce.ts`, and `live-sync/` (the channel names, the owner badge and the broadcast).
-
 ## Realtime servers
 
-`NEXT_PUBLIC_REALTIME_DRIVER` picks one, for the browser's transport (`RealtimeTransport`) and
-the server's announcements (`RealtimeDriver`) alike, of those the host installs: it hands the
-server's to `createDrivers` and the browser's to the root layout (`createRealtimeClients`), each
-an `import()` loaded only once chosen, so a page downloads one transport. The CLI, which reaches
-any site, carries both (`@copypaste/realtime/live-sync`).
+`NEXT_PUBLIC_REALTIME_DRIVER` picks one realtime server, among the drivers the host installs. The
+one choice serves both sides: the browser's transport (`RealtimeTransport`) and the server's
+announcements (`RealtimeDriver`).
 
-| Driver               | Server                                                                         |
-| -------------------- | ------------------------------------------------------------------------------ |
-| `supabase` (default) | The Supabase project's Realtime                                                |
-| `copypaste`          | Our own, `apps/realtime-node`, at `NEXT_PUBLIC_REALTIME_URL` (`pnpm realtime`) |
+- The host hands the server's drivers to `createDrivers`.
+- The host hands the browser's transports to the root layout (`createRealtimeClients`).
+- Each is an `import()` loaded only once chosen, so a page downloads one transport.
+
+The CLI reaches any site, so it carries both transports (`@copypaste/realtime/live-sync`).
+
+| Driver      | Server                                                                         |
+| ----------- | ------------------------------------------------------------------------------ |
+| `supabase`  | The Supabase project's Realtime                                                |
+| `copypaste` | Our own, `apps/realtime-node`, at `NEXT_PUBLIC_REALTIME_URL` (`pnpm realtime`) |
 
 Ours is one Node process using `ws`, keeping channels and presence in memory, so it runs as one
 instance. It speaks the JSON protocol in `@copypaste/protocol`, accepts the same tokens, and
@@ -37,9 +40,23 @@ Clients other than the page, such as the CLI, learn how to reach live sync from
 
 ## Without live sync
 
-With `REALTIME_SIGNING_KEY` and `REALTIME_TOPIC_SECRET` both unset, the server refuses channel
-tokens (`503 liveSyncUnavailable`) and announces nothing. The page says live sync isn't set up,
-never retries, still saves, and catches up whenever its tab is looked at.
+A host runs live sync only by naming its driver: `NEXT_PUBLIC_REALTIME_DRIVER` unset, or `none`
+(`NO_LIVE_SYNC`), runs without. A host made with `--realtime none` installs no realtime driver
+and says `none`. The server then reaches no
+realtime server, refuses channel tokens (`503 liveSyncUnavailable`) and announces nothing. The
+page knows from its settings: it downloads no transport, asks for no token, still saves, and
+catches up whenever its tab is looked at or the person presses Check for changes, at the end of
+the text's footer beside when it last loaded the clip. The home page then promises no live sync.
+The CSP names no realtime origin, and `GET /api/live-sync` says null, so the CLI's watch asks
+again every few seconds instead. No page polls: each load renews a clip
+kept while in use, so a page polling would keep its clip from ever expiring.
+
+A host that names a driver runs live sync, and is set up wrong without that driver's settings
+or the two secrets. Without the settings its page connects by, the page
+reports `LiveSyncSetupError` to the host's error reporter and shows live sync as not set up.
+Without a secret, a grant fails where the secret is read, so the page shows live sync off and
+tries again, and each announcement that fails is logged (`announce_error`). Saving and loading
+still work.
 
 ## Channels
 
@@ -81,22 +98,33 @@ so it must never pass a host's own `to authenticated` policies (Storage's among 
 project the app shares. `authenticated` may take the role on, as whatever role Supabase's
 Realtime logs in as can only through it, but inherits none of its rights.
 
-A token admits only the channels of what the name held when it was granted. A token taken on a free
-name, on a clip deleted since, on a normal clip that then turns burn-after-read, or on a clip whose
-key changed since (turned on, changed, removed, or a secret link revoked), or whose read-only links
-changed since (one given, replaced or turned off) never admits what the name holds after: each key
-of a clip, the clip while unencrypted, and each set of its read-only links has channels of its own
-(`clipTopics`). A device a new key cut off, or a read-only link's holder once the link is turned
-off or replaced, hears nothing sent on the new channels, its token unexpired or not. A device joins
-again, with a new token and a catch-up load, when the clip it knows of changes (its key included),
-when a clip it was granted the notices of alone turns unencrypted, and when the clip, as loaded,
-names other channels (`channel`) than those it joined (`forClip.channel`): a load after the
-change's announcement, or the response to its own save, tells it. Until it has, what it types
-still goes over the channels it is on, which the cut-off device may still hear: a moment, the
-announcement's way to it and a load, or, with the announcement lost, until its next save's
-response. A read-only link's holder watches again when a load names other channels. The notice
-channel is the same under every key and set of links, so a device waiting for one hears each
-change.
+A token admits only the channels of what the name held when it was granted. Each key of a clip,
+the clip while unencrypted, and each set of its read-only links has channels of its own
+(`clipTopics`). So a token never admits what the name holds after, when it was taken:
+
+- on a free name;
+- on a clip deleted since;
+- on a normal clip that then turns burn-after-read;
+- on a clip whose key changed since: turned on, changed, removed, or a secret link revoked;
+- on a clip whose read-only links changed since: one given, replaced or turned off.
+
+A device a new key cut off hears nothing sent on the new channels, whether its token has expired
+or not. Neither does a read-only link's holder once the link is turned off or replaced.
+
+A device must join again, with a new token and a catch-up load, when:
+
+- the clip it knows of changes, its key included;
+- a clip it was granted the notices of alone turns unencrypted;
+- the clip, as loaded, names other channels (`channel`) than those the device joined
+  (`forClip.channel`). A load after the change's announcement tells it, or the response to its own
+  save.
+
+Until the device has joined again, what it types still goes over the channels it is on, which the
+cut-off device may still hear. That lasts a moment: the time the announcement takes to reach it,
+and a load. If the announcement is lost, it lasts until the response to its next save.
+
+A read-only link's holder watches again when a load names other channels. The notice channel is
+the same under every key and set of links, so a device waiting for one hears each change.
 
 ## What goes over it
 
@@ -113,7 +141,7 @@ change.
   as a notice to load; and a change of the entries write-only links' holders sent in (one sent,
   some merged or dropped) as `entries-changed`, a notice to fetch them, as sending one moves no
   version a load would show. An encrypted clip's announcement goes to its notice channel too, stripped
-  of its update, its snapshot and a reveal's `opened` (`noticeOf`). A device that can apply a
+  of its update, its snapshot and a reveal's `revealed` (`noticeOf`). A device that can apply a
   save moves to its version without a load; one that missed something loads the clip, as every
   device does each time it joins.
 
@@ -140,19 +168,25 @@ A presence key held by two connections never shows as owner.
 ## Device limit
 
 At most `LIVE_SYNC_MAX_DEVICES` devices stay, ordered by the join time the server stamps into
-their tokens. On every sync, the newest past the limit leaves: it shows "Live sync full", sends
-nothing, loads the clip when its tab is looked at, and while shown tries again after 15–30 s,
-doubling up to 5 minutes. A device whose channel dropped or never joined ("Live sync off") does
-the same, and also rejoins at once when its tab is looked at. Either badge shows in the warning's
-color and opens what it means; once live sync has been down for 5 seconds
-(`LIVE_SYNC_RETRY_AFTER_MS`) Try again beside it joins at once. Both stay beside the clip's name,
-so the text below never moves while the person types. A server without live sync gets the muted
-badge and its hint alone, as nothing the person does brings it. On a phone the badge is a chip in
-the header's one row of chips, its hint and Try again only in what it opens, so the row never
-wraps.
+their tokens.
 
-While live sync runs, the header says so quietly ("Live · 2 devices", on a phone "Live · 2"), so
-its going down is seen as a change; pressing it shows the devices in the clip's panel.
+- **Who leaves.** On every sync, the newest device past the limit leaves. It shows "Live sync
+  full", sends nothing, and loads the clip when its tab is looked at.
+- **When it retries.** While shown, it tries again after 15–30 s, doubling up to 5 minutes.
+- **A dropped channel.** A device whose channel dropped or never joined ("Live sync off") does the
+  same, and also rejoins at once when its tab is looked at.
+- **Try again.** Once live sync has been down for 5 seconds (`LIVE_SYNC_RETRY_AFTER_MS`), the page
+  offers Try again, which joins at once.
+- **A read-only link's page** recovers the same way (`useRecoveryWhileNotLive`, which it shares
+  with the editor). While it isn't following live it says why and offers Check for changes. It loads the
+  clip again when its tab is looked at, and watches anew then and
+  after the same waits, unless the server has no live sync.
+
+A server without live sync shows no warning, as nothing is wrong and joining again can't bring it
+([Without live sync](#without-live-sync)). The page offers Check for changes instead, which loads
+the clip again at once and says "Nothing new" when the server found it as the page held it. Two devices open side by side never look away, so neither would catch up
+otherwise. A free name another device may create the clip under offers the same. A reader's load
+can't tell the clip unchanged, so a read-only link's page never says "Nothing new".
 
 Clients enforce the limit, on either server. It keeps one clip from using up a Supabase project's
 connections.
@@ -169,15 +203,16 @@ connections.
   only after 25–50 s.
 - A tab put to sleep (Edge's sleeping tabs, after 15 minutes by default) has its socket closed
   while frozen, and the close event reaches the page after the reconnect that showing it starts.
-  Unpatched, `@supabase/phoenix` 0.4.5 then leaves the channels believing they are joined, so
-  they never join the new socket, and a late close can disarm the new socket's own close handler.
-  `patches/@supabase__phoenix@0.4.5.patch`, adapted from phoenix 1.8.17, errors the channels of a
-  socket when it is torn down before its close is heard, and ignores that socket's close
-  afterwards, clearing its heartbeat timers at teardown instead; `supabase/client-wake.test.ts`
-  keeps each. A patch applies only in this workspace, so `@lynstack/copypaste` and the CLI build
-  realtime-js and the patched phoenix in (`BUILT_IN_NPM`), and their tests check they did. A
-  version bump leaves the patch unused, which pnpm refuses: check then whether the release fixes
-  this, and drop or port the patch.
+  A patch to `@supabase/phoenix` keeps the channels joining the new socket
+  ([Patched dependency](../../packages/realtime/README.md#patched-dependency)).
 - A dropped connection reconnects after 1–2 s, then waits up to twice as long each time in a
   row, up to 5–10 s, at a random point of each range, so tabs a restart dropped come back spread
   out rather than in the same second.
+
+## Where the code is
+
+- The client: `packages/react/src/shared/realtime` and
+  `packages/react/src/pages/clip/model/session/use-clip-channel.ts`, on the transports of
+  `@copypaste/realtime`.
+- The server's side: `packages/server/src/realtime-access.ts` (the grant), `announce.ts`, and
+  `live-sync/` (the channel names, the owner badge and the broadcast).

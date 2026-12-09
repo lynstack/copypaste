@@ -7,10 +7,12 @@ import {
   removePendingClipFileAsAuthorized,
 } from "@copypaste/db/queries";
 import { type ClipFileRow, type ClipWithoutText } from "@copypaste/db/rows";
+import type { StorageDriver } from "@copypaste/storage/driver";
 import { requireActiveClipWithoutText } from "./active-clip.ts";
 import { announce } from "./announce.ts";
 import { assertCan, requesterOf } from "./clip-access.ts";
 import { signedFileUrl, toFile } from "./clip-payloads.ts";
+import { requireFileStore } from "./file-store.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
 import { type FileParams, handle, json, refused } from "./http.ts";
 import { deleteQueuedObjects } from "./queued-objects.ts";
@@ -35,7 +37,10 @@ function requireFile(clip: Pick<ClipWithoutText, "clip_files">, fileId: string):
   return file;
 }
 
-/** A signed download URL, valid for `DOWNLOAD_URL_TTL_SECONDS`. */
+/**
+ * A signed download URL, valid for `DOWNLOAD_URL_TTL_SECONDS`; refused as `filesOff` on a host
+ * that runs without a file store.
+ */
 export const getFileUrl = handle(async (deps: ServerDeps, req: Request, ctx: Ctx) => {
   const { slug, fileId } = await parseParams(req, ctx);
   const clip = await requireActiveClipWithoutText(deps, slug);
@@ -54,6 +59,7 @@ export const getFileUrl = handle(async (deps: ServerDeps, req: Request, ctx: Ctx
  */
 async function refuseOversized(
   deps: ServerDeps,
+  store: StorageDriver,
   clip: ClipWithoutText,
   file: ClipFileRow,
   size: number,
@@ -62,7 +68,7 @@ async function refuseOversized(
   const removed = await removePendingClipFileAsAuthorized(deps.db(), clip, file.id);
   if (removed === "changed" || removed === "confirmed") return "changed";
   // Queued at registration, so it goes even if this can't delete it.
-  await deps.storage().deleteObjects([uploadPathOf(file.storage_path)]);
+  await store.deleteObjects([uploadPathOf(file.storage_path)]);
   throw refused("fileTooLarge");
 }
 
@@ -77,10 +83,12 @@ async function refuseOversized(
  * first recorded: every copy this request made that no row names is deleted, as is one whose
  * confirmation is refused (the clip or the file gone, the deadline past). A copy whose
  * confirmation failed without a result may be the file's now, so it is left to its tombstone,
- * which a confirmation that committed lifted.
+ * which a confirmation that committed lifted. Refused as `filesOff` on a host that runs without
+ * a file store.
  */
 export const confirmFileUpload = handle(async (deps: ServerDeps, req: Request, ctx: Ctx) => {
   const { ref, fileId } = await parseChange(req, ctx);
+  const store = requireFileStore(deps);
   /** The keys this request copied the upload to, one per attempt at the change. */
   const copies: string[] = [];
   /** Those the store reported copied: no copy can be written to them later. */
@@ -96,16 +104,16 @@ export const confirmFileUpload = handle(async (deps: ServerDeps, req: Request, c
     const settled = unrecorded.filter((key) => answered.has(key));
     const unsettled = unrecorded.filter((key) => !answered.has(key));
     if (settled.length > 0) deps.after(() => deleteQueuedObjects(deps, settled).then());
-    if (unsettled.length > 0) deps.after(() => deps.storage().deleteObjects(unsettled).then());
+    if (unsettled.length > 0) deps.after(() => store.deleteObjects(unsettled).then());
   };
   const confirmation = changeFreshClip(deps, req, ref, "attachFiles", async (clip) => {
     const file = requireFile(clip, fileId);
     let stored = { storagePath: file.storage_path, size: file.size };
     if (!file.uploaded) {
       const uploadPath = uploadPathOf(file.storage_path);
-      const uploaded = await deps.storage().objectSize(uploadPath);
+      const uploaded = await store.objectSize(uploadPath);
       if (uploaded === null) throw refused("uploadMissing");
-      if ((await refuseOversized(deps, clip, file, uploaded)) === "changed") {
+      if ((await refuseOversized(deps, store, clip, file, uploaded)) === "changed") {
         return "changed";
       }
       const copyPath = copyPathOf(file.storage_path, crypto.randomUUID());
@@ -114,13 +122,13 @@ export const confirmFileUpload = handle(async (deps: ServerDeps, req: Request, c
       if (begun === "gone" || begun === "expired") return { status: begun };
       if (begun === "ok") {
         copies.push(copyPath);
-        await deps.storage().copyObject(uploadPath, copyPath);
+        await store.copyObject(uploadPath, copyPath);
         answered.add(copyPath);
         copiedFrom = uploadPath;
         // The copy's size, as the link may have written the upload again since it was measured.
-        const size = await deps.storage().objectSize(copyPath);
+        const size = await store.objectSize(copyPath);
         if (size === null) throw new Error("A copy just made is missing from the store");
-        if ((await refuseOversized(deps, clip, file, size)) === "changed") {
+        if ((await refuseOversized(deps, store, clip, file, size)) === "changed") {
           return "changed";
         }
         stored = { storagePath: copyPath, size };
@@ -146,7 +154,7 @@ export const confirmFileUpload = handle(async (deps: ServerDeps, req: Request, c
   }
   dropCopiesBut(result.file.storage_path);
   const upload = copiedFrom;
-  if (upload !== null) deps.after(() => deps.storage().deleteObjects([upload]).then());
+  if (upload !== null) deps.after(() => store.deleteObjects([upload]).then());
   announce(deps, ref.slug, result.announce_on, { event: "changed", payload: {} });
   const moved = { createdAt: clip.created_at, version: result.version };
   return json({ file: toFile(result.file), clip: moved });
@@ -155,7 +163,8 @@ export const confirmFileUpload = handle(async (deps: ServerDeps, req: Request, c
 /**
  * Removes a file, uploaded or pending. An uploaded one's object is deleted once the response is
  * sent (`deleteQueuedObjects`), so its room is free at once; the cleanup deletes it if this can't.
- * Its upload, and a pending one's, stays queued and counted, as its link may still write it.
+ * Its upload, and a pending one's, stays queued and counted, as its link may still write it. A
+ * host that runs without a file store removes the file all the same, its object left queued.
  */
 export const removeFile = handle(async (deps: ServerDeps, req: Request, ctx: Ctx) => {
   const { ref, fileId } = await parseChange(req, ctx);

@@ -3,6 +3,7 @@ import {
   API_PATHS,
   APP_PATHS,
   APP_ROUTES,
+  HOST_FIRST_FILES,
   HOST_ROOT_PATHS,
   isReservedBasePath,
   NON_PAGE_PATHS,
@@ -69,10 +70,17 @@ export function localeRewrites(basePath = ""): Rewrite[] {
   ];
 }
 
+/** The rewrite of the app's file `path` below `basePath` to its route (`APP_FILES_ROUTE`). */
+const appFileRewrite = (basePath: string) => (path: string) => ({
+  source: `${basePath}/${path}`,
+  destination: `${APP_FILES_ROUTE}/${path}`,
+});
+
 /**
  * What the app serves besides pages, sent to its routes in the host's `app/copypaste-app`
  * (`APP_ROUTES`): below `basePath`, its API's routes (`API_PATHS`, a folder's with one segment
- * or more) to `app/copypaste-app/api`, and each file (`APP_PATHS`: its manifest and icons) to
+ * or more) to `app/copypaste-app/api`, and each file (`APP_PATHS`: its manifest, download worker
+ * and icons; not those a host may serve its own of, `appFileFallbacks`) to
  * `app/copypaste-app/api/app-files/[file]` (`APP_FILES_ROUTE`); at the host's root whatever the
  * base path, the cleanup and the health check (`HOST_ROOT_PATHS`). The routes see the public URL,
  * so the API's handler takes the same base path. Any other path under `/api` is the host's.
@@ -91,9 +99,18 @@ export function mountRewrites(basePath = ""): Rewrite[] {
     source: path,
     destination: `${APP_ROUTES}${path}`,
   }));
-  const files = APP_PATHS.filter((path) => !path.endsWith("/")).map((path) => ({
-    source: `${basePath}/${path}`,
-    destination: `${APP_FILES_ROUTE}/${path}`,
-  }));
+  const files = APP_PATHS.filter(
+    (path) => !path.endsWith("/") && !HOST_FIRST_FILES.includes(path),
+  ).map(appFileRewrite(basePath));
   return [...api, ...atRoot, ...files];
+}
+
+/**
+ * The app's files a host serves its own of when it has one (`HOST_FIRST_FILES`: `robots.txt`,
+ * `sitemap.xml`), for a host's `afterFiles`: Next.js tries them only once neither the host's
+ * `public/` nor its routes (`app/robots.ts`) served the path, so a site the app is embedded in
+ * keeps its own.
+ */
+export function appFileFallbacks(basePath = ""): Rewrite[] {
+  return HOST_FIRST_FILES.map(appFileRewrite(basePath));
 }

@@ -7,6 +7,7 @@ export {
   type FileMeta,
   needsFold,
   type OpenedText,
+  type CollectSealed,
   type SealedFile,
   type SealedText,
   type SealedAppend,

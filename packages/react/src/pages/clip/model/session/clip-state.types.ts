@@ -83,6 +83,11 @@ export type ClipFields = {
   stuckWrite: TabWrite["kind"] | null;
   notices: Notice[];
   saveState: SaveState;
+  /**
+   * When (by this device's clock, ms) the server last answered a load of the clip: what the page
+   * shows is the server's as of then, plus what was typed here. Null until the first answer.
+   */
+  loadedAt: number | null;
 };
 
 /**

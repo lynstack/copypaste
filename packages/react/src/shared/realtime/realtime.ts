@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  liveSyncSettings,
   LiveSyncSetupError,
   preconnectOrigin,
   realtimeDriverOf,
@@ -20,14 +19,15 @@ import { isPastDeviceLimit } from "./device-limit";
 import { createDeviceTracker, DEVICE_EVENTS, type ChannelDevice } from "./device-tracker";
 import { hear } from "./hear";
 import type { PresenceInfo } from "./presence";
-import { connectRealtimeClient, preloadRealtimeClient } from "./realtime-clients";
+import { connectHostRealtime, preloadRealtimeClient } from "./realtime-clients";
 
 /**
  * Connection state, for the live-sync indicator. "live" only once this device is among the
  * devices allowed to sync and hears the events channel too; "full": too many devices are, so this
  * one left; "offline": either channel dropped or never joined; "unavailable": the server has no
  * live sync, so joining is never tried again. `connectClipChannel` reports each but
- * "unavailable", which its caller sets when the connect is refused for that reason.
+ * "unavailable", which its caller sets when the connect is refused for that reason, or at once
+ * for a host that runs without live sync (`hostRunsLiveSync`).
  */
 export type ChannelStatus = "connecting" | "live" | "full" | "offline" | "unavailable";
 /** The statuses in which the channel delivers changes, or soon may. */
@@ -66,7 +66,7 @@ export type ClipChannel = {
  * devices, and sends nothing. "live" once it hears them; "offline" while it doesn't.
  */
 async function listenToEvents(
-  connect: Awaited<ReturnType<typeof connectRealtimeClient>>,
+  connect: Awaited<ReturnType<typeof connectHostRealtime>>,
   first: RealtimeGrant,
   requestGrant: () => Promise<RealtimeGrant>,
   options: Pick<
@@ -108,12 +108,27 @@ export const TRACK_RETRY_MS = 2_000;
 export { TOKEN_REFRESH_MARGIN_SECONDS } from "@copypaste/client/realtime";
 
 /**
+ * Whether the host runs live sync, as its settings say: false only for one that says it runs
+ * without (`NO_LIVE_SYNC`), where a page shows so at once and joins nothing. A setting that is
+ * wrong counts as on: it fails where the channel connects, and is reported there.
+ */
+export function hostRunsLiveSync(): boolean {
+  try {
+    return realtimeDriverOf(clientConfig()) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Starts downloading the transport the host installs for its realtime server early, e.g. while
- * the clip itself loads, resolving once it has; never rejects.
+ * the clip itself loads, resolving once it has, at once for a host that runs without live sync;
+ * never rejects.
  */
 export async function preloadRealtime(): Promise<void> {
   try {
-    await preloadRealtimeClient(realtimeDriverOf(clientConfig()));
+    const driver = realtimeDriverOf(clientConfig());
+    if (driver) await preloadRealtimeClient(driver);
   } catch {
     // A driver name with no transport fails where the channel connects, and is reported there.
   }
@@ -121,8 +136,9 @@ export async function preloadRealtime(): Promise<void> {
 
 /**
  * The origin the live sync's websocket goes to (`preconnectOrigin`), for a page to start its
- * handshake early; null when the host names no realtime server, or one `preconnectOrigin`
- * refuses. A host that names one but sets up the rest wrong is preconnected all the same.
+ * handshake early; null when the host runs without live sync, names no realtime server's URL, or
+ * names one `preconnectOrigin` refuses. A host that names one but sets up the rest wrong is
+ * preconnected all the same.
  */
 export function realtimeToPreconnect(): string | null {
   try {
@@ -135,8 +151,8 @@ export function realtimeToPreconnect(): string | null {
 }
 
 /**
- * Rejects if the transport's settings are missing, the host installs no transport for them, or
- * the first `grant` fails.
+ * Rejects as `connectHostRealtime` does (a host without live sync, settings missing, no transport
+ * installed for them), or if the first `grant` fails.
  */
 export async function connectClipChannel(options: {
   /** Asks the API for a grant; the creator's device gets a badge naming `deviceKey`. */
@@ -153,7 +169,7 @@ export async function connectClipChannel(options: {
   onDevices: (devices: ChannelDevice[]) => void;
   onStatus: (status: ChannelStatus) => void;
 }): Promise<ClipChannel> {
-  const connect = await connectRealtimeClient(liveSyncSettings(clientConfig()));
+  const connect = await connectHostRealtime();
 
   const deviceKey = await generateDeviceKey();
   const requestGrant = () => options.grant(deviceKey.publicKey);

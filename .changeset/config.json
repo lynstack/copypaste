@@ -1,0 +1,7 @@
+{
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [["@lynstack/copypaste", "@lynstack/copypaste-cli", "@lynstack/create-copypaste"]],
+  "access": "public",
+  "baseBranch": "main"
+}

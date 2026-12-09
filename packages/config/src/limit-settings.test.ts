@@ -4,13 +4,16 @@ import {
   type SiteLimits,
 } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineCopypasteConfig } from "./copypaste-config.ts";
 import { fixed } from "./source.ts";
 import { HOST_SOURCES } from "../test/host-sources.ts";
 
 const appConfig = defineCopypasteConfig(HOST_SOURCES);
 const DAY = 24 * 60;
+
+// A host that takes files: one that names no store holds clips to none, whatever these say.
+beforeEach(() => vi.stubEnv("STORAGE_DRIVER", "s3"));
 
 describe("the site's limits", () => {
   it("takes the defaults with none set", () => {
@@ -26,7 +29,8 @@ describe("the site's limits", () => {
     ["days kept", { CLIP_KEPT_WHILE_USED_DAYS: "30" }, { keptWhileUsedDays: 30 }],
     ["days a file lasts", { CLIP_FILE_LIFETIME_DAYS: "2" }, { fileLifetimeDays: 2 }],
     ["devices", { LIVE_SYNC_MAX_DEVICES: "50" }, { maxLiveDevices: 50 }],
-    ["links of a kind", { CLIP_MAX_LINKS_PER_KIND: "8" }, { maxLinksPerKind: 8 }],
+    ["read-only links", { CLIP_MAX_READ_LINKS: "8" }, { maxReadLinks: 8 }],
+    ["write-only links", { CLIP_MAX_WRITE_LINKS: "5" }, { maxWriteLinks: 5 }],
     [
       "lifetimes in their order, spaces aside",
       { CLIP_LIFETIMES: "1h, 30m ,in-use,2d" },

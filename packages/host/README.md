@@ -1,13 +1,15 @@
 # @copypaste/host
 
 What every host of CopyPaste shares, whatever its framework: the proxy's decision on each request
-(the site password, the security headers, the request's ID, whose each path is), the config a host
+(the site password, the security headers, the request's ID, and whether a path is the app's or
+the host's own), the config a host
 gives the app, the deployment's version and live sync's settings as routes, the app's manifest and
 icons, the log's events, tracing and a page's URL without the clip name. None needs a
 framework: the routes and the proxy work on standard `Request`s and `Response`s, so a
 framework's adapter only carries them out: [`@copypaste/next`](../next) is Next.js's.
 
-> Private to this repository: a host installs [`@lynstack/copypaste`](../copypaste), whose
+> Internal to the CopyPaste monorepo: `private`, not published on its own:
+> `@lynstack/copypaste` builds it in. A host installs [`@lynstack/copypaste`](../copypaste), whose
 > `/host/*` subpaths are these, under the same names (all but `testing`).
 
 ## The proxy
@@ -46,7 +48,7 @@ describeProxy({
 | `@copypaste/host/config`          | `SiteConfig`, `ShellConfig`, `AppConfig`                                                 |
 | `@copypaste/host/proxy`           | `decideProxy`, `pathOwner`, the security headers and the site lock's cookie and pass     |
 | `@copypaste/host/api`             | `createAppVersion`, `createLiveSync`: GET routes that read nothing from the request      |
-| `@copypaste/host/app-files`       | `serveAppFile`: the manifest and icons; `APP_FILES`, `MANIFEST_PATH`                     |
+| `@copypaste/host/app-files`       | `serveAppFile`: the manifest, download worker and icons; `APP_FILES`, `MANIFEST_PATH`    |
 | `@copypaste/host/instrumentation` | `redactSpans`, an exporter a tracing SDK sends spans through, with no URL but its origin |
 | `@copypaste/host/tracing`         | `startConfiguredTracing`: registers OpenTelemetry's SDK on the settings, spans redacted  |
 | `@copypaste/host/log`             | The log events and request IDs                                                           |

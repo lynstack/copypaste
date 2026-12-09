@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rawColorLines, type RawColorLine } from "./raw-colors.ts";
 
-/** A place a raw color is allowed (packages/ui/AGENTS.md): the lines it may be on, and why. */
+/** A place a raw color is allowed: the lines it may be on, and why. */
 export type AllowedRawColor = { file: string; line: RegExp; why: string };
 
 /**

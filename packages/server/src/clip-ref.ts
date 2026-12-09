@@ -1,4 +1,4 @@
-import type { ClipWithFiles, ClipWithoutText } from "@copypaste/db/rows";
+import type { WholeClip, ClipWithoutText } from "@copypaste/db/rows";
 import type { ClipRef } from "@copypaste/protocol/api";
 import { findAndRenewActiveClip, requireActiveClipWithoutText } from "./active-clip.ts";
 import { refused } from "./http.ts";
@@ -28,6 +28,6 @@ export async function requireAndRenewWholeClip(
   deps: ServerDeps,
   ref: ClipRef,
   proofHashes: readonly string[],
-): Promise<ClipWithFiles> {
+): Promise<WholeClip> {
   return named(ref, await findAndRenewActiveClip(deps, ref.slug, { proofHashes }));
 }

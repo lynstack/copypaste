@@ -10,7 +10,7 @@ import { setupTestSite } from "@copypaste/server/test-site";
 import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import { EXIT_CODES } from "./cli-error.ts";
-import { keyFor } from "./clips.ts";
+import { openKeyFor } from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
 import { uploadFiles } from "./files.ts";
 import {
@@ -118,7 +118,7 @@ describe("get by a read-only link", () => {
     const by = elsewhere(PASSPHRASE);
     await seedClip("secret words", { by, encrypt: true });
     const clip = await wholeClip(by);
-    const key = await keyFor(by, clip);
+    const key = await openKeyFor(by, clip);
     // Named by the token of one secret, its slot wrapped by another's.
     const named = await by.linkKeys.newLink("read", linkedKeyOf(key, clip, null));
     const other = await by.linkKeys.newLink("read", linkedKeyOf(key, clip, null));

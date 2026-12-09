@@ -40,9 +40,13 @@ export function exactOrigin(origin: string): string {
 
 function connectSources(config: ShellConfig): string {
   const realtime = hostSetting(config, () => connectOrigins(config.client()));
-  // Where the browser uploads and downloads files. A storage setting that's missing or malformed
-  // allows none, so uploads fail rather than go somewhere unintended.
-  const files = hostSetting(config, () => config.storage().browserOrigins().map(exactOrigin));
+  // Where the browser uploads and downloads files: nowhere on a host that runs without a file
+  // store. A storage setting that's missing or malformed allows none, so uploads fail rather than
+  // go somewhere unintended.
+  const files = hostSetting(
+    config,
+    () => config.storage()?.browserOrigins().map(exactOrigin) ?? [],
+  );
   const sources = ["'self'"];
   if (Array.isArray(realtime)) sources.push(...realtime);
   if (Array.isArray(files)) sources.push(...files.filter((origin) => !sources.includes(origin)));
@@ -61,8 +65,9 @@ export function appSecurityHeaders(config: ShellConfig, isDev: boolean): Record<
     "img-src 'self' blob: data:",
     "font-src 'self'",
     `connect-src ${connectSources(config)}`,
-    // In-browser PDF previews are blob: URLs.
-    "frame-src blob:",
+    // In-browser PDF previews are blob: URLs; a file is downloaded in a frame of the app's own,
+    // at an address the download worker responds to (`saveStream` in `@copypaste/react`).
+    "frame-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

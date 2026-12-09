@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { NO_FILES } from "@copypaste/core/limits";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -8,6 +9,7 @@ import type * as SharedApi from "#/shared/api";
 import { RESEND_BASE_MS, takeClip } from "#/shared/api";
 import type * as SharedCrypto from "#/shared/crypto";
 import { tabKeys } from "#/shared/crypto";
+import { requestNewClip } from "#/shared/lib";
 import { useRouter } from "#/shared/navigation";
 import { CreateClipForm } from "./create-clip-form";
 import {
@@ -23,6 +25,8 @@ const savedTo = () => sentCreates.map(({ slug }) => slug);
 const keys = () => sentCreates.map(({ idempotencyKey }) => idempotencyKey);
 const RETRYING = "The server hasn't created the clip yet. Trying again…";
 const derivedWith: number[] = [];
+/** The passphrase each slot key was derived from. */
+const derivedFrom: string[] = [];
 
 vi.mock("#/shared/navigation", async (importOriginal) =>
   (await import("../../../../test/navigation-double")).navigationDouble(importOriginal),
@@ -35,6 +39,7 @@ vi.mock("#/shared/crypto", async (importOriginal) => {
     // asked for told.
     passphraseSlotKeys: async (passphrase: string, salt: string, iterations: number) => {
       derivedWith.push(iterations);
+      derivedFrom.push(passphrase);
       return actual.passphraseSlotKeys(passphrase, salt, 1);
     },
     encryptText: async (_key: CryptoKey, text: string) => `enc:${text}`,
@@ -47,14 +52,28 @@ vi.mock("#/shared/api", async (importOriginal) =>
 afterEach(() => {
   resetCreates();
   derivedWith.length = 0;
+  derivedFrom.length = 0;
 });
 
-/** Opens the options' panel and waits until it holds focus, as it does once it's ready for keys. */
-async function openOptions(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /^Options:/ }));
-  const panel = await screen.findByRole("dialog", { name: "Options" });
+/** Opens the encryption's panel and waits until it holds focus, ready for keys. */
+async function openEncryption(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /^Encryption/ }));
+  const panel = await screen.findByRole("dialog", { name: "Encryption" });
   await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
   return panel;
+}
+
+/** Chooses a passphrase in the encryption's panel and types `passphrase`. */
+async function typePassphrase(user: ReturnType<typeof userEvent.setup>, passphrase: string) {
+  await openEncryption(user);
+  await user.click(screen.getByText("Passphrase", { selector: "[data-part=item-text]" }));
+  await user.type(screen.getByPlaceholderText("Passphrase"), passphrase);
+}
+
+/** Picks the lifetime named `choice` from the lifetime chip's menu. */
+async function chooseLifetime(user: ReturnType<typeof userEvent.setup>, choice: string) {
+  await user.click(screen.getByRole("button", { name: /^(Expires in|Kept while)/ }));
+  await user.click(await screen.findByRole("menuitemradio", { name: choice }));
 }
 
 /** The form, once the tab knows the test site's limits: its hint shows them. */
@@ -118,8 +137,7 @@ describe("CreateClipForm", () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
+    await typePassphrase(user, "s3cret");
     await user.click(screen.getByRole("button", { name: "Create clip" }));
 
     await waitFor(() => expect(saved()).toHaveLength(1));
@@ -132,14 +150,48 @@ describe("CreateClipForm", () => {
     });
   });
 
+  it("encrypts a new clip under the passphrase it generated, shown to be copied first", async () => {
+    const user = userEvent.setup();
+    await renderForm();
+    await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
+    await openEncryption(user);
+    await user.click(screen.getByText("Passphrase", { selector: "[data-part=item-text]" }));
+    const field = screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
+    const advice = () => document.getElementById(field.getAttribute("aria-describedby") ?? "");
+    expect(advice()?.textContent).toBe("Use 15 characters or more.");
+
+    await user.click(screen.getByRole("button", { name: "Generate one" }));
+    const generated = field.value;
+    expect(generated).toMatch(/^[0-9a-hjkmnp-tv-z]{4}(-[0-9a-hjkmnp-tv-z]{4}){4}$/);
+    expect(field.type).toBe("text");
+    expect(advice()?.textContent).toBe("Copy it now: it isn't shown again.");
+
+    // The panel closes over the field and opens again: the passphrase is still shown, to copy.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Encryption" })).toBeNull());
+    await openEncryption(user);
+    const again = screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
+    expect(again.value).toBe(generated);
+    expect(again.type).toBe("text");
+    screen.getByRole("button", { name: "Copy" });
+    expect(document.getElementById(again.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Copy it now: it isn't shown again.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(derivedFrom).toEqual([generated]);
+    expect(saved()[0]).toMatchObject({ content: "enc:secret", encrypted: true });
+  });
+
   it("encrypts a new clip as a secret link, whose secret only the link it opens carries", async () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.click(screen.getByRole("switch", { name: /secret link/i }));
+    await openEncryption(user);
+    await user.click(screen.getByText("Secret link", { selector: "[data-part=item-text]" }));
     // One way to open it: no passphrase beside the link's key.
-    expect(screen.queryByLabelText("Passphrase (optional)")).toBeNull();
+    expect(screen.queryByPlaceholderText("Passphrase")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create clip" }));
 
     await waitFor(() => expect(useRouter().push).toHaveBeenCalledTimes(1));
@@ -160,8 +212,7 @@ describe("CreateClipForm", () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
+    await typePassphrase(user, "s3cret");
     await user.click(screen.getByRole("button", { name: "Create clip" }));
 
     await waitFor(() => expect(tabKeys().held(savedTo()[0] ?? "")).not.toBeNull());
@@ -198,8 +249,7 @@ describe("CreateClipForm", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
+    await typePassphrase(user, "s3cret");
     await user.click(screen.getByRole("button", { name: "Create clip" }));
     await screen.findByText(RETRYING);
 
@@ -216,15 +266,15 @@ describe("CreateClipForm", () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
+    await typePassphrase(user, "s3cret");
     await user.click(screen.getByRole("button", { name: "Create clip" }));
     await waitFor(() => expect(saved()).toHaveLength(1));
 
     const button = await screen.findByRole<HTMLButtonElement>("button", { name: "Create clip" });
     expect(button.disabled).toBe(false);
     expect(screen.getByPlaceholderText<HTMLTextAreaElement>(/paste text/i).value).toBe("");
-    screen.getByRole("button", { name: "Options: Expires in 2 hours" });
+    screen.getByRole("button", { name: "Expires in 2 hours" });
+    screen.getByRole("button", { name: "Encryption" });
   });
 
   it("takes no files or words while a clip is being created, which would vanish once it is", async () => {
@@ -283,37 +333,82 @@ describe("CreateClipForm", () => {
     await screen.findByRole("button", { name: /Creating/ });
 
     await user.click(screen.getByRole("button", { name: "Remove secret.png" }));
-    await user.click(screen.getByRole("button", { name: /^Options:/ }));
+    await user.click(screen.getByRole("button", { name: "Encryption" }));
+    await user.click(screen.getByRole("button", { name: "Burn after read" }));
     screen.getByRole("button", { name: "Remove secret.png" });
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Burn after read" }).getAttribute("aria-pressed"),
+    ).toBe("false");
 
     answer();
     await screen.findByRole("button", { name: "Create clip" });
   });
 
-  it("sums up the chosen options on the button that opens them", async () => {
+  it("names what each chip chose, and marks it on once chosen", async () => {
     const user = userEvent.setup();
     await renderForm();
-    screen.getByRole("button", { name: "Options: Expires in 2 hours" });
-    await openOptions(user);
-    await user.click(screen.getByRole("switch", { name: /burn after read/i }));
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
-    screen.getByRole("option", { name: "after 3 days unused" });
-    await user.selectOptions(screen.getByLabelText("Expires"), "kept-while-used");
-    screen.getByRole("button", {
-      name: "Options: Kept while in use, Burn after read, Passphrase",
-    });
+    const lifetime = screen.getByRole("button", { name: "Expires in 2 hours" });
+    const burn = screen.getByRole("button", { name: "Burn after read" });
+    const encryption = screen.getByRole("button", { name: "Encryption" });
+    const marked = () =>
+      [lifetime, burn, encryption].map((chip) => chip.className.includes("border-primary"));
+    expect(marked()).toEqual([false, false, false]);
+    expect(burn.getAttribute("aria-pressed")).toBe("false");
+
+    await user.click(burn);
+    expect(burn.getAttribute("aria-pressed")).toBe("true");
+    await typePassphrase(user, "s3cret");
+    await user.keyboard("{Escape}");
+    await chooseLifetime(user, "after 3 days unused");
+    screen.getByRole("button", { name: "Kept while in use" });
+    screen.getByRole("button", { name: "Encryption: Passphrase" });
+    expect(marked()).toEqual([true, true, true]);
+  });
+
+  it("creates no clip from a passphrase chosen but not typed, and says what to do", async () => {
+    const user = userEvent.setup();
+    await renderForm();
+    await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
+    await typePassphrase(user, "s3cret");
+    await user.clear(screen.getByPlaceholderText("Passphrase"));
+    // Not encrypting yet: the chip doesn't say it is.
+    screen.getByRole("button", { name: "Encryption" });
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Type a passphrase, or turn encryption off.",
+    );
+    await screen.findByRole("dialog", { name: "Encryption" });
+    expect(saved()).toHaveLength(0);
+
+    await user.type(screen.getByPlaceholderText("Passphrase"), "s3cret");
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toMatchObject({ encrypted: true });
+  });
+
+  it("creates no encrypted clip from a passphrase typed under a choice since turned off", async () => {
+    const user = userEvent.setup();
+    await renderForm();
+    await user.type(screen.getByPlaceholderText(/paste text/i), "plain");
+    await typePassphrase(user, "s3cret");
+    await user.click(screen.getByText("Off", { selector: "[data-part=item-text]" }));
+    screen.getByRole("button", { name: "Encryption" });
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+    await waitFor(() => expect(saved()).toHaveLength(1));
+    expect(saved()[0]).toMatchObject({ content: "plain", encrypted: false });
   });
 
   it.each([
-    ["30", "Options: Expires in 30 minutes"],
-    ["2880", "Options: Expires in 2 days"],
-    ["kept-while-used", "Options: Kept while in use"],
-  ])("sums up the lifetime chosen as %s", async (value, name) => {
+    ["in 30 minutes", "Expires in 30 minutes"],
+    ["in 2 days", "Expires in 2 days"],
+    ["after 3 days unused", "Kept while in use"],
+  ])("names the lifetime chosen as %s on its chip", async (choice, name) => {
     const user = userEvent.setup();
     await renderForm();
-    await openOptions(user);
-    await user.selectOptions(screen.getByLabelText("Expires"), value);
+    await chooseLifetime(user, choice);
     screen.getByRole("button", { name });
   });
 
@@ -328,10 +423,7 @@ describe("CreateClipForm", () => {
       fireEvent.change(screen.getByPlaceholderText(/paste text/i), {
         target: { value: "a\u0000b" },
       });
-      if (passphrase) {
-        await openOptions(user);
-        await user.type(screen.getByLabelText("Passphrase (optional)"), passphrase);
-      }
+      if (passphrase) await typePassphrase(user, passphrase);
       await user.click(screen.getByRole("button", { name: "Create clip" }));
       await waitFor(() => expect(saved()).toHaveLength(1));
       expect(saved()[0]?.content).toBe(content);
@@ -351,40 +443,36 @@ describe("CreateClipForm", () => {
   it("goes back to the site's default once the site stops offering the lifetime chosen", async () => {
     const user = userEvent.setup();
     await renderForm();
-    await openOptions(user);
-    await user.selectOptions(screen.getByLabelText("Expires"), "2880");
-    screen.getByRole("button", { name: "Options: Expires in 2 days" });
+    await chooseLifetime(user, "in 2 days");
+    screen.getByRole("button", { name: "Expires in 2 days" });
     const actual = await vi.importActual<typeof SharedApi>("#/shared/api");
     const fewer = { ...TEST_SITE_LIMITS, lifetimes: [30, 120, null] };
     vi.mocked(actual.api.siteSettings).mockResolvedValue({ limits: fewer });
     await act(() => actual.siteLimits.load({ fresh: true }));
-    screen.getByRole("button", { name: "Options: Expires in 2 hours" });
-    expect(screen.getByLabelText<HTMLSelectElement>("Expires").value).toBe("120");
+    screen.getByRole("button", { name: "Expires in 2 hours" });
   });
 
   it("asks for the lifetime chosen", async () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "hi");
-    await openOptions(user);
-    await user.selectOptions(screen.getByLabelText("Expires"), "2880");
+    await chooseLifetime(user, "in 2 days");
     await user.click(screen.getByRole("button", { name: /Create clip/ }));
     await waitFor(() => expect(saved()).toHaveLength(1));
     expect(saved()[0]).toMatchObject({ ttlMinutes: 2880 });
   });
 
-  it("keeps the options chosen once their panel closes, and closes it to create", async () => {
+  it("keeps the encryption chosen once its panel closes, and closes it to create", async () => {
     const user = userEvent.setup();
     await renderForm();
     await user.type(screen.getByPlaceholderText(/paste text/i), "secret");
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "s3cret");
+    await typePassphrase(user, "s3cret");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    screen.getByRole("button", { name: "Options: Expires in 2 hours, Passphrase" });
+    screen.getByRole("button", { name: "Encryption: Passphrase" });
 
-    await openOptions(user);
-    await user.type(screen.getByLabelText("Passphrase (optional)"), "{Enter}");
+    await openEncryption(user);
+    await user.type(screen.getByPlaceholderText("Passphrase"), "{Enter}");
     await waitFor(() => expect(saved()).toHaveLength(1));
     expect(saved()[0]).toMatchObject({ encrypted: true });
     // Closed, so it hides neither an error nor the page someone comes back to.
@@ -418,6 +506,57 @@ describe("CreateClipForm", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("offers no file on a site that takes none, and says so of one dropped", async () => {
+    const user = userEvent.setup();
+    const actual = await vi.importActual<typeof SharedApi>("#/shared/api");
+    const noFiles = { ...TEST_SITE_LIMITS, maxFiles: NO_FILES };
+    vi.mocked(actual.api.siteSettings).mockResolvedValue({ limits: noFiles });
+    render(<CreateClipForm />);
+    await screen.findByText("Tip: press Ctrl/⌘ + Enter.");
+    expect(screen.queryByText(/files/)).toBeNull();
+    const field = screen.getByPlaceholderText<HTMLTextAreaElement>("Paste text to share…");
+    const resting = defined(field.closest("form") ?? undefined, "the form").className;
+
+    const shot = () => new File(["x"], "image.png", { type: "image/png" });
+    // A drop is still claimed, so the browser never opens the file and leaves the page.
+    const form = defined(field.closest("form") ?? undefined, "the form");
+    const files = { files: [shot()], types: ["Files"] };
+    expect(fireEvent.dragOver(form, { dataTransfer: files })).toBe(false);
+    expect(form.className).toBe(resting);
+    expect(fireEvent.drop(form, { dataTransfer: files })).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe("This site doesn't take files.");
+    expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
+
+    // Text too large is pasted as text, and nothing offers to move it into a file.
+    const tooLarge = "a".repeat(TEST_SITE_LIMITS.maxTextBytes + 1);
+    const pasted = fireEvent.paste(field, {
+      clipboardData: { files: [], types: ["text/plain"], getData: () => tooLarge },
+    });
+    expect(pasted).toBe(true);
+    fireEvent.change(field, { target: { value: tooLarge } });
+    expect(screen.queryByRole("button", { name: "Move text to a file" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create clip" }));
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toContain(
+      "Your text is over 8 KB. Shorten it.",
+    );
+    expect(saved()).toEqual([]);
+  });
+
+  it("says a site that takes no files takes none of one pasted", async () => {
+    const actual = await vi.importActual<typeof SharedApi>("#/shared/api");
+    const noFiles = { ...TEST_SITE_LIMITS, maxFiles: NO_FILES };
+    vi.mocked(actual.api.siteSettings).mockResolvedValue({ limits: noFiles });
+    render(<CreateClipForm />);
+    const field = await screen.findByPlaceholderText("Paste text to share…");
+    const files = {
+      files: [new File(["x"], "image.png", { type: "image/png" })],
+      types: ["Files"],
+    };
+    expect(fireEvent.paste(field, { clipboardData: files })).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe("This site doesn't take files.");
+    expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
+  });
+
   it("attaches pasted text too large for a clip as a file, typed by its content", async () => {
     await renderForm();
     const field = screen.getByPlaceholderText<HTMLTextAreaElement>(/paste text/i);
@@ -442,5 +581,73 @@ describe("CreateClipForm", () => {
     });
     expect(event).toBe(true);
     expect(screen.queryByRole("list", { name: "Attached files" })).toBeNull();
+  });
+});
+
+describe("the header's New clip", () => {
+  /** The browser's motion setting, and what the paste box was asked to do. */
+  function stubMotion(reduce: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduced-motion") && reduce,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const scrolled = vi.fn();
+    const animated = vi.fn();
+    Object.assign(HTMLElement.prototype, { scrollIntoView: scrolled, animate: animated });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+      Reflect.deleteProperty(HTMLElement.prototype, "animate");
+    });
+    return { scrolled, animated };
+  }
+
+  it.each([
+    [false, "smooth", 1],
+    [true, "auto", 0],
+  ] as const)(
+    "brings the caret to the paste box, motion reduced: %s",
+    (reduce, behavior, outlines) => {
+      const { scrolled, animated } = stubMotion(reduce);
+      const goHome = vi.fn();
+      render(<CreateClipForm />);
+      act(() => requestNewClip(goHome));
+      expect(goHome).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByLabelText("Text to share"));
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "center", behavior });
+      expect(animated).toHaveBeenCalledTimes(outlines);
+    },
+  );
+
+  it("is answered by the paste box shown after it was pressed elsewhere", () => {
+    stubMotion(true);
+    requestNewClip(() => {});
+    render(<CreateClipForm />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Text to share"));
+  });
+});
+
+describe("the encryption's choice on a phone", () => {
+  it("opens in a sheet, which keeps what is chosen once closed", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("max-width"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await renderForm();
+    const chip = screen.getByRole("button", { name: "Encryption" });
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    await user.click(chip);
+    const sheet = await screen.findByRole("dialog", { name: "Encryption" });
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
+    await user.click(screen.getByText("Secret link", { selector: "[data-part=item-text]" }));
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    screen.getByRole("button", { name: "Encryption: Secret link" });
   });
 });

@@ -450,7 +450,8 @@ describe("ClipEditor merging what a write-only link sends", () => {
     await flushPending();
     expect(world.entries).toHaveLength(1);
     await a.findText(/its text is full/);
-    // Still asked, as it was not done: the same button drops them.
+    // Not done, and no longer armed: asked and confirmed again, it drops them.
+    fireEvent.click(body().getByRole("button", { name: "Discard" }));
     fireEvent.click(body().getByRole("button", { name: "Discard 1 item for good?" }));
     await eventually(() => expect(world.entries).toEqual([]));
   });

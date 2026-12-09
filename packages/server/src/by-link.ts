@@ -6,7 +6,7 @@ import {
 } from "@copypaste/core/access";
 import { DOWNLOAD_URL_TTL_SECONDS } from "@copypaste/core/limits";
 import { type ClipByLink, findAndRenewClipByLink } from "@copypaste/db/queries";
-import { type ClipWithFiles, type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
+import { type WholeClip, type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
 import { CLIP_LINK_HEADER, ClipLinkHeader, type LinkedClip } from "@copypaste/protocol/api";
 import { signRealtimeToken } from "@copypaste/protocol/server";
 import { signedFileUrl, toFile } from "./clip-payloads.ts";
@@ -43,7 +43,7 @@ export function requireLinkedClip(
   req: Request,
   action: ClipAction,
   read: "load",
-): Promise<HolderRead<ClipWithFiles>>;
+): Promise<HolderRead<WholeClip>>;
 export function requireLinkedClip(
   deps: ServerDeps,
   req: Request,
@@ -55,7 +55,7 @@ export async function requireLinkedClip(
   req: Request,
   action: ClipAction,
   read: LinkRead,
-): Promise<HolderRead<ClipWithFiles | ClipWithoutText>> {
+): Promise<HolderRead<WholeClip | ClipWithoutText>> {
   const named = parseHeader(req, CLIP_LINK_HEADER, ClipLinkHeader);
   if (named === null) throw new HttpError(400, `Send the ${CLIP_LINK_HEADER} header`);
   const tokenHash = hashSecret(named.token);
@@ -123,7 +123,10 @@ export const grantRealtimeByLink = handle(async (deps: ServerDeps, req: Request)
   });
 });
 
-/** A signed download URL for a clip's file, to a link's holder that may read its files. */
+/**
+ * A signed download URL for a clip's file, to a link's holder that may read its files; refused
+ * as `filesOff` on a host that runs without a file store.
+ */
 export const getFileUrlByLink = handle(async (deps: ServerDeps, req: Request, ctx: FileParams) => {
   const fileId = parseFileId((await ctx.params).fileId);
   const { clip } = await requireLinkedClip(deps, req, "readFiles", "check");

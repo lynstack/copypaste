@@ -1,9 +1,13 @@
 # Embedding in your Next.js app
 
-CopyPaste is built as packages a Next.js app can mount, at its root or below a path such as
-`/paste`, beside the app's own pages. The files that mount them are a host's: write one of your
-choices with `pnpm create @lynstack/copypaste copypaste-host`, into a folder of its own, and
-copy from it as below. Every file in its `app/` folder only re-exports from a package.
+This page is for a developer who already has a Next.js app and wants CopyPaste inside it. It
+says which files to copy from a generated host, in what order, and what changes when the app
+sits below a path such as `/paste`.
+
+CopyPaste is built as packages a Next.js app can mount, at its root or below a path, beside the
+app's own pages. The files that mount them are a host's. Write a host of your choices into a
+folder of its own with `pnpm create @lynstack/copypaste copypaste-host`, and copy from it as
+below. Every file in its `app/` folder only re-exports from a package.
 
 ## The pieces
 
@@ -11,16 +15,21 @@ A host installs `@lynstack/copypaste` alone, with its peers and the client of th
 runs (its [README](../packages/copypaste/README.md)). Its subpaths come from the private
 packages, under their paths:
 
-| Subpath                                                                   | Gives the host                                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@lynstack/copypaste/next/*`                                              | The root layout, error pages, each route's metadata, the proxy (site password, security headers, request ID) and the API's route handler                                                       |
-| `@lynstack/copypaste/host/*`                                              | What any framework's host shares: the config's types, the proxy's decisions, the version, live-sync and app files' routes, the log's events, tracing, and spans and URLs without the clip name |
-| `@lynstack/copypaste/react/pages/*`                                       | The screens, their words and the browser's side of the client                                                                                                                                  |
-| `@lynstack/copypaste/react/realtime-clients`                              | The browser's live-sync transports, of which the layout takes those the host runs                                                                                                              |
-| `@lynstack/copypaste/styles.css`                                          | The app's stylesheet, with the tokens of its components                                                                                                                                        |
-| `@lynstack/copypaste/config/*`                                            | Reading settings from the environment, and making the drivers they choose                                                                                                                      |
-| `@lynstack/copypaste/logger/logger`, `/db/migrations`                     | The server's log, and the migrations, which `db:migrate` applies to any database with dbmate                                                                                                   |
-| `/db/<driver>`, `/storage/<driver>`, `/realtime/<driver>/{server,client}` | Each database's, file store's and realtime server's driver, of which the host lists those it runs, and loads no other                                                                          |
+| Subpath                                                                                        | Gives the host                                                                                                                           |
+| ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `@lynstack/copypaste/next/*`                                                                   | The root layout, error pages, each route's metadata, the proxy (site password, security headers, request ID) and the API's route handler |
+| `@lynstack/copypaste/host/*`                                                                   | What any framework's host shares ([Hosts](architecture/hosts.md) lists it)                                                               |
+| `@lynstack/copypaste/react/pages/*`                                                            | The screens, their words and the browser's side of the client                                                                            |
+| `@lynstack/copypaste/react/realtime-clients`                                                   | The browser's live-sync transports, of which the layout takes those the host runs                                                        |
+| `@lynstack/copypaste/styles.css`                                                               | The app's stylesheet, with the tokens of its components                                                                                  |
+| `@lynstack/copypaste/config/*`                                                                 | Reading settings from the environment, and making the drivers they choose                                                                |
+| `@lynstack/copypaste/logger/logger`                                                            | The server's log                                                                                                                         |
+| `@lynstack/copypaste/db/migrations`                                                            | The migrations, which `db:migrate` applies to any database with dbmate                                                                   |
+| `@lynstack/copypaste/db/<driver>`                                                              | A database driver: `postgrest`, `postgres`                                                                                               |
+| `@lynstack/copypaste/storage/<driver>`                                                         | A file store's driver: `s3`                                                                                                              |
+| `@lynstack/copypaste/realtime/<driver>/server`, `@lynstack/copypaste/realtime/<driver>/client` | A realtime driver's two sides: `supabase`, `copypaste`                                                                                   |
+
+The host lists the drivers it runs, and loads no other.
 
 Each factory takes one config object your app builds from its own settings. The packages never
 read the environment themselves.
@@ -33,50 +42,101 @@ read the environment themselves.
 2. **Wiring.** Copy its `server/`: it picks the drivers the settings choose and builds the
    configs the factories take, apart so pages never load a driver. `server/drivers.ts` lists
    the drivers you chose, and the app loads no other.
-3. **Routes.** Copy its `app/copypaste-app/` into your `app/`: each file passes a config to a
-   factory from `@lynstack/copypaste/next/*` or `/host/*`, such as `createRootLayout`,
-   `createNextApi` or `createAppVersion`. The layout takes the live-sync transports from
-   `ui/realtime-clients.tsx`: copy it too. The app's routes all sit in that one folder, which no URL
-   names, so your own routes, dynamic segments (`app/[slug]`) and `app/api/…` included, build beside
-   them. This repository's `apps/host-next/app/(host)/` shows a host's own pages. A Next.js app has
-   one `global-error.tsx` and one set of root icons (`favicon.ico`, `icon.svg`, `apple-icon.png`):
-   keep yours where you have them, since they serve the app's pages too. Without one, copy the
-   host's, or render `GlobalErrorPage` from `@lynstack/copypaste/next/error` in yours. The app's
-   manifest and its install icons are its own, below its base path.
+3. **Routes.** The app's routes all sit in one folder, `app/copypaste-app/`, which no URL names.
+   Your own routes build beside them, dynamic segments (`app/[slug]`) and `app/api/…` included.
+   This repository's `apps/host-next/app/(host)/` shows a host's own pages.
+
+   Copy:
+   - The host's `app/copypaste-app/` into your `app/`. Each file passes a config to a factory
+     from `@lynstack/copypaste/next/*` or `@lynstack/copypaste/host/*`, such as
+     `createRootLayout`, `createNextApi` or `createAppVersion`.
+   - `ui/realtime-clients.tsx`: the layout takes the live-sync transports from it.
+
+   Keep yours:
+   - `global-error.tsx`. A Next.js app has one, and it serves the app's pages too.
+   - The root icons (`favicon.ico`, `icon.svg`, `apple-icon.png`). A Next.js app has one set,
+     which serves the app's pages too.
+
+   Optional:
+   - Without a `global-error.tsx` or root icons of your own, copy the host's. Or render
+     `GlobalErrorPage` from `@lynstack/copypaste/next/error` in your own `global-error.tsx`.
+   - The app's manifest and install icons are its own, below its base path: nothing to copy.
+   - Its `robots.txt` and `sitemap.xml` are served only where you serve none of your own
+     (step 5).
+
 4. **Proxy and instrumentation.** Copy its `proxy.ts` and `instrumentation.ts`.
-   Run the proxy on every path, with no `matcher`: no static matcher covers each spelling of the
+
+   Run the proxy on every path, with no `matcher`. No static matcher covers each spelling of the
    app's paths that Next.js serves (another case, an encoded slash, `.rsc`), and one missed
-   would skip the site lock. It leaves your own paths alone; to run a proxy of your own on
-   them, hand it over, and it runs only on paths that are yours (`pathOwner`):
+   would skip the site lock. The proxy leaves your own paths alone. To run a proxy of your own
+   on them, hand it over: it then runs only on paths that are yours (`pathOwner`).
 
    ```ts
+   // proxy.ts
+   import { createProxy } from "@lynstack/copypaste/next/proxy";
+   import { configuredShell } from "@/server/configured-shell";
+
    export const proxy = createProxy(configuredShell, { host: yourProxy });
    ```
 
-   `instrumentation.ts`'s `register` starts tracing (`/host/tracing`) when an OTLP endpoint
-   is set. If your app registers a tracing SDK of its own, keep yours, and send its spans through
-   `redactSpans` from `@lynstack/copypaste/host/instrumentation`: Next.js's spans record each
-   request's path, which a clip name typed by hand can hold ([Operations](operations.md#traces)).
+   `configuredShell` is from the `server/` you copied in step 2.
 
-5. **Rewrites and settings.** In `next.config.ts`, write the build-time settings in
-   (`compiler: config.writtenAtBuild()`: the server's code gets them all, the browser's the base
-   path alone) and add the rewrites:
+   `instrumentation.ts`'s `register` starts tracing (`@lynstack/copypaste/host/tracing`) when an
+   OTLP endpoint is set. If your app registers a tracing SDK of its own, keep yours, and send its
+   spans through `redactSpans` from `@lynstack/copypaste/host/instrumentation`: Next.js's spans
+   record each request's path, which a clip name typed by hand can hold
+   ([Operations](operations.md#traces)).
+
+5. **Rewrites and settings.** In `next.config.ts`, write the build-time settings in and add the
+   rewrites. `config` is the `copypaste.config.ts` of step 1, and the base path comes from it:
 
    ```ts
-   rewrites: () => ({ beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath)] });
+   // next.config.ts
+   import {
+     appFileFallbacks,
+     localeRewrites,
+     mountRewrites,
+   } from "@lynstack/copypaste/next/locale-rewrites";
+   import type { NextConfig } from "next";
+   import config from "./copypaste.config";
+
+   const basePath = config.basePath();
+
+   const nextConfig: NextConfig = {
+     compiler: config.writtenAtBuild(),
+     rewrites: () => ({
+       beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath)],
+       afterFiles: appFileFallbacks(basePath),
+       fallback: [],
+     }),
+   };
+
+   export default nextConfig;
    ```
+
+   `compiler: config.writtenAtBuild()` gives the server's code every build-time setting, and the
+   browser's code the base path alone. `appFileFallbacks` serves the app's `robots.txt` and
+   `sitemap.xml` only where your site has none of its own (`public/robots.txt`, `app/robots.ts`,
+   `app/sitemap.ts`): yours win.
 
 6. **Styles.** Copy its `ui/globals.css`, which imports `@lynstack/copypaste/styles.css`, and
    import it only where the host does: the app's root layout and, if you copied it,
-   `global-error.tsx`. Not from your own global CSS: the app's stylesheet brings its own
-   Tailwind and its theme's tokens (in shadcn/ui's structure), which would load Tailwind twice and
-   override yours on your pages. Your Tailwind build compiles it as a stylesheet of its own.
+   `global-error.tsx`. Don't import it from your own global CSS. The app's stylesheet brings its
+   own Tailwind and its theme's tokens (in shadcn/ui's structure), which would load Tailwind
+   twice and override yours on your pages. Your Tailwind build compiles it as a stylesheet of
+   its own.
 
 ## Below a path
 
-Set `COPYPASTE_BASE_PATH=/paste` (read at build). Its first segment can't be one the site's root
-serves (`api`, `_next`, `_vercel`, `copypaste-app`, the manifest or an icon's name, in any case):
-the build fails on it (`isReservedBasePath`). Then:
+Set `COPYPASTE_BASE_PATH=/paste` (read at build). Its first segment can't be a name the site's
+root serves, in any case. The build fails on one (`isReservedBasePath`):
+
+- folders: `api`, `_next`, `_vercel`, `copypaste-app`;
+- the app's files: `manifest.webmanifest`, `download-worker.js`, `robots.txt`, `sitemap.xml`;
+- icons: `favicon.ico`, `icon.svg`, `apple-icon.png`, `icon-192.png`, `icon-512.png`,
+  `icon-maskable-512.png`.
+
+Then:
 
 - CopyPaste's routes stay in `app/copypaste-app`; the rewrites serve them at `/paste`, its
   clip page `/paste/clip` (a link names the clip in its fragment, `/paste/clip#<name>`), and
@@ -100,5 +160,5 @@ Next.js serves one `/_next/` folder for the whole app, which decides what `SITE_
   nor another setting ([Security](architecture/security.md#site-password)).
 
 [`@copypaste/next`'s README](../packages/next/README.md) and
-[`@copypaste/host`'s](../packages/host/README.md) have the full reference, their subpaths being
-`@lynstack/copypaste/next/*`'s and `/host/*`'s.
+[`@copypaste/host`'s README](../packages/host/README.md) have the full reference. Their subpaths
+are published as `@lynstack/copypaste/next/*` and `@lynstack/copypaste/host/*`.

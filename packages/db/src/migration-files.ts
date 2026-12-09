@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import releasedMigrations from "./released-migrations.json" with { type: "json" };
 
 /**
  * The folder of the migrations: beside src/ in the workspace, and at the same place relative to
@@ -40,11 +41,11 @@ export function upPart(file: string, text: string): string {
 
 /**
  * Each migration a published release of `@lynstack/copypaste` holds, by file name, with the
- * SHA-256 of its text (hex): a deployment may have applied it, so it never changes. Releasing
- * the package adds an entry for every migration not listed yet (`notAsReleased`, which its
- * `prepublishOnly` runs); none is released so far.
+ * SHA-256 of its text (hex): a deployment may have applied it, so it never changes. Making a
+ * version (`pnpm release:version`) adds the migrations not listed yet to the file it is read
+ * from (`releasingEveryMigration`); none is released so far.
  */
-export const RELEASED_MIGRATIONS: Readonly<Record<string, string>> = {};
+export const RELEASED_MIGRATIONS: Readonly<Record<string, string>> = releasedMigrations;
 
 /** The SHA-256 of a migration's text, in hex, as `RELEASED_MIGRATIONS` records it. */
 export const migrationHash = (text: string): string =>
@@ -75,3 +76,17 @@ export const notAsReleased = (released: Readonly<Record<string, string>>): strin
     (file) => `${file} is gone or changed since it was released`,
   ),
 ];
+
+/**
+ * Every migration with the hash of its text, as a release lists them in `RELEASED_MIGRATIONS`.
+ * Throws, naming them, when one `released` lists is gone or changed: its release can't change.
+ */
+export function releasingEveryMigration(
+  released: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const changed = changedReleasedMigrations(released);
+  if (changed.length > 0) {
+    throw new Error(`Gone or changed since released: ${changed.join(", ")}`);
+  }
+  return Object.fromEntries(MIGRATION_FILES.map((file) => [file, hashOf(file)]));
+}

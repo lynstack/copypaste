@@ -89,7 +89,7 @@ describe("rekeyClipAsAuthorized", () => {
           p_expect_key_id: "key-1",
           p_expect_slot_ids: ["s1"],
           p_change: text,
-          p_key_id: "key-2",
+          p_new_key_id: "key-2",
           p_write_proof_hash: "proof",
           p_key_slots: [slot],
           p_file_keys: { f1: "wrapped" },
@@ -114,7 +114,7 @@ describe("rekeyClipAsAuthorized", () => {
     );
     expect(answer).toEqual({ status: "stale" });
     expect(defined(fake.rpcCalls[0])[1]).toMatchObject({
-      p_key_id: null,
+      p_new_key_id: null,
       p_write_proof_hash: null,
       p_key_slots: null,
       p_file_keys: null,

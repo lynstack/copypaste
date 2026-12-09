@@ -16,7 +16,8 @@ export const SiteLimits = v.pipe(
     keptWhileUsedDays: count,
     fileLifetimeDays: count,
     maxLiveDevices: count,
-    maxLinksPerKind: count,
+    maxReadLinks: count,
+    maxWriteLinks: count,
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;

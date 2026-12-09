@@ -78,6 +78,7 @@ export class ClipState {
     stuckWrite: null,
     notices: [],
     saveState: "idle",
+    loadedAt: null,
   };
   // The version `clip`'s text is of: responses that bring no text move the clip's past it.
   private storedVersion = 0;
@@ -215,7 +216,10 @@ export class ClipState {
     this.keyListeners.add(listener);
   }
 
-  /** Calls `listener` with each clip `takeWholeClip` takes, a load's or a response's. */
+  /**
+   * Calls `listener` with each clip `takeWholeClip` takes, a load's or a response's. The one way
+   * to act on every clip the session learns of: a taker never calls what follows from it itself.
+   */
   onClipTaken(listener: (clip: ClipPayload) => void) {
     this.takenListeners.add(listener);
   }
@@ -276,10 +280,11 @@ export class ClipState {
   }
 
   /**
-   * Replaces the whole clip with `clip`, as fetched or created: its text, settings and files, the
-   * version and key its stored text is of, and the slots of the key the session holds, when it is
-   * the clip's (another device may have added or dropped one); then tells `onClipTaken`'s
-   * listeners.
+   * Replaces the whole clip with `clip`, as fetched or created, and tells `onClipTaken`'s
+   * listeners, which may send a write: the session settles the tab's burn-after-read choice on
+   * each clip taken (`ClipActions.settleBurnChoice`). What it replaces: the clip's text, settings
+   * and files, the version and key its stored text is of, and the slots of the key the session
+   * holds, when it is the clip's (another device may have added or dropped one).
    */
   takeWholeClip(clip: ClipPayload) {
     this.storedVersion = clip.version;
@@ -387,6 +392,11 @@ export class ClipState {
 
   setLockedDraft(lockedDraft: boolean) {
     if (lockedDraft !== this.fields.lockedDraft) this.set({ lockedDraft });
+  }
+
+  /** The server answered a load of the clip now (found it, unchanged, changed or gone). */
+  noteLoaded() {
+    this.set({ loadedAt: Date.now() });
   }
 
   setSaveState(saveState: SaveState) {

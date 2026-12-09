@@ -7,7 +7,8 @@ import { siteLimits } from "#/shared/api";
 import { setClientConfig } from "#/shared/config";
 import { api } from "../src/shared/api/clip-api";
 
-// Every test starts on the config a host gives with no live sync set up, the API at `/api`, and
+// Every test starts on the config of a host that names no realtime driver, so runs without live
+// sync (a suite that joins channels names one: `setupClipEditorTests`), the API at `/api`, and
 // a tab that knows no limits yet, whose server tells `TEST_SITE_LIMITS` when asked.
 beforeEach(() => {
   setClientConfig({ basePath: "" });
@@ -48,6 +49,19 @@ afterEach(() => {
     );
   }
 });
+
+// jsdom's Blob has no stream(), by which a file is read as it is sealed: here all of it at once.
+if (typeof window !== "undefined") {
+  window.Blob.prototype.stream ??= function stream(this: Blob) {
+    const whole = () => this.arrayBuffer();
+    return new ReadableStream<Uint8Array<ArrayBuffer>>({
+      async pull(controller) {
+        controller.enqueue(new Uint8Array(await whole()));
+        controller.close();
+      },
+    });
+  };
+}
 
 // jsdom has no ResizeObserver, which Ark's positioning (Floating UI) watches; with no layout,
 // nothing would ever resize.

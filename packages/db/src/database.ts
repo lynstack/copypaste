@@ -44,7 +44,7 @@ export type Database = {
       | "register_clip_file_as_authorized"
       | "append_clip_update_as_authorized"
       | "create_clip"
-      | "burn_clip"
+      | "burn_on_reveal"
       | "rekey_clip_as_authorized"
       | "send_clip_entry_as_authorized"
       | "drop_clip_entries_as_authorized"
@@ -63,13 +63,13 @@ export type Database = {
         "p_key_id"
       >;
       /** `p_expect_key_id` is null for an unencrypted clip. */
-      burn_clip: WithNullable<"burn_clip", "p_expect_key_id">;
+      burn_on_reveal: WithNullable<"burn_on_reveal", "p_expect_key_id">;
       /**
        * `p_expect_key_id` is null for an unencrypted clip; the new key's arguments, to turn it off.
        */
       rekey_clip_as_authorized: WithNullable<
         "rekey_clip_as_authorized",
-        "p_expect_key_id" | "p_key_id" | "p_write_proof_hash" | "p_key_slots" | "p_file_keys"
+        "p_expect_key_id" | "p_new_key_id" | "p_write_proof_hash" | "p_key_slots" | "p_file_keys"
       >;
       /** `p_key_id` is null for an entry sent as written, to an unencrypted clip. */
       send_clip_entry_as_authorized: WithNullable<"send_clip_entry_as_authorized", "p_key_id">;

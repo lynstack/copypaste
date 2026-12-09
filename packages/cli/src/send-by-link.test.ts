@@ -7,7 +7,7 @@ import type * as ClipKeys from "@copypaste/crypto/clip-keys";
 import { setupTestSite } from "@copypaste/server/test-site";
 import { describe, expect, it, vi } from "vitest";
 import { EXIT_CODES } from "./cli-error.ts";
-import { keyFor } from "./clips.ts";
+import { openKeyFor } from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
 import { ENTRY_KEY_UNKNOWN, ENTRY_TOO_LONG } from "./send-by-link.ts";
 import {
@@ -83,7 +83,7 @@ describe("send by a write-only link", () => {
     const [entry] = listed.entries;
     expect(entry?.entry).not.toContain("a secret");
     const clip = await wholeClip(by);
-    const key = await keyFor(by, clip);
+    const key = await openKeyFor(by, clip);
     // As the clip's devices open it: with the secrets of the links listed beside its entries.
     const senders = await by.linkKeys.sendersOf(key, listed.links);
     expect(senders).toEqual([held.secret]);
@@ -95,7 +95,7 @@ describe("send by a write-only link", () => {
     const by = elsewhere("a passphrase");
     await seedClip("secret words", { by, encrypt: true });
     const clip = await wholeClip(by);
-    const held = await keyFor(by, clip);
+    const held = await openKeyFor(by, clip);
     const { entryKey } = await by.api.entries(SLUG);
     const under = linkedKeyOf(
       held,

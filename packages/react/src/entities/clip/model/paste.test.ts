@@ -1,3 +1,4 @@
+import { NO_FILES } from "@copypaste/core/limits";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
 import { pastedAs } from "./paste";
@@ -50,6 +51,13 @@ describe("pastedAs", () => {
       "a".repeat(MAX + 1),
       empty,
       null,
+      { as: "text" },
+    ],
+    [
+      "text over the limit, on a site that takes no files",
+      "a".repeat(MAX + 1),
+      empty,
+      { ...TEST_SITE_LIMITS, maxFiles: NO_FILES },
       { as: "text" },
     ],
     ["nothing", "", empty, TEST_SITE_LIMITS, { as: "text" }],

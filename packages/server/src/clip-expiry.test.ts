@@ -148,12 +148,22 @@ describe("POST /api/clip/extend", () => {
     it("keeps the key with the change", async () => {
       await once({ minutes: 15, baseExpiryVersion: 0 });
       expect(world.updates).toHaveLength(1);
-      expect(world.applied.get(KEY)).toEqual({ clipId: clipRow().id, version: 2, answer: null });
+      expect(world.applied.get(KEY)).toEqual({
+        clipId: clipRow().id,
+        kind: "change_expiry",
+        version: 2,
+        answer: null,
+      });
     });
 
     it("answers a change carried out before with the clip as it is now, adding nothing", async () => {
       world.current = shownClip({ expiry_version: 4, clip_files: [fileRow()] });
-      world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "change_expiry",
+        version: 2,
+        answer: null,
+      });
       const res = await once({ minutes: 15, baseExpiryVersion: 2 });
       expect(res.status).toBe(200);
       expect((await res.json()).clip).toMatchObject({
@@ -169,7 +179,12 @@ describe("POST /api/clip/extend", () => {
       const later = new Date(NOW + 25 * MIN).toISOString();
       world.beforeWrite = () => {
         writeConcurrently({ expires_at: later, expiry_version: 1 });
-        world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+        world.applied.set(KEY, {
+          clipId: clipRow().id,
+          kind: "change_expiry",
+          version: 2,
+          answer: null,
+        });
       };
       const res = await once({ minutes: 15, baseExpiryVersion: 0 });
       expect(res.status).toBe(200);
@@ -188,7 +203,12 @@ describe("POST /api/clip/extend", () => {
       "answers a copy to an encrypted clip by %s as its first",
       async (_, proves, change, status) => {
         world.current = shownClip({ ...IN_SLOTS, expiry_version: 4 });
-        world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+        world.applied.set(KEY, {
+          clipId: clipRow().id,
+          kind: "change_expiry",
+          version: 2,
+          answer: null,
+        });
         const res = await call(
           { ...change, baseExpiryVersion: 2 },
           {
@@ -202,7 +222,12 @@ describe("POST /api/clip/extend", () => {
     );
 
     it("refuses it on a clip made since under the name", async () => {
-      world.applied.set(KEY, { clipId: "deleted since", version: 2, answer: null });
+      world.applied.set(KEY, {
+        clipId: "deleted since",
+        kind: "change_expiry",
+        version: 2,
+        answer: null,
+      });
       world.current = shownClip({ expiry_version: 4 });
       await expectRefusal(once({ minutes: 15, baseExpiryVersion: 2 }), 409, "settingChanged");
       expect(world.updates).toEqual([]);

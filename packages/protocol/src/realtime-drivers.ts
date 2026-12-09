@@ -4,11 +4,19 @@ import * as v from "valibot";
 export const REALTIME_DRIVERS = ["supabase", "copypaste"] as const;
 export type RealtimeDriverName = (typeof REALTIME_DRIVERS)[number];
 
-/** The driver when `NEXT_PUBLIC_REALTIME_DRIVER` is unset. */
-export const DEFAULT_REALTIME_DRIVER: RealtimeDriverName = "supabase";
+/**
+ * What `NEXT_PUBLIC_REALTIME_DRIVER` says of a host that runs without live sync, and what it
+ * means unset: the host reaches no realtime server, grants no channel and announces nothing, and
+ * its pages never try to join. A host that runs live sync names its driver.
+ */
+export const NO_LIVE_SYNC = "none";
 
-/** The realtime server live sync goes through, by its driver's name. */
-export const RealtimeDriver = v.pipe(
+/** What `NEXT_PUBLIC_REALTIME_DRIVER` may say: a realtime server's driver, or `NO_LIVE_SYNC`. */
+export const REALTIME_CHOICES = [...REALTIME_DRIVERS, NO_LIVE_SYNC] as const;
+export type RealtimeChoice = (typeof REALTIME_CHOICES)[number];
+
+/** What carries live sync, as `NEXT_PUBLIC_REALTIME_DRIVER` names it (`REALTIME_CHOICES`). */
+export const RealtimeChoice = v.pipe(
   v.string(),
-  v.picklist(REALTIME_DRIVERS, `must be one of ${REALTIME_DRIVERS.join(", ")}`),
+  v.picklist(REALTIME_CHOICES, `must be one of ${REALTIME_CHOICES.join(", ")}`),
 );

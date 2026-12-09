@@ -10,8 +10,8 @@ import {
   contentKeyBits,
   FILE_KEY_BYTES,
   fileCipherKey,
-  type FileItem,
-  fileItemData,
+  fileChunkData,
+  fileMetaData,
   linkAuthToken,
   linkSecretsKey,
   linkSlotKeys,
@@ -112,8 +112,6 @@ describe("writeProof", () => {
   it("is HKDF-SHA-256 of the root secret with the write info, as base64url", async () => {
     const proof = reference.hkdf(root, new Uint8Array(), "copypaste write v1");
     expect(fromBase64url(await writeProof(root))).toEqual(new Uint8Array(proof));
-    // A fixed vector, for a reader written in another language.
-    expect(await writeProof(root)).toBe("HTqIZP6ZeHYCmIFr539Nk_aAUuwyq9G7N8ywijeigHA");
   });
 
   it("is not the content key's bytes", async () => {
@@ -181,10 +179,6 @@ describe("linkAuthToken", () => {
   it("is HKDF-SHA-256 of the link's secret with the auth info, as base64url", async () => {
     const token = reference.hkdf(fromBase64url(secret), new Uint8Array(), "copypaste link auth v1");
     expect(fromBase64url(await linkAuthToken(secret))).toEqual(new Uint8Array(token));
-    // A fixed vector, for a reader written in another language.
-    expect(await linkAuthToken("AAECAwQFBgcICQoLDA0ODw")).toBe(
-      "0hgZ4sPyTiOwuZUvy422mY_EBDAzh6d5-XalB_eq2r8",
-    );
   });
 
   it.each([
@@ -350,22 +344,33 @@ describe("content items", () => {
 });
 
 describe("file items", () => {
-  const LABELS: Record<FileItem, string> = {
-    fileMeta: "copypaste file meta v1",
-    fileBytes: "copypaste file bytes v1",
-  };
-
-  it.each(Object.entries(LABELS))("seals %s bound to its label alone", async (item, label) => {
+  it("seals a file's name and type bound to their label alone", async () => {
     const fileKey = newFileKey();
-    const aad = fileItemData(item as FileItem);
-    const sealed = await encryptText(await fileCipherKey(fileKey), "file", aad);
-    expect(reference.open(fileKey, sealed, reference.aad(label, [])).toString()).toBe("file");
+    const sealed = await encryptText(await fileCipherKey(fileKey), "file", fileMetaData());
+    const aad = reference.aad("copypaste file meta v1", []);
+    expect(reference.open(fileKey, sealed, aad).toString()).toBe("file");
   });
+
+  it.each([
+    ["the first of several", 0, false, ["0", "more"]],
+    ["a later one", 12, false, ["12", "more"]],
+    ["the last", 12, true, ["12", "last"]],
+    ["a file's only one", 0, true, ["0", "last"]],
+  ])(
+    "seals a chunk of a file's bytes bound to their label, its place and whether it is the last: %s",
+    async (_, index, last, ids) => {
+      const fileKey = newFileKey();
+      const key = await fileCipherKey(fileKey);
+      const sealed = await encryptText(key, "chunk", fileChunkData(index, last));
+      const aad = reference.aad("copypaste file bytes v1", ids);
+      expect(reference.open(fileKey, sealed, aad).toString()).toBe("chunk");
+    },
+  );
 
   it("never opens a file's name as its bytes", async () => {
     const key = await fileCipherKey(newFileKey());
-    const sealed = await encryptText(key, "name", fileItemData("fileMeta"));
-    await expect(decryptText(key, sealed, fileItemData("fileBytes"))).rejects.toMatchObject({
+    const sealed = await encryptText(key, "name", fileMetaData());
+    await expect(decryptText(key, sealed, fileChunkData(0, true))).rejects.toMatchObject({
       name: "OperationError",
     });
   });

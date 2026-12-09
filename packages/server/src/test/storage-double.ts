@@ -1,7 +1,8 @@
+import type { StorageDriver } from "@copypaste/storage/driver";
 import { world } from "./clip-route-state.ts";
 
 /** The file store, recording in `world` what it is asked. */
-export const storageDouble = () => ({
+const store: StorageDriver = {
   directUpload: async (key: string, size: number, seconds: number) => {
     world.uploadLinks.push({ key, size, seconds });
     return { url: "https://store.test/upload", headers: { "x-store-header": "yes" } };
@@ -25,4 +26,7 @@ export const storageDouble = () => ({
     return keys.filter((key) => world.undeletable.has(key));
   },
   browserOrigins: () => [],
-});
+};
+
+/** The file store of a route test's host: `store`, or none while `world.hasFileStore` is false. */
+export const storageDouble = (): StorageDriver | null => (world.hasFileStore ? store : null);

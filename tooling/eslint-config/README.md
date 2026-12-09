@@ -29,7 +29,8 @@ export default defineConfig([...plugins, ...rules({ rootDir: import.meta.dirname
 - A test must assert (`@vitest/eslint-plugin`'s `expect-expect`): with `expect`, a helper named
   `expect…` or `assert…`, or a Testing Library query that throws when nothing matches.
 - The Next.js app gets its plugins from `eslint-config-next`, so it adds only `rules`.
-- Never silence a rule to get past it: move or fix the code instead.
+- What the rules keep, and what to do when one is in the way:
+  [Conventions](../../docs/conventions.md).
 
 ## See also
 

@@ -22,13 +22,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** The doubles of a clip's file writes, reading and recording `world` as `dbDoubles` do. */
 export const fileDoubles = {
   // Like `register_clip_file_as_authorized`, in its order: gone or changed (`locked`), "replayed"
-  // while the file its key names still waits within its link's window, the key id check (the SQL
-  // tests'; `registerResults` stands for it), "full" once the clip holds `maxFiles` live files,
-  // "storageFull" once its file rows and this one hold more than `maxStoredBytes`. That is
-  // `file_storage_bytes` but for the queued objects no row of the world's one clip names (a
+  // while the file its key's registration names still waits within its link's window, the key id
+  // check (the SQL tests'; `registerResults` stands for it), "full" once the clip holds `maxFiles`
+  // live files, "storageFull" once its file rows and this one hold more than `maxStoredBytes`. That
+  // is `file_storage_bytes` but for the queued objects no row of the world's one clip names (a
   // removed file's, a copy's, an upload's beside its confirmed file), which the SQL tests count.
-  // "ok" adds the pending row, queues its upload's object (`uploadPathOf`, `uploadObjectDue`),
-  // and keeps the key with the file's id in place of any record of the key before.
+  // "ok" adds the pending row, queues its upload's object (`uploadPathOf`, `uploadObjectDue`), and
+  // keeps the key with the file's id in place of any record of the key before.
   registerClipFileAsAuthorized: async (
     ...[, clip, file]: Parameters<typeof DbModule.registerClipFileAsAuthorized>
   ): Promise<RegisterFileResult> => {
@@ -38,7 +38,8 @@ export const fileDoubles = {
     const row = locked(clip);
     if (typeof row === "string") return row;
     const first = key === null ? undefined : world.applied.get(key);
-    const firstFileId = (first?.answer as { file_id?: string } | null | undefined)?.file_id;
+    const answer = first?.kind === "register_file" ? first.answer : null;
+    const firstFileId = (answer as { file_id?: string } | null)?.file_id;
     const windowStart = Date.now() - file.linkWindowSeconds * 1000;
     const waitedOn = row.clip_files.some(
       (f) => f.id === firstFileId && !f.uploaded && Date.parse(f.created_at) > windowStart,
@@ -70,7 +71,12 @@ export const fileDoubles = {
     world.current = { ...row, clip_files: [...row.clip_files, registered] };
     world.queuedObjects.set(uploadPathOf(storage_path), uploadObjectDue(registered));
     if (key !== null) {
-      world.applied.set(key, { clipId: clip.id, version: null, answer: { file_id: id } });
+      world.applied.set(key, {
+        clipId: clip.id,
+        kind: "register_file",
+        version: null,
+        answer: { file_id: id },
+      });
     }
     return "ok";
   },

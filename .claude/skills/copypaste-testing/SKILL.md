@@ -6,9 +6,9 @@ description: How tests in the CopyPaste repository must be written and proven. U
 # Testing in CopyPaste
 
 Reviews in this repository keep finding tests that pass with their behavior removed. Every rule
-below exists because a test like that let a bug through. Read the scoped `AGENTS.md` of the
-package too: the clip page's (packages/react/src/pages/clip/AGENTS.md) describes its fake server,
-`world`, `openTab()` and the request holds; packages/db/AGENTS.md says where SQL tests go.
+below exists because a test like that let a bug through. Read the docs of what
+you test too: docs/architecture/clip-page.md describes the clip page's fake server, `world`,
+`openTab()` and the request holds; docs/database.md says where SQL tests go.
 
 ## What needs a test
 
@@ -21,24 +21,33 @@ the bug and fails before the fix.
 ## Enumerate the cases before the code
 
 For a rule with several inputs, write the cases as one table in the test (`it.each`, or a
-`Record` keyed by the case) and write the code against it. Cover each clip kind and each
-concurrency event from the design checklist that applies (copypaste-feature-design). A case left
+`Record` keyed by the case) and write the code against it. Cover each clip kind, each
+state change and each concurrency event from the design checklist that applies
+(copypaste-feature-design). A case left
 out of the table is a decision: name it in the test, with why.
 
 ## Prove each test by mutation
 
-A passing test is not yet proof. Break the line it guards (delete the check, flip the comparison,
-switch the fake's behavior off), run the test, see it fail, then restore the line. The commit
-body names each mutation run, so a reviewer can repeat it:
+A passing test is not yet proof: it must fail when the line it guards breaks. Two ways show it,
+by what the change touches:
+
+- **TypeScript source of a package with tests**: `pnpm test:mutation` (Stryker) mutates every
+  line of the files the change touches since its merge base with `--base` (default
+  `origin/main`; `--base main` on a branch of local `main`, `--base HEAD` for uncommitted
+  work). Each surviving mutant is killed by a new test, or named in the commit body as one that
+  changes no behavior. Don't also break those lines by hand.
+- **What Stryker doesn't mutate** (SQL, a test double or fixture, a template, an end-to-end or
+  integration test, a config): break the line by hand (delete the check, flip the comparison,
+  switch the fake's behavior off), run the test, see it fail, then restore the line.
+
+The commit body says what was run in a line or two, so a reviewer can repeat it, not a log of
+every mutant:
 
 ```
-Mutated: packages/core/src/clip/access.ts, made canDo allow "delete" of a
-burn-after-read clip to anyone; access.test.ts's delete row for it failed.
+Mutation: pnpm test:mutation --base HEAD killed every mutant of clip-access.ts but one, which
+only reorders two checks that refuse alike. By hand: find_and_renew_clip without its expiry
+check; "treats an expired clip as gone" failed.
 ```
-
-`pnpm test:mutation` (Stryker) mutates every line of the files a change touches since its merge
-base with `--base` (default `origin/main`). Each surviving mutant is killed by a new test, or
-named in the commit body as one that changes no behavior.
 
 Check every test you write or review for these three causes, which account for most hollow
 tests here; a mutation that doesn't fail its test points to one of them:

@@ -3,8 +3,17 @@
 import { cva } from "@lynstack/class-recipe";
 import { useEffect, useId, useState } from "react";
 import { clipKeys, openFileMeta, type FileMeta, type SealKey } from "#/entities/clip";
-import type { ClipFile } from "#/shared/api";
-import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/shared/i18n";
+import { useSiteLimits, type ClipFile } from "#/shared/api";
+import { takesFiles } from "#/shared/config";
+import { saveStream } from "#/shared/download";
+import {
+  formatPercent,
+  formatSize,
+  useLocale,
+  useMessages,
+  useSay,
+  type ShownWords,
+} from "#/shared/i18n";
 import { errorMessage } from "#/shared/lib";
 import {
   Button,
@@ -19,9 +28,9 @@ import {
 import { FilePreviewPane } from "./file-preview";
 import { previewKind } from "../../lib/preview";
 import {
-  loadFileBytes,
+  openFile,
   previewOf,
-  saveBytes,
+  wholeFile,
   type FilePreview,
   type FileUrlOf,
 } from "../../model/files/file-bytes";
@@ -64,13 +73,20 @@ export function FileRow({
    */
   clipKey: SealKey | null;
   canEdit: boolean;
-  onDelete: () => void;
+  /** Removes the file; its button is out of reach until the promise settles. */
+  onDelete: () => Promise<unknown>;
 }) {
   const [shown, setShown] = useState<ShownMeta>(
     clipKey ? { kind: "opening" } : { kind: "open", meta: { name: file.name, mime: file.mime } },
   );
+  const limits = useSiteLimits();
+  // A file stored before the site stopped taking them: the server refuses to hand it out.
+  // Unknown limits offer it: the server refuses on a site that takes none.
+  const opens = limits === null || takesFiles(limits);
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [busy, setBusy] = useState(false);
+  // How much of the download in flight was read, in whole percent; null: none is.
+  const [downloaded, setDownloaded] = useState<number | null>(null);
   const [error, setError] = useState<ShownWords>(null);
   const nameId = useId();
   const previewId = useId();
@@ -105,8 +121,20 @@ export function FileRow({
     };
   }, [preview]);
 
-  const loadBytes = async () =>
-    loadFileBytes(fileUrlOf, file, clipKey && (await clipKeys.fileKeyOf(clipKey, file)));
+  const open = async () =>
+    openFile(fileUrlOf, file, clipKey && (await clipKeys.fileKeyOf(clipKey, file)));
+  const loadBytes = async () => wholeFile(await open());
+  const download = async (name: string) => {
+    const opened = await open();
+    const percent = (loaded: number) =>
+      opened.size > 0 ? Math.floor((100 * loaded) / opened.size) : 100;
+    setDownloaded(0);
+    try {
+      await saveStream({ ...opened, name }, (loaded) => setDownloaded(percent(loaded)));
+    } finally {
+      setDownloaded(null);
+    }
+  };
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -164,11 +192,17 @@ export function FileRow({
         {!expired && (
           <div className="flex shrink-0 items-center gap-0.5">
             {busy && <Spinner />}
-            {kind && (
+            {downloaded !== null && (
+              <span aria-hidden className="text-xs text-muted-foreground tabular-nums">
+                {formatPercent(downloaded, locale)}
+              </span>
+            )}
+            {opens && kind && (
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={busy || shown.kind === "opening"}
+                busy={busy}
+                disabled={shown.kind === "opening"}
                 aria-describedby={nameId}
                 aria-expanded={preview !== null}
                 aria-controls={preview ? previewId : undefined}
@@ -182,16 +216,19 @@ export function FileRow({
                 <span className="max-sm:sr-only">{preview ? t.hide : t.preview}</span>
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={busy || shown.kind === "opening"}
-              aria-describedby={nameId}
-              onClick={() => run(async () => saveBytes(await loadBytes(), meta?.name || t.unnamed))}
-            >
-              <DownloadIcon />
-              <span className="max-sm:sr-only">{t.download}</span>
-            </Button>
+            {opens && (
+              <Button
+                variant="ghost"
+                size="xs"
+                busy={busy}
+                disabled={shown.kind === "opening"}
+                aria-describedby={nameId}
+                onClick={() => run(() => download(meta?.name || t.unnamed))}
+              >
+                <DownloadIcon />
+                <span className="max-sm:sr-only">{t.download}</span>
+              </Button>
+            )}
             {canEdit && (
               <ConfirmDeleteButton
                 look="ghost"
@@ -205,6 +242,7 @@ export function FileRow({
           </div>
         )}
       </div>
+      {!opens && !expired && <p className="mt-1 text-xs text-muted-foreground">{t.cantOpen}</p>}
       {errorShown && <p className="mt-1 text-xs text-destructive">{errorShown}</p>}
       {preview && !expired && (
         <FilePreviewPane id={previewId} preview={preview} name={meta?.name ?? null} />

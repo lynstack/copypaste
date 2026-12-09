@@ -26,6 +26,7 @@
     "./confirm-delete-button": "./src/confirm-delete-button.tsx",
     "./copy-button": "./src/copy-button.tsx",
     "./error-boundary": "./src/error-boundary.tsx",
+    "./floating-panel": "./src/floating-panel.ts",
     "./focus-fallback": "./src/focus-fallback.ts",
     "./icons": "./src/icons.tsx",
     "./input": "./src/input.ts",
@@ -36,7 +37,9 @@
     "./popover": "./src/popover.tsx",
     "./radio-menu": "./src/radio-menu.tsx",
     "./reveal": "./src/reveal.tsx",
+    "./segmented-control": "./src/segmented-control.tsx",
     "./share-button": "./src/share-button.tsx",
+    "./sheet": "./src/sheet.tsx",
     "./skeleton": "./src/skeleton.ts",
     "./status-screen": "./src/status-screen.tsx",
     "./styles.css": "./styles.css",
@@ -49,8 +52,7 @@
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+    "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
     "@ark-ui/react": "^5.40.1",

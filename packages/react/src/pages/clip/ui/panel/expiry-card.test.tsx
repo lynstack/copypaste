@@ -9,7 +9,7 @@ import { api, siteLimits } from "#/shared/api";
 import { serverNow } from "#/shared/lib";
 import { NEAR_MS, SOON_MS } from "./countdown";
 import { formatExpiry } from "./expiry";
-import { ExpiryCard, ExpiryChip } from "./expiry-card";
+import { ExpiryCard, ExpiryShort } from "./expiry-card";
 
 const inTenMinutes = () => new Date(Date.now() + 10 * 60_000).toISOString();
 const KEPT_HINT = "Deleted after 3 days without being opened or edited";
@@ -274,29 +274,30 @@ describe("ExpiryCard to the creator", () => {
   });
 });
 
-describe("ExpiryChip", () => {
-  it("shows the time left in its phase's color, or that the clip is kept, and opens the panel", async () => {
-    const NOW = Date.parse("2026-01-01T12:00:00.000Z");
-    vi.useFakeTimers({ now: NOW });
-    const onOpen = vi.fn();
-    const { rerender } = render(
-      <ExpiryChip
-        expiresAt={new Date(serverNow() + NEAR_MS - 1_000).toISOString()}
-        onOpen={onOpen}
-      />,
-    );
-    const chip = screen.getByRole("button", { name: /^Expiry ?4:59$/ });
+describe("ExpiryShort", () => {
+  it.each([
+    [NEAR_MS - 1_000, "4:59", true],
+    [3 * 60 * 60_000 + 59 * 60_000, "3 hours", false],
+    [6 * 24 * 60 * 60_000 + 23 * 60 * 60_000, "6 days", false],
+  ])("shows %i ms left as %s, in the warning's color when near", (left, words, near) => {
+    vi.useFakeTimers({ now: Date.parse("2026-01-01T12:00:00.000Z") });
+    render(<ExpiryShort expiresAt={new Date(serverNow() + left).toISOString()} />);
     act(() => vi.advanceTimersByTime(0));
-    expect(within(chip).getByText("4:59").closest(".text-warning-foreground")).not.toBeNull();
-    fireEvent.click(chip);
-    expect(onOpen).toHaveBeenCalledOnce();
-    // Past zero it stays at zero: the card's countdown, not the chip's, confirms the expiry.
-    rerender(
-      <ExpiryChip expiresAt={new Date(serverNow() - 1_000).toISOString()} onOpen={onOpen} />,
+    const shown = screen.getByText(words);
+    expect(shown.closest(".text-warning-foreground") !== null).toBe(near);
+    // Named for screen readers as the expiry.
+    expect(shown.parentElement?.textContent).toBe(`Expiry ${words}`);
+  });
+
+  it("stays at zero once past it, and shows a clip kept while in use as its icon, named", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-01-01T12:00:00.000Z") });
+    const { rerender } = render(
+      <ExpiryShort expiresAt={new Date(serverNow() - 1_000).toISOString()} />,
     );
-    screen.getByRole("button", { name: /^Expiry ?0:00$/ });
-    rerender(<ExpiryChip expiresAt={null} onOpen={onOpen} />);
-    screen.getByRole("button", { name: /^Expiry ?Kept while in use$/ });
+    // The card's countdown, not this one, confirms the expiry.
+    screen.getByText("0:00");
+    rerender(<ExpiryShort expiresAt={null} />);
+    screen.getByRole("img", { name: "Kept while in use" });
   });
 });
 

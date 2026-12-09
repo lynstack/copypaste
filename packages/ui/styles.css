@@ -16,6 +16,8 @@
   --card-foreground: oklch(0.2 0.015 280);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.2 0.015 280);
+  /* What dims the page behind a modal sheet. */
+  --scrim: oklch(0 0 0 / 50%);
   --primary: oklch(0.46 0.2 282);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.962 0.004 280);
@@ -55,6 +57,7 @@
   --card-foreground: oklch(0.96 0.003 280);
   --popover: oklch(0.205 0.006 280);
   --popover-foreground: oklch(0.96 0.003 280);
+  --scrim: oklch(0 0 0 / 60%);
   --primary: oklch(0.75 0.13 285);
   --primary-foreground: oklch(0.22 0.08 285);
   --secondary: oklch(0.255 0.006 280);
@@ -88,6 +91,7 @@
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-scrim: var(--scrim);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -126,6 +130,34 @@
 @theme {
   /* The widest a page's content and the site header run (`max-w-page`). */
   --container-page: 72rem;
+
+  /* A sheet slides up from the bottom of the screen as it opens, and back down as it closes; what
+     dims the page behind it fades with it. Reduced motion ends each at once (below). */
+  --animate-sheet-in: sheet-in 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-sheet-out: sheet-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-fade-out: fade-out 200ms ease-in forwards;
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes sheet-out {
+    to {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
 }
 
 /* A page's column: centered at `--container-page`, the header's too, so their edges line up. */

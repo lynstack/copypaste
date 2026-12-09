@@ -1,9 +1,15 @@
 "use client";
 
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { clipLinkPath, clipTitle, tabMay, textOverLimit, type ClipAction } from "#/entities/clip";
+import {
+  clipAddressPath,
+  clipTitle,
+  tabMay,
+  textOverLimit,
+  type ClipAction,
+} from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
-import { pagePath, pageTitle, SHORT_SLUG_WARNING_LENGTH } from "#/shared/config";
+import { pagePath, pageTitle, SHORT_SLUG_WARNING_LENGTH, takesFiles } from "#/shared/config";
 import { useMessages, useSay } from "#/shared/i18n";
 import {
   AlertIcon,
@@ -12,9 +18,10 @@ import {
   CopyButton,
   FlameIcon,
   LinkIcon,
-  Reveal,
   useFileDrop,
 } from "#/shared/ui";
+import { CheckForChanges } from "./check-for-changes";
+import { ClipName } from "./clip-name";
 import { ClipSettingsPanel } from "./clip-settings-panel";
 import { ClipTextField } from "./clip-text-field";
 import { SaveIndicator } from "./controls";
@@ -22,16 +29,16 @@ import { FilePanel } from "./files/file-panel";
 import { useLastWords } from "./last-words";
 import {
   BOTTOM_BAR,
-  CHIP_ROW,
   CLIP_CONTENT,
   CLIP_HEADER,
   CLIP_HEADER_BODY,
-  CLIP_NAME,
+  CLIP_HEADER_LINE,
   workspace,
 } from "./layout";
 import { useSessionLinkInAddressBar } from "./link-in-address-bar";
+import { liveSyncDown } from "./live-sync-status";
 import { ClipPanelButton, useClipPanel } from "./panel/clip-panel";
-import { ExpiryChip } from "./panel/expiry-card";
+import { ExpiryShort } from "./panel/expiry-card";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { ShareCard } from "./panel/share-card";
 import { ShareMenu } from "./panel/share-menu";
@@ -39,6 +46,7 @@ import { TypingPill } from "./panel/typing-pill";
 import { PendingEntriesStrip } from "./pending-entries-strip";
 import { ShortNameWarning } from "./short-name-warning";
 import { ClipNameMarks, RetryingStrip, StatusPills } from "./status-line";
+import { useTypingOnTouch } from "./typing-on-touch";
 import { usePeerCarets } from "./use-peer-carets";
 import type { useClipFiles } from "../model/files/use-clip-files";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
@@ -60,8 +68,9 @@ function useFocusWhenSharingEnds(sharing: boolean, editorRef: RefObject<HTMLElem
 }
 
 /**
- * A clip open to read or edit: its name with its status, the text and files, and beside them its
- * link and the panel of settings (below `lg`, a sheet, and a bottom bar to share the clip).
+ * A clip open to read or edit: its name with its status on one line, the text and files, and
+ * beside them its link and the panel of settings (below `lg`, a sheet, and a bottom bar to share
+ * the clip and open the sheet, which shows the expiry; hidden while typing on a touch screen).
  */
 export function ClipWorkspace({
   slug,
@@ -88,13 +97,18 @@ export function ClipWorkspace({
 
   const { session, view, channel } = handle;
   const { phase, clip, text, files, held, burned, ended, readOnly, editing } = view;
-  const { dragging, dropTarget } = useFileDrop((dropped) => void uploadFiles(dropped), editing);
+  // Unknown limits offer files: the server refuses them on a site that takes none.
+  const offersFiles = limits === null || takesFiles(limits);
+  const { dragging, dropTarget } = useFileDrop(
+    (dropped) => void uploadFiles(dropped),
+    editing && offersFiles,
+  );
 
   const title = pageTitle(clipTitle(slug));
   // The clip's link, whose name no request carries: what Copy link, Share and the QR code give,
   // with a secret link's secret, which the tab holds.
   const linkSecret = useLinkSecret(held);
-  const link = pagePath(clipLinkPath(slug, linkSecret));
+  const link = pagePath(clipAddressPath(slug, linkSecret));
   useSessionLinkInAddressBar(slug, link);
   const shareUrl = typeof window === "undefined" ? link : `${window.location.origin}${link}`;
   const isNew = phase.kind === "new" || !clip;
@@ -123,9 +137,10 @@ export function ClipWorkspace({
     onBurnGraceOver: () => setBurnGraceOver(true),
     onShowDevices: () => clipPanel.showRow(PANEL_ROW.devices),
   };
-  // A phone's row of chips holds the panel's button, or once burned, that it was: an ended clip
-  // has neither, and the row slides closed as the strip saying so opens.
-  const showsChipRow = showsPanel || burned;
+  const typingOnTouch = useTypingOnTouch();
+  // Live sync down by the server's setup: the clip's changes come in when the person checks, and
+  // on a free name, a clip another device created.
+  const syncsByChecking = liveSyncDown(handle) === "unavailable" && !readOnly;
   const endedWords = useLastWords(ended ? t.endedTextKept(say(ended)) : "");
   useFocusWhenSharingEnds(offersSharing, editorRef);
 
@@ -139,35 +154,21 @@ export function ClipWorkspace({
 
       <header className={CLIP_HEADER}>
         <div className={CLIP_HEADER_BODY}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h1 className={CLIP_NAME}>
-              <span className="text-muted-foreground">#</span>
-              {slug}
-            </h1>
+          <div className={CLIP_HEADER_LINE}>
+            <ClipName slug={slug} />
             {clipPanel.wide ? (
               <StatusPills {...statusProps} />
             ) : (
-              <ClipNameMarks encrypted={!!view.held} burnOn={burnOn} />
+              <>
+                <ClipNameMarks encrypted={!!view.held} burnOn={burnOn} />
+                {/* Whole beside a long name, which gives way first; cut short only past most of
+                    the line, where several statuses show at once. */}
+                <span className="ml-auto flex max-w-[65%] min-w-0 shrink-0 justify-end">
+                  <StatusPills {...statusProps} compact />
+                </span>
+              </>
             )}
           </div>
-          {/* Below `lg` the panel is a sheet: these open it, the expiry its one place shown. */}
-          {!clipPanel.wide && (
-            <Reveal open={showsChipRow} appear={false}>
-              <div className={CHIP_ROW}>
-                <StatusPills {...statusProps} compact />
-                {showsPanel && (
-                  <div className="ml-auto flex shrink-0 items-center gap-2">
-                    {clip && (
-                      <span className="flex transition-opacity duration-150 starting:opacity-0">
-                        <ExpiryChip expiresAt={clip.expiresAt} onOpen={clipPanel.open} />
-                      </span>
-                    )}
-                    <ClipPanelButton state={clipPanel} />
-                  </div>
-                )}
-              </div>
-            </Reveal>
-          )}
         </div>
       </header>
 
@@ -249,6 +250,15 @@ export function ClipWorkspace({
                   />
                 )
               }
+              checks={
+                syncsByChecking && (
+                  <CheckForChanges
+                    check={handle.checkForChanges}
+                    why={m.clip.status.liveSyncUnavailableHint}
+                    loadedAt={view.loadedAt}
+                  />
+                )
+              }
               overlay={
                 !readOnly && <TypingPill devices={channel.devices} selfKey={channel.presenceKey} />
               }
@@ -294,7 +304,7 @@ export function ClipWorkspace({
       </div>
 
       {offersSharing && (
-        <div className={BOTTOM_BAR}>
+        <div className={BOTTOM_BAR} data-keyboard={typingOnTouch || undefined}>
           <CopyButton
             label={t.copyLink}
             value={shareUrl}
@@ -302,9 +312,14 @@ export function ClipWorkspace({
             variant="default"
             size="lg"
             shape="large"
-            className="flex-1"
+            className="min-w-0 flex-1"
           />
           <ShareMenu url={shareUrl} title={title} side="top" large />
+          {showsPanel && !clipPanel.wide && (
+            <ClipPanelButton state={clipPanel}>
+              {clip && <ExpiryShort expiresAt={clip.expiresAt} />}
+            </ClipPanelButton>
+          )}
         </div>
       )}
     </main>

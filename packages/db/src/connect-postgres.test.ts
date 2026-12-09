@@ -14,9 +14,9 @@ it("sends each call through its pool, which `end` closes for good", async () => 
 });
 
 it.each([
-  ["session", { role: "service_role", TimeZone: "UTC" }, true],
+  ["session", { role: "service_role" }, true],
   // Neither a role set at connect nor a prepared statement outlives a transaction there.
-  ["transaction", { TimeZone: "UTC" }, false],
+  ["transaction", {}, false],
 ] as const)("connects behind a %s pooler with %j, prepared: %s", (pooler, connection, prepare) => {
   expect(connectionOptions({ poolMax: 7, pooler })).toMatchObject({
     max: 7,

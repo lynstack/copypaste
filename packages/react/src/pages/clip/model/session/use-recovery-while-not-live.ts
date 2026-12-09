@@ -1,7 +1,22 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
-import type { NotLiveStatus } from "#/shared/realtime";
+import type { ChannelStatus, NotLiveStatus } from "#/shared/realtime";
+
+/**
+ * While live sync is off or full and the tab is shown, try to join again: the network may be
+ * back, or a device may have left.
+ */
+export const REJOIN_MS = 30_000;
+/** Each retry that fails again waits up to twice as long, up to this (see `backoffDelay`). */
+export const REJOIN_MAX_MS = 5 * 60_000;
+
+/** While off or full, a retry's own steps don't replace it; only its outcome does. */
+export function statusWhileRecovering<S extends ChannelStatus>(current: S, next: S): S {
+  if (current === "full") return next === "live" ? next : current;
+  if (current === "offline" && next === "connecting") return current;
+  return next;
+}
 
 /** How each status that can't deliver changes tries the join again, if it ever does. */
 const RETRIES: Record<NotLiveStatus, { afterDelay: boolean; whenLookedAt: boolean }> = {

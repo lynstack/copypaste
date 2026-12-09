@@ -206,6 +206,7 @@ export function fakeRealtime(actual: typeof SharedRealtime): typeof SharedRealti
         },
         ensureOwnerBadge: async () => {
           world.badgeRequests++;
+          world.lastBadgeAt = Date.now();
           if (world.badgeFailures > 0) {
             world.badgeFailures--;
             throw new Error("offline");

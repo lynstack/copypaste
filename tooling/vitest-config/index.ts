@@ -7,7 +7,7 @@ export { NAME_CASE } from "./name-case.ts";
 export { doc, docOneLine } from "./docs.ts";
 export { fastestInTurn } from "./fastest.ts";
 export { patchedDependencies, type PatchedDependency } from "./patched-dependencies.ts";
-export { repoFile } from "./repo-file.ts";
+export { repoFile, ROOT } from "./repo-file.ts";
 export { recordTimeouts, type MadeTimeout } from "./timeouts.ts";
 
 /**

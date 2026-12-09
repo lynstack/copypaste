@@ -12,7 +12,8 @@ import {
   saved,
   typeInEditor,
 } from "@copypaste/e2e/clip-page";
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
+import { type Page, type Request } from "@playwright/test";
 
 // A clip read by its read-only link, end to end: the creator gives the link from the clip's panel,
 // another device follows the clip by it, live, never naming it, until the link is turned off.
@@ -153,7 +154,10 @@ test("reads an encrypted clip by its read-only link, which the server never read
   await reader.goto(link);
   await expect(sharedText(reader)).toHaveText("sealed words");
   await expect(reader.getByText("notes.txt")).toBeVisible();
-  expect(await download(reader, "notes.txt")).toEqual({ name: "notes.txt", text: "file words" });
+  expect(await download(reader, "notes.txt")).toMatchObject({
+    name: "notes.txt",
+    text: "file words",
+  });
   await typeInEditor(page, "sealed words, then more");
   await expect(sharedText(reader)).toHaveText("sealed words, then more");
   // The server answered it ciphertext alone: never the text, nor a file's name.

@@ -18,7 +18,7 @@ export const reveal = cva({
   defaultVariants: { appear: true },
 });
 
-/** Whether `element` runs a transition or an animation of its own right now. */
+/** The transitions and animations of its own that `element` runs right now; none: empty. */
 function runningAnimations(element: HTMLElement): Animation[] {
   // Absent where nothing animates (jsdom); asking flushes styles, so a transition just started
   // by this render is among them.

@@ -20,6 +20,7 @@ import {
 } from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
 import { addLink, link } from "./link-db.ts";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
 import {
   addFile,
   createClip,
@@ -38,12 +39,10 @@ import {
   createClipInSlots,
   keySlot,
   keySlotsOf,
-  keptRequest,
   ENTRY_KEY,
   IN_SLOTS,
   keyedWhen,
   PROOF_HASH,
-  REQUEST_KEY,
 } from "./test-db.ts";
 import { CLIP_CHANGE_COLUMNS } from "../src/clip-writes.ts";
 
@@ -290,7 +289,7 @@ describe("delete_clip", () => {
   });
 });
 
-describe("burn_clip", () => {
+describe("burn_on_reveal", () => {
   it("returns an encrypted clip without its entry private key, with the entries it held", async () => {
     const clipId = await createClipInSlots();
     await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
@@ -298,7 +297,7 @@ describe("burn_clip", () => {
       clipId,
     ]);
     const { burned } = await one<{ burned: Record<string, unknown> }>(
-      "select copypaste.burn_clip($1, 'key-1', now() + interval '10 minutes') as burned",
+      "select copypaste.burn_on_reveal($1, 'key-1', now() + interval '10 minutes') as burned",
       [clipId],
     );
     expect(burned).toMatchObject({ entry_public_key: ENTRY_KEY.public_key, pending_entries: 1 });
@@ -315,7 +314,7 @@ describe("burn_clip", () => {
       burned: { content: string; clip_files: { id: string }[]; files_deleted_after: string };
       until: string;
     }>(
-      `select copypaste.burn_clip($1, null, now() + interval '10 minutes') as burned,
+      `select copypaste.burn_on_reveal($1, null, now() + interval '10 minutes') as burned,
          to_jsonb(now() + interval '10 minutes') #>> '{}' as until`,
       [clipId],
     );
@@ -341,7 +340,7 @@ describe("burn_clip", () => {
     const clipId = await createClipInSlots([slot]);
     await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
     const { burned } = await one<{ burned: Record<string, unknown> }>(
-      "select copypaste.burn_clip($1, 'key-1', now()) as burned",
+      "select copypaste.burn_on_reveal($1, 'key-1', now()) as burned",
       [clipId],
     );
     expect(burned.clip_key_slots).toEqual([
@@ -361,7 +360,7 @@ describe("burn_clip", () => {
       [clipId],
     );
     const { burned } = await one<{ burned: { clip_updates: unknown[] } }>(
-      "select copypaste.burn_clip($1, null, now()) as burned",
+      "select copypaste.burn_on_reveal($1, null, now()) as burned",
       [clipId],
     );
     expect(burned.clip_updates).toEqual([
@@ -375,7 +374,7 @@ describe("burn_clip", () => {
     const file = await addFile(clipId);
     const { burned } = await one<{
       burned: { burn_after_read: boolean; clip_files: { id: string }[] };
-    }>("select copypaste.burn_clip($1, null, now()) as burned", [clipId]);
+    }>("select copypaste.burn_on_reveal($1, null, now()) as burned", [clipId]);
     expect(burned.burn_after_read).toBe(false);
     expect(burned).not.toHaveProperty("files_deleted_after");
     expect(burned.clip_files.map((f) => f.id)).toEqual([file.id]);
@@ -397,7 +396,7 @@ describe("burn_clip", () => {
     }
     const burn = (clipId: string, expectKeyId: string | null) =>
       one<{ burned: { id: string } | null }>(
-        "select copypaste.burn_clip($1, $2, now(), $3) as burned",
+        "select copypaste.burn_on_reveal($1, $2, now(), $3) as burned",
         [clipId, expectKeyId, KEY],
       );
     const kept = () =>
@@ -406,9 +405,9 @@ describe("burn_clip", () => {
       ]);
 
     /**
-     * The reveal cases `burn_clip` decides: a stranger's, on the clip it was shown, which burns
-     * after reading. The route decides the rest before it calls `burn_clip` (who may read the text
-     * unrevealed, which clip the name holds).
+     * The reveal cases `burn_on_reveal` decides: a stranger's, on the clip it was shown, which
+     * burns after reading. The route decides the rest before it calls `burn_on_reveal` (who may
+     * read the text unrevealed, which clip the name holds).
      */
     const BURN_CASES = CHANGE_CASES.flatMap((c) =>
       c.change.kind === "reveal" &&
@@ -421,7 +420,7 @@ describe("burn_clip", () => {
         : [],
     );
 
-    it("runs every case burn_clip decides", () => {
+    it("runs every case burn_on_reveal decides", () => {
       expect(BURN_CASES.map((c) => c.outcome).sort()).toEqual([
         "burned",
         "burned",
@@ -461,7 +460,7 @@ describe("burn_clip", () => {
     await append(clipId, "two", { after: 2 });
     await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
     const { burned } = await one<{ burned: { clip_updates: { seq: number }[] } }>(
-      "select copypaste.burn_clip($1, null, now()) as burned",
+      "select copypaste.burn_on_reveal($1, null, now()) as burned",
       [clipId],
     );
     expect(burned.clip_updates.map((u) => u.seq)).toEqual([2, 3]);
@@ -471,9 +470,9 @@ describe("burn_clip", () => {
   it("returns null to a reader who lost the race", async () => {
     const clipId = await createClip();
     await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
-    await db.query("select copypaste.burn_clip($1, null, now())", [clipId]);
+    await db.query("select copypaste.burn_on_reveal($1, null, now())", [clipId]);
     const { burned } = await one<{ burned: unknown }>(
-      "select copypaste.burn_clip($1, null, now()) as burned",
+      "select copypaste.burn_on_reveal($1, null, now()) as burned",
       [clipId],
     );
     expect(burned).toBeNull();

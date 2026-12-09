@@ -87,7 +87,7 @@ beforeAll(async () => {
   const jwtAlone = postgrestDb({ url: api.restUrl, token: api.serviceRoleJwt, apiKey: null });
   const onSupabase = connectPostgres({ url: await asAppUser(DB_URL) });
   const standaloneUrl = await freshDatabaseUrl();
-  // Away from UTC, which Supabase renders timestamps in, so the driver must ask for it.
+  // Away from UTC, which Supabase's sessions are in, so the functions must give their times in it.
   const standaloneName = new URL(standaloneUrl).pathname.slice(1);
   await sql.unsafe(`alter database ${standaloneName} set timezone to 'Asia/Ho_Chi_Minh'`);
   await migrateDatabase(standaloneUrl);

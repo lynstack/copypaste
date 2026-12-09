@@ -2,12 +2,8 @@ import { OPAQUE_MIME } from "@copypaste/core/files";
 import * as CORE_LIMITS from "@copypaste/core/limits";
 import { fromBase64, toBase64 } from "@copypaste/crypto/base64";
 import type * as CipherModule from "@copypaste/crypto/cipher";
-import {
-  type ContentItem,
-  contentItemData,
-  type FileItem,
-  fileItemData,
-} from "@copypaste/crypto/clip-keys";
+import { type ContentItem, contentItemData, fileMetaData } from "@copypaste/crypto/clip-keys";
+import { fileOpener, fileSealer } from "@copypaste/crypto/file-cipher";
 import type { ClipPayload, SaveClipRequest } from "@copypaste/protocol/api";
 import * as v from "valibot";
 import type { FileKey } from "./clip-key.ts";
@@ -35,6 +31,9 @@ export type SealedFile = {
   meta: { name: string; mime: string; keyId: string | null; wrappedKey: string | null };
   body: Blob;
 };
+
+/** Makes one Blob of a file's encrypted bytes as `sealFile` gives them, to upload. */
+export type CollectSealed = (sealed: ReadableStream<Uint8Array>) => Promise<Blob>;
 
 /** A clip's text as a save takes it: the string, and the doc it is as Yjs encodes it. */
 export type TextToSeal = {
@@ -176,13 +175,13 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
   const sealString = (under: SealKey | null, item: ContentItem, text: string) =>
     under ? cipher.encryptText(under.key, text, contentItemData(item, under.keyId)) : text;
 
-  /** `bytes`, a file's `item`, encrypted under its `key` (`fileItemData`). */
-  const sealFileItem = (key: CryptoKey, item: FileItem, bytes: BufferSource) =>
-    cipher.encryptBytes(key, bytes, fileItemData(item));
-
-  /** A file's bytes as `sealFile` sealed them, opened under its `key`. Throws under another. */
-  const openFileBytes = (key: CryptoKey, stored: Uint8Array<ArrayBuffer>) =>
-    cipher.decryptBytes(key, stored, fileItemData("fileBytes"));
+  /**
+   * A file's bytes as `sealFile` sealed them, opened under its `key` chunk by chunk as `stored`
+   * gives them (`fileOpener`). The stream errors under another key, or once `stored` proves
+   * changed or cut short: what it gave before then is of the file, but not all of it.
+   */
+  const openFileStream = (key: CryptoKey, stored: ReadableStream<Uint8Array>) =>
+    stored.pipeThrough(fileOpener(cipher, key));
 
   /**
    * A sealed Yjs snapshot as a save sends it beside its text or update: none past
@@ -193,32 +192,34 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
 
   /** An encrypted file's name and type, as its server-side `name`, under the file's `key`. */
   const sealFileMeta = (key: CryptoKey, meta: FileMeta) =>
-    cipher.encryptText(key, JSON.stringify(meta), fileItemData("fileMeta"));
+    cipher.encryptText(key, JSON.stringify(meta), fileMetaData());
 
   /**
    * The file `body`, named `meta`, as an upload sends it, under its own `fileKey` (null: to an
    * unencrypted clip): its name and type sealed into `name` (`sealFileMeta`), recorded as
-   * `OPAQUE_MIME`, and its bytes encrypted, both as a file's items (`fileItemData`), its key's wrap
-   * sent beside them; unencrypted, all of it as it is.
+   * `OPAQUE_MIME`, and its bytes encrypted chunk by chunk (`fileSealer`) as they are read, its
+   * key's wrap sent beside them; unencrypted, all of it as it is. `collect` makes the Blob sent of
+   * the encrypted bytes: in memory by default, where a browser keeps a large one on disk.
    */
   async function sealFile(
     fileKey: FileKey | null,
     meta: FileMeta,
     body: Blob,
+    collect: CollectSealed = (sealed) => new Response(sealed).blob(),
   ): Promise<SealedFile> {
     if (!fileKey) return { meta: { ...meta, keyId: null, wrappedKey: null }, body };
     const { key, keyId, wrapped } = fileKey;
     const sealedMeta = { name: await sealFileMeta(key, meta), mime: OPAQUE_MIME };
     return {
       meta: { ...sealedMeta, keyId, wrappedKey: wrapped },
-      body: new Blob([await sealFileItem(key, "fileBytes", await body.arrayBuffer())]),
+      body: await collect(body.stream().pipeThrough(fileSealer(cipher, key))),
     };
   }
 
   /** The metadata `sealFileMeta` sealed; null if `key` can't open it or it isn't metadata. */
   async function openFileMeta(key: CryptoKey, sealed: string): Promise<FileMeta | null> {
     try {
-      const text = await cipher.decryptText(key, sealed, fileItemData("fileMeta"));
+      const text = await cipher.decryptText(key, sealed, fileMetaData());
       return v.parse(FileMeta, JSON.parse(text));
     } catch {
       return null;
@@ -294,7 +295,7 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
     sealFileMeta,
     openFileMeta,
     sealFile,
-    openFileBytes,
+    openFileStream,
     sealText,
     sealAppend,
     openText,

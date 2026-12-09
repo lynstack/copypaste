@@ -16,11 +16,11 @@ export const TIME_BUDGET_MS = 45_000;
 export const OBJECT_BATCH = 1_000;
 
 /**
- * Daily cron: reruns the pg_cron clip cleanup in case pg_cron is off, then deletes queued file
- * objects from storage until the queue is empty or time runs low, putting off any storage
- * couldn't delete (`FAILED_DELETE_DELAY_S`), and logs what it did, the objects still due and the
- * database's size, warning as it nears `databaseSizeLimitBytes`. Requires `cronSecret` as the
- * bearer token.
+ * Daily cron: reruns the pg_cron clip cleanup in case pg_cron is off, then, on a host that runs a
+ * file store, deletes queued file objects from storage until the queue is empty or time runs low,
+ * putting off any storage couldn't delete (`FAILED_DELETE_DELAY_S`), and logs what it did, the
+ * objects still due and the database's size, warning as it nears `databaseSizeLimitBytes`.
+ * Requires `cronSecret` as the bearer token.
  */
 export const runCleanup = handle(async (deps: ServerDeps, req: Request) => {
   authorize(deps, req);
@@ -30,7 +30,8 @@ export const runCleanup = handle(async (deps: ServerDeps, req: Request) => {
 
   let forgottenObjects = 0;
   let failedObjects = 0;
-  while (Date.now() - started < TIME_BUDGET_MS) {
+  const hasFileStore = deps.storage() !== null;
+  while (hasFileStore && Date.now() - started < TIME_BUDGET_MS) {
     const paths = await claimDueStorageObjects(deps.db(), OBJECT_BATCH);
     if (paths.length === 0) break;
     const { forgotten, failed } = await deleteQueuedObjects(deps, paths);

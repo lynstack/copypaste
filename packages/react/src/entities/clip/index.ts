@@ -15,7 +15,7 @@ export { CLIP_LINK_PAGE } from "@copypaste/core/paths";
 export {
   CLIP_NAME_IN_LOCATION,
   clipInLocation,
-  clipLinkPath,
+  clipAddressPath,
   holderLinkPath,
   type HeldLink,
   type ClipLocation,
@@ -27,8 +27,9 @@ export { pastedAs, type PastedAs } from "./model/paste";
 export { clipKindOf, tabMay, tabRequester } from "./model/tab-access";
 export { admitFiles } from "./model/attachments";
 export { handOffFiles, takeHandedOffFiles } from "./model/file-handoff";
-export { BurnToggle } from "./ui/burn-toggle";
 export { TextSize } from "./ui/text-size";
+export { NewPassphraseAid, useNewPassphrase, type NewPassphrase } from "./ui/new-passphrase";
+export { OpenClipByName, type OpenClipLayout } from "./ui/open-clip-by-name";
 export { clipTitle } from "./lib/clip-title";
 export { loadSeen, opensNothing, type ClipLoadSeen, type KeptSlotKey } from "./lib/opens-nothing";
 export { createUnderFreeName, type NewClipAttempt } from "./api/new-clip";
@@ -43,7 +44,7 @@ export {
   needsFold,
   newClipRequest,
   openBytes,
-  openFileBytes,
+  openFileStream,
   openFileMeta,
   openText,
   sealBytes,

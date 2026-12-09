@@ -1,5 +1,9 @@
 # How it works
 
+This page is for a developer new to the code, and for anyone who wants to know what happens to
+a clip. It names the parts, the terms and the principles, follows one clip from its link to its
+expiry, and says how pages and languages are served. The pages under [More](#more) go deeper.
+
 ## The parts
 
 ```
@@ -23,13 +27,83 @@
 - **The realtime server** relays live changes between the devices on a clip: Supabase Realtime,
   or our own (`apps/realtime-node`).
 
+## Terms
+
+- **Clip name**: what follows `#` in `/clip#<name>`, `slug` in code. Whoever has it has the clip.
+- **Clip**: one clip created under a name, identified by the name and its `createdAt`. After a
+  clip is deleted or expires, a new clip can take the same name; a request about the old one is
+  then refused as `replaced`.
+- **Creator**: the device holding the clip's owner token.
+- **Sealed**, of a clip (the page's `sealed` phase): a burn-after-read clip not yet revealed.
+  Elsewhere _seal_ means encrypt (`sealFile`, `SealedCopy`, `text-sealing.ts`).
+- **Locked**: an encrypted clip whose key this tab doesn't hold.
+- **Clip address**: the clip's own link, `/clip#<name>` (`clipAddressPath`), which names it. A
+  clip's _links_ (`clip_links`, `ClipLink`) are never this: they are its read-only and write-only
+  links, below.
+- **Secret link**: a clip address carrying a key (`#<name>.k1<secret>`), opening one of the key's
+  slots (slot kind `link`).
+- **Read-only link** and **write-only link**: a link of the clip's (`clip_links`, `LinkKind`:
+  `#.r1<secret>`, `#.w1<secret>`, each ending in `.e1` on an encrypted clip, `HeldLink`) that
+  names no clip and grants only its kind's actions (`LINK_GRANTS`). Its **holder** reaches the
+  clip by it alone (`/api/clip/by-link`, `HolderLink`, `LinkedClip`); a read-only link's holder is
+  the clip's **reader** (`ReaderView`).
+- **Refusal**: an error a person can meet, named by a code in `REFUSALS`.
+
 ## Principles
 
-The rules that hold everywhere, such as "the clip name is the secret", have one list, each with
-the mechanism that keeps it and the page that explains it: [AGENTS.md's
-Architecture](../../AGENTS.md#architecture). [Security](security.md),
-[Concurrency](concurrency.md), [Saving](saving.md) and [Live sync](live-sync.md) say how each is
-carried out.
+These hold everywhere, each kept by the mechanism it names and explained by the page it links to.
+A change that needs to break one is a change of the design, agreed on before any code.
+
+- **The browser never reaches the data directly.** Every read and write goes through a Route
+  Handler, as `service_role` (`DbDriver`). The app's tables have RLS on with no policies; only
+  `realtime.messages` has policies, admitting a device to the channels its token names. The
+  browser reaches file storage only through short-lived links the server issues (on a proxy host
+  when one is set; the proxy holds no secret and decides nothing), and Realtime only on the
+  private channels of the clip it shows, or of the free name it waits on
+  ([Security](security.md)).
+- **The clip name is the secret.** Never log a clip name or its content; never put a name in a
+  request's path (links carry it in the fragment, `clipAddressPath`; API requests in a header);
+  never send it in a `Referer`; never store it as plaintext (browser storage keys come from
+  `clipStorageKey`, which hashes it); never render clip data on the server: the clip page is one
+  static shell, and the browser loads the clip from the API ([Security](security.md)).
+- **One table decides who may do what**: `canDo` in `packages/core/src/clip/access.ts`. Route
+  Handlers call `assertCan` (`packages/server/src/clip-access.ts`), built on it, and never check
+  ownership inline. A grant that outlives the request (a link, a token) is bound to the clip it
+  was granted for, never to its name alone, which another clip can take
+  ([Security](security.md)).
+- **Reading never consumes a clip.** A burn-after-read clip is burned only by an explicit
+  `POST /api/clip/reveal`, which exactly one request can win (its creator may still delete it, and
+  it still expires). A `GET` never changes what a live clip shows: it only renews a clip kept
+  while in use (its expiry, never its version, in `find_and_renew_clip`), and deletes one already
+  expired, which every request treats as gone ([Burn after read](security.md#burn-after-read)).
+- **The server never sees a passphrase, a secret link's key, or the plaintext of an encrypted
+  clip**: text, file names and file bytes are all ciphertext, and a link's key travels only in
+  the fragment ([Encryption](encryption.md)).
+- **Every write is conditional on what it was checked against**, and re-checked on conflict:
+  never a check-then-update another request can slip between. [Concurrency](concurrency.md) lists what each
+  write is conditional on.
+- **The user's text is never lost.** A failed save keeps the text and retries; a clip that
+  expires or is deleted while open stays readable on screen ([Saving](saving.md)).
+- **Live sync is an enhancement.** Without Realtime the editor still saves and loads through the
+  API ([Live sync](live-sync.md)).
+- **State the pages of a tab share has one owner that notifies them.** A language switch mounts
+  a new page while the old page's saves are still in flight, so what the server told the tab and
+  what the tab sent live in one record (`ClipInTab`, its outbox, `TabKeys`) that every write goes
+  through and that notifies every page on each change; never two records reconciled on read
+  ([The clip page](clip-page.md)).
+- **A write whose response is lost is retried unchanged until the server responds to it for good**
+  (`sendUntilAnswered` in `@copypaste/client/outbox`), and commits at most once: a write that
+  would change something twice carries the `Idempotency-Key` header, which the server stores with
+  the change (`once` in `packages/server/src/idempotency.ts`). Text saves have their own
+  mechanism, and only the text savers send them (ESLint `no-restricted-properties` on `saveText`
+  and `append`, `packages/react/eslint.config.mjs`). [Writes sent
+  again](concurrency.md#writes-sent-again) covers each write.
+- **Each fact has one source** that everyone who uses it imports: the server, the page, the test
+  doubles and the SQL tests. Expiry math and limits live in `@copypaste/core`; each refusal's
+  status and words in `REFUSALS` (the database names a refusal by its code). Where a fact must be
+  restated (SQL, the docs, `vercel.json`, a standalone page), a test reads both sides. The server
+  reaches the database only through the typed functions of `@copypaste/db`, which call SQL
+  functions through a `DbDriver`.
 
 ## A clip's life
 
@@ -71,7 +145,14 @@ already holds it still gets a cheap `304 Not Modified`. A write renews it too.
   with no server function and the URL unchanged. The language comes from `?lang=`, then the
   `lang` cookie set by the header's switch, then the browser's language, then English.
 - The home page has an address per language (`/` and `/?lang=vi`), named in its `hreflang` links
-  for search engines.
+  for search engines. It is the only page they index. It also says what it is to link previews
+  (Open Graph, Twitter's card) and, in JSON-LD, its common questions as it shows them.
+- The app serves a `robots.txt`, which keeps crawlers out of the API, and a `sitemap.xml`, which
+  lists the home page in each language. Both sit below the app's base path, so they are at the
+  site's root only when the app has no base path. A site that serves its own `robots.txt` or
+  `sitemap.xml` keeps it: the app's are rewritten to only after the site's files and routes
+  (`appFileFallbacks`). With a base path, the site's own `robots.txt` may name the app's
+  sitemap.
 - Every word a person sees comes from a catalog per language in
   `packages/react/src/shared/i18n/messages`. A language missing an entry fails to compile. The
   switch changes words in place, without a reload that would lose an encrypted clip's key.
@@ -86,7 +167,9 @@ already holds it still gets a cheap `304 Not Modified`. A write renews it too.
 ## More
 
 - [Security](security.md)
+- [API routes](api.md)
 - [Concurrency](concurrency.md)
 - [Live sync](live-sync.md)
 - [Saving](saving.md)
 - [Editor](editor.md)
+- [The clip page](clip-page.md)

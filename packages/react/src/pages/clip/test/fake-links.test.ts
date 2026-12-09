@@ -107,6 +107,9 @@ describe("the fake server by the link cases", () => {
     const body = bodyOf(c);
     const named = { idempotencyKey: "case-key" as SharedApi.IdempotencyKey };
     if (c.add.replayed) await api.addLink(REF, body, named);
+    if (c.add.otherWrite) {
+      world.carriedOut.set(named.idempotencyKey, { kind: "save", createdAt: REF.createdAt });
+    }
     const before = world.links;
     const refused = await refusalOf(api.addLink(REF, body, named));
     expect(refused).toBe(REFUSED[c.outcome]);
@@ -149,5 +152,31 @@ describe("the fake server's links, beside its other writes", () => {
     expect(world.links).toEqual([]);
     expect(world.clip?.channel).toBe(channelMarkOf([]));
     expect(world.clip?.channel).not.toBe(before);
+  });
+
+  it("carries out another kind of write sent under the key a link was given under", async () => {
+    hold({ keyed: "plain" });
+    const { api } = fakeApi(SharedApi);
+    const named = { idempotencyKey: "shared-key" as SharedApi.IdempotencyKey };
+    await api.addLink(
+      REF,
+      {
+        linkId: "55555555-5555-4555-8555-000000000000",
+        kind: "read",
+        token: TOKEN,
+        secret: "AbC_-9xyzXYZ0123456789",
+        readSlot: null,
+        entryKeyMac: null,
+        replaces: null,
+      },
+      named,
+    );
+    await api.save(
+      "my-clip",
+      { burnAfterRead: true, mustExist: true, baseCreatedAt: REF.createdAt, baseBurnVersion: 0 },
+      named,
+    );
+    // Answered from the link's record, the save would have changed nothing.
+    expect(world.clip?.burnAfterRead).toBe(true);
   });
 });

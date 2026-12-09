@@ -22,6 +22,43 @@ describe("ConfirmDeleteButton", () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it("confirms once however often it is clicked while what it confirmed is in flight", async () => {
+    const user = userEvent.setup();
+    let finish!: () => void;
+    const onConfirm = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(
+      <ConfirmDeleteButton label="Remove" confirmLabel="Confirm remove" onConfirm={onConfirm} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Confirm remove" }));
+    // Disarmed by the confirm, and out of reach until it is done.
+    const waiting = screen.getByRole("button", { name: "Remove" });
+    expect(waiting.getAttribute("aria-disabled")).toBe("true");
+    await user.click(waiting);
+    expect(document.activeElement).toBe(waiting);
+    expect(onConfirm).toHaveBeenCalledOnce();
+
+    await act(async () => finish());
+    expect(waiting.getAttribute("aria-disabled")).toBeNull();
+    // A click after it only arms again.
+    await user.click(waiting);
+    expect(screen.getByRole("button").textContent).toBe("Confirm remove");
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it("disarms once confirmed, though what it confirmed is done at once", async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDeleteButton label="Remove" confirmLabel="Confirm remove" onConfirm={onConfirm} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Confirm remove" }));
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
   it("disarms itself after a few seconds", () => {
     vi.useFakeTimers();
     render(

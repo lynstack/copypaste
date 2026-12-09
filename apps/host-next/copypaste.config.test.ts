@@ -100,9 +100,13 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     table: [`${SITE.maxLiveDevices}`, range(BOUNDS.maxLiveDevices).join("–")],
     example: `${range(BOUNDS.maxLiveDevices).join(" to ")} [${SITE.maxLiveDevices}]`,
   },
-  CLIP_MAX_LINKS_PER_KIND: {
-    table: [`${SITE.maxLinksPerKind}`, range(BOUNDS.maxLinksPerKind).join("–")],
-    example: `${range(BOUNDS.maxLinksPerKind).join(" to ")} [${SITE.maxLinksPerKind}]`,
+  CLIP_MAX_READ_LINKS: {
+    table: [`${SITE.maxReadLinks}`, range(BOUNDS.maxReadLinks).join("–")],
+    example: `${range(BOUNDS.maxReadLinks).join(" to ")} [${SITE.maxReadLinks}]`,
+  },
+  CLIP_MAX_WRITE_LINKS: {
+    table: [`${SITE.maxWriteLinks}`, range(BOUNDS.maxWriteLinks).join("–")],
+    example: `${range(BOUNDS.maxWriteLinks).join(" to ")} [${SITE.maxWriteLinks}]`,
   },
   DATABASE_SIZE_LIMIT_MB: {
     table: [

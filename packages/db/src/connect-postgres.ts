@@ -5,8 +5,9 @@ import { DEFAULT_POOL_MAX, type PostgresConnection } from "./settings.ts";
 
 /**
  * The options postgres.js connects with. As PostgREST runs a secret key's calls, the role
- * is set at connect; behind a transaction pooler, which keeps no such setting, DATABASE_URL's
- * user must take it on by default instead (`alter role … set role service_role`).
+ * is set at connect; behind a transaction pooler, which keeps no such setting, and on a server
+ * that drops it (Neon: docs/database.md), DATABASE_URL's user must take it on by default
+ * instead (`alter role … set role service_role`).
  */
 export function connectionOptions({ poolMax, pooler }: Omit<PostgresConnection, "url">) {
   const transactionPooled = pooler === "transaction";
@@ -15,8 +16,7 @@ export function connectionOptions({ poolMax, pooler }: Omit<PostgresConnection, 
     onnotice: () => {},
     // A transaction pooler hands the next statement another connection, which lacks the plan.
     prepare: !transactionPooled,
-    // UTC, as Supabase renders timestamps.
-    connection: transactionPooled ? { TimeZone: "UTC" } : { role: SERVICE_ROLE, TimeZone: "UTC" },
+    connection: transactionPooled ? {} : { role: SERVICE_ROLE },
   } satisfies postgres.Options<Record<string, never>>;
 }
 

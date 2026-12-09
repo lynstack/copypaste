@@ -11,7 +11,7 @@ export type HeldKey = ClipKey & { opener: SlotOpener; slots: readonly KeySlot[] 
 
 /**
  * The key a clip's key names (`keyId`) and its slots, as the server returns them, which a device
- * opens with a passphrase, a link's secret or a slot key it holds. Null for an unencrypted clip.
+ * opens with a passphrase, a link's secret or a slot key it holds. An unencrypted clip has none.
  */
 export type ClipKeyLock = { keyId: string; slots: readonly KeySlot[] };
 

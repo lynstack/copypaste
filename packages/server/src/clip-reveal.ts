@@ -1,6 +1,6 @@
 import { BURN_FILE_GRACE_MS, burnedFilesUntil } from "@copypaste/core/limits";
-import { burnClip, type AppliedRequest } from "@copypaste/db/queries";
-import { type BurnedClip, type ClipWithFiles, uploadedFiles } from "@copypaste/db/rows";
+import { burnOnReveal, type AppliedRequest } from "@copypaste/db/queries";
+import { type RevealedClip, type WholeClip, uploadedFiles } from "@copypaste/db/rows";
 import type { ClipRef } from "@copypaste/protocol/api";
 import { announce } from "./announce.ts";
 import { assertCan, canReadText, requesterOf } from "./clip-access.ts";
@@ -17,7 +17,12 @@ const GRACE_SECONDS = BURN_FILE_GRACE_MS / 1000;
 /** Download links by file id. */
 type Links = ReadonlyMap<string, string>;
 
-async function downloadLinks(deps: ServerDeps, clip: ClipWithFiles): Promise<Links> {
+/**
+ * A link for each of `clip`'s files; throws the refusal `filesOff` for a clip holding one on a
+ * host that runs without a file store, so the clip stays unread instead of burning with files
+ * no one can fetch.
+ */
+async function downloadLinks(deps: ServerDeps, clip: WholeClip): Promise<Links> {
   return new Map(
     await Promise.all(
       uploadedFiles(clip).map(
@@ -34,7 +39,7 @@ async function downloadLinks(deps: ServerDeps, clip: ClipWithFiles): Promise<Lin
  */
 async function burnedLinks(
   deps: ServerDeps,
-  burned: BurnedClip,
+  burned: RevealedClip,
   signed: Links,
   seconds = GRACE_SECONDS,
 ): Promise<Links> {
@@ -50,14 +55,14 @@ async function burnedLinks(
   return links;
 }
 
-function payload(clip: BurnedClip | ClipWithFiles, owner: boolean, links: Links) {
+function payload(clip: RevealedClip | WholeClip, owner: boolean, links: Links) {
   const files = uploadedFiles(clip).map((f) => toFile(f, links.get(f.id)));
   return toPayload(clip, files, owner);
 }
 
 /**
  * Reveals a burn-after-read clip, deleting it for the one request that wins (`burned: true`;
- * later ones are refused as `alreadyOpened`, but that request retried under its
+ * later ones are refused as `alreadyRevealed`, but that request retried under its
  * `Idempotency-Key` gets the clip as it burned, while its files can be fetched). A
  * requester who may read the text unrevealed (its creator, or anyone on a clip that isn't one)
  * gets it unburned, `burned: false`, as does a reader whose clip had burn-after-read turned off
@@ -65,7 +70,9 @@ function payload(clip: BurnedClip | ClipWithFiles, owner: boolean, links: Links)
  * (`keyRequired` otherwise, burning nothing). The burn is conditional on the key the reader
  * checked its passphrase against (`expectKeyId`): under another since, it is refused as
  * "encryption", deleting nothing; and on it still being live: one that expired before the burn
- * is refused as `notFound`. A POST, so link-preview bots that only GET never burn it.
+ * is refused as `notFound`. One holding files, on a host that runs without a file store, is
+ * refused as `filesOff`, burning nothing. A POST, so link-preview bots that only GET never burn
+ * it.
  */
 export const revealClip = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
@@ -73,7 +80,8 @@ export const revealClip = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    (key) => carryOutReveal(deps, req, ref, expectKeyId, key),
+    ["reveal"],
+    (idempotencyKey) => carryOutReveal(deps, req, ref, expectKeyId, idempotencyKey),
     (applied) => replayBurn(deps, ref.slug, applied),
   );
 });
@@ -84,8 +92,8 @@ async function replayBurn(
   slug: string,
   applied: AppliedRequest,
 ): Promise<Response | null> {
-  // The result `burn_clip` kept is the clip as `burnClip` returns it.
-  const burned = applied.answer as BurnedClip | null;
+  // The result `burn_on_reveal` kept is the clip as `burnOnReveal` returns it.
+  const burned = applied.answer as RevealedClip | null;
   if (burned?.slug !== slug || burned.id !== applied.clipId) return null;
   // Links that end with the files, not a grace's length past this copy.
   const left = Math.floor((Date.parse(burned.files_deleted_after ?? "") - Date.now()) / 1000);
@@ -98,7 +106,7 @@ async function carryOutReveal(
   req: Request,
   ref: ClipRef,
   expectKeyId: string | null,
-  key: string | null,
+  idempotencyKey: string | null,
 ) {
   // The reader saw a sealed clip; one made again under the name since is not the one to burn.
   const clip = await requireAndRenewWholeClip(deps, ref, sentKeyProofHashes(req));
@@ -113,21 +121,21 @@ async function carryOutReveal(
   }
 
   // Atomic: only the request that actually deletes the clip gets it, as it was deleted.
-  const result = await burnClip(
+  const result = await burnOnReveal(
     deps.db(),
     clip.id,
     expectKeyId,
     new Date(burnedFilesUntil(Date.now())),
-    key,
+    idempotencyKey,
   );
   if (result.status === "refused") throw refusedByDatabase(result);
-  if (result.status === "gone") throw refused("alreadyOpened");
+  if (result.status === "gone") throw refused("alreadyRevealed");
   const burned = result.clip;
   const fileLinks = await burnedLinks(deps, burned, links);
   // The creator turned burn-after-read off after this read: an ordinary clip now.
   if (!burned.burn_after_read) {
     return json({ clip: payload(burned, false, fileLinks), burned: false });
   }
-  announce(deps, ref.slug, burned, { event: "deleted", payload: { opened: true } });
+  announce(deps, ref.slug, burned, { event: "deleted", payload: { revealed: true } });
   return json({ clip: payload(burned, false, fileLinks), burned: true });
 }

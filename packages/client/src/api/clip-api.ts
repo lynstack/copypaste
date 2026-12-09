@@ -31,7 +31,7 @@ import {
   ClipAppendResponse,
   clipEtag,
   ClipGetResponse,
-  ClipOpenResponse,
+  ClipRevealResponse,
   type ClipRef,
   ClipSaveResponse,
   ExpiryResponse,
@@ -248,7 +248,7 @@ export function createClipApi({
      * "encryption", deleting nothing, once the clip is under another.
      */
     reveal: (clip: ClipRef, request: RevealClipRequest, named: Named) =>
-      clipCall(clip.slug, CLIP_SUBROUTES.reveal, ClipOpenResponse, {
+      clipCall(clip.slug, CLIP_SUBROUTES.reveal, ClipRevealResponse, {
         method: "POST",
         headers: naming(clip, named),
         body: JSON.stringify(request),

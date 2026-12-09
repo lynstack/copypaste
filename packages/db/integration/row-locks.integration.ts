@@ -27,7 +27,7 @@ describe("under the clip's row lock", () => {
     const second = await session();
     const burn = (run: Session["run"]) =>
       run<{ burned: unknown }[]>`
-        select copypaste.burn_clip(${clipId}, null, now(), null) as burned`.then(
+        select copypaste.burn_on_reveal(${clipId}, null, now(), null) as burned`.then(
         ([row]) => row?.burned,
       );
     expect(await burn(first.run)).toMatchObject({ id: clipId });
@@ -50,7 +50,7 @@ describe("under the clip's row lock", () => {
         ${sql.json(ENTRY_KEY)}
       )`;
     // Checked the unencrypted clip it was shown: no key.
-    const waiting = reader.run`select copypaste.burn_clip(${clipId}, null, now(), null)`;
+    const waiting = reader.run`select copypaste.burn_on_reveal(${clipId}, null, now(), null)`;
     await waitsOnLock(reader.pid, waiting);
     await creator.commit();
     await expect(waiting).rejects.toMatchObject({ code: "PT409", hint: "encryption" });
@@ -197,7 +197,7 @@ describe("under the clip's row lock", () => {
     const sweep = await session();
     await sweep.run`delete from copypaste.clip_files where storage_path = ${path}`;
     const burn = await session();
-    const waiting = burn.run`select copypaste.burn_clip(${clipId}, null, now() + interval '1 hour', null)`;
+    const waiting = burn.run`select copypaste.burn_on_reveal(${clipId}, null, now() + interval '1 hour', null)`;
     await waitsOnLock(burn.pid, waiting);
     await sweep.commit();
     await waiting;

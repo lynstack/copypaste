@@ -8,6 +8,8 @@ import { copyLabel } from "./copy-button.tsx";
 import { inputVariants } from "./input.ts";
 import { noticeStack, toast } from "./notices.tsx";
 import { reveal } from "./reveal.tsx";
+import { segmentedLabel } from "./segmented-control.tsx";
+import { sheetHeader } from "./sheet.tsx";
 import { skeletonVariants } from "./skeleton.ts";
 import { screenIcon } from "./status-screen.tsx";
 import {
@@ -32,6 +34,8 @@ const RECIPES = {
   toast,
   reveal,
   screenIcon,
+  segmentedLabel,
+  sheetHeader,
   skeletonVariants,
   summaryRowBlock,
   summaryRowChevron,

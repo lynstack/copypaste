@@ -70,7 +70,7 @@ export class ClipSession {
   constructor(
     readonly slug: string,
     /**
-     * Shows the clip `name` in this clip's place, from its link (`clipLinkPath`), carrying a
+     * Shows the clip `name` in this clip's place, from its link (`clipAddressPath`), carrying a
      * secret link's `secret` (null: none).
      */
     readonly showClip: (name: string, secret: string | null) => void,

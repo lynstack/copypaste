@@ -13,18 +13,19 @@ import type { ClipSessionHandle } from "../model/session/use-clip-session";
 export const LIVE_SYNC_RETRY_AFTER_MS = 5_000;
 
 /**
- * Why live sync isn't running on a clip it should run on; null while it runs or is joining, and
- * for a page that doesn't sync (read only, or on no clip). The header asks it.
+ * Why live sync isn't running where the page joins it (its clip, or the free name a new one waits
+ * on); null while it runs or is joining, and for a page that joins none (`JOINS_CHANNEL`, and
+ * read only). The header asks it.
  */
-export function liveSyncDown({ view, channel }: ClipSessionHandle): NotLiveStatus | null {
-  if (view.readOnly || !view.clip || !isNotLive(channel.status)) return null;
+export function liveSyncDown({ channel }: ClipSessionHandle): NotLiveStatus | null {
+  if (!channel.joins || !isNotLive(channel.status)) return null;
   return channel.status;
 }
 
 /**
  * What the page says of each way live sync can be down: its badge, the same short for a phone's
- * row of chips, the hint after it, and whether the person can do anything about it (try again) or
- * it is the server's setup.
+ * header line, the hint after it, and whether joining again can help (`actionable`: Try again)
+ * or it is the server's setup, which the header leaves to the text's footer (`CheckForChanges`).
  */
 export function useLiveSyncWords(): Record<
   NotLiveStatus,

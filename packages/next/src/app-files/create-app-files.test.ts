@@ -11,7 +11,7 @@ const get = (file: string) =>
 describe("the app files' route", () => {
   it("prerenders each of the app's files", () => {
     expect(route.generateStaticParams()).toEqual(APP_FILES.map((file) => ({ file })));
-    expect(route.generateStaticParams()).toHaveLength(4);
+    expect(route.generateStaticParams()).toHaveLength(7);
   });
 
   it("serves the file its params name, on the config given", async () => {
@@ -19,6 +19,8 @@ describe("the app files' route", () => {
     expect(manifest.headers.get("content-type")).toBe("application/manifest+json");
     expect(await manifest.json()).toMatchObject({ start_url: "/paste" });
     expect((await get("icon-192.png")).headers.get("content-type")).toBe("image/png");
-    expect((await get("robots.txt")).status).toBe(404);
+    expect((await get("robots.txt")).headers.get("content-type")).toBe("text/plain");
+    expect((await get("download-worker.js")).headers.get("content-type")).toBe("text/javascript");
+    expect((await get("humans.txt")).status).toBe(404);
   });
 });

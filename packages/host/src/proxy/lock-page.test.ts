@@ -24,6 +24,20 @@ describe("lock page", () => {
     expect(html).toContain('aria-invalid="true" aria-describedby="wrong"');
   });
 
+  it("escapes its words, so none of them can add markup to the page", () => {
+    // No word of the catalogs holds markup: one is given some, and given back after.
+    const words: { wrong: string } = MESSAGES.en.siteLock;
+    const original = words.wrong;
+    words.wrong = `<b>"R&D"</b> isn't it`;
+    try {
+      const html = lockPage("en", true);
+      expect(html).toContain("<span>&lt;b&gt;&quot;R&amp;D&quot;&lt;/b&gt; isn&#39;t it</span>");
+      expect(html).not.toContain("<b>");
+    } finally {
+      words.wrong = original;
+    }
+  });
+
   it("loads nothing and names nothing of the app", () => {
     const html = lockPage("en", false);
     expect(html).not.toMatch(/<script|src=|_next|CopyPaste|clip/i);

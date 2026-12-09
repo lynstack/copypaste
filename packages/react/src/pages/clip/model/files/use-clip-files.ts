@@ -32,7 +32,7 @@ import { createEmptyClip } from "../text/empty-clip";
 
 type UploadOptions = Parameters<UploadOne>[1];
 
-const NO_FILES: readonly ClipFile[] = [];
+const NO_CLIP_FILES: readonly ClipFile[] = [];
 
 /** What an upload kept back says, by why (`KeptBack`). */
 const UPLOAD_KEPT_BACK: Record<KeptBack, Message> = {
@@ -52,7 +52,7 @@ export function useClipFiles(session: ClipSession, view: ClipSnapshot) {
    * Files shown that passed their expiry since: the server deleted them, the page keeps a row. A
    * burned clip's files stay downloadable to the end of their grace, whatever their own expiry.
    */
-  const expiredFiles = useExpiredFiles(view.burned ? NO_FILES : view.files, (file) =>
+  const expiredFiles = useExpiredFiles(view.burned ? NO_CLIP_FILES : view.files, (file) =>
     state.notify((m) => m.clip.notice.fileExpired(daysFileLasts(file)), "info"),
   );
 

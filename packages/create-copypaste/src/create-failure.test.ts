@@ -24,6 +24,7 @@ const { answeredHost, createHost } = await import("./create.ts");
 const host = answeredHost({
   runtime: "vercel",
   db: "postgrest",
+  storage: "s3",
   realtime: "supabase",
   packageManager: "npm",
 });

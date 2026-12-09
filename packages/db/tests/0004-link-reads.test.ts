@@ -48,12 +48,12 @@ describe("channel_subject_of", () => {
   });
 });
 
-describe("clip_without_text", () => {
+describe("clip_meta", () => {
   it("reads the clip with its links", async () => {
     const clipId = await createClip();
     const { link_id } = await addLink(clipId, link("write"));
     const { clip } = await one<{ clip: { clip_links: StoredLink[] } }>(
-      "select copypaste.clip_without_text($1) as clip",
+      "select copypaste.clip_meta($1) as clip",
       [clipId],
     );
     expect(clip.clip_links).toEqual([
@@ -76,12 +76,12 @@ describe("find_and_renew_clip", () => {
   });
 });
 
-describe("burn_clip", () => {
+describe("burn_on_reveal", () => {
   it("reads a clip it doesn't burn with its links", async () => {
     const clipId = await createClip();
     const { link_id } = await addLink(clipId, link("read"));
     const { clip } = await one<{ clip: { clip_links: StoredLink[] } }>(
-      "select copypaste.burn_clip($1, null, now()) as clip",
+      "select copypaste.burn_on_reveal($1, null, now()) as clip",
       [clipId],
     );
     expect(clip.clip_links).toEqual([
@@ -102,7 +102,7 @@ describe("find_and_renew_clip_by_link", () => {
       read_slot: null,
       entry_key_mac: null,
     });
-    // As every read without text has it (clip_with_files).
+    // As every read without text has it (clip_without_text).
     expect(found?.clip).toMatchObject({
       id: clipId,
       clip_files: [],

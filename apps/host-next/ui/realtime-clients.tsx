@@ -7,7 +7,7 @@ import {
 
 /**
  * The transports of the realtime servers this host installs, as NEXT_PUBLIC_REALTIME_DRIVER
- * picks. The browser downloads only the one chosen.
+ * picks (none: the host runs without live sync). The browser downloads only the one chosen.
  */
 export const INSTALLED_CLIENTS: InstalledRealtimeClients = {
   supabase: async () =>

@@ -6,7 +6,7 @@ import { type ClipRow, type ClipWithoutText, uploadedFiles } from "@copypaste/db
 import type { ChangeExpiryRequest, ClipRef } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
 import { announce } from "./announce.ts";
-import { assertCan, requesterAllowed } from "./clip-access.ts";
+import { assertCan, requireRequesterWhoCan } from "./clip-access.ts";
 import { lifetimeChange } from "./clip-lifetime.ts";
 import { toFile, toMeta } from "./clip-payloads.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
@@ -30,12 +30,13 @@ export const changeClipExpiry = handle(async (deps: ServerDeps, req: Request) =>
   return once(
     deps,
     req,
-    (key) => carryOutExpiryChange(deps, req, ref, request, key),
+    ["change_expiry"],
+    (idempotencyKey) => carryOutExpiryChange(deps, req, ref, request, idempotencyKey),
     async (applied) => {
       const clip = await findActiveClipWithoutText(deps, ref.slug);
       if (!clip || clip.id !== applied.clipId) return null;
       const actions = "ttlMinutes" in request ? EXPIRY_AND_LIFETIME : EXPIRY;
-      const { owner } = requesterAllowed(clip, req, ...actions);
+      const { owner } = requireRequesterWhoCan(clip, req, ...actions);
       const files = uploadedFiles(clip).map((f) => toFile(f));
       return json({ clip: toMeta(clip, files, owner) });
     },
@@ -47,7 +48,7 @@ async function carryOutExpiryChange(
   req: Request,
   ref: ClipRef,
   request: ChangeExpiryRequest,
-  key: string | null,
+  idempotencyKey: string | null,
 ) {
   // On a conflict, the rules and the new expiry are applied again to the clip as it is now.
   const extending = async (clip: ClipWithoutText, requester: Requester) => {
@@ -59,7 +60,7 @@ async function carryOutExpiryChange(
       deps.db(),
       clip,
       { ...lifetimeChange(expiresAt, limits), expiry_version },
-      key,
+      idempotencyKey === null ? null : { key: idempotencyKey, kind: "change_expiry" },
     );
     if (result.status === "notAtVersion") return "changed";
     // The update doesn't touch files, so the rows loaded with the clip are still current.

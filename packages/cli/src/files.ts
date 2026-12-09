@@ -1,8 +1,20 @@
-import { access, constants, mkdir, writeFile } from "node:fs/promises";
+import { openAsBlob } from "node:fs";
+import {
+  access,
+  constants,
+  copyFile,
+  link,
+  mkdir,
+  mkdtemp,
+  open,
+  rename,
+  rm,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import type { HeldKey, SealKey } from "@copypaste/client/sealing";
+import type { CollectSealed, HeldKey, SealKey } from "@copypaste/client/sealing";
 import { OPAQUE_MIME, splitByFileLimits } from "@copypaste/core/files";
-import type { SiteLimits } from "@copypaste/core/limits";
+import { takesFiles, type SiteLimits } from "@copypaste/core/limits";
 import type { ClipFile, ClipPayload } from "@copypaste/protocol/api";
 import { CliError } from "./cli-error.ts";
 import {
@@ -11,7 +23,7 @@ import {
   cliResending,
   type ContentKey,
   isSealed,
-  keyFor,
+  openKeyFor,
   loadClip,
   type OpenedClip,
   sealedRefusal,
@@ -19,7 +31,6 @@ import {
 } from "./clips.ts";
 import { REFUSAL_WORDS } from "./failure-words.ts";
 import { printable } from "./terminal.ts";
-import { readInput } from "./text-input.ts";
 import { createClip, type NewClip } from "./writes.ts";
 
 /**
@@ -83,18 +94,20 @@ export async function listFiles(cli: Cli, slug: string): Promise<ShownFile[]> {
   const clip = await loadClip(cli, slug);
   if (!clip) throw new CliError("notFound", REFUSAL_WORDS.notFound);
   if (isSealed(clip)) throw sealedRefusal();
-  return shownFiles(cli, clip, await keyFor(cli, clip));
+  return shownFiles(cli, clip, await openKeyFor(cli, clip));
 }
 
 /**
  * Throws unless every one of `files` may be attached to a clip holding `held` files, by the
- * site's `limits` (`splitByFileLimits`): an upload attaches all of them or none.
+ * site's `limits` (`splitByFileLimits`): an upload attaches all of them or none, and none on a
+ * site that takes no files (`takesFiles`), refused as `filesOff`.
  */
 function assertAdmitted(
   files: readonly { at: string; size: number }[],
   held: number,
   limits: Pick<SiteLimits, "maxFileBytes" | "maxFiles">,
 ) {
+  if (!takesFiles(limits)) throw new CliError("refused", REFUSAL_WORDS.filesOff, "filesOff");
   const { empty, tooBig, overCount } = splitByFileLimits(files, held, limits);
   const [firstEmpty] = empty;
   if (firstEmpty) {
@@ -113,12 +126,49 @@ function assertAdmitted(
   throw new CliError("refused", why, "filesFull");
 }
 
+/** The file at `at`, read from disk only as it is sent; throws a usage error when it can't be. */
+async function fileAt(at: string): Promise<Blob> {
+  try {
+    return await openAsBlob(at);
+  } catch {
+    throw new CliError("usage", `Can't read ${printable(at)}.`);
+  }
+}
+
+/** Writes all of `bytes` to the new file `to`, a part at a time. */
+async function writeNew(to: string, bytes: ReadableStream<Uint8Array>): Promise<void> {
+  const file = await open(to, "wx");
+  try {
+    for await (const part of bytes) await file.write(part);
+  } finally {
+    await file.close();
+  }
+}
+
+/**
+ * Runs `upload` with a way to collect a file's encrypted bytes (`sealFile`) in a file of a folder
+ * of this run's own, so a large file is never held in memory; the folder is deleted after.
+ */
+async function withSealedOnDisk<T>(upload: (collect: CollectSealed) => Promise<T>): Promise<T> {
+  const folder = await mkdtemp(path.join(tmpdir(), "copypaste-sealed-"));
+  try {
+    return await upload(async (sealed) => {
+      const at = path.join(folder, "sealed");
+      await writeNew(at, sealed);
+      return openAsBlob(at);
+    });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 /**
  * Attaches the files at `paths` to the clip `slug` names, when encrypted each sealed under a key
  * of its own, wrapped under the clip's key;
  * makes an empty clip under `newClip` first when there is none, or attaches to the one another
- * device made meanwhile. Reads every file before sending any, so one missing, empty, too large or
- * past the clip's room stops the whole upload. Calls `onAttached` with each name as it is
+ * device made meanwhile. Opens every file before sending any, so one missing, empty, too large or
+ * past the clip's room stops the whole upload; each is read from disk as it is sent, its
+ * encrypted bytes kept in a temporary file meanwhile. Calls `onAttached` with each name as it is
  * attached, so a failure later still tells which were; returns the names attached, and whether
  * it made the clip (false when the clip existed, or another device made it meanwhile).
  */
@@ -132,8 +182,8 @@ export async function uploadFiles(
   const limits = await cli.limits();
   const files = await Promise.all(
     paths.map(async (at) => {
-      const bytes = await readInput(at);
-      return { at, name: path.basename(at), bytes, size: bytes.length };
+      const body = await fileAt(at);
+      return { at, name: path.basename(at), body, size: body.size };
     }),
   );
   assertAdmitted(files, 0, limits);
@@ -145,13 +195,15 @@ export async function uploadFiles(
   if (clip && !found && !made) assertMay("attachFiles", clip);
   if (!clip || isSealed(clip)) throw new CliError("notFound", REFUSAL_WORDS.notFound);
   assertAdmitted(files, clip.files.length, limits);
-  const key = made ? made.key : await keyFor(cli, clip);
+  const key = made ? made.key : await openKeyFor(cli, clip);
   const ref = { slug, createdAt: clip.createdAt };
-  for (const { name, bytes } of files) {
+  for (const { name, body } of files) {
     const fileKey = key && (await cli.clipKeys.newFileKey(key));
     const meta = { name, mime: mimeOf(name) };
-    const sealed = await cli.sealing.sealFile(fileKey, meta, new Blob([bytes]));
-    await cli.api.uploadFile(ref, sealed.meta, sealed.body, { resending: cliResending(cli.io) });
+    await withSealedOnDisk(async (collect) => {
+      const sealed = await cli.sealing.sealFile(fileKey, meta, body, collect);
+      await cli.api.uploadFile(ref, sealed.meta, sealed.body, { resending: cliResending(cli.io) });
+    });
     cli.io.stderr(`Attached ${printable(name)}\n`);
     onAttached(name);
   }
@@ -178,23 +230,60 @@ export type WhenTaken = "refuse" | "overwrite" | "beside";
 /** How many names, the file's own first, `beside` tries. */
 const MAX_NAMES_BESIDE = 100;
 
-/** Writes `bytes` into `folder` under `name`, as `whenTaken` says; returns the path written. */
-async function writeInto(folder: string, name: string, bytes: Uint8Array, whenTaken: WhenTaken) {
-  const { name: stem, ext } = path.parse(name);
-  for (let i = 0; i < MAX_NAMES_BESIDE; i++) {
-    const to = path.join(folder, i === 0 ? name : `${stem} (${i})${ext}`);
-    const flag = whenTaken === "overwrite" ? "w" : "wx";
-    const failure = await writeFile(to, bytes, { flag }).then(
-      () => null,
-      (err: unknown) => err,
-    );
-    if (failure === null) return to;
-    const taken = failure instanceof Error && "code" in failure && failure.code === "EEXIST";
-    if (!taken) throw new CliError("usage", `Can't write ${printable(to)}.`);
-    if (whenTaken === "refuse")
-      throw new CliError("usage", `${printable(to)} exists. Pass --force to write over it.`);
+const errorCode = (err: unknown) => (err instanceof Error && "code" in err ? err.code : null);
+
+/**
+ * Gives the complete file at `from` the name `to`, as `whenTaken` says of a name taken: written
+ * over it, or left alone. Resolves whether `to` is now that file; false when the name was taken
+ * and kept. Throws when `to` can't be written.
+ */
+async function placeAt(from: string, to: string, overwrite: boolean): Promise<boolean> {
+  if (overwrite) {
+    await rename(from, to);
+    return true;
   }
-  throw new CliError("usage", `No free name for ${printable(name)} in ${printable(folder)}.`);
+  try {
+    // A second name for the same file, which fails on a name taken; where that fails, as on a
+    // file system with no such thing, a copy that fails on a name taken too.
+    await link(from, to).catch(() => copyFile(from, to, constants.COPYFILE_EXCL));
+    return true;
+  } catch (err) {
+    if (errorCode(err) === "EEXIST") return false;
+    throw err;
+  }
+}
+
+/**
+ * Writes `bytes` into `folder` under `name`, as `whenTaken` says; returns the path written. The
+ * bytes go to a file of another name in the folder first, part by part, which takes the name only
+ * once complete: bytes that fail to arrive or to open leave no file, and one written over stays
+ * as it was. The error of `bytes` is thrown as it is.
+ */
+async function writeInto(
+  folder: string,
+  name: string,
+  bytes: ReadableStream<Uint8Array>,
+  whenTaken: WhenTaken,
+) {
+  // In a folder this may write into: `makeSaveFolder` saw to it before anything was fetched.
+  const parts = await mkdtemp(path.join(folder, ".copypaste-"));
+  try {
+    const whole = path.join(parts, "file");
+    await writeNew(whole, bytes);
+    const { name: stem, ext } = path.parse(name);
+    for (let i = 0; i < MAX_NAMES_BESIDE; i++) {
+      const to = path.join(folder, i === 0 ? name : `${stem} (${i})${ext}`);
+      const placed = await placeAt(whole, to, whenTaken === "overwrite").catch(() => {
+        throw new CliError("usage", `Can't write ${printable(to)}.`);
+      });
+      if (placed) return to;
+      if (whenTaken === "refuse")
+        throw new CliError("usage", `${printable(to)} exists. Pass --force to write over it.`);
+    }
+    throw new CliError("usage", `No free name for ${printable(name)} in ${printable(folder)}.`);
+  } finally {
+    await rm(parts, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -217,8 +306,8 @@ export async function makeSaveFolder(folder: string): Promise<void> {
 
 /**
  * Downloads `shown`, a file of the clip `slug` names (by the link it came with, else one asked
- * for), opens it under its own key, unwrapped under its clip's `key`, and writes it into `folder`
- * as `whenTaken` says, said on stderr. Returns the path written.
+ * for), opens it under its own key, unwrapped under its clip's `key`, as it arrives, and writes
+ * it into `folder` as `whenTaken` says (`writeInto`), said on stderr. Returns the path written.
  */
 export async function saveFile(
   cli: Cli,
@@ -230,12 +319,11 @@ export async function saveFile(
 ): Promise<string> {
   const url = file.url ?? (await cli.api.fileUrl(slug, file.id)).url;
   const res = await fetch(url);
-  if (!res.ok)
+  if (!res.ok || !res.body)
     throw new CliError("failed", `Couldn't download ${printable(name)} (error ${res.status}).`);
-  const stored = new Uint8Array(await res.arrayBuffer());
   const fileKey = key && (await cli.clipKeys.fileKeyOf(key, file));
-  const bytes = fileKey ? new Uint8Array(await cli.sealing.openFileBytes(fileKey, stored)) : stored;
-  const to = await writeInto(folder, safeName(name), bytes, whenTaken);
+  const opened = fileKey ? cli.sealing.openFileStream(fileKey, res.body) : res.body;
+  const to = await writeInto(folder, safeName(name), opened, whenTaken);
   cli.io.stderr(`Saved ${printable(to)}\n`);
   return to;
 }

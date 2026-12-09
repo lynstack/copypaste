@@ -2,7 +2,8 @@ import { siteLimitsProblems, type SiteLimits } from "@copypaste/core/limits";
 
 /**
  * The limits a test's site sets: each unlike its default (`DEFAULT_SITE_LIMITS`), so a test that
- * passes on a default built in, instead of the site's, fails.
+ * passes on a default built in, instead of the site's, fails; the links of each kind unlike the
+ * other's, so one that reads the other kind's fails too.
  */
 export const TEST_SITE_LIMITS: SiteLimits = {
   maxTextBytes: 8 * 1024,
@@ -13,7 +14,8 @@ export const TEST_SITE_LIMITS: SiteLimits = {
   keptWhileUsedDays: 3,
   fileLifetimeDays: 2,
   maxLiveDevices: 4,
-  maxLinksPerKind: 2,
+  maxReadLinks: 2,
+  maxWriteLinks: 3,
 };
 
 const problems = siteLimitsProblems(TEST_SITE_LIMITS);

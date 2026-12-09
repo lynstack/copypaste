@@ -10,8 +10,11 @@ import { repoFile, ROOT } from "./repo-file.ts";
 const git = (...args: string[]) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
 
-/** Every Markdown file git tracks, by its path from the root. */
-const GUIDES = git("ls-files", "*.md");
+/**
+ * Every guide: each Markdown file git tracks, by its path from the root, but the changelogs and the
+ * changesets they are written from, which keep the names a release had.
+ */
+const GUIDES = git("ls-files", "*.md", ":!*CHANGELOG.md", ":!.changeset");
 
 /** The folders that hold the workspace's packages: a commit's scope names one of their children. */
 const PACKAGE_FOLDERS = ["apps", "packages", "tooling"] as const;
@@ -132,9 +135,9 @@ const QUOTED = GUIDES.filter(isRead).flatMap(quotedIn);
 /** Whether `file`, by its path from the root, exists, or git ignores it. */
 const existsFromRoot = (file: string) => existsSync(path.join(ROOT, file)) || isIgnored(file);
 
-/** The commit types AGENTS.md's Git section allows, read from its list. */
+/** The commit types CONTRIBUTING.md allows, read from its list. */
 const COMMIT_TYPES = [
-  ...(/The type is one\s+of ([^]*?)\. The scope/.exec(repoFile("AGENTS.md"))?.[1] ?? "").matchAll(
+  ...(/The type is one\s+of ([^]*?)\.\n/.exec(repoFile("CONTRIBUTING.md"))?.[1] ?? "").matchAll(
     /`(\w+)`/g,
   ),
 ].map((match) => match[1] ?? "");
@@ -153,6 +156,36 @@ const isIgnored = (file: string) => {
 const missing = (named: { at: string; name: string }[], exists: (name: string) => boolean) =>
   named.filter(({ name }) => !exists(name)).map(({ at, name }) => `${at} ${name}`);
 
+/** The files written for coding agents: their guides, and Claude Code's skills and settings. */
+const FOR_AGENTS = /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^\.claude\//;
+
+/** The project's own skills, by the name of their folder. */
+const SKILLS = git("ls-files", ".claude/skills/*/SKILL.md").map((file) =>
+  path.basename(path.dirname(file)),
+);
+
+/** The files outside `FOR_AGENTS` that name one of those, and why each may. */
+const MAY_NAME_A_GUIDE: Record<string, string> = {
+  "CONTRIBUTING.md": "tells a contributor's coding agent where to start",
+  "apps/host-next/test/generated-host.test.ts": "lists the files the generator doesn't write",
+  "tooling/vitest-config/repo-docs.test.ts": "is this test",
+  "turbo.json": "hashes the skills into the tests' cached results",
+};
+
+describe("the guides for coding agents", () => {
+  // They link to the docs and the code, never the other way: a person reads those without them, and
+  // a guide is rewritten without breaking a comment. Every file is read, not only those `repoFile`
+  // allows, so this package's turbo.json turns the tests' cache off.
+  it("are named by no other file", () => {
+    expect(SKILLS).toContain("copypaste-testing");
+    const named = String.raw`\b(AGENTS|CLAUDE)\b|\.claude/skills|\b(${SKILLS.join("|")})\b`;
+    const naming = git("grep", "--untracked", "--files-with-matches", "--perl-regexp", named);
+    expect(naming.filter((file) => !FOR_AGENTS.test(file)).toSorted()).toEqual(
+      Object.keys(MAY_NAME_A_GUIDE).toSorted(),
+    );
+  });
+});
+
 describe("the Markdown guides", () => {
   it("are each among turbo.json's test inputs, so a change to one runs this test again", () => {
     expect(GUIDES.filter((guide) => !isRead(guide))).toEqual([]);
@@ -162,7 +195,7 @@ describe("the Markdown guides", () => {
     const named = GUIDES.flatMap((guide) =>
       namedIn(guide, pathsFrom(ROOT_FOLDERS)).map(({ at, name }) => ({ at, name: trimmed(name) })),
     );
-    expect(named.map(({ name }) => name)).toContain("docs/architecture/concurrency.md");
+    expect(named.map(({ name }) => name)).toContain("docs/interface.md");
     expect(missing(named, existsFromRoot)).toEqual([]);
   });
 

@@ -1,12 +1,33 @@
 // @vitest-environment jsdom
 import { announcedLines } from "@copypaste/ui/live-announcer";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MESSAGES, verbatim } from "#/shared/i18n";
-import { LockedDraftBanner, LockedDraftStatus, RescueBanner, SaveIndicator } from "./controls";
+import {
+  LockedDraftBanner,
+  LockedDraftStatus,
+  RescueBanner,
+  RevealButton,
+  SaveIndicator,
+} from "./controls";
 import type { SaveState } from "../model/text/autosave";
 import { rescue } from "../model/text/rescued";
+
+describe("RevealButton", () => {
+  it("keeps focus while the clip is revealed, asking once however often it is pressed", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    const onReveal = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(<RevealButton onReveal={onReveal} />);
+    const reveal = screen.getByRole("button", { name: "Reveal clip" });
+    await user.click(reveal);
+    await user.click(reveal);
+    expect(onReveal).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(reveal);
+    await act(async () => finish());
+  });
+});
 
 describe("LockedDraftBanner", () => {
   const show = () =>

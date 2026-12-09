@@ -2,6 +2,7 @@
 
 import { cva } from "@lynstack/class-recipe";
 import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { NewPassphraseAid, useNewPassphrase } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, PasswordInput, Spinner } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
@@ -122,7 +123,7 @@ export function EncryptionControl({
               <Button
                 ref={confirmRef}
                 size="sm"
-                disabled={busy}
+                busy={busy}
                 onClick={() =>
                   startTransition(async () => {
                     if (await onEnableSecretLink()) setConfirming(false);
@@ -132,7 +133,7 @@ export function EncryptionControl({
                 {busy && <Spinner />}
                 {t.secretLinkShort}
               </Button>
-              <Button variant="secondary" size="sm" disabled={busy} onClick={cancel}>
+              <Button variant="secondary" size="sm" busy={busy} onClick={cancel}>
                 {m.common.cancel}
               </Button>
             </div>
@@ -180,7 +181,14 @@ const AUTOCOMPLETE: Record<PassphrasePurpose, string> = {
   earlier: "off",
 };
 
-/** Asks for a passphrase. `onSubmit` resolving false shows "Wrong passphrase". */
+/** The ids given, as `aria-describedby` takes them; undefined when there is none. */
+const describedByOf = (...ids: (string | undefined)[]) =>
+  ids.filter((id) => id !== undefined).join(" ") || undefined;
+
+/**
+ * Asks for a passphrase. `onSubmit` resolving false shows "Wrong passphrase". A new one comes with
+ * the advice on its length and the offer to generate one (`NewPassphraseAid`).
+ */
 export function PassphraseForm({
   submitLabel,
   onSubmit,
@@ -195,7 +203,7 @@ export function PassphraseForm({
   onSubmit: (passphrase: string) => Promise<boolean>;
   onCancel?: () => void;
   layout?: "inline" | "block";
-  /** A new passphrase also says to share it apart from the link. */
+  /** A new passphrase also says to share it apart from the link, under `NewPassphraseAid`. */
   purpose: PassphrasePurpose;
   /**
    * Focuses the field when the form appears: one the user just opened, or the locked clip's, whose
@@ -211,6 +219,8 @@ export function PassphraseForm({
   const t = m.clip.encryption;
   const label = purpose === "earlier" ? t.earlierPassphrase : t.passphrase;
   const [value, setValue] = useState("");
+  const fresh = useNewPassphrase(value, setValue);
+  const isNew = purpose === "new";
   const [busy, startTransition] = useTransition();
   const [wrong, setWrong] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -235,20 +245,23 @@ export function PassphraseForm({
         });
       }}
     >
-      <div className="flex flex-col gap-2 @min-[22rem]:flex-row">
-        <PasswordInput
-          ref={inputRef}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={label}
-          aria-label={label}
-          aria-invalid={wrong}
-          aria-describedby={describedBy}
-          autoComplete={AUTOCOMPLETE[purpose]}
-          className="flex-1"
-        />
+      <div className="flex flex-col gap-2 @min-[22rem]:flex-row @min-[22rem]:items-start">
+        <div className="flex flex-1 flex-col gap-2">
+          <PasswordInput
+            ref={inputRef}
+            {...(isNew && fresh.field)}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={label}
+            aria-label={label}
+            aria-invalid={wrong}
+            aria-describedby={describedByOf(describedBy, isNew ? fresh.aid.adviceId : undefined)}
+            autoComplete={AUTOCOMPLETE[purpose]}
+          />
+          {isNew && <NewPassphraseAid {...fresh.aid} />}
+        </div>
         <div className="flex gap-2">
-          <Button type="submit" className="flex-1" disabled={busy || !value}>
+          <Button type="submit" className="flex-1" busy={busy} disabled={!value}>
             {busy && <Spinner />}
             {submitLabel}
           </Button>
@@ -265,7 +278,7 @@ export function PassphraseForm({
         </p>
       )}
       {children}
-      {purpose === "new" && (
+      {isNew && (
         <span className="text-xs text-muted-foreground">{m.clipCommon.shareSeparately}</span>
       )}
     </form>

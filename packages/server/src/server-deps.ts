@@ -10,8 +10,13 @@ import type { ServerLog } from "./log-events.ts";
  */
 export type ServerDeps = {
   db: () => DbDriver;
-  /** Where attached files are kept; throws when the store's settings are missing or wrong. */
-  storage: () => StorageDriver;
+  /**
+   * Where attached files are kept; throws when the store's settings are missing or wrong. Null
+   * on a host that runs without a file store: every upload and download is refused
+   * (`requireFileStore`) and no object is deleted. Such a host's `siteLimits` are its limits
+   * `withoutFiles`, as `@copypaste/config` gives them, so its clients offer no file.
+   */
+  storage: () => StorageDriver | null;
   /** Null when live sync isn't set up: its grant is refused and nothing is announced. */
   liveSync: () => LiveSync | null;
   /** The bearer secret the cleanup's scheduler sends; null refuses every caller. */

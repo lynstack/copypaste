@@ -77,7 +77,7 @@ export type NewClipLink = v.InferOutput<typeof NewClipLink>;
  * one is named
  * (refused with 409 and code "linksChanged" unless the clip still holds it, of that kind).
  * Refused with 409 and code "linksFull" when it replaces none and the clip holds the site's
- * `maxLinksPerKind` of that kind. A read-only link of an encrypted clip carries its read slot
+ * `maxLinksOfKind` of that kind. A read-only link of an encrypted clip carries its read slot
  * (`readSlot`, the content key wrapped under a key its secret makes, `wrapContentKey`); any other
  * none (refused with 409 and code "encryption" otherwise). A write-only link of an encrypted clip
  * carries its code of the clip's entry public key (`entryKeyMac`); any other none (refused the
@@ -138,9 +138,9 @@ export const AddClipLinkResponse = v.object({ linkId: uuid("linkId"), links: Cli
 export type AddClipLinkResponse = v.InferOutput<typeof AddClipLinkResponse>;
 
 /**
- * The clip's links, to one that may read its text (`GET /api/clip/links`), and in response to
- * `DELETE /api/clip/links/[linkId]`, whether or not it still held the one named (a link already
- * off is done).
+ * The clip's links, to one that may list them (`readLinks`, `GET /api/clip/links`), and in
+ * response to `DELETE /api/clip/links/[linkId]`, whether or not it still held the one named (a
+ * link already off is done).
  */
 export const ClipLinksResponse = v.object({ links: ClipLinks });
 export type ClipLinksResponse = v.InferOutput<typeof ClipLinksResponse>;

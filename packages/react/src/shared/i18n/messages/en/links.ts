@@ -5,12 +5,20 @@ export const links = {
   view: {
     title: "Read-only clip",
     viewOnly: "View only",
-    about:
-      "You can read and copy this clip, and see changes as they're typed. You can't change it.",
+    /** What its holder can do: on a site without live sync, no change shows as it is typed. */
+    about: (liveSync: boolean): string =>
+      liveSync
+        ? "You can read and copy this clip, and see changes as they're typed. You can't change it."
+        : "You can read and copy this clip. You can't change it.",
     textLabel: "Clip text",
     files: "Files",
     live: "Updates as it's typed",
-    notLive: "Not updating live: reload to see changes",
+    /** Why the clip isn't followed live, by what stopped it. */
+    notLive: {
+      offline: "Not updating live. Reconnecting; this page catches up when you come back to it.",
+      unavailable:
+        "Live sync isn't set up on this server. This page catches up when you come back to it.",
+    },
     gone: {
       title: "Link no longer works",
       heading: "This link no longer works",
@@ -84,8 +92,11 @@ export const links = {
           `A clip can have ${plural(most, "read-only link")} at once on this site. Turn one off to create another.`,
         overFull: (most: number) =>
           `A clip can have ${plural(most, "read-only link")} at once on this site, fewer than this one has. Turn some off to create another.`,
-        about:
-          "Anyone with it can read this clip and see it change as it's typed. They can't change it, and it doesn't show the clip's name.",
+        /** What a holder can do: on a host that runs no live sync, nothing shows as typed. */
+        about: (liveSync: boolean): string =>
+          liveSync
+            ? "Anyone with it can read this clip and see it change as it's typed. They can't change it, and it doesn't show the clip's name."
+            : "Anyone with it can read this clip. They can't change it, and it doesn't show the clip's name.",
         give: "Create read-only link",
         turnOffConfirm: "Anyone with this link can no longer open the clip.",
       },
@@ -96,7 +107,7 @@ export const links = {
           `A clip can have ${plural(most, "write-only link")} at once on this site. Turn one off to create another.`,
         overFull: (most: number) =>
           `A clip can have ${plural(most, "write-only link")} at once on this site, fewer than this one has. Turn some off to create another.`,
-        about:
+        about: (): string =>
           "Anyone with it can send text into this clip. They can't see the clip, its name, or what anyone else sent.",
         give: "Create write-only link",
         turnOffConfirm: "Anyone with this link can no longer send into the clip.",

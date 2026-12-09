@@ -1,6 +1,7 @@
 export {
   browserLocale,
   DEFAULT_LOCALE,
+  homePathIn,
   isLocale,
   LOCALE_COOKIE,
   LOCALE_PARAM,
@@ -16,6 +17,7 @@ export {
   useSay,
 } from "./locale-provider";
 export { say, ShownError, verbatim, type Message, type ShownWords } from "./message";
-export { MESSAGES, type Messages } from "./messages";
+export { MESSAGES, type HostOffers, type Messages } from "./messages";
+export { formatPercent } from "./format-percent";
 export { formatSize } from "./format-size";
 export { richText } from "./rich-text";

@@ -1,7 +1,7 @@
 import {
+  ENCRYPTION_OVERHEAD_BYTES,
   MAX_STORED_TEXT_BYTES,
   sealedBase64Bytes,
-  sealedFileBytes,
   SITE_LIMIT_BOUNDS,
 } from "@copypaste/core/limits";
 import { defined } from "@copypaste/vitest-config";
@@ -68,10 +68,10 @@ describe("text encryption", () => {
 });
 
 describe("byte encryption", () => {
-  it("round-trips a large binary payload, sealed as large as the limits allow for", async () => {
+  it("round-trips a large binary payload, its IV and tag the overhead the limits count", async () => {
     const data = Uint8Array.from({ length: 200_000 }, (_, i) => (i * 31) % 256);
     const sealed = await encryptBytes(key, data);
-    expect(sealed.length).toBe(sealedFileBytes(data.length));
+    expect(sealed.length).toBe(data.length + ENCRYPTION_OVERHEAD_BYTES);
     expect(new Uint8Array(await decryptBytes(key, sealed))).toEqual(data);
   });
 });

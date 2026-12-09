@@ -18,7 +18,7 @@ export class ClipLoader {
   private loaded = false;
   private firstLoad: { canceled: boolean } | null = null;
   /** A message said a reader revealed this burn-after-read clip. */
-  private openedHint = false;
+  private revealedHint = false;
   private freeAfter: string | null = null;
   /**
    * Why the last fetch `reload` ran failed; null when the server returned the clip, found it
@@ -26,11 +26,17 @@ export class ClipLoader {
    */
   reloadFailure: Error | null = null;
   /**
+   * Whether the last fetch `reload` ran found the clip as this tab held it (the server said it is
+   * unchanged); false when it brought a change, found it gone, failed, or couldn't ask so.
+   */
+  reloadFoundSame = false;
+  /**
    * Fetches the clip again whenever this tab may be behind. Bursts collapse into at most two
    * fetches. Resolves before the clip shows when its take waits for the session's queue; why its
    * fetch failed, if it did, is `reloadFailure` then.
    */
   readonly reload = singleFlight(async () => {
+    this.reloadFoundSame = false;
     this.reloadFailure = await this.fetchLatest({ takeInQueue: true });
   });
 
@@ -64,12 +70,14 @@ export class ClipLoader {
         const res = await taken.res;
         if (run.canceled) return;
         this.loaded = true;
-        await this.session.display.open(res.clip, taken.requestedAt);
+        state.noteLoaded();
+        await this.session.display.showLoaded(res.clip, taken.requestedAt);
         this.session.drafts.mergeAfterFirstLoad();
       } catch (err) {
         if (run.canceled) return;
         if (err instanceof ApiError && err.clipGone) {
           this.loaded = true;
+          state.noteLoaded();
           // Before the editor shows: text typed into it never waits on storage later.
           await this.session.keys.ready();
           if (run.canceled) return;
@@ -138,12 +146,12 @@ export class ClipLoader {
       return false;
     }
     const offered = this.session.words.rescueUnsaved(reason);
-    await this.session.display.open(res.clip, requestedAt);
+    await this.session.display.showLoaded(res.clip, requestedAt);
     return offered;
   }
 
-  noteOpened() {
-    this.openedHint = true;
+  noteRevealed() {
+    this.revealedHint = true;
   }
 
   /**
@@ -154,12 +162,12 @@ export class ClipLoader {
   private async openCreatedMeanwhile(c: ClipGetResponse["clip"], requestedAt: number) {
     const { state, autosave, words } = this.session;
     const typed = autosave.hasPendingSaves() || state.doc.text !== "";
-    if (!typed) return this.session.display.open(c, requestedAt);
+    if (!typed) return this.session.display.showLoaded(c, requestedAt);
     const { key } = state;
     const sameKey = !("sealed" in c || "locked" in c) && isUnder(c, key ? state.keyId : null);
     if (!sameKey) {
       words.rescueUnsaved(CREATED_ELSEWHERE);
-      return this.session.display.open(c, requestedAt);
+      return this.session.display.showLoaded(c, requestedAt);
     }
     state.takeWholeClip(c);
     try {
@@ -170,7 +178,7 @@ export class ClipLoader {
       });
     } catch {
       words.rescueUnsaved(CREATED_ELSEWHERE);
-      return this.session.display.open(c, requestedAt);
+      return this.session.display.showLoaded(c, requestedAt);
     }
     state.setPhase({ kind: "ready" });
     this.session.saveIfUnsaved();
@@ -190,8 +198,12 @@ export class ClipLoader {
     const requestedAt = Date.now();
     try {
       const res = held ? await api.getIfChanged(session.slug, held) : await api.get(session.slug);
+      state.noteLoaded();
       // Still as this tab holds it: nothing to take.
-      if (!res) return null;
+      if (!res) {
+        if (takeInQueue) this.reloadFoundSame = true;
+        return null;
+      }
       const take = () => this.takeLatest(res.clip, { waitingForClip, requestedAt });
       // A clip sealed or under another key now: shown at once, so nothing more goes out as it was.
       // Under the key a change of this tab's is saving, it is that change: it waits in the queue
@@ -215,9 +227,11 @@ export class ClipLoader {
           ? err
           : new Error("The clip couldn't be loaded", { cause: err });
       }
+      state.noteLoaded();
       // The name empty: a page waiting on it keeps waiting.
       if (waitingForClip) this.noteNameFree(requestedAt);
-      else session.end(this.openedHint ? (m) => m.clip.ended.opened : (m) => m.clip.ended.deleted);
+      else
+        session.end(this.revealedHint ? (m) => m.clip.ended.revealed : (m) => m.clip.ended.deleted);
       return null;
     }
   }

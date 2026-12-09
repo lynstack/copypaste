@@ -1,4 +1,4 @@
-import { MAX_CLIP_LINKS_OF_A_KIND } from "@copypaste/core/limits";
+import { MAX_CLIP_LINKS_OF_A_KIND, maxLinksOfKind } from "@copypaste/core/limits";
 import { linkFitsClip } from "@copypaste/protocol/api";
 import type * as SharedApi from "#/shared/api";
 import { serverAnnounce } from "./fake-realtime";
@@ -19,7 +19,7 @@ export function writeLinks(clip: SharedApi.ClipPayload, links: SharedApi.ClipLin
 /**
  * The link calls of the clip API, backed by `world.links`: as the server answers each
  * (`clip-links.ts`, `add_clip_link_as_authorized`), each authorized by the action table
- * (`manageLinks`, `readFiles`), carried out once per key, and announced to the clip's devices.
+ * (`manageLinks`, `readLinks`), carried out once per key, and announced to the clip's devices.
  * `loseAnswerIfAsked` drops a link given's response once a test asks (`world.loseNextAnswer`).
  */
 export function fakeLinks(
@@ -38,7 +38,7 @@ export function fakeLinks(
     // Answers with the links as they are when it is asked, held while `linksGate` is set.
     links: async () => {
       if (world.failLinks) throw new ApiError(0, "offline");
-      authorized("readFiles");
+      authorized("readLinks");
       const listed = world.links;
       if (world.linksGate) await world.linksGate;
       return { links: listed };
@@ -50,6 +50,7 @@ export function fakeLinks(
     ) =>
       once(
         idempotencyKey,
+        ["add_link"],
         async () => {
           const clip = authorized("manageLinks", ref);
           // As the route: the link in the clip's form.
@@ -61,7 +62,10 @@ export function fakeLinks(
           const replaced = world.links.find((l) => l.linkId === body.replaces);
           if (body.replaces !== null && !(replaced && sameKind(replaced)))
             throw refuse("linksChanged");
-          const room = Math.min(world.siteLimits.maxLinksPerKind, MAX_CLIP_LINKS_OF_A_KIND);
+          const room = Math.min(
+            maxLinksOfKind(world.siteLimits, body.kind),
+            MAX_CLIP_LINKS_OF_A_KIND,
+          );
           if (body.replaces === null && world.links.filter(sameKind).length >= room)
             throw refuse("linksFull");
           const { linkId } = body;
@@ -76,12 +80,12 @@ export function fakeLinks(
               ? [...world.links, given]
               : world.links.map((l) => (l.linkId === body.replaces ? given : l)),
           );
-          carriedOut(idempotencyKey, { createdAt: clip.createdAt, linkId });
+          carriedOut(idempotencyKey, { kind: "add_link", createdAt: clip.createdAt, linkId });
           loseAnswerIfAsked();
           return { linkId, links: world.links };
         },
         ({ createdAt, linkId }) =>
-          world.clip?.createdAt === createdAt && linkId ? { linkId, links: world.links } : null,
+          world.clip?.createdAt === createdAt ? { linkId, links: world.links } : null,
       ),
     removeLink: async (ref: SharedApi.ClipRef, linkId: string) => {
       const clip = authorized("manageLinks", ref);

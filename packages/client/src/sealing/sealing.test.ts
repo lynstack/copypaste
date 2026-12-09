@@ -1,6 +1,11 @@
-import { MAX_CRDT_STATE_BYTES, MAX_SNAPSHOT_BYTES } from "@copypaste/core/limits";
+import {
+  FILE_CHUNK_BYTES,
+  MAX_CRDT_STATE_BYTES,
+  MAX_SNAPSHOT_BYTES,
+  sealedFileBytes,
+} from "@copypaste/core/limits";
 import * as cipher from "@copypaste/crypto/cipher";
-import { contentItemData, fileItemData } from "@copypaste/crypto/clip-keys";
+import { contentItemData, fileChunkData, fileMetaData } from "@copypaste/crypto/clip-keys";
 import type { ClipPayload, SaveClipRequest } from "@copypaste/protocol/api";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -20,7 +25,7 @@ const {
   sealFileMeta,
   openFileMeta,
   sealFile,
-  openFileBytes,
+  openFileStream,
   sealText,
   sealAppend,
   openText,
@@ -73,7 +78,7 @@ function sealedBytes(sealed: string) {
 }
 
 describe("file metadata", () => {
-  const asMeta = fileItemData("fileMeta");
+  const asMeta = fileMetaData();
 
   it("opens what it sealed", async () => {
     const key = await newKey();
@@ -93,7 +98,7 @@ describe("file metadata", () => {
   it("opens nothing sealed as another item", async () => {
     const key = await newKey();
     const meta = JSON.stringify({ name: "a", mime: "b" });
-    const asBytes = await cipher.encryptText(key, meta, fileItemData("fileBytes"));
+    const asBytes = await cipher.encryptText(key, meta, fileChunkData(0, true));
     expect(await openFileMeta(key, asBytes)).toBeNull();
   });
 });
@@ -114,11 +119,33 @@ describe("sealFile", () => {
     expect(sealed.meta.mime).toBe("application/octet-stream");
     expect(sealed.meta).toMatchObject({ keyId: "the-key-id", wrappedKey: "wrapped key" });
     expect(await openFileMeta(under.key, sealed.meta.name)).toEqual(meta);
+    const opened = openFileStream(under.key, sealed.body.stream());
+    expect(new Uint8Array(await new Response(opened).arrayBuffer())).toEqual(bytes);
+    // One chunk, the file's only and last, of its bytes: it opens as nothing else.
     const stored = new Uint8Array(await sealed.body.arrayBuffer());
-    expect(new Uint8Array(await openFileBytes(under.key, stored))).toEqual(bytes);
-    const asBytes = fileItemData("fileBytes");
-    expect(new Uint8Array(await cipher.decryptBytes(under.key, stored, asBytes))).toEqual(bytes);
-    await expect(cipher.decryptBytes(under.key, stored)).rejects.toMatchObject({
+    const asOnlyChunk = fileChunkData(0, true);
+    expect(new Uint8Array(await cipher.decryptBytes(under.key, stored, asOnlyChunk))).toEqual(
+      bytes,
+    );
+    await expect(cipher.decryptBytes(under.key, stored, fileMetaData())).rejects.toMatchObject({
+      name: "OperationError",
+    });
+  });
+
+  it("seals a file larger than a chunk in chunks, as large as the limits count", async () => {
+    const under = { ...(await newSealKey()), wrapped: "wrapped key" };
+    const large = Uint8Array.from({ length: 2 * FILE_CHUNK_BYTES + 5 }, (_, i) => i % 251);
+    const sealed = await sealFile(under, meta, new Blob([large]));
+    expect(sealed.body.size).toBe(sealedFileBytes(large.length));
+    const opened = openFileStream(under.key, sealed.body.stream());
+    expect(new Uint8Array(await new Response(opened).arrayBuffer())).toEqual(large);
+  });
+
+  it("errors the stream of a file that doesn't open under the key", async () => {
+    const under = { ...(await newSealKey()), wrapped: "wrapped key" };
+    const sealed = await sealFile(under, meta, new Blob([bytes]));
+    const opened = openFileStream(await newKey(), sealed.body.stream());
+    await expect(new Response(opened).arrayBuffer()).rejects.toMatchObject({
       name: "OperationError",
     });
   });

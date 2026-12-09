@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { NO_FILES } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import { describe, expect, it, vi } from "vitest";
 import { BUILD_VARIABLE, definedAs, PUBLIC_BUILD_VARIABLE } from "./at-build.ts";
@@ -11,7 +12,7 @@ const appConfig = defineCopypasteConfig(HOST_SOURCES);
 
 /** An R2 bucket, set as S3 settings the way docs/file-storage.md says. */
 function stubR2() {
-  vi.stubEnv("STORAGE_DRIVER", "");
+  vi.stubEnv("STORAGE_DRIVER", "s3");
   vi.stubEnv("S3_ENDPOINT", "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
   vi.stubEnv("S3_REGION", "auto");
   vi.stubEnv("S3_FORCE_PATH_STYLE", "true");
@@ -182,7 +183,7 @@ describe("the settings, read", () => {
 
   it.each([
     ["DB_DRIVER", () => appConfig.db(), "DB_DRIVER must be one of postgrest, postgres"],
-    ["STORAGE_DRIVER", () => appConfig.storage(), "STORAGE_DRIVER must be one of s3"],
+    ["STORAGE_DRIVER", () => appConfig.storage(), "STORAGE_DRIVER must be one of s3, none"],
     [
       "NEXT_PUBLIC_REALTIME_DRIVER",
       () => appConfig.liveSync.realtime(),
@@ -193,8 +194,8 @@ describe("the settings, read", () => {
     expect(read).toThrow(refusal);
   });
 
-  it("reads the realtime driver, the default when unset", () => {
-    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "");
+  it("reads the realtime driver the host names", () => {
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "supabase");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
     vi.stubEnv("SUPABASE_SECRET_KEY", "service");
     expect(appConfig.liveSync.realtime()).toEqual({
@@ -323,15 +324,58 @@ describe("the settings, read", () => {
     expect(() => appConfig.liveSync.topicSecret()).toThrow("Missing REALTIME_TOPIC_SECRET");
   });
 
-  it("turns live sync off only when both of its variables are unset", () => {
+  // [STORAGE_DRIVER, whether the host runs a file store]
+  it.each([
+    ["none", false],
+    // Unset: no driver is the default.
+    ["", false],
+    ["s3", true],
+    // Malformed: on, so it throws where the store is read rather than passing for none.
+    ["nonee", true],
+  ])("runs a file store with STORAGE_DRIVER %j: %j", (driver, has) => {
+    // Its settings say nothing of it: unset, a host that runs one fails where it reads them.
+    vi.stubEnv("S3_BUCKET", "");
+    vi.stubEnv("STORAGE_DRIVER", driver);
+    expect(appConfig.hasFileStore()).toBe(has);
+  });
+
+  it.each(["none", ""])(
+    "has no file store's settings, and takes no files, with the driver %j",
+    (driver) => {
+      vi.stubEnv("CLIP_MAX_FILES", "7");
+      vi.stubEnv("STORAGE_DRIVER", "s3");
+      const set = appConfig.siteLimits();
+      expect(set.maxFiles).toBe(7);
+      vi.stubEnv("STORAGE_DRIVER", driver);
+      expect(() => appConfig.storage()).toThrow(
+        new LoggableError("File storage is off: this host reaches no file store"),
+      );
+      expect(appConfig.siteLimits()).toEqual({ ...set, maxFiles: NO_FILES });
+    },
+  );
+
+  // [NEXT_PUBLIC_REALTIME_DRIVER, whether live sync is on]
+  it.each([
+    ["none", false],
+    // Unset: no driver is the default.
+    ["", false],
+    ["supabase", true],
+    ["copypaste", true],
+    // Malformed: on, so it throws where the driver is read rather than passing for off.
+    ["nonee", true],
+  ])("runs live sync with NEXT_PUBLIC_REALTIME_DRIVER %j: %j", (driver, on) => {
+    // Its secrets say nothing of it: unset, a host that runs live sync fails where it reads them.
     vi.stubEnv("REALTIME_SIGNING_KEY", "");
     vi.stubEnv("REALTIME_TOPIC_SECRET", "");
-    expect(appConfig.liveSync.requested()).toBe(false);
-    vi.stubEnv("REALTIME_TOPIC_SECRET", "s".repeat(32));
-    expect(appConfig.liveSync.requested()).toBe(true);
-    vi.stubEnv("REALTIME_TOPIC_SECRET", "");
-    vi.stubEnv("REALTIME_SIGNING_KEY", "not json");
-    expect(appConfig.liveSync.requested()).toBe(true);
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", driver);
+    expect(appConfig.liveSync.on()).toBe(on);
+  });
+
+  it.each(["none", ""])("has no realtime server's settings with the driver %j", (driver) => {
+    vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", driver);
+    expect(() => appConfig.liveSync.realtime()).toThrow(
+      new LoggableError("Live sync is off: this host reaches no realtime server"),
+    );
   });
 
   it("gives the page each public setting as set, leaving out those unset", () => {
@@ -642,8 +686,8 @@ describe("a config without a driver's settings", () => {
     });
   });
 
-  it("refuses S3, the default store, saying its settings are missing", () => {
-    const noS3 = defineCopypasteConfig({ ...HOST_SOURCES, storage: { driver: fixed("") } });
+  it("refuses S3, saying its settings are missing", () => {
+    const noS3 = defineCopypasteConfig({ ...HOST_SOURCES, storage: { driver: fixed("s3") } });
     expect(() => noS3.storage()).toThrow("No s3 settings in the app's config");
   });
 

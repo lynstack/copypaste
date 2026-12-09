@@ -17,7 +17,7 @@ import {
   typeInEditor,
 } from "@copypaste/e2e/clip-page";
 import { BASE_PATH, LOCKED_SITE_PASSWORD } from "@copypaste/e2e/servers";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
 import { LOCKED_PORT } from "./locked-site.ts";
 import { EXIT_CODES } from "../src/cli-error.ts";
 import { REFUSAL_WORDS } from "../src/failure-words.ts";

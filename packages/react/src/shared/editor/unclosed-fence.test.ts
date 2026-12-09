@@ -1,10 +1,8 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { fastestInTurn, HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
-import { parser } from "@lezer/markdown";
 import { describe, expect, it, vi } from "vitest";
 import { markdownSyntax } from "./markdown-syntax";
-import { UnclosedFence } from "./unclosed-fence";
 
 const stateOf = (doc: string) => EditorState.create({ doc, extensions: [markdownSyntax] });
 
@@ -39,6 +37,16 @@ const nodesOf = (state: EditorState) => {
     enter: (node) => void found.push(`${node.name}@${node.from}-${node.to}`),
   });
   return found.join(" ");
+};
+
+/**
+ * Steps the clock on by `step` ms with every look at it. CodeMirror parses in slices timed by
+ * `Date.now` and resumes from the tree each one took, so this cuts parses short at the same
+ * points on any machine.
+ */
+const stepClockBy = (step: number) => {
+  let now = 0;
+  return vi.spyOn(Date, "now").mockImplementation(() => (now += step));
 };
 
 /** The tree's nodes as a fresh parse of the text reads them. */
@@ -154,8 +162,13 @@ describe("a fence none closes", () => {
     expect(nodesOf(state)).toBe(parsedAfresh(state));
   });
 
-  // CodeMirror parses in slices timed by `Date.now` and resumes from the tree each one took: a
-  // clock stepping on with every call cuts the parses at each point in turn, on any machine.
+  it("reads a held fence again once a fence typed far below closes it", () => {
+    // Its blank lines let the parser reuse the blocks above the edit.
+    let state = stateOf(`\`\`\`\`\n\`\`\`\n${"words\n\n".repeat(100)}`);
+    state = state.update({ changes: { from: state.doc.length, insert: "```" } }).state;
+    expect(nodesOf(state)).toBe(parsedAfresh(state));
+  });
+
   const steps = Array.from({ length: 30 }, (_, i) => i + 1);
   const endings = [
     { last: "a line of words", end: "" },
@@ -167,8 +180,7 @@ describe("a fence none closes", () => {
       const prose = "words ".repeat(170);
       const text = `\`\`\`\`\`\`\`\`\`\`\n${prose}\n\`\`\`\n${prose}\n${"`".repeat(40)}x\n${prose}${end}`;
       const at = text.indexOf("`".repeat(40));
-      let now = 0;
-      const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += step));
+      const clock = stepClockBy(step);
       let state = stateOf(text);
       state = state.update({ changes: { from: at, to: at + 41, insert: "`".repeat(9) } }).state;
       const edited = nodesOf(state);
@@ -177,7 +189,34 @@ describe("a fence none closes", () => {
     },
   );
 
-  it("reads as a fresh parse does after random edits to random text", () => {
+  it.each([
+    {
+      name: "a held block before blank lines",
+      step: 6,
+      text: "> q\n````\n ```\n````\n> q\n\n````\n~~~\n~~~\n\n```js",
+      change: { from: 15, insert: "`" },
+    },
+    {
+      name: "the fence's own line",
+      step: 23,
+      text: "> q\n~~~\n",
+      change: { from: 1, insert: "\n" },
+    },
+    {
+      name: "a quote that ends the text",
+      step: 18,
+      text: "````\n\n\n`- item\n> ",
+      change: { from: 4, insert: "\n\n" },
+    },
+  ])("holds the rest of the text in one node after a parse cut at $name", (cut) => {
+    const clock = stepClockBy(cut.step);
+    const state = stateOf(cut.text).update({ changes: cut.change }).state;
+    const edited = nodesOf(state);
+    clock.mockRestore();
+    expect(edited).toBe(parsedAfresh(state));
+  });
+
+  it("reads as a fresh parse does after random edits to random text, its parses cut short", () => {
     // A seeded generator, so a failure repeats.
     let seed = 7;
     const random = () => {
@@ -189,41 +228,26 @@ describe("a fence none closes", () => {
     const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)] as T;
     const parts = ["```", "````", "~~~", "```js", " ```", "**a** b", "- item", "> q", "", "x"];
     const typed = ["`", "~", "\n", "x", "```\n", "\n\n", " "];
-    for (let doc = 0; doc < 40; doc++) {
-      const lines = Array.from({ length: 60 + Math.floor(random() * 60) }, () => pick(parts));
+    for (let doc = 0; doc < 300; doc++) {
+      const lines = Array.from({ length: 3 + Math.floor(random() * 60) }, () => pick(parts));
+      const step = 1 + (doc % 25);
+      let clock = stepClockBy(step);
       let state = stateOf(lines.join("\n"));
-      for (let edit = 0; edit < 25; edit++) {
+      for (let edit = 0; edit < 10; edit++) {
         const from = Math.floor(random() * (state.doc.length + 1));
         const remove = random() < 0.4 ? Math.min(3, state.doc.length - from) : 0;
         const insert = remove > 0 && random() < 0.5 ? "" : pick(typed);
         state = state.update({ changes: { from, to: from + remove, insert } }).state;
-        expect(nodesOf(state)).toBe(parsedAfresh(state));
+        const edited = nodesOf(state);
+        clock.mockRestore();
+        expect(edited).toBe(parsedAfresh(state));
+        clock = stepClockBy(step);
       }
+      clock.mockRestore();
     }
   });
 
   it("keeps a fence in a list item running to the item's end", () => {
     expect(names(stateOf("- ```\n  **a**"))).not.toContain("StrongEmphasis");
-  });
-});
-
-// Time-sliced in the editor, a parse stops or not as the machine's speed falls: each case here
-// runs whatever the speed.
-describe("a parse of text with a fence none closes", () => {
-  const fenced = parser.configure([UnclosedFence]);
-  const TEXT = "```\ncode\n\nafter\n";
-  const parsedPosOf = (stopAt: number | null) => {
-    const parse = fenced.startParse(TEXT);
-    if (stopAt !== null) parse.stopAt(stopAt);
-    while (parse.advance() === null);
-    return parse.parsedPos;
-  };
-
-  it("reports the whole text parsed when nothing stops it", () => {
-    expect(parsedPosOf(null)).toBe(TEXT.length);
-  });
-
-  it("reports itself parsed no further than where it was stopped", () => {
-    expect(parsedPosOf(4)).toBe(4);
   });
 });

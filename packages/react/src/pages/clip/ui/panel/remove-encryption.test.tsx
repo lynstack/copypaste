@@ -29,19 +29,20 @@ describe("RemoveEncryption", () => {
     screen.getByText(/store this clip as plain text/i);
   });
 
-  it("disables Remove while the request runs, so it can't be sent twice", async () => {
+  it("keeps focus on Remove while the request runs, sending it once however often it is pressed", async () => {
     const user = userEvent.setup();
     let finish: (done: boolean) => void = () => {};
     const onDisable = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
     render(<RemoveEncryption disabledReason={null} renewsLinks={false} onDisable={onDisable} />);
     await user.click(screen.getByRole("button", { name: "Remove encryption" }));
-    const remove = screen.getByRole<HTMLButtonElement>("button", { name: "Remove" });
+    const remove = screen.getByRole("button", { name: "Remove" });
     await user.click(remove);
-    expect(remove.disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
     await user.click(remove);
+    expect(document.activeElement).toBe(remove);
     expect(onDisable).toHaveBeenCalledOnce();
     finish(false);
-    await waitFor(() => expect(remove.disabled).toBe(false));
+    await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("cancels its confirm with focus back on its button", async () => {

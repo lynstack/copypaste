@@ -7,8 +7,16 @@ import { FLOATING_PANEL } from "./floating-panel.ts";
 import { CheckIcon } from "./icons.tsx";
 import { OVERLAY_LAYER } from "./layers.ts";
 
-/** One choice of a `RadioMenu`: its value, its words, and an icon before them. */
-export type RadioMenuOption<V extends string> = { value: V; label: string; icon?: ReactNode };
+/**
+ * One choice of a `RadioMenu`: its value, its words, an icon before them, and the language they
+ * are in where it isn't the page's (a language named in itself).
+ */
+export type RadioMenuOption<V extends string> = {
+  value: V;
+  label: string;
+  icon?: ReactNode;
+  lang?: string;
+};
 
 // Ark (zag) places the menu, moves its highlight with the pointer and the arrow keys (which choose
 // nothing) and closes it on a choice, Escape or a press outside, returning focus to the button.
@@ -34,7 +42,10 @@ export function RadioMenu<V extends string>({
   /** What the button shows. */
   trigger: ReactNode;
   triggerClassName: string;
-  /** The button's name when it shows only an icon. */
+  /**
+   * The button's name where what it shows doesn't name it (an icon alone, a code): starting with
+   * any words it shows, as a voice command names what it sees.
+   */
   triggerLabel?: string;
   /** The choices' heading, shown above them and naming their group. */
   label: string;
@@ -64,7 +75,9 @@ export function RadioMenu<V extends string>({
             {options.map((option) => (
               <Menu.RadioItem key={option.value} value={option.value} className={ITEM}>
                 {option.icon}
-                <Menu.ItemText className="flex-1">{option.label}</Menu.ItemText>
+                <Menu.ItemText className="flex-1" lang={option.lang}>
+                  {option.label}
+                </Menu.ItemText>
                 <Menu.ItemIndicator>
                   <CheckIcon />
                 </Menu.ItemIndicator>

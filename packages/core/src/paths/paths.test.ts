@@ -66,7 +66,7 @@ describe("a clip's API routes", () => {
     expect(CLIP_SUBROUTES).toEqual({
       extend: "/extend",
       files: "/files",
-      reveal: "/open",
+      reveal: "/reveal",
       realtime: "/realtime",
       keySlots: "/key-slots",
       rekey: "/key",

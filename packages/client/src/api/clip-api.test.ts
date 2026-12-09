@@ -101,7 +101,7 @@ describe("ApiError", () => {
     const gone = (code: ConstructorParameters<typeof ApiError>[2]) =>
       new ApiError(404, "refused", code).clipGone;
     expect(gone({ code: "notFound" })).toBe(true);
-    expect(gone({ code: "alreadyOpened" })).toBe(true);
+    expect(gone({ code: "alreadyRevealed" })).toBe(true);
     expect(gone({ code: "fileNotFound" })).toBe(false);
     expect(new ApiError(409, "refused", { code: "stale" }).clipGone).toBe(false);
   });
@@ -794,7 +794,7 @@ describe("api.siteSettings", () => {
   });
 
   it("throws limits it can't read as unreadable", async () => {
-    answerWith(() => Response.json({ limits: { ...DEFAULT_SITE_LIMITS, maxFiles: 0 } }));
+    answerWith(() => Response.json({ limits: { ...DEFAULT_SITE_LIMITS, maxFiles: -1 } }));
     await expect(api.siteSettings()).rejects.toMatchObject({ status: 200, failure: "unreadable" });
   });
 

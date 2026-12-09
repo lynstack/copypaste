@@ -2,7 +2,14 @@
 
 import { useLayoutEffect, useSyncExternalStore, type ComponentType } from "react";
 import { useMessages } from "#/shared/i18n";
-import { buttonVariants, MonitorIcon, MoonIcon, RadioMenu, SunIcon } from "#/shared/ui";
+import {
+  buttonVariants,
+  MonitorIcon,
+  MoonIcon,
+  RadioMenu,
+  SegmentedControl,
+  SunIcon,
+} from "#/shared/ui";
 import {
   applyTheme,
   chooseTheme,
@@ -40,10 +47,14 @@ export function DocumentTheme() {
   );
 }
 
+/** The theme this browser keeps; the system's while the page renders on the server. */
+const useThemeChoice = () =>
+  useSyncExternalStore(subscribeTheme, currentThemeChoice, () => "system" as const);
+
 /** Light, dark or the system's theme, kept by this browser: a menu that closes on a choice. */
 export function ThemeSwitch() {
   const t = useMessages().theme;
-  const choice = useSyncExternalStore(subscribeTheme, currentThemeChoice, () => "system" as const);
+  const choice = useThemeChoice();
   const Current = ICONS[choice];
   const options = THEME_CHOICES.map((option) => {
     const Icon = ICONS[option];
@@ -59,6 +70,22 @@ export function ThemeSwitch() {
       trigger={<Current />}
       value={choice}
       options={options}
+      onValueChange={chooseTheme}
+    />
+  );
+}
+
+/** The themes as one row of choices, each with its icon, for the phone's menu sheet. */
+export function ThemeChoiceRow() {
+  const t = useMessages().theme;
+  return (
+    <SegmentedControl<ThemeChoice>
+      label={t.label}
+      value={useThemeChoice()}
+      options={THEME_CHOICES.map((option) => {
+        const Icon = ICONS[option];
+        return { value: option, label: t[option], icon: <Icon /> };
+      })}
       onValueChange={chooseTheme}
     />
   );

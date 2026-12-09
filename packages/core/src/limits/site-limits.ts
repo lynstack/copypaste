@@ -1,5 +1,6 @@
 import { sealedBase64Bytes, sealedFileBytes } from "./clip-limits.ts";
 import { MAX_CLIP_LINKS_OF_A_KIND } from "./key-slots.ts";
+import type { LinkKind } from "../clip/access.ts";
 
 /** A clip's lifetime in minutes; null keeps it while in use. */
 export type Lifetime = number | null;
@@ -14,7 +15,10 @@ export type SiteLimits = {
   maxTextBytes: number;
   /** Plaintext bytes of one file. */
   maxFileBytes: number;
-  /** Files a clip holds, uploads in progress counted. */
+  /**
+   * Files a clip holds, uploads in progress counted; `NO_FILES` on a site with no file store,
+   * which no operator sets by hand (`takesFiles`).
+   */
   maxFiles: number;
   /**
    * The lifetimes a new clip may take, and its creator may give it later, in the order offered,
@@ -29,9 +33,38 @@ export type SiteLimits = {
   fileLifetimeDays: number;
   /** Devices syncing one clip live; more still open and save it, without live sync. */
   maxLiveDevices: number;
-  /** Read-only links one clip holds, and as many write-only links. */
-  maxLinksPerKind: number;
+  /** Read-only links one clip holds. */
+  maxReadLinks: number;
+  /** Write-only links one clip holds. */
+  maxWriteLinks: number;
 };
+
+/** A site's `maxFiles` when it has no file store: below `SITE_LIMIT_BOUNDS.maxFiles`. */
+export const NO_FILES = 0;
+
+/**
+ * Whether a site of `limits` takes files: false on one with no file store, which refuses every
+ * upload and download (`filesOff`) and whose clients offer none.
+ */
+export const takesFiles = (limits: Pick<SiteLimits, "maxFiles">): boolean =>
+  limits.maxFiles !== NO_FILES;
+
+/**
+ * `limits` as a site with no file store tells them: its operator's, holding clips to no files.
+ * A server whose `storage` gives none tells these, so its clients offer no file it would refuse.
+ */
+export const withoutFiles = (limits: SiteLimits): SiteLimits => ({ ...limits, maxFiles: NO_FILES });
+
+const MAX_LINKS_OF = {
+  read: "maxReadLinks",
+  write: "maxWriteLinks",
+} as const satisfies Record<LinkKind, keyof SiteLimits>;
+
+/** The links of `kind` that `limits` let one clip hold. */
+export const maxLinksOfKind = (
+  limits: Pick<SiteLimits, (typeof MAX_LINKS_OF)[LinkKind]>,
+  kind: LinkKind,
+): number => limits[MAX_LINKS_OF[kind]];
 
 const DAY_MINUTES = 24 * 60;
 const KB = 1024;
@@ -48,7 +81,8 @@ export const DEFAULT_SITE_LIMITS: SiteLimits = {
   keptWhileUsedDays: 7,
   fileLifetimeDays: 2,
   maxLiveDevices: 10,
-  maxLinksPerKind: 1,
+  maxReadLinks: 1,
+  maxWriteLinks: 1,
 };
 
 /**
@@ -65,7 +99,8 @@ export const SITE_LIMIT_BOUNDS = {
   keptWhileUsedDays: { min: 1, max: 365 },
   fileLifetimeDays: { min: 1, max: 365 },
   maxLiveDevices: { min: 1, max: 100 },
-  maxLinksPerKind: { min: 1, max: MAX_CLIP_LINKS_OF_A_KIND },
+  maxReadLinks: { min: 1, max: MAX_CLIP_LINKS_OF_A_KIND },
+  maxWriteLinks: { min: 1, max: MAX_CLIP_LINKS_OF_A_KIND },
 } as const satisfies Record<string, { min: number; max: number }>;
 
 type Bounded = keyof typeof SITE_LIMIT_BOUNDS;
@@ -115,7 +150,8 @@ const BOUNDED_FIELDS = [
   "keptWhileUsedDays",
   "fileLifetimeDays",
   "maxLiveDevices",
-  "maxLinksPerKind",
+  "maxReadLinks",
+  "maxWriteLinks",
 ] as const satisfies readonly (keyof SiteLimits & Bounded)[];
 
 /** What is wrong with a list of lifetimes offered, each a phrase after its name ("must …"). */
@@ -133,13 +169,15 @@ export function lifetimesProblems(lifetimes: readonly Lifetime[]): string[] {
 
 /**
  * What is wrong with `limits`, each as a phrase naming its field ("maxFiles must be …"); none
- * when they hold. The config and the clients that read them from the server both check so.
+ * when they hold, `maxFiles` as an operator may set it or as a site with no file store has it
+ * (`NO_FILES`). The config and the clients that read them from the server both check so.
  */
 export function siteLimitsProblems(limits: SiteLimits): string[] {
   const problems: string[] = [];
   for (const field of BOUNDED_FIELDS) {
     const { min, max } = SITE_LIMIT_BOUNDS[field];
-    if (!withinBounds(field, limits[field])) {
+    const noFiles = field === "maxFiles" && !takesFiles(limits);
+    if (!noFiles && !withinBounds(field, limits[field])) {
       problems.push(`${field} must be a whole number ${min}–${max}`);
     }
   }

@@ -178,7 +178,8 @@ export async function saveUnderKey(session: ClipSession, plan: KeyPlan) {
     session.saveIfUnsaved();
     // Entries sent in since they were merged: merged once this change leaves the queue, for the
     // person to ask it again.
-    if (err instanceof ApiError && err.code === "entriesPending") void session.entries.check();
+    if (err instanceof ApiError && err.code === "entriesPending")
+      void session.entries.readAndMerge();
     throw err;
   } finally {
     state.setChangingKey(null);

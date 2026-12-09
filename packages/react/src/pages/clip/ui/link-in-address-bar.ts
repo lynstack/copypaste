@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import { clipInLocation, clipLinkPath } from "#/entities/clip";
+import { clipInLocation, clipAddressPath } from "#/entities/clip";
 import { pagePath } from "#/shared/config";
 import { replaceLocation } from "#/shared/navigation";
 
 /**
- * Writes the clip link `link` (`pagePath(clipLinkPath(…))`) in the address bar in place of the
- * path and fragment there, unless it holds them already. Keeps the query, which the page reads on
- * its own (`?lang=`).
+ * Writes the clip address `link` (`pagePath(clipAddressPath(…))`) in the address bar in place of
+ * the path and fragment there, unless it holds them already. Keeps the query, which the page reads
+ * on its own (`?lang=`).
  */
 function showLinkInAddressBar(link: string) {
   const shown = new URL(link, window.location.href);
@@ -29,7 +29,7 @@ export function useLocationLinkAsWritten(rerunOnHref: string | null) {
     const shown = clipInLocation(window.location.pathname, window.location.hash);
     // A read-only link is as it was written: it names no clip to write the link of.
     if (shown.form !== "link") return;
-    showLinkInAddressBar(pagePath(clipLinkPath(shown.name, shown.secret)));
+    showLinkInAddressBar(pagePath(clipAddressPath(shown.name, shown.secret)));
   }, [rerunOnHref]);
 }
 

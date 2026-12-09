@@ -25,7 +25,7 @@ const reveal = { kind: "reveal", expectKeyId: null } as const;
  * it and removing its files, and what the server returns for each, in the order its checks run
  * (`changeFreshClip`, then each route's own). The routes' tests and the fake server the clip page's
  * tests use both run every case, so the fake can't drift from the routes; the SQL tests run the
- * reveals `burn_clip` decides.
+ * reveals `burn_on_reveal` decides.
  */
 export const CHANGE_CASES: readonly ChangeCase[] = [
   { when: "anyone adding time", clip: plain, change: extend, outcome: "done" },

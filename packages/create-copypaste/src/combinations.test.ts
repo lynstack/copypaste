@@ -25,6 +25,8 @@ describe("the combinations", () => {
     expect(COMBINATIONS.filter(({ proof }) => proof === "build").map(({ name }) => name)).toEqual([
       "supabase-on-vercel",
       "self-hosted-on-node",
+      "without-live-sync",
+      "without-files",
     ]);
   });
 
@@ -51,6 +53,8 @@ describe("the combinations", () => {
       "vercel",
       "--db",
       "postgrest",
+      "--storage",
+      "s3",
       "--realtime",
       "supabase",
       "--package-manager",

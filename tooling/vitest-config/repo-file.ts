@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 // By path: a DOM test environment gives modules an import.meta.url that isn't a file.
+/** The repository's root. */
 export const ROOT = path.join(import.meta.dirname, "../..");
 const ROOT_PREFIX = "$TURBO_ROOT$/";
 
 /** The tasks that run a package's tests, whose cached result a file they read must invalidate. */
-const TEST_TASKS = ["test", "test:coverage", "check"] as const;
+const TEST_TASKS = ["test", "test:coverage"] as const;
 
 export type TurboConfig = {
   globalDependencies?: string[];

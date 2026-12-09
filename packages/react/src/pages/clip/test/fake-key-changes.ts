@@ -58,6 +58,7 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
       }
       return once(
         named.idempotencyKey,
+        ["rekey"],
         async () => {
           const first = world.clip && world.savedFirst.shift();
           if (first) world.clip = savedElsewhere(first);
@@ -124,7 +125,7 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
           );
           world.lastSave = { id: body.saveId, version: clip.version + 1 };
           world.saves++;
-          carriedOut(named.idempotencyKey, { createdAt: clip.createdAt });
+          carriedOut(named.idempotencyKey, { kind: "rekey", createdAt: clip.createdAt });
           await world.settingGate;
           announceChanged(clip);
           loseAnswerIfAsked();
@@ -141,6 +142,7 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
     addKeySlot: (ref: SharedApi.ClipRef, body: SharedApi.AddKeySlotRequest, named: Named) =>
       once(
         named.idempotencyKey,
+        ["add_key_slot"],
         async () => {
           const clip = current();
           assertSameClip(ref);
@@ -152,7 +154,7 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
             throw refuse("keySlotsFull");
           }
           world.clip = { ...clip, keySlots: [...clip.keySlots, slot], version: clip.version + 1 };
-          carriedOut(named.idempotencyKey, { createdAt: clip.createdAt });
+          carriedOut(named.idempotencyKey, { kind: "add_key_slot", createdAt: clip.createdAt });
           announceChanged(clip);
           loseAnswerIfAsked();
           return { clip: metaOf(world.clip) };

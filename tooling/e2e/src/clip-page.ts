@@ -1,7 +1,7 @@
 // Its helpers run code in the page too (`page.evaluate`).
 /// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
-import { clipLinkPath } from "@copypaste/core/clip-link";
+import { clipAddressPath } from "@copypaste/core/clip-link";
 import { API_PATHS } from "@copypaste/core/paths";
 import { CLIP_KEY_PROOF_HEADER, CLIP_NAME_HEADER } from "@copypaste/protocol/api";
 import {
@@ -18,7 +18,7 @@ import { sitePath } from "./servers.ts";
 export const clipName = () => `smoke-${crypto.randomUUID().slice(0, 13)}`;
 
 /** The link to the clip `name` on the site under test, as the app makes it: `/clip#name`. */
-export const clipLink = (name: string) => sitePath(clipLinkPath(name));
+export const clipLink = (name: string) => sitePath(clipAddressPath(name));
 
 /**
  * GETs the API's route about the clip `name`, as the page asks it: at `route` (`""` the clip's
@@ -103,13 +103,18 @@ async function closeClipPanel(page: Page, name = "Clip settings") {
   if (isPhone(page)) await expect(page.getByRole("dialog", { name })).toHaveCount(0);
 }
 
-/** Opens the clip's panel where it is a sheet (phones); from `lg` it is a column, shown. */
+/**
+ * Opens the clip's panel where it is a sheet (phones), from the bottom bar's button, named for it
+ * and then the expiry it shows; from `lg` it is a column, shown.
+ */
 export async function openClipPanel(page: Page, name = "Clip settings") {
-  const button = page.getByRole("button", { name, exact: true });
+  const button = page.getByRole("button", { name: new RegExp(`^${name}`) });
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     await expect(button).toHaveCount(0);
     return;
   }
+  // The bar hides while the text holds focus on a touch screen: leave it, as a tap outside would.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await button.click();
 }
 
@@ -169,12 +174,22 @@ export async function expectPreview(page: Page, name: string, text: string) {
   await expect(fileRow(page, name).getByText(text)).toBeVisible();
 }
 
-/** Downloads the file from its row: the name the browser saves it under, and its text. */
-export async function download(page: Page, name: string): Promise<{ name: string; text: string }> {
+/**
+ * Downloads the file from its row: the name the browser saves it under, its text, and the path
+ * of the address the browser downloaded it from.
+ */
+export async function download(
+  page: Page,
+  name: string,
+): Promise<{ name: string; text: string; from: string }> {
   const started = page.waitForEvent("download");
   await fileRow(page, name).getByRole("button", { name: "Download" }).click();
   const file = await started;
-  return { name: file.suggestedFilename(), text: await readFile(await file.path(), "utf8") };
+  return {
+    name: file.suggestedFilename(),
+    text: await readFile(await file.path(), "utf8"),
+    from: new URL(file.url()).pathname,
+  };
 }
 
 /** How the panel names each kind of link a clip's creator gives. */

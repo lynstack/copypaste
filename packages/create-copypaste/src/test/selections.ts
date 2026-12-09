@@ -22,12 +22,17 @@ function subsets<N>(names: readonly N[]): [N, ...N[]][] {
   return all.filter(isSome);
 }
 
-/** Every selection the axes allow: each framework with each subset of every other axis. */
+/**
+ * Every selection the axes allow: each framework with each subset of every other axis, no
+ * storage driver and no realtime driver.
+ */
 export const EVERY_SELECTION: HostSelection[] = FRAMEWORKS.flatMap((framework) =>
   subsets(RUNTIMES).flatMap((runtimes) =>
     subsets(DB_DRIVERS).flatMap((db) =>
-      subsets(STORAGE_DRIVERS).flatMap((storage) =>
-        subsets(REALTIME_DRIVERS).map((realtime) => ({
+      // No storage driver too: a host without files.
+      [[], ...subsets(STORAGE_DRIVERS)].flatMap((storage) =>
+        // No realtime driver too: a host without live sync.
+        [[], ...subsets(REALTIME_DRIVERS)].map((realtime) => ({
           framework,
           runtimes,
           db,

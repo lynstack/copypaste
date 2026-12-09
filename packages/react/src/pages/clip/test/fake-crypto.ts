@@ -337,7 +337,8 @@ export function fakeCrypto(actual: typeof SharedCrypto): typeof SharedCrypto {
       world.textBoundTo.set(sealed, boundTo.add(aadHash(aad)));
       return sealed;
     },
-    // Like AES-GCM: the IV and tag add 28 bytes, here in front of the bytes as they were.
+    // Like AES-GCM: the IV and tag add 28 bytes, here in front of the bytes as they were (a
+    // file's, in front of each of its chunks).
     encryptBytes: async (key: CryptoKey, data: BufferSource, aad?: BufferSource) => {
       const view = ArrayBuffer.isView(data) ? data : new Uint8Array(data);
       const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);

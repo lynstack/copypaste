@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 import * as Y from "yjs";
 import type { ClipMessage } from "#/shared/api";
+import { setClientConfig } from "#/shared/config";
 import { changeBetween } from "#/shared/lib";
 import { fakeOpen, inAnotherTab, inEveryTab, isFakeSealed } from "./fake-crypto";
 import { serverContent } from "./fake-server-text";
@@ -91,6 +92,9 @@ export function setupClipEditorTests() {
     // this its wait for a 0 ms timeout never ends (testing-library/react-testing-library#1197).
     vi.stubGlobal("jest", { advanceTimersByTime: vi.advanceTimersByTime.bind(vi) });
     resetWorld();
+    // A host that runs live sync, on the fake channels (`fake-realtime.ts`); one that names no
+    // driver runs without, and joins none.
+    setClientConfig({ basePath: "", realtimeDriver: "supabase" });
   });
   // A save still running here would commit to the next test's clip. Unmounting flushes edits
   // through steps that haven't reached the server yet, and retries them until they commit, so
@@ -236,6 +240,13 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     /** Whether the header offers to join live sync again. */
     offersLiveSyncRetry: () => tab.queryByRole("button", { name: "Try again" }) !== null,
     retryLiveSync: () => user.click(tab.getByRole("button", { name: "Try again" })),
+    /** The button that fetches the clip again where live sync brings no change, if offered. */
+    checkButton: () => tab.queryByRole("button", { name: /^(Check for changes|Checking…)$/ }),
+    /** Opens why the page doesn't follow the clip on its own, beside Check for changes. */
+    openCheckInfo: () => user.click(tab.getByRole("button", { name: "Live sync off" })),
+    /** What the text's footer says of the last load and the last check, beside its button. */
+    checkWords: () => tab.queryByText(/^(Loaded at |Nothing new$|Couldn't check$)/)?.textContent,
+    checkForChanges: () => user.click(tab.getByRole("button", { name: "Check for changes" })),
     /** Opens what the live sync badge says live sync being down means. */
     openLiveSyncBadge: () => user.click(tab.getByRole("button", { name: /^Live sync/ })),
     encrypt: async (passphrase: string) => {
@@ -314,7 +325,7 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     },
     deleteClip: async () => {
       await user.click(tab.getByRole("button", { name: "Delete clip" }));
-      await user.click(tab.getByRole("button", { name: "Confirm delete" }));
+      await user.click(tab.getByRole("button", { name: "Delete" }));
     },
   };
 }

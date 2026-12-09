@@ -1,28 +1,68 @@
 # File storage
 
+This page is for an operator giving a site its file store, and for a developer adding a store's
+driver. It says how files travel, how to set up each store, how to check one, and what a driver
+must guarantee.
+
 Attached files live in an object store. The app talks to one interface, `StorageDriver`
 (`@copypaste/storage`), and each driver speaks one store API, named by `STORAGE_DRIVER`. Today
-there is one, `s3` (the default), which Cloudflare R2, AWS S3, Supabase Storage, SeaweedFS and
-most other stores speak: each store is a set of values for its settings, listed below.
+there is one, `s3`, which Cloudflare R2, AWS S3, Supabase Storage, SeaweedFS and most other
+stores speak: each store is a set of values for its settings, listed below. A site takes files
+only by naming its store's driver: unset, or `none`, it is
+[a site without files](#a-site-without-files).
 
 | `STORAGE_DRIVER` | API                | Settings                                                                                                                             |
 | ---------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `s3` (default)   | Amazon S3's, SigV4 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, optional `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_URL` |
+| `s3`             | Amazon S3's, SigV4 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, optional `S3_FORCE_PATH_STYLE`, `S3_PUBLIC_URL` |
 
-The browser never holds a credential. The server signs short-lived links: an upload link the
-store refuses for any size but the declared one, and download links served as attachments, never
-rendered. The upload link writes a key of its own (`<file>.upload`); confirming the upload copies
-it inside the store to a key of that confirmation's own (`<file>.<attempt>`), which no link
-writes, records that key as the file's, then deletes the upload's object (else the cleanup does,
-once an upload begun with the link can no longer complete: `UPLOAD_LANDS_WITHIN_SECONDS`, a day past
-the upload's deadline). So a link still valid can't change a confirmed file: a confirmation
-racing the first, which may copy what the link wrote since, finds the file recorded and deletes
-its own copy.
+The browser never holds a credential: it reaches the store only through short-lived links the
+server signs ([Security](architecture/security.md)). [How uploads stay safe](#how-uploads-stay-safe)
+describes what a link may write.
 
-What every clip's files hold together is capped by `FILE_STORAGE_LIMIT_MB` (8000 by default,
-within R2's free 10 GB): past it, a new upload is refused. Set it below what your store's plan
-holds, 800 on Supabase Storage's free 1 GB; [Configuration](configuration.md#limits) says what
-counts.
+A file never passes through the server:
+
+- **Encrypted, a file is stored in chunks**, each encrypted on its own
+  ([Encryption](architecture/encryption.md#the-format)), so the page seals a file as it reads it,
+  into a copy it then sends, and opens one as it arrives.
+- **A download is the browser's own.** The page reads the file from its link, decrypting it when
+  the clip is encrypted, and hands it chunk by chunk to a service worker the app serves
+  (`download-worker.js`, below the base path), which the browser downloads it from, in a hidden
+  frame: the file is among the browser's downloads from its first byte, under its real name, with
+  its progress, never held whole, and the file's row shows the same progress. The worker's scope is one folder no
+  page is in (`clip-downloads/`), so it sees none of the app's requests; it holds no key and no
+  link, only the bytes the page sends it. Where the browser has no service workers (a private
+  window of Firefox), the page reads the file whole, then saves it at once.
+- **A preview** is read whole into the page, decrypted the same way.
+- **The CLI** (`copypaste upload`, `download`) reads a file from disk as it sends it, an
+  encrypted one's sealed copy kept in a temporary file meanwhile, and writes a download to disk
+  as it arrives, under its name only once it is complete: a download that fails leaves no file,
+  and one it would have written over as it was.
+
+What every clip's files hold together is capped by `FILE_STORAGE_LIMIT_MB`:
+[The file storage ceiling](configuration.md#the-file-storage-ceiling) says what counts and what
+to set.
+
+## A site without files
+
+`STORAGE_DRIVER` unset, or `none`, runs the site with no file store: clips hold text alone. It
+reads none of the `S3_*` settings. A host made with `--storage none` installs no storage driver
+and says `none`.
+
+- The server tells its clients the site takes no files (`GET /api/settings` says `maxFiles: 0`,
+  whatever `CLIP_MAX_FILES` is), and refuses an upload, its confirmation and a download with
+  `409 filesOff`.
+- The pages offer no way to attach a file, and say the site takes none of one pasted or dropped.
+  Text too long for a clip has to be shortened, as there is no file to move it into. `copypaste`
+  refuses to attach a file.
+- The CSP names no file store, the health check asks after the database alone, and the cleanup
+  deletes no object.
+
+Turn files off only on a site that holds none. One that does keeps them listed in their clips until they
+expire (`CLIP_FILE_LIFETIME_DAYS`): each can be removed, not opened, and a burn-after-read clip
+holding one is not revealed (`409 filesOff`) until its creator removes its files or they
+expire, so it never burns with files no one can fetch. Their objects stay in the bucket, queued
+for deletion, and are deleted once the site names its store again; the bucket is yours to empty
+otherwise.
 
 ## Set up a store
 
@@ -39,6 +79,7 @@ For any store:
 Create a bucket and an API token with **Object Read & Write** on that bucket only, then set:
 
 ```sh
+STORAGE_DRIVER=s3
 S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com  # the 32 hex characters on R2's page
 S3_REGION=auto
 S3_FORCE_PATH_STYLE=true
@@ -77,9 +118,10 @@ In the same project as the database:
    ```
 
 The migrations create `clip-files` already. Another bucket's file size limit, and the
-project's upload size limit, must allow 10 MB plus 28 bytes (or `CLIP_MAX_FILE_MB` plus 28
-bytes): the size of the largest encrypted file. The S3 access key bypasses row-level security,
-like Supabase's secret key, so keep it secret too.
+project's upload size limit, must allow 10 MB plus 4480 bytes (or `CLIP_MAX_FILE_MB` plus 448
+bytes for each MB): the size of the largest encrypted file, which is stored in chunks of 64 KiB,
+each 28 bytes larger. The S3 access key bypasses row-level security, like Supabase's secret key,
+so keep it secret too.
 
 ### Other S3-compatible stores
 
@@ -149,3 +191,23 @@ The interface's comments say what each method must guarantee. The ones security 
 - Nothing the browser receives holds a credential.
 
 Then run `pnpm test:storage` against a real store ([Check a store](#check-a-store)).
+
+## How uploads stay safe
+
+A link still valid can't change a confirmed file:
+
+1. The server signs an upload link the store refuses for any size but the declared one. The link
+   writes a key of its own (`<file>.upload`).
+2. Confirming the upload copies that object, inside the store, to a key of the confirmation's
+   own (`<file>.<attempt>`), which no link writes.
+3. The server records that key as the file's, then deletes the upload's object.
+4. If that deletion doesn't happen, the cleanup deletes the object once an upload begun with the
+   link can no longer complete (`UPLOAD_LANDS_WITHIN_SECONDS`, a day past the upload's
+   deadline).
+
+A second confirmation racing the first may copy what the link wrote since. It finds the file
+recorded already and deletes its own copy.
+
+Download links are served as attachments, never rendered.
+[Files and the cleanup](architecture/concurrency.md#files-and-the-cleanup) has the whole
+mechanism.

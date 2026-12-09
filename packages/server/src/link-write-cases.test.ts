@@ -1,7 +1,11 @@
 import { READING_LINK_KINDS, type LinkKind } from "@copypaste/core/access";
-import { SEALED_LINK_SECRET_LENGTH, WRAPPED_KEY_LENGTH } from "@copypaste/core/limits";
+import {
+  maxLinksOfKind,
+  SEALED_LINK_SECRET_LENGTH,
+  WRAPPED_KEY_LENGTH,
+} from "@copypaste/core/limits";
 import type { DbDriver } from "@copypaste/db/driver";
-import type { ClipLinkRow, ClipWithFiles } from "@copypaste/db/rows";
+import type { ClipLinkRow, WholeClip } from "@copypaste/db/rows";
 import {
   ADD_LINK_CASES,
   DROP_LINKS_CASES,
@@ -30,7 +34,7 @@ const WRAPPED = `${"C".repeat(WRAPPED_KEY_LENGTH - 2)}==`;
 beforeEach(resetWorld);
 
 /** The clip a case finds, under `SAVE_CASE.keyId` unless unencrypted, as the world holds it. */
-function rowOf(clip: LinkWriteClip): ClipWithFiles {
+function rowOf(clip: LinkWriteClip): WholeClip {
   const encrypted = clip.keyed === "encrypted";
   const linkRow = (kind: LinkKind, i: number): ClipLinkRow => ({
     link_id: `66666666-6666-4666-8666-${kind === "read" ? "0" : "1"}${String(i).padStart(11, "0")}`,
@@ -61,9 +65,17 @@ describe("the link writes' doubles by the add-link cases", () => {
     // A copy sent again names the id its first copy chose, which the clip then has.
     const firstCopy = "33333333-3333-4333-8333-333333333333";
     if (c.add.replayed && world.current) {
-      world.applied.set(KEY, { clipId: clipRow().id, version: 1, answer: { link_id: firstCopy } });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "add_link",
+        version: 1,
+        answer: { link_id: firstCopy },
+      });
       const given = { link_id: firstCopy, kind: c.add.kind, secret: PLAIN, key_id: null };
       world.current = { ...world.current, clip_links: [...world.current.clip_links, given] };
+    }
+    if (c.add.otherWrite) {
+      world.applied.set(KEY, { clipId: clipRow().id, kind: "save", version: 1, answer: null });
     }
     const links = world.current?.clip_links ?? [];
     const ofKind = links.find((l) => l.kind === c.add.kind)?.link_id;
@@ -94,7 +106,7 @@ describe("the link writes' doubles by the add-link cases", () => {
         read_slot:
           READING_LINK_KINDS.includes(c.add.kind) && c.clip?.keyed === "encrypted" ? WRAPPED : null,
       },
-      TEST_SITE_LIMITS.maxLinksPerKind,
+      maxLinksOfKind(TEST_SITE_LIMITS, c.add.kind),
       replaces,
       KEY,
     );
@@ -131,7 +143,7 @@ describe("the link writes' doubles by the remove-link cases", () => {
 
 describe("the doubles' moveOn by the drop-links cases", () => {
   /** What each change sets, as the write that makes it does. */
-  const CHANGES: Record<DropLinksCase["change"], Partial<ClipWithFiles>> = {
+  const CHANGES: Record<DropLinksCase["change"], Partial<WholeClip>> = {
     burnOn: { burn_after_read: true },
     burnOff: { burn_after_read: false },
     newKey: { key_id: SAVE_CASE.newKeyId },

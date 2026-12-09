@@ -1,7 +1,7 @@
 import type { LinkKind } from "@copypaste/core/access";
 import { SEALED_LINK_SECRET_LENGTH, WRAPPED_KEY_LENGTH } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import type { ClipLinkRow, ClipWithFiles } from "@copypaste/db/rows";
+import type { ClipLinkRow, WholeClip } from "@copypaste/db/rows";
 import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,7 +89,7 @@ const KINDS = {
   plain: {},
   encrypted: IN_SLOTS,
   burn: { burn_after_read: true },
-} satisfies Record<string, Partial<ClipWithFiles>>;
+} satisfies Record<string, Partial<WholeClip>>;
 
 beforeEach(() => {
   resetWorld();
@@ -135,6 +135,7 @@ describe("POST /api/clip/links", () => {
     expect(world.authorized).toEqual([{ write: "addLink", burn: false, key: KEY, keyId: null }]);
     expect(world.applied.get(KEY)).toEqual({
       clipId: clipRow().id,
+      kind: "add_link",
       version: 2,
       answer: { link_id: FIRST_LINK },
     });
@@ -184,7 +185,12 @@ describe("POST /api/clip/links", () => {
     world.beforeWrite = () => {
       const { current } = world;
       if (current) world.current = { ...current, version: 2, clip_links: [linkRow(OLD_LINK)] };
-      world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: { link_id: OLD_LINK } });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "add_link",
+        version: 2,
+        answer: { link_id: OLD_LINK },
+      });
     };
     const res = await add(adding);
     expect(await res.json()).toEqual({
@@ -241,12 +247,23 @@ describe("POST /api/clip/links", () => {
   });
 
   it("refuses a link past the site's most of its kind as linksFull", async () => {
-    const links = Array.from({ length: TEST_SITE_LIMITS.maxLinksPerKind }, (_, i) =>
+    const links = Array.from({ length: TEST_SITE_LIMITS.maxReadLinks }, (_, i) =>
       linkRow(`66666666-6666-4666-8666-${String(i).padStart(12, "0")}`),
     );
     world.current = clipRow({ clip_links: links });
     expect(await outcomeOf(await add(adding))).toBe("linksFull");
     expect(world.current.clip_links).toEqual(links);
+  });
+
+  it.each([
+    ["gives one beside as many as the read-only links' most", TEST_SITE_LIMITS.maxReadLinks, "ok"],
+    ["refuses one past their own most", TEST_SITE_LIMITS.maxWriteLinks, "linksFull"],
+  ])("holds write-only links to the site's most of their own: %s", async (_, held, outcome) => {
+    const links = Array.from({ length: held }, (_, i) =>
+      linkRow(`66666666-6666-4666-8666-${String(i).padStart(12, "0")}`, "write"),
+    );
+    world.current = clipRow({ clip_links: links });
+    expect(await outcomeOf(await add({ ...adding, kind: "write" }))).toBe(outcome);
   });
 
   it("checks again a clip whose key changed while giving it, and refuses it then", async () => {
@@ -369,8 +386,8 @@ describe("GET /api/clip/links", () => {
     });
   });
 
-  // [the clip, whether the request proves its key, outcome]: `readFiles`, through `canDo`.
-  it.each<[string, Partial<ClipWithFiles>, boolean, string]>([
+  // [the clip, whether the request proves its key, outcome]: `readLinks`, through `canDo`.
+  it.each<[string, Partial<WholeClip>, boolean, string]>([
     ["an encrypted clip, without its key", IN_SLOTS, false, "keyRequired"],
     ["an encrypted clip, with its key", IN_SLOTS, true, "ok"],
     ["a clip that burns after reading", { burn_after_read: true }, false, "deniedReadFiles"],

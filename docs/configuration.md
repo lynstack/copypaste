@@ -1,58 +1,118 @@
 # Configuration
 
-CopyPaste reads its settings from environment variables. In your project, copy `.env.example`
-to `.env` (`.env.local` for `next dev`) and fill it in: the file comments every variable the
-project's choices read, and its `copypaste.config.ts` maps each setting to its variable. In this
-repository, the reference host's are in `apps/host-next` ([Development](development.md)).
+This page is for whoever sets up or runs a CopyPaste site. It lists every environment variable the
+app reads, what each holds, and when it is required.
+
+In your project, copy `.env.example` to `.env` (`.env.local` for `next dev`) and fill it in. That
+file comments every variable your project's choices read, and the project's `copypaste.config.ts`
+maps each setting to its variable. In this repository, the reference host's files are in
+`apps/host-next` ([Development](development.md)).
 
 The server reads a variable the first time it needs it, so a missing one breaks only the feature
 that uses it. Variables marked **build** are fixed into the build: change one and build again.
 
+| Section                       | Sets                                                    |
+| ----------------------------- | ------------------------------------------------------- |
+| [Supabase](#supabase)         | The Supabase project, for a site that runs on one       |
+| [Database](#database)         | Which database driver, and a database outside Supabase  |
+| [Live sync](#live-sync)       | What carries live sync, its keys, our realtime server   |
+| [File storage](#file-storage) | The file store's driver                                 |
+| [Cleanup](#cleanup)           | The secret the cleanup's scheduler sends                |
+| [Site](#site)                 | The address, base path, abuse contact and site password |
+| [Limits](#limits)             | What clips may hold and how long they last              |
+| [Logs](#logs)                 | The log's level, format and service name                |
+| [Traces](#traces)             | OpenTelemetry's exporter and sampler                    |
+
 ## Supabase
 
-A Supabase project's settings: the default database driver, `postgrest`, reaches its API, and
-the default live sync is its Realtime.
+A Supabase project's settings. The default database driver, `postgrest`, reaches the project's
+API, and `NEXT_PUBLIC_REALTIME_DRIVER=supabase` carries live sync on its Realtime.
 
-| Variable                               | What it is                                                                                                                                                                                                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | **build.** The Supabase project's URL.                                                                                                                                                                          |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | **build.** The project's publishable key, `sb_publishable_…`. The browser uses it only to join live-sync channels.                                                                                              |
-| `SUPABASE_SECRET_KEY`                  | Server only. A secret key, `sb_secret_…`. Every read and write of a clip goes through it, unless `POSTGREST_URL` or `DB_DRIVER=postgres` names another API; live sync's announcements to Supabase Realtime too. |
+| Variable                               | Required when                                 | What it is                                                                                                                                                                                                                    |
+| -------------------------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | The database or live sync runs on the project | **build.** The Supabase project's URL.                                                                                                                                                                                        |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `NEXT_PUBLIC_REALTIME_DRIVER=supabase`        | **build.** The project's publishable key, `sb_publishable_…`. The browser uses it only to join live-sync channels.                                                                                                            |
+| `SUPABASE_SECRET_KEY`                  | The database or live sync runs on the project | Server only. A secret key, `sb_secret_…`. Every read and write of a clip goes through it, unless `POSTGREST_URL` or `DB_DRIVER=postgres` names another API. Live sync's announcements to Supabase Realtime go through it too. |
 
-The Supabase variables are not needed with `DB_DRIVER=postgres` (or `POSTGREST_URL`) and
-`NEXT_PUBLIC_REALTIME_DRIVER=copypaste`; see [Without Supabase](#without-supabase).
+A site needs none of the Supabase variables when both its database and its live sync run
+elsewhere: `DB_DRIVER=postgres` or `POSTGREST_URL` ([Database](#database)), with
+`NEXT_PUBLIC_REALTIME_DRIVER=copypaste` or no live sync ([Live sync](#live-sync)).
+
+## Database
+
+Which API the server reaches Postgres through. A site on a Supabase project sets none of these.
+[Database](database.md) describes each driver.
+
+| Variable            | Required when                  | What it is                                                                                                                                             |
+| ------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DB_DRIVER`         | The driver is `postgres`       | `postgrest` (default) or `postgres`, among the drivers the host lists.                                                                                 |
+| `POSTGREST_URL`     | Optional, with `postgrest`     | A PostgREST API's REST root in place of the Supabase project's `/rest/v1`.                                                                             |
+| `POSTGREST_TOKEN`   | `POSTGREST_URL` is set         | A JWT whose role is `service_role`, sent as the Bearer token.                                                                                          |
+| `POSTGREST_API_KEY` | Optional, with `POSTGREST_URL` | The `apikey` header a gateway in front of the API asks for.                                                                                            |
+| `DATABASE_URL`      | `DB_DRIVER=postgres`           | The connection string, for a user that may `set role service_role`. `db:migrate` reads it too, as another user ([Migrations](database.md#migrations)). |
+| `DATABASE_POOL_MAX` | Optional, with `postgres`      | The most connections each server process holds, 1–1000. Default 10.                                                                                    |
+| `DATABASE_POOLER`   | Optional, with `postgres`      | `session` (default) or `transaction`, behind a transaction pooler. See [Poolers](database.md#poolers).                                                 |
+
+## Live sync
+
+`NEXT_PUBLIC_REALTIME_DRIVER` turns live sync on by naming what carries it. Unset (or `none`), the
+site runs without live sync: pages still save and load, and catch up when looked at
+([Without live sync](architecture/live-sync.md#without-live-sync)). With either driver, the
+signing key and the topic secret are both required. [Live sync](architecture/live-sync.md) says
+how it works.
+
+| Variable                      | Required when              | What it is                                                                                                           |
+| ----------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_REALTIME_DRIVER` | The site has live sync     | **build.** `supabase` (the project's Realtime) or `copypaste` (our own realtime server), among those the host lists. |
+| `REALTIME_SIGNING_KEY`        | The site has live sync     | An ES256 private key (a JWK with `kid`) that signs short-lived channel tokens.                                       |
+| `REALTIME_TOPIC_SECRET`       | The site has live sync     | At least 32 random characters. Channel names are hashed with it, so they don't reveal clips.                         |
+| `NEXT_PUBLIC_REALTIME_URL`    | The driver is `copypaste`  | **build.** The realtime server as browsers reach it, e.g. `wss://realtime.example.com`.                              |
+| `REALTIME_SERVER_SECRET`      | The driver is `copypaste`  | 32+ random characters the app uses to post announcements. Same value on both servers.                                |
+| `REALTIME_INTERNAL_URL`       | Optional, with `copypaste` | The realtime server as the app's server reaches it, e.g. `http://realtime:27101`.                                    |
+
+Generate the key with `npx supabase gen signing-key --algorithm ES256` and each secret with
+`openssl rand -base64 32`.
+
+### Our realtime server
+
+Our realtime server is a program of its own and reads its own settings. In your project they are
+in `realtime/.env`, and its `.env.example` says what each holds. In this repository they are in
+`apps/realtime-node/.env`.
+
+| Required | Variable                                       | What it is                                                                                                                                               |
+| -------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Yes      | `REALTIME_PUBLIC_KEY`                          | The public half of the app's `REALTIME_SIGNING_KEY`: the same JSON without `"d"`. A private key is refused, so the server never holds what signs tokens. |
+| Yes      | `REALTIME_SERVER_SECRET`                       | The same value as the app's.                                                                                                                             |
+| No       | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME` | The log settings, as the app's ([Logs](#logs)).                                                                                                          |
+| No       | `PORT` (default 27101)                         | In this repository only: the port it listens on.                                                                                                         |
+
+When you rotate the signing key, update `REALTIME_PUBLIC_KEY` too. Until then, the server refuses
+every token and pages save without live sync.
 
 ## File storage
 
-| Variable         | What it is                                                                                |
-| ---------------- | ----------------------------------------------------------------------------------------- |
-| `STORAGE_DRIVER` | The file store's API: `s3` (default, the only one), with the `S3_*` settings it requires. |
+| Variable         | Required when        | What it is                                                                                                                                          |
+| ---------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `STORAGE_DRIVER` | The site takes files | The file store's API: `s3`, with the `S3_*` settings it requires. Unset or `none`, the site [takes no files](file-storage.md#a-site-without-files). |
 
 See [File storage](file-storage.md) for each store's settings.
 
 ## Cleanup
 
-| Variable      | What it is                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| `CRON_SECRET` | At least 32 random characters the cleanup's scheduler sends as a Bearer token. Unset, the cleanup is off. |
+| Variable      | Required when         | What it is                                                                                                |
+| ------------- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `CRON_SECRET` | The cleanup is to run | At least 32 random characters the cleanup's scheduler sends as a Bearer token. Unset, the cleanup is off. |
 
-## Live sync
-
-Leave both empty to run without live sync. Pages still save and load.
-
-| Variable                | What it is                                                                                   |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| `REALTIME_SIGNING_KEY`  | An ES256 private key (a JWK with `kid`) that signs short-lived channel tokens.               |
-| `REALTIME_TOPIC_SECRET` | At least 32 random characters. Channel names are hashed with it, so they don't reveal clips. |
-
-Generate the key with `npx supabase gen signing-key --algorithm ES256` and the secret with
-`openssl rand -base64 32`.
+[Operations](operations.md#cleanup) says what the cleanup does and how each deployment schedules
+it.
 
 ## Site
 
+Each is optional.
+
 | Variable              | What it is                                                                                                                                                 |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL`            | **build.** The site's address, e.g. `https://paste.example.com`. On Vercel, leave it empty.                                                                |
+| `SITE_URL`            | **build.** The site's address, e.g. `https://paste.example.com`, which link previews, `sitemap.xml` and `robots.txt` name. On Vercel, leave it empty.      |
 | `COPYPASTE_BASE_PATH` | **build.** Mounts the app below a path, e.g. `/paste`, its scripts and styles too: a proxy in front forwards that one path. See [Embedding](embedding.md). |
 | `ABUSE_CONTACT_EMAIL` | **build.** Where to report abuse or ask for a takedown, shown in every page's footer.                                                                      |
 | `SITE_PASSWORD`       | Locks the whole site behind one password. Use a long one: wrong attempts are slowed, not limited.                                                          |
@@ -74,7 +134,8 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `CLIP_KEPT_WHILE_USED_DAYS` | 7                                | 1–365                            |
 | `CLIP_FILE_LIFETIME_DAYS`   | 2                                | 1–365                            |
 | `LIVE_SYNC_MAX_DEVICES`     | 10                               | 1–100                            |
-| `CLIP_MAX_LINKS_PER_KIND`   | 1                                | 1–8                              |
+| `CLIP_MAX_READ_LINKS`       | 1                                | 1–8                              |
+| `CLIP_MAX_WRITE_LINKS`      | 1                                | 1–8                              |
 | `DATABASE_SIZE_LIMIT_MB`    | 500                              | 1 or more; a warning logs at 80% |
 | `FILE_STORAGE_LIMIT_MB`     | 8000                             | 1 or more                        |
 
@@ -83,27 +144,46 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
   goes unused for `CLIP_KEPT_WHILE_USED_DAYS`. At least one must expire. The longest caps how far
   any clip's expiry can be extended.
 - A clip kept while in use keeps the number of days it was given, whatever the setting becomes.
+- `CLIP_MAX_FILES` and the other file settings hold only on a site with a file store: one
+  [without files](file-storage.md#a-site-without-files) tells its clients a clip holds none.
 - A file is deleted `CLIP_FILE_LIFETIME_DAYS` after its upload completes, even in a clip that
   lasts longer or is kept while in use, so no file is stored for good. It keeps the number of
   days it was given.
 - Devices past `LIVE_SYNC_MAX_DEVICES` still open and save the clip; they just don't sync live.
-- `CLIP_MAX_LINKS_PER_KIND` is how many read-only links a clip's creator may give at once, and as
-  many write-only links. A clip holding more since the setting was lowered keeps them working and
-  gives no new one until it holds fewer.
+- `CLIP_MAX_READ_LINKS` is how many read-only links a clip's creator may give at once, and
+  `CLIP_MAX_WRITE_LINKS` how many write-only links. A clip holding more of a kind since its
+  setting was lowered keeps them working and gives no new one of that kind until it holds fewer.
 - `DATABASE_SIZE_LIMIT_MB` only sets when the cleanup warns. 500 is Supabase Free's limit.
-- `FILE_STORAGE_LIMIT_MB` caps what the store holds of every clip's files, so it bounds the store's
-  bill. It counts each file kept, and each object the cleanup hasn't deleted yet: an upload, by the
-  size it declared, until the cleanup a day past its 30-minute deadline, even once its file is
-  confirmed, as its link may write it again until then; a confirmation's copy; a file that expired,
-  or a burned clip's. So a confirmed file counts twice until then, and up to a day more on a daily
-  cleanup. Removing a file or a clip deletes its stored objects at once, and gives their room back,
-  but for its upload's, which keeps its room as long. Past the cap, a new upload is refused
-  (`storageFull`) until files go. The store may hold more for a while: copies made while confirming,
-  counted but not checked against the cap. 8000 leaves room for that within R2's free 10 GB. On
-  Supabase Storage's free plan (1 GB), set 800.
+- `FILE_STORAGE_LIMIT_MB`: see [The file storage ceiling](#the-file-storage-ceiling).
 
 The ceilings match the database's own checks (`SITE_LIMIT_BOUNDS` in `@copypaste/core`), so no
 value in range ever needs a migration.
+
+### The file storage ceiling
+
+`FILE_STORAGE_LIMIT_MB` caps what the store holds of every clip's files together, so it bounds
+the store's bill. Past the cap, a new upload is refused (`storageFull`) until files go.
+
+**What it covers.** Each file kept, and each stored object the cleanup hasn't deleted yet.
+
+**A deleted or unconfirmed file still counts for about a day.**
+
+- An upload counts by the size it declared, confirmed or not, until the cleanup that runs a day
+  past its 30-minute deadline. Its link may write the object again until then.
+- A confirmed file is a copy of its upload, so it counts twice until that cleanup. On a daily
+  cleanup, that is up to a day more.
+- A file that expired, or a burned clip's file, counts until the cleanup deletes its object.
+- Removing a file or a clip deletes its stored objects at once and gives their room back. The
+  upload's own room is the exception: it is kept as long as above.
+
+The store may hold more than the cap for a while: the copies made while confirming are counted,
+but not checked against the cap.
+
+**What to set.** Below what your store's plan holds, with room for the above. The default, 8000,
+leaves that room within R2's free 10 GB. On Supabase Storage's free plan (1 GB), set 800.
+
+[Files and the cleanup](architecture/concurrency.md#files-and-the-cleanup) describes the
+mechanism.
 
 ## Logs
 
@@ -129,29 +209,6 @@ OTLP/HTTP, with no clip name in them; unset, it makes none.
 | `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | A `traceidratio` sampler's share of traces kept, from 0 to 1                                                                                      |
 
 The exporter reads `OTEL_EXPORTER_OTLP_HEADERS` (a vendor's API key, say) and OpenTelemetry's
-other exporter variables itself; `OTEL_RESOURCE_ATTRIBUTES` adds to every span's resource, whose
-`service.name` is `OTEL_SERVICE_NAME`'s, as the logs'. See [Operations](operations.md#traces).
-
-## Without Supabase
-
-| Variable                      | What it is                                                                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DB_DRIVER`                   | `postgrest` (default) or `postgres`, among the drivers the host lists. See [Database](database.md).                                              |
-| `POSTGREST_URL`               | With `postgrest`, optional: a PostgREST API's REST root in place of the Supabase project's `/rest/v1`.                                           |
-| `POSTGREST_TOKEN`             | With `POSTGREST_URL`: a JWT whose role is `service_role`, sent as the Bearer token.                                                              |
-| `POSTGREST_API_KEY`           | With `POSTGREST_URL`, optional: the `apikey` header a gateway in front of the API asks for.                                                      |
-| `DATABASE_URL`                | With `postgres`: the connection string, for a user that may `set role service_role`.                                                             |
-| `DATABASE_POOL_MAX`           | With `postgres`, optional: the most connections each server process holds, 1–1000. Default 10.                                                   |
-| `DATABASE_POOLER`             | With `postgres`, optional: `session` (default) or `transaction`, behind a transaction pooler. See [Database](database.md#poolers).               |
-| `NEXT_PUBLIC_REALTIME_DRIVER` | **build.** `supabase` (default) or `copypaste`, our own realtime server, among those the host lists. See [Live sync](architecture/live-sync.md). |
-| `NEXT_PUBLIC_REALTIME_URL`    | **build.** With `copypaste`: the realtime server as browsers reach it, e.g. `wss://realtime.example.com`.                                        |
-| `REALTIME_SERVER_SECRET`      | With `copypaste`: 32+ random characters the app uses to post announcements. Same value on both servers.                                          |
-| `REALTIME_INTERNAL_URL`       | With `copypaste`, optional: the realtime server as the app's server reaches it, e.g. `http://realtime:27101`.                                    |
-
-Our realtime server reads its own settings, in your project from `realtime/.env` (its `.env.example`
-says what each holds), in this repository from `apps/realtime-node/.env`: `REALTIME_PUBLIC_KEY`, the
-public half of the app's `REALTIME_SIGNING_KEY` (the same JSON without `"d"`; a private key is
-refused, so the server never holds what signs tokens), the same `REALTIME_SERVER_SECRET`, the log
-settings and, in this repository, `PORT` (default 27101). When you rotate the signing key, update
-`REALTIME_PUBLIC_KEY` too: until then, the server refuses every token and pages save without live
-sync.
+other exporter variables itself. `OTEL_RESOURCE_ATTRIBUTES` adds to every span's resource. The
+resource's `service.name` is `OTEL_SERVICE_NAME`, the same as on the log's lines. See
+[Operations](operations.md#traces).

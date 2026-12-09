@@ -21,8 +21,8 @@ import type { ClipSessionHandle } from "../model/session/use-clip-session";
 /**
  * The clip's status: live sync joining or running (with the devices on it, which it shows), its
  * `StatusChips`, and once burned, until when its files download. Beside the clip's name, or
- * `compact` in a phone's row of chips, each a chip's height, with shorter words that truncate
- * rather than push the row's expiry and button.
+ * `compact` at the end of a phone's line, each a chip's height, with shorter words that truncate
+ * rather than push the line past the screen.
  */
 export function StatusPills({
   handle,

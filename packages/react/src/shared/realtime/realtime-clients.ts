@@ -1,7 +1,8 @@
-import { LiveSyncSetupError } from "@copypaste/client/live-sync-settings";
+import { liveSyncSettings, LiveSyncSetupError } from "@copypaste/client/live-sync-settings";
 import type { ConnectTransport, RealtimeTransport, TransportOf } from "@copypaste/client/realtime";
 import type { LiveSyncSettings } from "@copypaste/protocol/api";
 import type { RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
+import { clientConfig } from "#/shared/config";
 
 /**
  * The transports a host installs in the browser, by the name NEXT_PUBLIC_REALTIME_DRIVER gives
@@ -67,9 +68,28 @@ export function preloadRealtimeClient(driver: RealtimeDriverName): Promise<void>
  * How to connect to the realtime server `settings` name, with the transport the host installs
  * for it, loaded (and what it connects with, started). Rejects as `loadTransport` does.
  */
-export async function connectRealtimeClient(settings: LiveSyncSettings): Promise<ConnectTransport> {
+async function connectRealtimeClient(settings: LiveSyncSettings): Promise<ConnectTransport> {
   const transport = await loadTransport(settings.driver);
   const connect = transport.configure(settings);
   transport.preload();
   return connect;
+}
+
+/**
+ * The host runs without live sync (`NO_LIVE_SYNC`): there is nothing to connect to, now or on a
+ * retry, and nothing for the host to fix.
+ */
+export class NoLiveSyncError extends Error {
+  override name = "NoLiveSyncError";
+}
+
+/**
+ * How to connect to the realtime server the host's settings name (`connectRealtimeClient`).
+ * Rejects with `NoLiveSyncError` for a host that runs without live sync, with `LiveSyncSetupError`
+ * for settings missing or wrong, and as `loadTransport` does.
+ */
+export async function connectHostRealtime(): Promise<ConnectTransport> {
+  const settings = liveSyncSettings(clientConfig());
+  if (!settings) throw new NoLiveSyncError("This host runs without live sync");
+  return connectRealtimeClient(settings);
 }

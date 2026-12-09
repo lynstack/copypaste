@@ -6,7 +6,7 @@ import {
 } from "@copypaste/core/limits";
 import { REFUSALS } from "@copypaste/core/refusals";
 import type * as DbModule from "@copypaste/db/queries";
-import type { ClipWithFiles } from "@copypaste/db/rows";
+import type { WholeClip } from "@copypaste/db/rows";
 import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
 import { keyIdOf, SAVE_CASE, UPLOAD_CASES, type UploadCaseClip } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +57,7 @@ function rowOf(clip: UploadCaseClip) {
  * sent so, its object queued, and its link.
  */
 function expectRegistered(
-  found: ClipWithFiles,
+  found: WholeClip,
   keyId: string | null,
   wrappedKey: string | null,
   answer: unknown,
@@ -101,9 +101,10 @@ describe("POST /api/clip/files by the upload cases", () => {
 
   it.each(cases)(
     "answers $when: $outcome",
-    async ({ clip, key, wrappedKey: wraps, names, outcome }) => {
+    async ({ clip, key, wrappedKey: wraps, names, noFileStore, outcome }) => {
       const found = clip && rowOf(clip);
       world.current = found;
+      world.hasFileStore = !noFileStore;
       world.owner = clip?.owner ?? false;
       const createdAt = names === "replaced" ? SAVE_CASE.otherCreatedAt : SAVE_CASE.createdAt;
       const keyId = keyIdOf({ key }, clip ?? {});

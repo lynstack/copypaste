@@ -8,7 +8,8 @@ import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { COMBINATIONS, combinationFlags } from "@lynstack/create-copypaste/combinations";
-import { installGenerator, packCopypaste, run } from "./standalone-host.mts";
+import { run } from "./pack-package.mts";
+import { installGenerator, packCopypaste } from "./standalone-host.mts";
 
 const root = path.join(tmpdir(), "copypaste-combinations");
 rmSync(root, { recursive: true, force: true });

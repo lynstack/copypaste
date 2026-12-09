@@ -51,7 +51,7 @@ describe("handleSaveFailure on text too large", () => {
     const { session: closed, rescued } = session(true);
     expect(handleSaveFailure(closed, refusedTooLarge())).toBe("stop");
     expect(rescued.map((reason) => say(reason, "en"))).toEqual([
-      "The text is longer than this site allows. Shorten it, or move it into a file. Your last changes weren't saved.",
+      "The text is longer than this site allows. Shorten it. Your last changes weren't saved.",
     ]);
   });
 });

@@ -34,7 +34,7 @@ describe("ClipEditor ending", () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     world.clip = null; // revealed by someone with the link
-    broadcast({ event: "deleted", payload: { opened: true } });
+    broadcast({ event: "deleted", payload: { revealed: true } });
 
     await a.findText(/someone opened this clip/i);
     expect(a.text()).toBe("hello");

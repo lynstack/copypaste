@@ -1,20 +1,31 @@
 import type { SiteConfig } from "@copypaste/host/config";
-import { siteRoot } from "@copypaste/react/shared/config";
-import { DEFAULT_LOCALE, LOCALE_PARAM, LOCALES, type Locale } from "@copypaste/react/shared/i18n";
+import { SITE_NAME, siteRoot } from "@copypaste/react/shared/config";
+import {
+  DEFAULT_LOCALE,
+  homePathIn,
+  LOCALES,
+  MESSAGES,
+  type Locale,
+} from "@copypaste/react/shared/i18n";
 import type { Metadata } from "next";
 import { currentLocale } from "./current-locale";
 
+/** Each language as Open Graph names it, by its region. */
+const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: "en_US", vi: "vi_VN" };
+
 /**
  * The home page's metadata on `config`. It is the only page search engines index. They don't
- * send a language, so each language has its own URL (English at the app's root, others by
- * `?lang=`), and every copy names the others.
+ * send a language, so each language has its own URL (`homePathIn`), and every copy names the
+ * others. A link to it shared in a chat previews with its title and description (Open Graph and
+ * Twitter's card), prerendered, so they name no files, which only some sites take.
  */
 export function createHomeMetadata(config: SiteConfig) {
   return async function generateMetadata(): Promise<Metadata> {
     const home = siteRoot(config.client().basePath);
-    const homeIn = (locale: Locale) =>
-      locale === DEFAULT_LOCALE ? home : `${home}?${LOCALE_PARAM}=${locale}`;
+    const homeIn = (locale: Locale) => homePathIn(home, locale);
     const locale = await currentLocale();
+    const { site } = MESSAGES[locale];
+    const title = site.title(false);
     return {
       // The page renders its own, in the language it shows.
       title: null,
@@ -25,6 +36,16 @@ export function createHomeMetadata(config: SiteConfig) {
           "x-default": homeIn(DEFAULT_LOCALE),
         },
       },
+      openGraph: {
+        type: "website",
+        siteName: SITE_NAME,
+        title,
+        description: site.description,
+        url: homeIn(locale),
+        locale: OPEN_GRAPH_LOCALE[locale],
+        alternateLocale: LOCALES.filter((l) => l !== locale).map((l) => OPEN_GRAPH_LOCALE[l]),
+      },
+      twitter: { card: "summary", title, description: site.description },
     };
   };
 }

@@ -5,7 +5,7 @@ without Supabase Realtime, by setting `NEXT_PUBLIC_REALTIME_DRIVER=copypaste` in
 
 > Internal to the CopyPaste monorepo: `private`, not published to npm. It ships as a Docker
 > image, `ghcr.io/lynstack/copypaste-realtime-node`, built from `apps/realtime-node/Dockerfile`
-> ([Development](../../docs/development.md#ci) says how it is published).
+> ([Releasing](../../docs/releasing.md#make-a-release) says how it is published).
 
 ## Usage
 
@@ -16,6 +16,16 @@ pnpm realtime                                      # from the repository root
 ```
 
 It listens on `PORT` (default 27101).
+
+The image runs the same server, on an env file holding the two required settings below:
+
+```sh
+docker run --env-file realtime.env --publish 27101:27101 \
+  ghcr.io/lynstack/copypaste-realtime-node:<version>
+```
+
+`<version>` is the version of `@lynstack/copypaste` the image goes with. `GET /health` returns
+200 while it runs.
 
 ## Settings
 

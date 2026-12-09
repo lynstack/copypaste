@@ -151,7 +151,7 @@ export class EncryptionChanges {
    * a turn-on's response, its key forgotten) and this session's own (the key taken, the clip loaded
    * again) both tell.
    */
-  plainMayLeave(): Promise<void> {
+  untilPlainMayLeave(): Promise<void> {
     if (this.plainMayLeaveNow) return Promise.resolve();
     return new Promise((resolve) => {
       const check = () => {

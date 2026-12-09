@@ -86,13 +86,13 @@ export function KeySlotsControl({
           ref={confirmRef}
           variant={stopsOpening ? "destructive" : "default"}
           size="sm"
-          disabled={busy}
+          busy={busy}
           onClick={() => run(change)}
         >
           {busy && <Spinner />}
           {label}
         </Button>
-        <Button variant="secondary" size="sm" disabled={busy} onClick={close}>
+        <Button variant="secondary" size="sm" busy={busy} onClick={close}>
           {m.common.cancel}
         </Button>
       </div>

@@ -123,13 +123,13 @@ export class LiveText {
     }
     // No load shows an entry, and sending one moves no version: read apart, and merged.
     if (msg.event === "entries-changed") {
-      void session.entries.check();
+      void session.entries.readAndMerge();
       return;
     }
     // An untrusted channel's messages only prompt a refetch: the API decides what this tab sees.
     if (!this.isChannelTrusted()) {
       // Only the refetch says whether the clip is gone; the hint only picks the message's wording.
-      if (msg.event === "deleted" && msg.payload.opened) loader.noteOpened();
+      if (msg.event === "deleted" && msg.payload.revealed) loader.noteRevealed();
       void loader.reload();
       return;
     }
@@ -222,7 +222,7 @@ export class LiveText {
    * Whether only devices allowed the text can be on the channel, so text may go over it and its
    * messages be shown: the channel joined is the clip's as the server holds it, which isn't
    * burn-after-read, nor is as the server last told the tab, nor may a change of the tab's still
-   * make it so (`TabBurn.mayTurnOn`). The free name's is open to anyone with the link, and
+   * make it so (`TabBurn.isOrMayBecomeBurn`). The free name's is open to anyone with the link, and
    * one granted for another clip (deleted, or made since the load) or setting is not this one's.
    * Its key isn't compared: another key closes the channel at once (`useClipChannel`).
    */
@@ -231,7 +231,7 @@ export class LiveText {
     const { clip } = state;
     const { joinedFor } = this.session.channel;
     if (clip === null || clip.burnAfterRead || !joinedFor) return false;
-    if (inTab.burn.mayTurnOn(clip.createdAt)) return false;
+    if (inTab.burn.isOrMayBecomeBurn(clip.createdAt)) return false;
     return joinedFor.createdAt === clip.createdAt && joinedFor.burnAfterRead === false;
   }
 

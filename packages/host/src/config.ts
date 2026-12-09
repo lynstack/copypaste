@@ -27,7 +27,7 @@ export type ShellConfig = SiteConfig & {
   /** With one, every visitor sees only a password page until they give it. */
   password: () => string | null;
   log: CopypasteLog;
-  /** Where attached files are kept, which the CSP lets pages reach too. */
+  /** Where attached files are kept, which the CSP lets pages reach too; null: nowhere. */
   storage: ServerDeps["storage"];
 };
 

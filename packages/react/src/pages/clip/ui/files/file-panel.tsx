@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import type { SealKey } from "#/entities/clip";
 import { useSiteLimits, type ClipFile } from "#/shared/api";
+import { takesFiles } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay } from "#/shared/i18n";
 import { Button, useAnnouncement, useFocusFallback } from "#/shared/ui";
 import { FileRow } from "./file-row";
@@ -28,7 +29,7 @@ type Props = {
   canEdit: boolean;
   onRetryUpload: (id: string) => void;
   onCancelUpload: (id: string) => void;
-  onDelete: (fileId: string) => void;
+  onDelete: (fileId: string) => Promise<unknown>;
 };
 
 /**
@@ -72,7 +73,7 @@ export function FilePanel({
             <span className="text-muted-foreground">
               {" "}
               · {slots.held}
-              {canEdit && limits && `/${limits.maxFiles}`}
+              {canEdit && limits && takesFiles(limits) && `/${limits.maxFiles}`}
             </span>
           )}
         </h2>

@@ -296,8 +296,9 @@ export class ClipActions {
   /**
    * Copies the text into a brand-new clip, encrypted the same way (a key of its own, opened by the
    * same passphrase or link's secret), and opens it; a create whose response was lost is retried
-   * unchanged (`createUnderFreeName`). Throws, copying nothing, under a key whose slot this tab
-   * can't seal into (one remembered on the device), which a notice says.
+   * unchanged (`createUnderFreeName`). Never rejects (`act`): a failure is said in a notice, and
+   * the copy isn't made. Under a key whose slot this tab can't seal into (one remembered on the
+   * device), the notice asks to unlock first.
    */
   saveAsNewClip = () => {
     const { state } = this.session;

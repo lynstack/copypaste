@@ -29,7 +29,6 @@ export const REFERENCE_HOST: WorkspaceSpec = {
       "test:coverage": "vitest run --coverage",
       "test:e2e": "playwright test",
       "test:storage": "vitest run --config vitest.storage.config.mts",
-      check: "pnpm lint && pnpm typecheck && pnpm test:coverage",
     },
     devDependencies: {
       "@copypaste/core": "workspace:*",

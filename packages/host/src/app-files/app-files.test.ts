@@ -1,5 +1,6 @@
 import { APP_PATHS } from "@copypaste/core/paths";
 import { SITE_NAME } from "@copypaste/react/shared/config";
+import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
 import { describe, expect, it } from "vitest";
 import {
   APP_FILES,
@@ -29,6 +30,9 @@ describe("the app's files", () => {
     const files = [...APP_FILES];
     expect(files).toEqual([
       "manifest.webmanifest",
+      "robots.txt",
+      "sitemap.xml",
+      "download-worker.js",
       "icon-192.png",
       "icon-512.png",
       "icon-maskable-512.png",
@@ -38,7 +42,7 @@ describe("the app's files", () => {
   });
 
   it("answer 404 for a name that is none of them", async () => {
-    expect((await serveFile("robots.txt")).status).toBe(404);
+    expect((await serveFile("humans.txt")).status).toBe(404);
     expect((await serveFile("toString")).status).toBe(404);
   });
 });
@@ -75,5 +79,47 @@ describe("an app icon", () => {
     const response = await serveFile("icon-192.png");
     expect(response.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(appIconBytes("icon-192.png"));
+  });
+});
+
+describe("the download worker", () => {
+  it("is served as the script the page's downloads speak to", async () => {
+    const response = await serveFile("download-worker.js", "/paste");
+    expect(response.headers.get("content-type")).toBe("text/javascript");
+    expect(await response.text()).toBe(DOWNLOAD_WORKER_SOURCE);
+  });
+});
+
+describe("robots.txt", () => {
+  it.each([
+    ["", "Disallow: /api/", "Sitemap: https://copy.example/sitemap.xml"],
+    ["/paste", "Disallow: /paste/api/", "Sitemap: https://copy.example/paste/sitemap.xml"],
+  ])(
+    "below %j, keeps crawlers out of the API alone and names the sitemap",
+    async (basePath, ...lines) => {
+      const response = await serveFile("robots.txt", basePath);
+      expect(response.headers.get("content-type")).toBe("text/plain");
+      expect((await response.text()).split("\n")).toEqual(["User-agent: *", ...lines, ""]);
+    },
+  );
+});
+
+describe("sitemap.xml", () => {
+  it("lists the home page once in each language, each naming the others", async () => {
+    const response = await serveFile("sitemap.xml", "/paste");
+    expect(response.headers.get("content-type")).toBe("application/xml");
+    const xml = await response.text();
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+    expect(locs).toEqual(["https://copy.example/paste", "https://copy.example/paste?lang=vi"]);
+    const alternates = [...xml.matchAll(/hreflang="([^"]+)" href="([^"]+)"/g)].map((match) => [
+      match[1],
+      match[2],
+    ]);
+    expect(alternates.slice(0, 3)).toEqual([
+      ["en", "https://copy.example/paste"],
+      ["vi", "https://copy.example/paste?lang=vi"],
+      ["x-default", "https://copy.example/paste"],
+    ]);
+    expect(alternates).toHaveLength(6);
   });
 });

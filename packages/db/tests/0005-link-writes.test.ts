@@ -1,4 +1,4 @@
-import { MAX_CLIP_LINKS_OF_A_KIND } from "@copypaste/core/limits";
+import { MAX_CLIP_LINKS_OF_A_KIND, maxLinksOfKind } from "@copypaste/core/limits";
 import {
   ADD_LINK_CASES,
   type LinkWriteClip,
@@ -15,15 +15,8 @@ import {
   SEALED_SECRET,
   versionOf,
 } from "./link-db.ts";
-import {
-  createClip,
-  createClipInSlots,
-  db,
-  keptRequest,
-  REQUEST_KEY,
-  setupMigratedDb,
-  subjectOf,
-} from "./test-db.ts";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
+import { createClip, createClipInSlots, db, setupMigratedDb, subjectOf } from "./test-db.ts";
 
 setupMigratedDb();
 
@@ -162,6 +155,7 @@ describe("add_clip_link_as_authorized", () => {
     const first = await addLink(clipId, link("read"), { idempotencyKey: REQUEST_KEY });
     expect(await keptRequest()).toEqual({
       clip_id: clipId,
+      kind: "add_link",
       version: 2,
       answer: { link_id: first.link_id },
       hours: 24,
@@ -261,6 +255,12 @@ describe("add_clip_link_as_authorized by the shared cases", () => {
     if (c.add.replayed) {
       await addLink(clipId, given, { keyId, idempotencyKey: REQUEST_KEY });
     }
+    if (c.add.otherWrite) {
+      await db.query("select copypaste.record_clip_request($1, $2, 'save', 1)", [
+        REQUEST_KEY,
+        clipId,
+      ]);
+    }
     const otherKind = c.add.replaces === "otherKind" ? links[0] : undefined;
     const replaces = {
       none: null,
@@ -273,8 +273,8 @@ describe("add_clip_link_as_authorized by the shared cases", () => {
       burn: c.add.burnChanged ?? false,
       keyId: c.add.keyChanged ? "key-2" : keyId,
       replaces,
-      idempotencyKey: c.add.replayed ? REQUEST_KEY : null,
-      maxLinks: TEST_SITE_LIMITS.maxLinksPerKind,
+      idempotencyKey: c.add.replayed || c.add.otherWrite ? REQUEST_KEY : null,
+      maxLinks: maxLinksOfKind(TEST_SITE_LIMITS, c.add.kind),
     });
     expect(answer.status).toBe(c.outcome);
     if (c.outcome !== "ok" && c.clip) expect(await linksOf(clipId)).toEqual(before);

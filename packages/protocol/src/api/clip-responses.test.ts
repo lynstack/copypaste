@@ -7,7 +7,7 @@ import {
   ClipGetResponse,
   ClipKeyResponse,
   ClipMeta,
-  ClipOpenResponse,
+  ClipRevealResponse,
   ClipPayload,
   ClipSaveResponse,
   ClipLocked,
@@ -128,7 +128,7 @@ const ANSWERS: [string, v.GenericSchema, Record<string, unknown>][] = [
   ["ClipMeta, encrypted", ClipMeta, ENCRYPTED],
   ["ClipGetResponse, sealed", ClipGetResponse, { clip: SEALED }],
   ["ClipGetResponse, whole", ClipGetResponse, { clip: PAYLOAD }],
-  ["ClipOpenResponse", ClipOpenResponse, { clip: PAYLOAD, burned: true }],
+  ["ClipRevealResponse", ClipRevealResponse, { clip: PAYLOAD, burned: true }],
   [
     "ClipSaveResponse, created",
     ClipSaveResponse,

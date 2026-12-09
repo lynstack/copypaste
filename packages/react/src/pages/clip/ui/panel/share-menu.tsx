@@ -23,7 +23,10 @@ export function ShareMenu({
   side?: "bottom" | "top";
   /** Layout classes for the button, such as its width in a bar. */
   triggerClassName?: string;
-  /** As tall as the bottom bar's main button beside it. */
+  /**
+   * As tall as the bottom bar's main button beside it, its icon alone (its words read to screen
+   * readers), so Copy link keeps the room.
+   */
   large?: boolean;
 }) {
   const m = useMessages();
@@ -44,7 +47,7 @@ export function ShareMenu({
       trigger={
         <>
           <ShareIcon />
-          {m.common.share}
+          {large ? <span className="sr-only">{m.common.share}</span> : m.common.share}
         </>
       }
     >

@@ -59,7 +59,7 @@ beforeEach(() => {
   world.current = sealed;
 });
 
-describe("POST /api/clip/open", () => {
+describe("POST /api/clip/reveal", () => {
   it("burns the clip for the first reader and returns its content and files", async () => {
     const now = Date.parse("2026-03-01T12:00:00.000Z");
     vi.useFakeTimers({ now, toFake: ["Date"] });
@@ -143,7 +143,7 @@ describe("POST /api/clip/open", () => {
 
   it("gives nothing to a reader who lost the race", async () => {
     world.beforeWrite = () => (world.current = null);
-    await expectRefusal(reveal(), 404, "alreadyOpened");
+    await expectRefusal(reveal(), 404, "alreadyRevealed");
     expect(world.announced).toEqual([]);
   });
 
@@ -160,6 +160,22 @@ describe("POST /api/clip/open", () => {
     expect(body.clip.files).toHaveLength(1);
     expect(world.current).toMatchObject({ id: sealed.id, burn_after_read: false });
     expect(world.announced).toEqual([]);
+  });
+
+  it("burns nothing of a clip holding files on a host that runs without a file store", async () => {
+    world.hasFileStore = false;
+    await expectRefusal(reveal(), 409, "filesOff");
+    expect(world.burns).toEqual([]);
+    expect(world.current).toBe(sealed);
+    expect(world.announced).toEqual([]);
+  });
+
+  it("burns a clip holding no file on a host that runs without a file store", async () => {
+    world.hasFileStore = false;
+    world.current = { ...sealed, clip_files: [] };
+    const body = await (await reveal()).json();
+    expect(body).toMatchObject({ burned: true, clip: { content: "hello", files: [] } });
+    expect(world.current).toBeNull();
   });
 
   it("burns nothing when a file's download link can't be signed", async () => {
@@ -228,6 +244,7 @@ describe("POST /api/clip/open", () => {
       const filesDeletedAfter = new Date(Date.now() + 60_000).toISOString();
       world.applied.set(KEY, {
         clipId: sealed.id,
+        kind: "reveal",
         version: null,
         answer: { ...sealed, files_deleted_after: filesDeletedAfter },
       });
@@ -253,6 +270,7 @@ describe("POST /api/clip/open", () => {
           : { files_deleted_after: new Date(Date.now() + leftSeconds * 1000).toISOString() };
       world.applied.set(KEY, {
         clipId: sealed.id,
+        kind: "reveal",
         version: null,
         answer: { ...sealed, ...filesDeletedAfter },
       });
@@ -268,17 +286,18 @@ describe("POST /api/clip/open", () => {
       world.current = null;
       world.applied.set(KEY, {
         clipId: sealed.id,
+        kind: "reveal",
         version: null,
         answer: { ...sealed, slug: "other" },
       });
       await expectRefusal(once(), 404, "notFound");
       await expectRefusal(reveal(), 404, "notFound");
-      world.applied.set(KEY, { clipId: "other", version: null, answer: sealed });
+      world.applied.set(KEY, { clipId: "other", kind: "reveal", version: null, answer: sealed });
       await expectRefusal(once(), 404, "notFound");
     });
 
     it("burns the clip under a key whose record holds no burn", async () => {
-      world.applied.set(KEY, { clipId: sealed.id, version: null, answer: null });
+      world.applied.set(KEY, { clipId: sealed.id, kind: "save", version: null, answer: null });
       expect(await (await once()).json()).toMatchObject({ burned: true });
       expect(world.burns).toEqual([
         { clipId: sealed.id, expectKeyId: null, deleteAfter: expect.any(Date), key: KEY },

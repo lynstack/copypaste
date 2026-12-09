@@ -3,7 +3,6 @@ import {
   dropClipEntriesAsAuthorized,
   findClipEntries,
   sendClipEntryAsAuthorized,
-  type AppliedRequest,
 } from "@copypaste/db/queries";
 import {
   type ClipEntriesResponse,
@@ -49,10 +48,6 @@ export const getInboxByLink = handle(async (deps: ServerDeps, req: Request) => {
   return json({ inbox });
 });
 
-/** Whether `applied` is the record of an entry sent (`send_clip_entry_as_authorized`). */
-const isEntrySent = ({ answer }: AppliedRequest) =>
-  typeof answer === "object" && answer !== null && "entry" in answer;
-
 /**
  * Sends an entry into the clip a write-only link names (`SendEntryRequest`), which moves no
  * version and renews nothing, and tells the clip's devices its entries changed. Carried out once
@@ -65,9 +60,11 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
   return once(
     deps,
     req,
-    async (key) => {
+    ["send_entry"],
+    async (idempotencyKey) => {
       // An entry has no id of its own: a copy sent again with no key would be sent twice.
-      if (key === null) throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
+      if (idempotencyKey === null)
+        throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
       const read = () => requireLinkedClip(deps, req, "sendEntries", "check");
       const { outcome } = await changeUntilSettled(await read(), read, async ({ link, clip }) => {
         const sent = {
@@ -77,7 +74,7 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
           maxEntries: MAX_PENDING_ENTRIES,
           maxBytes: MAX_PENDING_ENTRY_BYTES,
         };
-        const result = await sendClipEntryAsAuthorized(deps.db(), clip, sent, key);
+        const result = await sendClipEntryAsAuthorized(deps.db(), clip, sent, idempotencyKey);
         switch (result.status) {
           case "ok":
           // A copy of this request sent the entry first.
@@ -99,7 +96,7 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
       }
       return json({ sent: true });
     },
-    async (applied) => (isEntrySent(applied) ? json({ sent: true }) : null),
+    async () => json({ sent: true }),
   );
 });
 

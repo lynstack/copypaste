@@ -12,7 +12,7 @@
   },
   "type": "module",
   "scripts": {
-    "check": "turbo run check && pnpm knip && pnpm format:check",
+    "check": "turbo run lint lint:fsd typecheck test:coverage @lynstack/copypaste#test && pnpm knip && pnpm format:check",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "dev": "pnpm --filter host-next dev",
@@ -43,11 +43,15 @@
     "test:e2e:published": "E2E_HOST=published pnpm --filter host-next test:e2e",
     "test:combinations": "pnpm --filter @copypaste/e2e combinations",
     "cli": "pnpm --filter @lynstack/copypaste-cli start",
+    "changeset": "changeset",
+    "release:version": "changeset version && pnpm --filter @copypaste/db release:migrations",
+    "release:pack": "node tooling/release/pack-release.mts",
     "selfhost:init": "node infra/docker/selfhost.mts init",
     "selfhost:up": "node infra/docker/selfhost.mts up",
     "selfhost:down": "node infra/docker/selfhost.mts down"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.1.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "knip": "^6.48.0",

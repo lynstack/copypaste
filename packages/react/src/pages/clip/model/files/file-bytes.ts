@@ -1,5 +1,7 @@
-import { openFileBytes } from "#/entities/clip";
-import { api, OPAQUE_MIME, type ClipFile } from "#/shared/api";
+import { openFileStream } from "#/entities/clip";
+import { api, type ClipFile } from "#/shared/api";
+import { plainFileBytes } from "#/shared/config";
+import type { StreamedFile } from "#/shared/download";
 import { ShownError } from "#/shared/i18n";
 import { TEXT_PREVIEW_BYTES, type PreviewKind } from "../../lib/preview";
 
@@ -16,22 +18,31 @@ export const clipFileUrlOf =
   async (fileId) =>
     (await api.fileUrl(slug, fileId)).url;
 
+/** A file's bytes as they arrive, decrypted when its clip is encrypted: `size` in all. */
+export type OpenedFile = Pick<StreamedFile, "size" | "stream">;
+
 /**
- * Downloads `file`, by its link from the reveal or one `urlOf` gets signed, and decrypts it under
- * `cryptoKey` when the clip is encrypted (null: unencrypted). Throws a `ShownError` when storage
- * refuses it.
+ * `file`'s bytes as they arrive from storage, by its link from the reveal or one `urlOf` gets
+ * signed, decrypted chunk by chunk under `cryptoKey` when the clip is encrypted (null:
+ * unencrypted). Throws a `ShownError` when storage refuses it; the stream errors once bytes prove
+ * not to open under the key.
  */
-export async function loadFileBytes(
+export async function openFile(
   urlOf: FileUrlOf,
   file: ClipFile,
   cryptoKey: CryptoKey | null,
-): Promise<ArrayBuffer> {
+): Promise<OpenedFile> {
   const url = file.url ?? (await urlOf(file.id));
   const res = await fetch(url);
-  if (!res.ok) throw new ShownError((m) => m.clip.files.downloadFailed);
-  const buf = await res.arrayBuffer();
-  return cryptoKey ? openFileBytes(cryptoKey, new Uint8Array(buf)) : buf;
+  if (!res.ok || !res.body) throw new ShownError((m) => m.clip.files.downloadFailed);
+  return cryptoKey
+    ? { size: plainFileBytes(file.size), stream: openFileStream(cryptoKey, res.body) }
+    : { size: file.size, stream: res.body };
 }
+
+/** All of `opened`'s bytes, held whole, for a preview. */
+export const wholeFile = (opened: OpenedFile): Promise<ArrayBuffer> =>
+  new Response(opened.stream).arrayBuffer();
 
 /**
  * The preview of `kind` of a file's `bytes` of type `mime`: a text's first `TEXT_PREVIEW_BYTES`,
@@ -46,18 +57,4 @@ export function previewOf(bytes: ArrayBuffer, kind: PreviewKind, mime: string): 
   // Only allow-listed types reach here; the blob carries exactly that type.
   const type = kind === "pdf" ? "application/pdf" : mime;
   return { kind, url: URL.createObjectURL(new Blob([bytes], { type })) };
-}
-
-/** How long a download's object URL outlives its click, for the browser to start saving it. */
-const DOWNLOAD_URL_MS = 10_000;
-
-/** Has the browser save `bytes` as `name`. */
-export function saveBytes(bytes: ArrayBuffer, name: string) {
-  // A generic type: the `download` attribute saves it, it is never rendered.
-  const blob = new Blob([bytes], { type: OPAQUE_MIME });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), DOWNLOAD_URL_MS);
 }

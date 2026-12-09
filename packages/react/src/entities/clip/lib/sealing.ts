@@ -54,7 +54,7 @@ export const {
   sealFileMeta,
   openFileMeta,
   sealFile,
-  openFileBytes,
+  openFileStream,
   sealText,
   sealAppend,
   openText,

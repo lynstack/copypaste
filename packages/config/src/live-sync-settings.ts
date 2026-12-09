@@ -1,6 +1,7 @@
+import { LoggableError } from "@copypaste/logger/exception";
 import {
-  DEFAULT_REALTIME_DRIVER,
-  RealtimeDriver,
+  NO_LIVE_SYNC,
+  RealtimeChoice,
   type RealtimeDriverName,
 } from "@copypaste/protocol/realtime-drivers";
 import {
@@ -21,7 +22,10 @@ export const REALTIME_DRIVER_KEY = "liveSync.driver";
 
 /** Where live sync's settings come from. */
 export type LiveSyncSources = {
-  /** Read at build: the browser's transport goes with it. */
+  /**
+   * What carries it (`REALTIME_CHOICES`): a realtime server's driver, or `NO_LIVE_SYNC` (as
+   * unset) for a host that runs without it. Read at build: the browser's transport goes with it.
+   */
   driver: Source;
   signingKey: Source;
   topicSecret: Source;
@@ -39,10 +43,15 @@ export type RealtimeSettings =
 
 /** Live sync's settings, each read when asked. */
 export type LiveSyncConfig = {
-  /** Whether live sync is asked for: its signing key or its topic secret set. */
-  requested: () => boolean;
+  /**
+   * Whether the host runs live sync: false when its driver setting says `NO_LIVE_SYNC` or is
+   * unset. It checks nothing, so it never throws: a malformed setting counts as on, and throws
+   * where `realtime` reads it.
+   */
+  on: () => boolean;
   signingJwk: () => v.InferOutput<typeof SigningJwk>;
   topicSecret: () => string;
+  /** The realtime server's settings; throws for a host that runs without live sync. */
   realtime: () => RealtimeSettings;
 };
 
@@ -58,10 +67,10 @@ export function liveSyncSettings(
   atBuild: LiveSyncAtBuild,
   supabase: () => SupabaseProject,
 ): LiveSyncConfig {
-  const realtimeDriver = (): RealtimeDriverName =>
-    readSettings({ [REALTIME_DRIVER_KEY]: optional(atBuild.driver, RealtimeDriver) })[
+  const realtimeChoice = () =>
+    readSettings({ [REALTIME_DRIVER_KEY]: optional(atBuild.driver, RealtimeChoice) })[
       REALTIME_DRIVER_KEY
-    ] ?? DEFAULT_REALTIME_DRIVER;
+    ] ?? NO_LIVE_SYNC;
 
   const realtimeOf: {
     [N in RealtimeDriverName]: () => Extract<RealtimeSettings, { driver: N }>;
@@ -80,10 +89,15 @@ export function liveSyncSettings(
   };
 
   return {
-    requested: () =>
-      [sources.signingKey, sources.topicSecret].some((source) => Boolean(source.read().value)),
+    on: () => (atBuild.driver.read().value || NO_LIVE_SYNC) !== NO_LIVE_SYNC,
     signingJwk: () => readSettings({ key: required(sources.signingKey, SigningJwk) }).key,
     topicSecret: () => readSettings({ secret: required(sources.topicSecret, TopicSecret) }).secret,
-    realtime: () => realtimeOf[realtimeDriver()](),
+    realtime: () => {
+      const choice = realtimeChoice();
+      if (choice === NO_LIVE_SYNC) {
+        throw new LoggableError("Live sync is off: this host reaches no realtime server");
+      }
+      return realtimeOf[choice]();
+    },
   };
 }

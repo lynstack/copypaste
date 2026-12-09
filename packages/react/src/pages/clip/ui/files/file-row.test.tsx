@@ -37,15 +37,16 @@ vi.mock("#/entities/clip", async (importOriginal) => {
   };
 });
 
-/** The keys each download was opened under, in order. */
+/** The keys each file was opened under, to download or preview it, in order. */
 const downloadedUnder: (CryptoKey | null)[] = [];
 vi.mock("../../model/files/file-bytes", async (importOriginal) => {
   const actual = await importOriginal<typeof FileBytes>();
   return {
     ...actual,
-    loadFileBytes: (urlOf: FileBytes.FileUrlOf, file: ClipFile, key: CryptoKey | null) => {
+    openFile: (urlOf: FileBytes.FileUrlOf, file: ClipFile, key: CryptoKey | null) => {
       downloadedUnder.push(key);
-      return actual.loadFileBytes(urlOf, file, key);
+      // Opened as unencrypted: the keys here are stand-ins no cipher takes.
+      return actual.openFile(urlOf, file, null);
     },
   };
 });
@@ -83,7 +84,7 @@ const row = (
       showsExpiry={showsExpiry}
       clipKey={clipKey}
       canEdit
-      onDelete={() => {}}
+      onDelete={async () => {}}
     />
   </ul>
 );
@@ -111,6 +112,22 @@ describe("FileRow", () => {
     expect(screen.getByRole("button", { name: "Preview" }).getAttribute("aria-expanded")).toBe(
       "false",
     );
+  });
+
+  it("keeps focus on Preview while its file loads, which a second press doesn't load again", async () => {
+    let respond!: (response: Response) => void;
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (respond = resolve)));
+    const user = userEvent.setup();
+    render(row(null));
+    const toggle = screen.getByRole("button", { name: "Preview" });
+    await user.click(toggle);
+    await user.click(toggle);
+    expect(downloadedUnder).toHaveLength(1);
+    expect(document.activeElement).toBe(toggle);
+
+    await act(async () => respond(new Response("hello")));
+    expect(await screen.findByRole("button", { name: "Hide" })).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("shows the name opened under the key it has now, not one opened under a key before", async () => {
@@ -163,6 +180,72 @@ describe("FileRow", () => {
     await user.click(screen.getByRole("button", { name: "Download" }));
     expect(downloadedUnder).toEqual([fileKeyUnder(clipKey), null]);
     expect(downloadedUnder[0]).toBe(fileKeyUnder(clipKey));
+  });
+
+  it("downloads a file whose name can't be opened, under a name that gives none of it", async () => {
+    vi.stubGlobal("fetch", async () => new Response("hello"));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:file");
+    const savedAs: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function click(
+      this: HTMLAnchorElement,
+    ) {
+      savedAs.push(this.download);
+    });
+    const user = userEvent.setup();
+    render(row(aClipKey()));
+    await act(async () => {});
+    await act(async () => opening[0]?.answer(null));
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await vi.waitFor(() => expect(savedAs).toEqual(["download"]));
+  });
+
+  it("shows how much of a download was read, until the file is saved", async () => {
+    let storage!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => void (storage = controller),
+    });
+    vi.stubGlobal("fetch", async () => new Response(body));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:file");
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(row(null, { ...FILE, size: 4 }));
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await screen.findByText("0%");
+
+    await act(async () => storage.enqueue(Uint8Array.of(1)));
+    await screen.findByText("25%");
+    await act(async () => storage.enqueue(Uint8Array.of(2, 3)));
+    await screen.findByText("75%");
+    expect(saved).not.toHaveBeenCalled();
+    // Pressed again, it starts no second download, and keeps focus.
+    const download = screen.getByRole("button", { name: "Download" });
+    await user.click(download);
+    expect(downloadedUnder).toHaveLength(1);
+    expect(document.activeElement).toBe(download);
+
+    await act(async () => {
+      storage.enqueue(Uint8Array.of(4));
+      storage.close();
+    });
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(screen.queryByText(/%$/)).toBeNull());
+    expect(download.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("says a download failed, showing no progress, when the file can't be read to its end", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new DOMException("Unreadable", "OperationError"));
+      },
+    });
+    vi.stubGlobal("fetch", async () => new Response(body));
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const user = userEvent.setup();
+    render(row(null));
+    await user.click(screen.getByRole("button", { name: "Download" }));
+    await vi.waitFor(() => expect(announcedLines("assertive")).toHaveLength(1));
+    expect(screen.queryByText(/%$/)).toBeNull();
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("says why a download failed beside the file, read wherever focus is", async () => {

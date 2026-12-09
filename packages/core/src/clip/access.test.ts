@@ -83,6 +83,13 @@ const ALLOWED: Record<ClipAction, Record<Kind, string>> = {
     encrypted: "-Y-YY-",
     encryptedBurn: "---Y--",
   },
+  readLinks: {
+    none: "------",
+    normal: "YYYY--",
+    burn: "--YY--",
+    encrypted: "-Y-Y--",
+    encryptedBurn: "---Y--",
+  },
   liveSync: {
     none: "YYYY--",
     normal: "YYYY--",
@@ -155,7 +162,7 @@ const CASES = Object.entries(ALLOWED).flatMap(([action, byKind]) =>
 
 describe("clip access", () => {
   it("names every requester of every kind of clip for every action", () => {
-    expect(CASES).toHaveLength(14 * 5 * 6);
+    expect(CASES).toHaveLength(15 * 5 * 6);
   });
 
   it.each(CASES)("$action on $kind, by $who: $allowed", ({ action, kind, requester, allowed }) => {
@@ -215,6 +222,7 @@ describe("the refusal of a denied action", () => {
     ["a read-only link's edit of a clip", "edit", "normal", reader, "deniedByLink"],
     ["a read-only link's edit of an encrypted one", "edit", "encrypted", reader, "deniedByLink"],
     ["a write-only link's read of its files", "readFiles", "normal", writer, "deniedByLink"],
+    ["a read-only link's read of its links", "readLinks", "normal", reader, "deniedByLink"],
     ["a read-only link's live sync", "liveSync", "normal", reader, "deniedByLink"],
     ["a read-only link's links", "manageLinks", "normal", reader, "deniedByLink"],
     [

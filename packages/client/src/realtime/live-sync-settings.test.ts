@@ -13,15 +13,25 @@ describe("connectOrigins", () => {
   it.each([
     [
       "Supabase's project: its origin, and its websocket's",
-      { supabaseUrl: "https://p.supabase.co/", supabasePublishableKey: "sb_publishable_key" },
+      {
+        realtimeDriver: "supabase",
+        supabaseUrl: "https://p.supabase.co/",
+        supabasePublishableKey: "sb_publishable_key",
+      },
       ["https://p.supabase.co", "wss://p.supabase.co"],
     ],
     [
       "a local Supabase",
-      { supabaseUrl: "http://127.0.0.1:54321" },
+      { realtimeDriver: "supabase", supabaseUrl: "http://127.0.0.1:54321" },
       ["http://127.0.0.1:54321", "ws://127.0.0.1:54321"],
     ],
-    ["no Supabase project, which is no error", {}, []],
+    ["no Supabase project, which is no error", { realtimeDriver: "supabase" }, []],
+    ["nothing on a host that names nothing, which runs without live sync", {}, []],
+    [
+      "nothing on a host that runs without live sync, whatever else it names",
+      { realtimeDriver: "none", supabaseUrl: "https://p.supabase.co", realtimeUrl: "not a url" },
+      [],
+    ],
     [
       "CopyPaste's own realtime server",
       { realtimeDriver: "copypaste", realtimeUrl: "wss://rt.example", supabaseUrl: "https://p" },
@@ -32,13 +42,19 @@ describe("connectOrigins", () => {
   });
 
   it("names the origin of the websocket the Supabase transport opens", () => {
-    const [, socket] = connectOrigins({ supabaseUrl: "https://p.supabase.co" });
+    const [, socket] = connectOrigins({
+      realtimeDriver: "supabase",
+      supabaseUrl: "https://p.supabase.co",
+    });
     expect(new URL(supabaseRealtimeSocketUrl("https://p.supabase.co")).origin).toBe(socket);
   });
 
   it.each([
     [{ realtimeDriver: "copypaste" }, "Missing the realtime server's URL"],
-    [{ supabaseUrl: "not a url" }, "The Supabase URL must be an http:// or https:// URL"],
+    [
+      { realtimeDriver: "supabase", supabaseUrl: "not a url" },
+      "The Supabase URL must be an http:// or https:// URL",
+    ],
   ])("refuses %j", (host, message) => {
     expect(() => connectOrigins(host)).toThrow(new LiveSyncSetupError(message));
   });
@@ -46,9 +62,23 @@ describe("connectOrigins", () => {
 
 describe("preconnectOrigin", () => {
   it.each([
-    ["Supabase's project", { supabaseUrl: "https://p.supabase.co/" }, "https://p.supabase.co"],
-    ["a local Supabase", { supabaseUrl: "http://127.0.0.1:54321" }, "http://127.0.0.1:54321"],
-    ["no Supabase project, which is no error", {}, null],
+    [
+      "Supabase's project",
+      { realtimeDriver: "supabase", supabaseUrl: "https://p.supabase.co/" },
+      "https://p.supabase.co",
+    ],
+    [
+      "a local Supabase",
+      { realtimeDriver: "supabase", supabaseUrl: "http://127.0.0.1:54321" },
+      "http://127.0.0.1:54321",
+    ],
+    ["no Supabase project, which is no error", { realtimeDriver: "supabase" }, null],
+    ["nothing on a host that names nothing, which runs without live sync", {}, null],
+    [
+      "nothing on a host that runs without live sync, whatever else it names",
+      { realtimeDriver: "none", supabaseUrl: "https://p.supabase.co", realtimeUrl: "not a url" },
+      null,
+    ],
     [
       "CopyPaste's own realtime server over TLS",
       { realtimeDriver: "copypaste", realtimeUrl: "wss://rt.example", supabaseUrl: "https://p" },
@@ -65,8 +95,11 @@ describe("preconnectOrigin", () => {
 
   it.each([
     [{ realtimeDriver: "copypaste" }, "Missing the realtime server's URL"],
-    [{ supabaseUrl: "not a url" }, "The Supabase URL must be an http:// or https:// URL"],
-    [{ realtimeDriver: "nope" }, "The realtime driver must be one of supabase, copypaste"],
+    [
+      { realtimeDriver: "supabase", supabaseUrl: "not a url" },
+      "The Supabase URL must be an http:// or https:// URL",
+    ],
+    [{ realtimeDriver: "nope" }, "The realtime driver must be one of supabase, copypaste, none"],
   ])("refuses %j", (host, message) => {
     expect(() => preconnectOrigin(host)).toThrow(new LiveSyncSetupError(message));
   });
@@ -75,8 +108,12 @@ describe("preconnectOrigin", () => {
 describe("liveSyncSettings", () => {
   it.each([
     [
-      "Supabase's project, the default",
-      { supabaseUrl: "https://p.supabase.co", supabasePublishableKey: "sb_publishable_key" },
+      "Supabase's project",
+      {
+        realtimeDriver: "supabase",
+        supabaseUrl: "https://p.supabase.co",
+        supabasePublishableKey: "sb_publishable_key",
+      },
       { driver: "supabase", url: "https://p.supabase.co", publishableKey: "sb_publishable_key" },
     ],
     [
@@ -89,19 +126,30 @@ describe("liveSyncSettings", () => {
   });
 
   it.each([
-    [{ supabaseUrl: "https://p.supabase.co" }, "Missing the Supabase URL or publishable key"],
     [
-      { supabasePublishableKey: "sb_publishable_key" },
+      { realtimeDriver: "supabase", supabaseUrl: "https://p.supabase.co" },
+      "Missing the Supabase URL or publishable key",
+    ],
+    [
+      { realtimeDriver: "supabase", supabasePublishableKey: "sb_publishable_key" },
       "Missing the Supabase URL or publishable key",
     ],
     [{ realtimeDriver: "copypaste" }, "Missing the realtime server's URL"],
-    [{ realtimeDriver: "pusher" }, "The realtime driver must be one of supabase, copypaste"],
+    [{ realtimeDriver: "pusher" }, "The realtime driver must be one of supabase, copypaste, none"],
     [
-      { supabaseUrl: "not a url", supabasePublishableKey: "sb_publishable_key" },
+      {
+        realtimeDriver: "supabase",
+        supabaseUrl: "not a url",
+        supabasePublishableKey: "sb_publishable_key",
+      },
       "The Supabase URL must be an http:// or https:// URL",
     ],
     [
-      { supabaseUrl: "ftp://p.supabase.co", supabasePublishableKey: "sb_publishable_key" },
+      {
+        realtimeDriver: "supabase",
+        supabaseUrl: "ftp://p.supabase.co",
+        supabasePublishableKey: "sb_publishable_key",
+      },
       "The Supabase URL must be an http:// or https:// URL",
     ],
     [
@@ -117,18 +165,36 @@ describe("liveSyncSettings", () => {
     expect(() => liveSyncSettings(host)).toThrow(LiveSyncSetupError);
   });
 
+  it("names none for a host that runs without live sync, which is set up right", () => {
+    expect(liveSyncSettings({ realtimeDriver: "none" })).toBeNull();
+    // Whatever else it names: a Supabase project its database is in, or a URL left over.
+    const leftOver = { supabaseUrl: "https://p.supabase.co", realtimeUrl: "not a url" };
+    expect(liveSyncSettings({ realtimeDriver: "none", ...leftOver })).toBeNull();
+  });
+
   it("refuses as an error a log line carries the message of, which quotes no value", () => {
     const read = () =>
-      liveSyncSettings({ supabaseUrl: "ftp://secret", supabasePublishableKey: "a" });
+      liveSyncSettings({
+        realtimeDriver: "supabase",
+        supabaseUrl: "ftp://secret",
+        supabasePublishableKey: "a",
+      });
     expect(read).toThrow(LoggableError);
     expect(read).not.toThrow(/secret/);
   });
 });
 
 describe("realtimeDriverOf", () => {
-  it("takes the host's driver, or the default when unset", () => {
-    expect(realtimeDriverOf({ realtimeDriver: "copypaste" })).toBe("copypaste");
-    expect(realtimeDriverOf({ realtimeDriver: "" })).toBe("supabase");
-    expect(realtimeDriverOf({})).toBe("supabase");
+  it.each(["supabase", "copypaste"] as const)("takes the host's driver %s", (driver) => {
+    expect(realtimeDriverOf({ realtimeDriver: driver })).toBe(driver);
   });
+
+  // [the host's setting] Unset, a host runs without live sync, as one that says so.
+  it.each([{ realtimeDriver: "none" }, { realtimeDriver: "" }, {}])(
+    "names no driver for a host that runs without live sync: %j",
+    (host) => {
+      expect(realtimeDriverOf(host)).toBeNull();
+      expect(liveSyncSettings({ ...host, supabaseUrl: "https://p.supabase.co" })).toBeNull();
+    },
+  );
 });

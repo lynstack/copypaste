@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import { build } from "tsdown";
-import { expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 
 const PACKAGE = path.join(import.meta.dirname, "..");
 const PACKAGES = path.join(PACKAGE, "..");
@@ -44,10 +45,10 @@ function packageOf(specifier: string): string {
     .join("/");
 }
 
-/** The package's chunks, built without declarations into a folder removed when the test ends. */
-async function buildChunks() {
-  const outDir = mkdtempSync(path.join(tmpdir(), "copypaste-build-"));
-  onTestFinished(() => rmSync(outDir, { recursive: true, force: true }));
+type Chunks = Awaited<ReturnType<typeof buildChunks>>;
+
+/** The package's chunks, built without declarations into `outDir`. */
+async function buildChunks(outDir: string) {
   const handle = await build({
     config: path.join(PACKAGE, "tsdown.config.ts"),
     cwd: PACKAGE,
@@ -61,8 +62,16 @@ async function buildChunks() {
   return handle.bundles.flatMap((b) => b.chunks.flatMap((c) => ("imports" in c ? [c] : [])));
 }
 
-it("builds in every private package it imports, which npm has no copy of", async () => {
-  const chunks = await buildChunks();
+// One build for the file: its tests only read the chunks, and a build takes seconds.
+let outDir: string;
+let chunks: Chunks;
+beforeAll(async () => {
+  outDir = mkdtempSync(path.join(tmpdir(), "copypaste-build-"));
+  chunks = await buildChunks(outDir);
+}, HEAVY_TEST_TIMEOUT_MS);
+afterAll(() => rmSync(outDir, { recursive: true, force: true }));
+
+it("builds in every private package it imports, which npm has no copy of", () => {
   const fileNames = new Set(chunks.map((chunk) => chunk.fileName));
   const leftOut = chunks.flatMap((chunk) =>
     [...chunk.imports, ...chunk.dynamicImports]
@@ -72,8 +81,7 @@ it("builds in every private package it imports, which npm has no copy of", async
   expect(leftOut).toEqual([]);
 });
 
-it("reaches each optional part's code from that part's subpaths alone", async () => {
-  const chunks = await buildChunks();
+it("reaches each optional part's code from that part's subpaths alone", () => {
   const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
   const { exports } = JSON.parse(readFileSync(path.join(PACKAGE, "package.json"), "utf8")) as {
     exports: Record<string, string>;

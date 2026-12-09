@@ -8,11 +8,19 @@ token's claims and the channels it admits, and the messages of CopyPaste's realt
 
 ## Usage
 
+A route parses a request's body with its schema, as `@copypaste/server` does:
+
 ```ts
-import { SaveClipRequest } from "@copypaste/protocol/api";
-import { mayReceive } from "@copypaste/protocol/claims";
-import { parseFrame } from "@copypaste/protocol/wire";
-import { signRealtimeToken } from "@copypaste/protocol/server"; // Node only
+import { refusalOfIssue, SaveClipRequest } from "@copypaste/protocol/api";
+import * as v from "valibot";
+
+const result = v.safeParse(SaveClipRequest, await request.json(), { abortEarly: true });
+if (result.success) {
+  result.output; // the save, typed and checked
+} else {
+  const [issue] = result.issues;
+  refusalOfIssue(issue); // the refusal a person can meet, or undefined: then a plain 400
+}
 ```
 
 ## Exports

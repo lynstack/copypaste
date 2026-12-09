@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # release.yml runs it on the tagged commit before it publishes anything.
+  workflow_call:
 
 permissions:
   contents: read
@@ -36,6 +38,14 @@ jobs:
       # The CLI's completion tests parse its scripts with zsh, which the runner lacks.
       - name: zsh
         run: sudo apt-get install --yes --no-install-recommends zsh
+
+      # turbo's results from earlier runs: a task runs again only when its package, a package it
+      # imports or a file it reads changed. Saved under this commit, restored from the latest.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-check-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-check-${{ runner.os }}-
 
       # The same command developers run before a commit, so the two can't drift apart.
       - name: Lint, architecture, typecheck, formatting, tests with coverage

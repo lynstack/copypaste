@@ -20,9 +20,13 @@ it.each([
   ["the database down", false, true, 503, { error: "Unreachable: database" }],
   ["the store down", true, false, 503, { error: "Unreachable: storage" }],
   ["both down", false, false, 503, { error: "Unreachable: database, storage" }],
+  // A host that runs without a file store has none to reach.
+  ["no file store, the database reachable", true, null, 200, { ok: true }],
+  ["no file store, the database down", false, null, 503, { error: "Unreachable: database" }],
 ])("answers with %s", async (_, database, store, status, body) => {
   world.databaseReachable = database;
-  world.storeReachable = store;
+  world.hasFileStore = store !== null;
+  world.storeReachable = store ?? false;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   const res = await check();
   expect(res.status).toBe(status);

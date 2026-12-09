@@ -1,5 +1,14 @@
-import { type APP_PATHS, MANIFEST_FILE } from "@copypaste/core/paths";
+import {
+  API_FOLDER,
+  type APP_PATHS,
+  DOWNLOAD_WORKER_FILE,
+  MANIFEST_FILE,
+  ROBOTS_FILE,
+  SITEMAP_FILE,
+} from "@copypaste/core/paths";
 import { SITE_NAME, siteRoot } from "@copypaste/react/shared/config";
+import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
+import { DEFAULT_LOCALE, homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
 import type { SiteConfig } from "../config";
 import { ICON_192 } from "./icons/icon-192";
 import { ICON_512 } from "./icons/icon-512";
@@ -36,8 +45,59 @@ function webAppManifest(config: SiteConfig) {
   };
 }
 
-/** A file the app serves below its base path: its manifest, or one of its icons. */
-export type AppFile = typeof MANIFEST_FILE | AppIconName;
+/** The address of `path` on the site `config` names itself by. */
+const absolute = (config: SiteConfig, path: string) => new URL(path, config.site.url()).href;
+
+/**
+ * What crawlers may read: everything but the API. The clip page names no clip, and its metadata
+ * keeps it out of the index. Where the app is mounted under a base path, the site's root serves
+ * its own, which may name this one's sitemap.
+ */
+function robotsText(config: SiteConfig) {
+  const { basePath } = config.client();
+  return [
+    "User-agent: *",
+    `Disallow: ${basePath}/${API_FOLDER}`,
+    `Sitemap: ${absolute(config, `${basePath}/${SITEMAP_FILE}`)}`,
+    "",
+  ].join("\n");
+}
+
+/** XML's own escapes, for an address in the sitemap. */
+const xmlEscaped = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+
+/**
+ * The pages search engines index: the home page, once for each language (`homePathIn`), each
+ * naming the others, as its metadata does.
+ */
+function sitemapXml(config: SiteConfig) {
+  const home = siteRoot(config.client().basePath);
+  const at = (locale: (typeof LOCALES)[number]) =>
+    xmlEscaped(absolute(config, homePathIn(home, locale)));
+  const alternates = [
+    ...LOCALES.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${at(l)}"/>`),
+    `<xhtml:link rel="alternate" hreflang="x-default" href="${at(DEFAULT_LOCALE)}"/>`,
+  ].join("");
+  const urls = LOCALES.map((locale) => `<url><loc>${at(locale)}</loc>${alternates}</url>`);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ...urls,
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+
+/**
+ * A file the app serves below its base path: its manifest, robots, sitemap, download worker, or
+ * an icon.
+ */
+export type AppFile =
+  | typeof MANIFEST_FILE
+  | typeof ROBOTS_FILE
+  | typeof SITEMAP_FILE
+  | typeof DOWNLOAD_WORKER_FILE
+  | AppIconName;
 
 /** The PNG bytes of the icon `name`. */
 export const appIconBytes = (name: AppIconName) =>
@@ -45,9 +105,15 @@ export const appIconBytes = (name: AppIconName) =>
 
 const isIcon = (file: string): file is AppIconName => Object.hasOwn(APP_ICONS, file);
 
-/** Every file the app serves below its base path: its manifest, then its icons. */
+/**
+ * Every file the app serves below its base path: its manifest, robots, sitemap and download
+ * worker, then its icons.
+ */
 export const APP_FILES: readonly AppFile[] = [
   MANIFEST_FILE,
+  ROBOTS_FILE,
+  SITEMAP_FILE,
+  DOWNLOAD_WORKER_FILE,
   ...Object.keys(APP_ICONS).filter(isIcon),
 ];
 
@@ -61,6 +127,15 @@ export function serveAppFile(config: SiteConfig, file: string): Response {
     return Response.json(webAppManifest(config), {
       headers: { "Content-Type": "application/manifest+json" },
     });
+  }
+  if (file === ROBOTS_FILE) {
+    return new Response(robotsText(config), { headers: { "Content-Type": "text/plain" } });
+  }
+  if (file === SITEMAP_FILE) {
+    return new Response(sitemapXml(config), { headers: { "Content-Type": "application/xml" } });
+  }
+  if (file === DOWNLOAD_WORKER_FILE) {
+    return new Response(DOWNLOAD_WORKER_SOURCE, { headers: { "Content-Type": "text/javascript" } });
   }
   if (isIcon(file)) {
     return new Response(appIconBytes(file), { headers: { "Content-Type": "image/png" } });

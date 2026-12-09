@@ -16,15 +16,15 @@ import { LIVE_SYNC_RETRY_AFTER_MS, useHeldFor, useLiveSyncWords } from "./live-s
 
 /**
  * The badges beside the clip's name: encrypted, burn after read, deleted from the server once
- * burned, and why live sync isn't running. Live sync the person can try again shows in the
+ * burned, and why live sync isn't running where joining again can help (full, offline): in the
  * warning's color, a badge that opens its hint and Try again, and from `sm` Try again beside it
  * too once down for `LIVE_SYNC_RETRY_AFTER_MS`: all in the name's line, so nothing below it
- * moves. Down by the server's setup, it is muted, its hint beside it. Live sync going down is read
- * to screen readers (`useAnnouncement`).
+ * moves. Down by the server's setup it shows nothing here: the text's footer says so
+ * (`CheckForChanges`), as no badge can help. Live sync going down is read to screen readers.
  *
- * `compact`, in a phone's row of chips: each badge a chip's height, live sync's in short words
- * that truncate; encrypted and burn after read left out (`ClipNameMarks` shows them by the name);
- * every hint, and Try again, only in its badge's panel, so the row never wraps.
+ * `compact`, in a phone's line: each badge a chip's height, in short words that truncate;
+ * encrypted and burn after read left out (`ClipNameMarks` shows them by the name); the hint and
+ * Try again only in the badge's panel, so the line never wraps.
  */
 export function StatusChips({
   encrypted,
@@ -46,9 +46,11 @@ export function StatusChips({
   const m = useMessages();
   const t = m.clip.status;
   const liveSyncWords = useLiveSyncWords();
-  const liveSyncSaid = liveSync && liveSyncWords[liveSync];
+  const down = liveSync && liveSyncWords[liveSync];
+  // Only what joining again can help: the server's setup is said under the text.
+  const liveSyncSaid = down?.actionable ? down : null;
   useAnnouncement(liveSyncSaid ? `${liveSyncSaid.label}. ${liveSyncSaid.hint}` : "");
-  const offersRetry = useHeldFor(!!liveSyncSaid?.actionable, LIVE_SYNC_RETRY_AFTER_MS);
+  const offersRetry = useHeldFor(liveSyncSaid !== null, LIVE_SYNC_RETRY_AFTER_MS);
   const size = compact ? "chip" : "default";
   return (
     <>
@@ -66,55 +68,44 @@ export function StatusChips({
       )}
       {burned && (
         <Badge variant="destructive" size={size}>
-          {t.deletedFromServer}
+          {compact ? t.deletedShort : t.deletedFromServer}
         </Badge>
       )}
-      {liveSyncSaid &&
-        (liveSyncSaid.actionable || compact ? (
-          <span className="inline-flex min-w-0 items-center gap-1">
-            <Popover
-              label={liveSyncSaid.label}
-              trigger={
-                <>
-                  <AlertIcon />
-                  <span className="truncate">
-                    {compact ? liveSyncSaid.short : liveSyncSaid.label}
-                  </span>
-                </>
-              }
-              triggerClassName={badgeVariants({
-                variant: liveSyncSaid.actionable ? "warning" : "muted",
-                size,
-                asButton: true,
-                className: "max-w-full",
-              })}
-              className="w-72"
-            >
-              <div className="flex flex-col items-start gap-2 p-1.5">
-                <p>{liveSyncSaid.hint}</p>
-                {liveSyncSaid.actionable && (
-                  <Button variant="secondary" size="sm" onClick={onRetryLiveSync}>
-                    {m.common.tryAgain}
-                  </Button>
-                )}
-              </div>
-            </Popover>
-            {/* Not on phones, where it would wrap the line: there the badge's panel offers it. */}
-            {offersRetry && !compact && (
-              <Button variant="ghost" size="xs" className="max-sm:hidden" onClick={onRetryLiveSync}>
+      {liveSyncSaid && (
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <Popover
+            label={liveSyncSaid.label}
+            trigger={
+              <>
+                <AlertIcon />
+                <span className="truncate">
+                  {compact ? liveSyncSaid.short : liveSyncSaid.label}
+                </span>
+              </>
+            }
+            triggerClassName={badgeVariants({
+              variant: "warning",
+              size,
+              asButton: true,
+              className: "max-w-full",
+            })}
+            className="w-72"
+          >
+            <div className="flex flex-col items-start gap-2 p-1.5">
+              <p>{liveSyncSaid.hint}</p>
+              <Button variant="secondary" size="sm" onClick={onRetryLiveSync}>
                 {m.common.tryAgain}
               </Button>
-            )}
-          </span>
-        ) : (
-          <span className="inline-flex flex-wrap items-center gap-x-2">
-            <Badge variant="muted">
-              <AlertIcon />
-              {liveSyncSaid.label}
-            </Badge>
-            <span className="text-xs text-muted-foreground">{liveSyncSaid.hint}</span>
-          </span>
-        ))}
+            </div>
+          </Popover>
+          {/* Not on phones, where it would wrap the line: there the badge's panel offers it. */}
+          {offersRetry && !compact && (
+            <Button variant="ghost" size="xs" className="max-sm:hidden" onClick={onRetryLiveSync}>
+              {m.common.tryAgain}
+            </Button>
+          )}
+        </span>
+      )}
     </>
   );
 }

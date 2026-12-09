@@ -15,6 +15,32 @@ export const API_FOLDER = "api/";
 /** The app's web app manifest, a file below its base path. */
 export const MANIFEST_FILE = "manifest.webmanifest";
 
+/** What crawlers may read, a file below the base path: at the site's root only without one. */
+export const ROBOTS_FILE = "robots.txt";
+
+/** The pages search engines index (the home page in each language), a file below the base path. */
+export const SITEMAP_FILE = "sitemap.xml";
+
+/**
+ * The service worker that hands the browser a file as the page streams it (`@copypaste/react`'s
+ * `shared/download`), a file below the base path.
+ */
+export const DOWNLOAD_WORKER_FILE = "download-worker.js";
+
+/**
+ * The folder below the base path the download worker alone responds in, its scope: an address in
+ * it names one download a page offered the worker. No host serves it, so it is none of
+ * `APP_PATHS`; a request the worker lets through finds no page.
+ */
+export const DOWNLOADS_FOLDER = "clip-downloads/";
+
+/**
+ * The app's files a host serves its own of when it has one (a site the app is embedded in): the
+ * app's are rewritten to only after the host's files and routes (`appFileFallbacks` in
+ * `@copypaste/next`).
+ */
+export const HOST_FIRST_FILES: readonly string[] = [ROBOTS_FILE, SITEMAP_FILE];
+
 /**
  * What the app serves below the path it is mounted under (its base path) that isn't a page: a
  * folder (`API_FOLDER`) or a file. Rewrites send each file, and each of the API's routes, to the
@@ -23,6 +49,9 @@ export const MANIFEST_FILE = "manifest.webmanifest";
 export const APP_PATHS = [
   API_FOLDER,
   MANIFEST_FILE,
+  ROBOTS_FILE,
+  SITEMAP_FILE,
+  DOWNLOAD_WORKER_FILE,
   "icon-192.png",
   "icon-512.png",
   "icon-maskable-512.png",
@@ -63,7 +92,7 @@ export const API_PATHS = {
 export const CLIP_SUBROUTES = {
   extend: "/extend",
   files: "/files",
-  reveal: "/open",
+  reveal: "/reveal",
   realtime: "/realtime",
   keySlots: "/key-slots",
   rekey: "/key",
@@ -127,7 +156,7 @@ export function pathBelow(pathname: string, basePath: string): string | null {
 const RESERVED_SEGMENTS: readonly string[] = NON_PAGE_PATHS.map((path) => path.replace(/\/$/, ""));
 
 /**
- * The page that shows the clip named in its link's fragment (`clipLinkPath` in
+ * The page that shows the clip named in its link's fragment (`clipAddressPath` in
  * `@copypaste/core/clip-link`), below the base path: no request for it names the clip.
  */
 export const CLIP_LINK_PAGE = "/clip";

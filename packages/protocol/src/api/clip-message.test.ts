@@ -54,11 +54,11 @@ describe("parseClipMessage", () => {
       event: "cursors-wanted",
       payload: {},
     });
-    expect(parseClipMessage("deleted", { opened: true })).toEqual({
+    expect(parseClipMessage("deleted", { revealed: true })).toEqual({
       event: "deleted",
-      payload: { opened: true },
+      payload: { revealed: true },
     });
-    expect(parseClipMessage("deleted", { opened: "yes" })).toEqual({
+    expect(parseClipMessage("deleted", { revealed: "yes" })).toEqual({
       event: "deleted",
       payload: {},
     });
@@ -110,7 +110,7 @@ describe("noticeOf", () => {
   });
 
   it("tells a deletion without whether a reveal burned it", () => {
-    const opened = { event: "deleted", payload: { opened: true } } as const;
+    const opened = { event: "deleted", payload: { revealed: true } } as const;
     expect(noticeOf(opened)).toEqual({ event: "deleted", payload: {} });
   });
 

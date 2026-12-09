@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Button, type ButtonVariant } from "./button.tsx";
-import { TrashIcon } from "./icons.tsx";
+import { Spinner, TrashIcon } from "./icons.tsx";
 
 /** How long the button waits for its second click before it disarms. */
 export const CONFIRM_ARMED_MS = 4_000;
@@ -15,7 +15,9 @@ const UNARMED: Record<"outline" | "ghost", ButtonVariant> = {
 
 /**
  * Delete button that asks for a second click, filled while it waits; it disarms after
- * `CONFIRM_ARMED_MS`.
+ * `CONFIRM_ARMED_MS`, and once confirmed. While a promise `onConfirm` returned is pending it is
+ * busy and shows a spinner, so one confirm deletes once. `onConfirm` reports its own failure:
+ * a rejection reaches the error boundary.
  */
 export function ConfirmDeleteButton({
   label,
@@ -28,7 +30,7 @@ export function ConfirmDeleteButton({
 }: {
   label: string;
   confirmLabel: string;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<unknown>;
   size?: "default" | "sm" | "xs";
   look?: keyof typeof UNARMED;
   /** Id of the element naming what is deleted, when several such buttons share a screen. */
@@ -37,6 +39,13 @@ export function ConfirmDeleteButton({
   className?: string;
 }) {
   const [armed, setArmed] = useState(false);
+  const [busy, startTransition] = useTransition();
+  const confirm = () => {
+    setArmed(false);
+    startTransition(async () => {
+      await onConfirm();
+    });
+  };
   useEffect(() => {
     if (!armed) return;
     const id = setTimeout(() => setArmed(false), CONFIRM_ARMED_MS);
@@ -48,9 +57,10 @@ export function ConfirmDeleteButton({
       size={size}
       className={className}
       aria-describedby={describedBy}
-      onClick={() => (armed ? onConfirm() : setArmed(true))}
+      busy={busy}
+      onClick={() => (armed ? confirm() : setArmed(true))}
     >
-      <TrashIcon />
+      {busy ? <Spinner /> : <TrashIcon />}
       <span aria-live="polite">{armed ? confirmLabel : label}</span>
     </Button>
   );

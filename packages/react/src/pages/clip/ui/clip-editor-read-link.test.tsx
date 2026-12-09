@@ -3,6 +3,8 @@ import "../test/mock-clip-modules";
 import { defined } from "@copypaste/vitest-config";
 import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { setClientConfig } from "#/shared/config";
+import { MESSAGES } from "#/shared/i18n";
 import {
   broadcast,
   eventually,
@@ -42,6 +44,23 @@ const copied = () => body().queryByRole("button", { name: "Copy" });
 const secretKept = () => world.links.map((l) => l.secret);
 
 describe("ClipEditor's read-only link", () => {
+  // [the host's realtime driver setting, whether the row promises changes as they're typed]
+  it.each([
+    ["supabase", true],
+    ["none", false],
+    // Unset: no driver is the default.
+    [undefined, false],
+  ])("says what its holder sees on a host whose live sync is %j", async (realtimeDriver, live) => {
+    setClientConfig({ basePath: "", ...(realtimeDriver ? { realtimeDriver } : {}) });
+    world.clip = clipFixture({ content: "hello" });
+    openTab();
+    const row = await readLinkRow();
+    const about = MESSAGES.en.links.panel.of.read;
+    await row.findByText(about.about(live));
+    expect(about.about(true)).not.toBe(about.about(false));
+    expect(row.queryByText(/as it's typed/) !== null).toBe(live);
+  });
+
   it("gives one to the clip's creator, kept by the server, its full link to copy", async () => {
     world.clip = clipFixture({ content: "hello" });
     openTab();

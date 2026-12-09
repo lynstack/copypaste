@@ -1,11 +1,11 @@
-import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
+import { BlockContext, type Line, type MarkdownConfig } from "@lezer/markdown";
 
-type Input = Parameters<NonNullable<MarkdownConfig["wrap"]>>[1];
+type WrapParameters = Parameters<NonNullable<MarkdownConfig["wrap"]>>;
+type Input = WrapParameters[1];
+type Fragments = WrapParameters[2];
 
 /** The node holding the first fence none closes and everything after it, read as Markdown. */
 export const UNCLOSED_FENCE = "UnclosedFence";
-/** An empty node on the text's last line when it is blank, so the fence's node reaches it. */
-const LAST_LINE = "UnclosedFenceEnd";
 
 const BACKTICK = 96;
 const TILDE = 126;
@@ -114,6 +114,25 @@ function level(cx: BlockContext) {
 }
 
 /**
+ * `fragments`, each ending before the end of its tree's unclosed fence node, so a parse reuses
+ * the blocks that node holds but never the node itself, which runs to the end of the text. Lezer
+ * reuses a node as complete, while this one ends early in a tree cut short (CodeMirror parses in
+ * slices of time) and before blank lines at the text's end. The same array when none reaches it.
+ */
+function withoutWholeFence(fragments: Fragments): Fragments {
+  let shortened = false;
+  const kept = fragments.flatMap((fragment) => {
+    const { from, to, tree, offset, openStart, openEnd } = fragment;
+    const last = tree.topNode.lastChild;
+    if (last?.name !== UNCLOSED_FENCE || to < last.to - offset) return [fragment];
+    shortened = true;
+    const before = last.to - offset - 1;
+    return before > from ? [{ from, to: before, tree, offset, openStart, openEnd }] : [];
+  });
+  return shortened ? kept : fragments;
+}
+
+/**
  * Ends a fence none closes at its own line, so the text after it is read as Markdown rather than
  * as code to the end of the text: a fence typed above other text leaves its formatting alone
  * until Enter closes it. A closed fence, and one in a list item or quote, parse as CommonMark.
@@ -124,21 +143,8 @@ function level(cx: BlockContext) {
  */
 export const UnclosedFence: MarkdownConfig = {
   defineNodes: [
-    {
-      name: UNCLOSED_FENCE,
-      block: true,
-      // A blank last line has no node of its own to end the fence's node on.
-      composite: (cx, line) => {
-        const parse = parses.get(cx);
-        const end = cx.lineStart + line.text.length;
-        if (parse && end === parse.input.length && /^[ \t]*$/.test(line.text)) {
-          const at = cx.lineStart + line.pos;
-          line.addMarker(cx.elt(LAST_LINE, at, at));
-        }
-        return true;
-      },
-    },
-    LAST_LINE,
+    // Nothing ends it but the end of the text.
+    { name: UNCLOSED_FENCE, block: true, composite: () => true },
   ],
   parseBlock: [
     {
@@ -179,30 +185,14 @@ export const UnclosedFence: MarkdownConfig = {
   // Lezer gives block parsers their line, not the text: each parse is kept for its fences to read.
   // Keyed by the parse this wrap is handed, which is the one block parsers get only while no
   // extension's wrap runs before it.
-  wrap: (inner, input, _fragments, ranges) => {
+  wrap: (inner, input, fragments, ranges) => {
+    const reusable = withoutWholeFence(fragments);
+    // Started again on them, which runs this wrap again with nothing left to shorten.
+    if (reusable !== fragments && inner instanceof BlockContext) {
+      return inner.parser.startParse(input, reusable, ranges);
+    }
     // Block positions are offsets into the parsed ranges; with one from 0 they are the text's.
     if (ranges.length === 1 && ranges[0]?.from === 0) parses.set(inner, { input });
-    return parsedNoFurtherThanStopped(inner);
+    return inner;
   },
 };
-
-type Parse = ReturnType<NonNullable<MarkdownConfig["wrap"]>>;
-
-/**
- * `inner`, its `parsedPos` never past where it was stopped. Stopped, a Markdown parse reads the
- * line after the stop and ends without its nodes, the fence's end on a last blank line among
- * them, yet reports that line's start as parsed; CodeMirror takes a tree cut short there as
- * parsed to it, and at the text's end never parses that line again.
- */
-function parsedNoFurtherThanStopped(inner: Parse): Parse {
-  return {
-    advance: () => inner.advance(),
-    get parsedPos() {
-      return Math.min(inner.parsedPos, inner.stoppedAt ?? Infinity);
-    },
-    stopAt: (pos) => void inner.stopAt(pos),
-    get stoppedAt() {
-      return inner.stoppedAt;
-    },
-  };
-}

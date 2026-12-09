@@ -1,5 +1,9 @@
 # Operations
 
+This page is for whoever runs a CopyPaste site. It says what to schedule, what the server logs
+and traces, what to watch, and what each deployment has to provide itself: the rate limit,
+analytics and error tracking.
+
 ## Cleanup
 
 Every clip expires. Any request that finds an expired clip deletes it, and a database job does
@@ -11,7 +15,7 @@ GET /api/cron/cleanup
 Authorization: Bearer <CRON_SECRET>
 ```
 
-It sits at the site's root, whatever `COPYPASTE_BASE_PATH` is. Schedule it daily:
+It sits at the site's root, whatever `COPYPASTE_BASE_PATH` is. Schedule it at least daily:
 
 | Deployment                             | Scheduler                                   |
 | -------------------------------------- | ------------------------------------------- |
@@ -19,19 +23,36 @@ It sits at the site's root, whatever `COPYPASTE_BASE_PATH` is. Schedule it daily
 | [Node server](deploy/node-server.md)   | The `cleanup` container, daily at 03:00 UTC |
 | [Self-hosting](deploy/self-hosting.md) | The `cleanup` container, every five minutes |
 
-On plain Postgres there is no `pg_cron`, so the self-hosted cleanup runs every five minutes to
-delete expired clips too.
+On plain Postgres there is no `pg_cron`, so the cleanup deletes expired clips too. The
+self-hosted cleanup runs every five minutes for that. A Vercel or Node server host on plain
+Postgres keeps an expired clip's row up to a day, until its daily cleanup. No request reads the
+row meanwhile.
 
-The cleanup deletes queued files in batches, up to 1,000 a request (S3's `DeleteObjects`). A file
-the store fails to delete stays queued, put off for 1 hour behind the rest, so it never holds up
-the queue. Its log line (`cleanup`) counts the files deleted and dropped from the queue
-(`cleanup.forgotten_objects`; one another write holds is deleted again next run), those that
-failed (`cleanup.failed_objects`) and those still due when it stopped (`cleanup.pending_objects`): a
-backlog that grows from one run to the next needs a look. Deleted files are unreachable at once,
-because download links expire within minutes.
+How a run works:
 
-It also logs a warning (`database_near_limit`) once the database holds 80% of
-`DATABASE_SIZE_LIMIT_MB`.
+- It deletes queued files in batches, up to 1,000 a request to the store (S3's `DeleteObjects`),
+  until the queue is empty or it has run for about 45 seconds.
+- A file the store fails to delete stays queued, put off for 1 hour behind the rest, so it never
+  holds up the queue.
+- Deleted files are unreachable at once, because download links expire within minutes.
+- A site [without files](file-storage.md#a-site-without-files) deletes no object.
+
+Each run writes one log line, `cleanup`, with its counts:
+
+| Field                       | Counts                                                                                                                        |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `cleanup.forgotten_objects` | The files deleted and dropped from the queue. One that another write holds is deleted again next run, and isn't counted here. |
+| `cleanup.failed_objects`    | The files the store failed to delete this run.                                                                                |
+| `cleanup.pending_objects`   | The files still due when the run stopped: the backlog.                                                                        |
+
+What to watch:
+
+| Sign                                                     | What to do                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `cleanup` line at the time scheduled                  | Check the scheduler, and that it sends `CRON_SECRET` as the endpoint above shows. Unset or wrong, the call is refused.                                                                                                                                                       |
+| `cleanup.pending_objects` grows from one run to the next | The runs don't keep up with what is queued. Schedule the cleanup more often. Until the backlog goes, its files count against [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling).                                                                           |
+| `cleanup.failed_objects` above zero                      | The store refused or failed a delete. A failed file is tried again an hour later. If the count stays above zero run after run, check the store with the [health check](#health-check), and that its key may delete objects ([File storage](file-storage.md#set-up-a-store)). |
+| A `database_near_limit` warning                          | The database holds 80% of `DATABASE_SIZE_LIMIT_MB`. On a plan capped there, saves fail past the cap: give the database more room, or set the limit to what it really has.                                                                                                    |
 
 ## Logs
 
@@ -46,19 +67,19 @@ where one exists (`http.request.method`, `http.route`, `error.type`, …), plus
 `trace_flags`, as OpenTelemetry names them in logs outside OTLP, which lead to its trace
 ([Traces](#traces)).
 
-| Event                    | Level | When                                                                                                             |
-| ------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------- |
-| `api_error`              | error | An API route failed unexpectedly.                                                                                |
-| `request_failed`         | warn  | An API route responded 500 or more on purpose, e.g. 503 `busy`.                                                  |
-| `request_error`          | error | Any other server error the framework caught.                                                                     |
-| `announce_error`         | error | A live-sync announcement failed.                                                                                 |
-| `burn_link_failed`       | error | A burn-after-read clip's file links couldn't be signed.                                                          |
-| `csp_config_error`       | error | A host in the settings is malformed; it is left out of the CSP.                                                  |
-| `log_config_error`       | warn  | `LOG_LEVEL` or `LOG_FORMAT` is malformed; defaults apply.                                                        |
-| `live_sync_config_error` | warn  | A live-sync setting is malformed; `/api/live-sync` names none. Written by the build, which prerenders the route. |
-| `tracing_config_error`   | error | A tracing setting is malformed; the server makes no spans.                                                       |
-| `cleanup`                | info  | The cleanup ran, with counts.                                                                                    |
-| `database_near_limit`    | warn  | The database passed 80% of its size limit.                                                                       |
+| Event                    | Level | When                                                                                                                        | What to do                                                               |
+| ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `api_error`              | error | An API route failed unexpectedly.                                                                                           | Read its `error.type` and `exception.stacktrace`.                        |
+| `request_failed`         | warn  | An API route responded 500 or more on purpose, e.g. 503 `busy`.                                                             |                                                                          |
+| `request_error`          | error | Any other server error the framework caught.                                                                                |                                                                          |
+| `announce_error`         | error | A live-sync announcement failed.                                                                                            | Check the realtime server and its settings. The change itself was saved. |
+| `burn_link_failed`       | error | A burn-after-read clip's file links couldn't be signed.                                                                     | Check the file store's settings ([Health check](#health-check)).         |
+| `csp_config_error`       | error | A host in the settings is malformed; it is left out of the CSP.                                                             | Fix the variable `exception.message` names.                              |
+| `log_config_error`       | warn  | `LOG_LEVEL` or `LOG_FORMAT` is malformed; defaults apply.                                                                   | Fix the variable `exception.message` names.                              |
+| `live_sync_config_error` | warn  | A live-sync setting is missing or malformed; `/api/live-sync` names none. Written by the build, which prerenders the route. | Fix the variable `exception.message` names, then build again.            |
+| `tracing_config_error`   | error | A tracing setting is malformed; the server makes no spans.                                                                  | Fix the variable `exception.message` names.                              |
+| `cleanup`                | info  | The cleanup ran, with counts.                                                                                               | Watch its counts ([Cleanup](#cleanup)).                                  |
+| `database_near_limit`    | warn  | The database passed 80% of its size limit.                                                                                  | Give the database more room ([Cleanup](#cleanup)).                       |
 
 The realtime server logs `realtime_server_started` and `realtime_server_error`, and every five
 minutes `realtime_stats` (its open connections, channels in use and the largest channel's
@@ -68,20 +89,26 @@ Each app's registry lists its events and the fields each may carry:
 `packages/server/src/log-events.ts` and `packages/host/src/log/log-events.ts` for the app,
 `apps/realtime-node/src/log-events.ts` for the realtime server.
 
-**Privacy.** A log line names a route by its template (`/api/clip/files/[fileId]`), never its
-path, and never carries clip content. A line about a failure never carries the error's message, which can
-quote a clip's name or content (a database error, a JSON parse error): its `message` is the event's
-own, and it keeps `error.type` (the error's code, else its name), `exception.type` and
-`exception.stacktrace` with the stack's frames alone, as spans do ([Traces](#traces)). Only an
-error the code words from names alone, never a value (a `LoggableError`), keeps its message, in
-`exception.message`: a malformed setting's names the variable to fix (`csp_config_error`,
-`log_config_error`, `live_sync_config_error`, `tracing_config_error`: "Missing S3_BUCKET"), and
-the `postgres` driver's names a database function it can't call ("No function copypaste.…").
-Spans and the page's error reports leave out every message, a `LoggableError`'s too.
+**Privacy.** A log line never carries a clip's name or content:
+
+| On a line              | What is kept or cut                                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| The route              | Its template (`/api/clip/files/[fileId]`), never its path.                                                                              |
+| `message`              | The event's own words, never the error's. An error's message can quote a clip's name or content (a database error, a JSON parse error). |
+| `error.type`           | Kept: the error's code, else its name.                                                                                                  |
+| `exception.type`       | Kept.                                                                                                                                   |
+| `exception.stacktrace` | The stack's frames alone, the same as on spans ([Traces](#traces)).                                                                     |
+| `exception.message`    | Only a `LoggableError`'s: an error the code words from names alone, never a value.                                                      |
+
+Two kinds of `LoggableError` exist. A malformed setting's names the variable to fix
+(`csp_config_error`, `log_config_error`, `live_sync_config_error`, `tracing_config_error`:
+"Missing S3_BUCKET"). The `postgres` driver's names a database function it can't call ("No
+function copypaste.…"). Spans and the page's error reports leave out every message, a
+`LoggableError`'s too.
 
 `request_error` names what failed in `request.handler` (`page`, `route`, `action` or `proxy`)
-and, when React gave the error an ID, carries it in `react.error.digest`, as the page's own
-report of that error does.
+and, when React gave the error an ID, carries it in `react.error.digest`. The page's own
+report of that error carries the same ID.
 
 **Errors logged twice.** A server error Next.js catches is logged as `request_error`, and Next.js
 also prints the error on stderr in its own unstructured form, which a log service reads as a line
@@ -110,20 +137,19 @@ The API's spans come under the instrumentation scope `@lynstack/copypaste/server
 calls' under `@lynstack/copypaste/db`, to filter them from a host's own.
 
 **Privacy.** A span never carries a clip name or content. The app's own spans hold no path,
-argument, row or error message. Next.js records a request's path (`http.target`, and with
-`NEXT_OTEL_VERBOSE` in `next.route`), a fetch's whole URL (`http.url`, in the span's name and in
-`next.span_name`, a signed link to the file store among them) and a failed span's error message (its
-status, an `exception` event), so every span is sent through `redactSpans`
-(`@lynstack/copypaste/host/instrumentation`). It cuts each URL attribute (`http.target`, `http.url`,
-`url.full`, `url.path`, `url.query`), on the span and its links, to its origin, or removes it when
-it has none, and every place the name repeats a whole URL alike; removes each request header's
-(`http.request.header.*`, which hold the clip's name in `x-clip-name` and a link's token in
-`x-clip-link`), should an instrumentation
-record them; keeps `next.route` only where
-`http.route` says the same, the route's template; and drops every error message, keeping an
-exception's type and its stack's frames alone. An end-to-end test
-(`apps/host-next/e2e/traces.spec.ts`) checks that what a collector receives names no clip, its text
-or a signed link.
+argument, row or error message. Next.js's spans do record such values, so every span is sent
+through `redactSpans` (`@lynstack/copypaste/host/instrumentation`) before it leaves the server:
+
+| Attribute                                                      | What Next.js records there                                                                                                                  | What is kept or cut                                                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `http.target`, `http.url`, `url.full`, `url.path`, `url.query` | A request's path, or a fetch's whole URL, a signed link to the file store among them                                                        | Cut to the URL's origin, on the span and on its links. Removed when it has no origin. |
+| The span's name, and `next.span_name`                          | A fetch's whole URL                                                                                                                         | The URL in it is cut to its origin too. A route's template in a name is left alone.   |
+| `http.request.header.*`                                        | Nothing by default. An instrumentation set to record headers would write the clip's name (`x-clip-name`) and a link's token (`x-clip-link`) | Removed.                                                                              |
+| `next.route`                                                   | The route's template, or the request's path with `NEXT_OTEL_VERBOSE`                                                                        | Kept only where `http.route` says the same, the route's template.                     |
+| The span's status, and an `exception` event                    | A failed span's error message                                                                                                               | The message is dropped. An exception's type and its stack's frames are kept.          |
+
+An end-to-end test (`apps/host-next/e2e/traces.spec.ts`) checks that what a collector receives
+names no clip, its text or a signed link.
 
 **Sampling.** Every trace is kept by default. On a busy site keep a share:
 `OTEL_TRACES_SAMPLER=parentbased_traceidratio` and `OTEL_TRACES_SAMPLER_ARG=0.1`. A parent-based
@@ -139,7 +165,8 @@ stops may be lost. Our realtime server makes no spans: its health is its `realti
 `GET /api/health`, at the host's root whatever the base path and open with a site password,
 responds `200 {"ok": true}` once the server reaches its database and its file store, else `503`
 naming what it couldn't reach (logged as `request_failed`). Each call reads one indexed row and
-asks the store for one object's size, so call it every 30 seconds or so, not every second. The
+asks the store for one object's size, so call it every 30 seconds or so, not every second. A
+site [without files](file-storage.md#a-site-without-files) asks after its database alone. The
 self-hosted stack's container checks it. Our realtime server responds to `GET /health`.
 
 ## Rate limiting
@@ -180,18 +207,29 @@ setClientErrorReporter((report) => myTracker.send(report), { basePath: "" });
 reportUncaughtErrors(); // leave it out if the tracker hears window errors itself
 ```
 
-Each error a page's boundary catches (`source`: `page`, `root`, `clip-screen`), live sync set up
-wrong on the host (`live-sync`, `error.type` `LiveSyncSetupError`: a realtime server with no
-driver, without its settings or with a URL of the wrong form, with no transport listed for it,
-or no list rendered at all; the page says live sync isn't set up), and with `reportUncaughtErrors`
-each one thrown or rejected on the app's pages (`uncaught`), reaches it as
-a `ClientErrorReport`: `error.type` (its code, else its name), `exception.stacktrace` (its frames
-alone), `react.error.digest` (which the server's `request_error` line carries) and `url.full`
-(`reportedUrl`). **Never the message**, which can quote a clip's text (a JSON parse error does),
-and never the page's address: the stack's frames name it by `reportedUrl` too, and the app's
-build files without their query. A tracker that
-records more of its own (the page's URL, its requests, the console) must be set not to:
-see [Analytics](#analytics).
+The reporter is sent each of these, by its `source`:
+
+| `source`                      | When                                                                                                             |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `page`, `root`, `clip-screen` | A page's error boundary caught an error.                                                                         |
+| `live-sync`                   | Live sync is set up wrong on the host (`error.type` `LiveSyncSetupError`). The page says live sync isn't set up. |
+| `uncaught`                    | With `reportUncaughtErrors`: an error thrown or rejected on the app's pages.                                     |
+
+A `live-sync` report means one of: a realtime server with no driver, without its settings or
+with a URL of the wrong form; no transport listed for the driver; or no list rendered at all.
+
+**Privacy.** Each error reaches the reporter as a `ClientErrorReport`:
+
+| Attribute              | What is kept or cut                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `error.type`           | The error's code, else its name.                                                                                     |
+| `exception.stacktrace` | The stack's frames alone. Each frame names the page by `reportedUrl`, and the app's build files without their query. |
+| `react.error.digest`   | The ID React gave the error, which the server's `request_error` line carries too.                                    |
+| `url.full`             | The page's URL as `reportedUrl` makes it ([Analytics](#analytics)), never the page's address.                        |
+| The error's message    | **Never sent.** It can quote a clip's text (a JSON parse error does).                                                |
+
+A tracker that records more of its own (the page's URL, its requests, the console) must be set
+not to: see [Analytics](#analytics).
 
 ## New versions
 

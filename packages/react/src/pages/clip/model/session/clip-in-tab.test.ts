@@ -177,13 +177,13 @@ describe("ClipInTab, the writes its sessions send", () => {
     const clip = new ClipInTab("my-clip", newTabKeys());
     const on = pendingWrite(clip, { kind: "burn", value: true, createdAt: CREATED });
     expect(clip.burn.newest?.value).toBe(true);
-    expect(clip.burn.mayTurnOn(CREATED)).toBe(true);
-    expect(clip.burn.mayTurnOn("2026-02-01T00:00:00.000Z")).toBe(false);
+    expect(clip.burn.isOrMayBecomeBurn(CREATED)).toBe(true);
+    expect(clip.burn.isOrMayBecomeBurn("2026-02-01T00:00:00.000Z")).toBe(false);
     await flushPending();
     on.sends[0]?.answer();
     await on.done;
     expect(clip.burn.newest).toBeNull();
-    expect(clip.burn.mayTurnOn(CREATED)).toBe(false);
+    expect(clip.burn.isOrMayBecomeBurn(CREATED)).toBe(false);
   });
 
   it("counts as a burn-after-read change none of the tab's other writes", () => {
@@ -328,11 +328,11 @@ describe("ClipInTab, the writes its sessions send", () => {
     const clip = new ClipInTab("my-clip", newTabKeys());
     clip.burn.settle({ createdAt: CREATED, burnVersion: 2, burnAfterRead: true });
     clip.burn.settle({ createdAt: CREATED, burnVersion: 1, burnAfterRead: false }); // from before
-    expect(clip.burn.mayTurnOn(CREATED)).toBe(true);
+    expect(clip.burn.isOrMayBecomeBurn(CREATED)).toBe(true);
     // A clip made again under the name, not loaded yet: the old one's setting isn't its own.
-    expect(clip.burn.mayTurnOn("2026-02-01T00:00:00.000Z")).toBe(false);
+    expect(clip.burn.isOrMayBecomeBurn("2026-02-01T00:00:00.000Z")).toBe(false);
     clip.burn.settle({ createdAt: CREATED, burnVersion: 3, burnAfterRead: false });
-    expect(clip.burn.mayTurnOn(CREATED)).toBe(false);
+    expect(clip.burn.isOrMayBecomeBurn(CREATED)).toBe(false);
   });
 
   it("tells every session a burn-after-read answer, keeping its version for the next change", () => {
@@ -347,7 +347,7 @@ describe("ClipInTab, the writes its sessions send", () => {
     expect(clip.burn.answeredVersion(CREATED)).toBe(4);
     expect(clip.burn.answeredVersion("2026-02-01T00:00:00.000Z")).toBeNull();
     // Before any session applies the response in its queue, text stays off the channel.
-    expect(clip.burn.mayTurnOn(CREATED)).toBe(true);
+    expect(clip.burn.isOrMayBecomeBurn(CREATED)).toBe(true);
   });
 });
 

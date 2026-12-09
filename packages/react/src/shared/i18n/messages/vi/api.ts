@@ -10,7 +10,7 @@ export const api: Messages["api"] = {
   storageRefused: (status: number) => `Kho lưu trữ không nhận tệp (mã lỗi ${status}). Hãy thử lại.`,
   refusals: {
     notFound: "Không tìm thấy clip hoặc clip đã hết hạn",
-    alreadyOpened: "Clip đã được mở trước đó",
+    alreadyRevealed: "Clip đã được mở trước đó",
     fileNotFound: "Không tìm thấy tệp",
     nameTaken: "Tên clip này đã có người dùng",
     busy: "Clip này đang được người khác thay đổi. Hãy thử lại.",
@@ -36,7 +36,8 @@ export const api: Messages["api"] = {
     entriesPending: "Có nội dung gửi vào clip này đang chờ. Hãy nhận hoặc bỏ nó trước.",
     slotsChanged: "Mật khẩu hoặc link bí mật của clip này vừa đổi trên thiết bị khác. Hãy thử lại.",
     storageFull: "Trang này hiện không còn chỗ cho tệp mới. Hãy thử lại khi các tệp cũ đã hết hạn.",
-    tooLarge: "Văn bản dài hơn mức trang này cho phép. Hãy rút gọn, hoặc chuyển nó vào một tệp.",
+    filesOff: "Trang này không nhận tệp.",
+    tooLarge: "Văn bản dài hơn mức trang này cho phép. Hãy rút gọn.",
     fileTooLarge: "Tệp lớn hơn mức trang này cho phép",
     emptyFile: "Không thể đính kèm tệp rỗng",
     unstorableText:

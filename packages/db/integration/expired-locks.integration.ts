@@ -37,9 +37,9 @@ describe("a write that waited on the lock past the clip's expiry", () => {
       null,
     ],
     [
-      "a reveal (burn_clip)",
+      "a reveal (burn_on_reveal)",
       (run: Session["run"], clipId: string) =>
-        run<{ r: unknown }[]>`select copypaste.burn_clip(${clipId}, null, now()) as r`.then(
+        run<{ r: unknown }[]>`select copypaste.burn_on_reveal(${clipId}, null, now()) as r`.then(
           ([row]) => row?.r,
           (err: { code?: string; hint?: string }) => `${err.code} ${err.hint}`,
         ),

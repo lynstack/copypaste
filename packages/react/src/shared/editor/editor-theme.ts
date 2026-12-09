@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 
 const mono = "var(--ui-font-mono, ui-monospace, monospace)";
 const blockGap = "0.375rem";
-/** The smallest touch target, as packages/react/AGENTS.md's UI and UX checklist sets it. */
+/** The smallest touch target every screen keeps to (docs/interface.md). */
 const gapTarget = "44px";
 const blockRadius = `0.5rem calc(0.5rem + ${blockGap})`;
 /** How long another device's name stays beside its caret after the caret moves. */

@@ -27,11 +27,14 @@ export class ClipDisplay {
   constructor(private readonly session: ClipSession) {}
 
   /**
-   * Shows a clip loaded from the server, asked for at `requestedAt` (epoch ms): sealed for its
-   * reveal, or its text unlocked with the key this device keeps, this tab holds or the page's link
-   * makes for it (`keyAtHandFor`), else locked on it.
+   * Shows a clip loaded from the server, asked for at `requestedAt` (epoch ms), and acts on what
+   * the load tells: forgets the keys this device keeps that open nothing of it
+   * (`forgetKeysOpeningNothing`), and settles the tab's burn-after-read choice, which may send a
+   * write (`settleBurnChoice`). Shown sealed for its reveal, or its text unlocked with the key
+   * this device keeps, this tab holds or the page's link makes for it (`keyAtHandFor`), else
+   * locked on it.
    */
-  async open(c: ClipGetResponse["clip"], requestedAt: number) {
+  async showLoaded(c: ClipGetResponse["clip"], requestedAt: number) {
     const { state } = this.session;
     await this.session.keys.ready();
     if ("locked" in c) {

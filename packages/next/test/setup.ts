@@ -2,7 +2,8 @@ import { setClientConfig } from "@copypaste/react/shared/config";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
-// Every test starts on the config a host gives with no live sync set up, the API at `/api`.
+// Every test starts on the config of a host that names no realtime driver, so runs without live
+// sync, the API at `/api`.
 beforeEach(() => setClientConfig({ basePath: "" }));
 
 // Unmount rendered components between tests (only does anything in jsdom tests).

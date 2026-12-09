@@ -1,5 +1,6 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import type { Messages } from "../en";
+import { status } from "./clip-status";
 import { size } from "./format";
 
 export const clip: Messages["clip"] = {
@@ -9,6 +10,8 @@ export const clip: Messages["clip"] = {
     copyLink: "Sao chép link",
     filesDownloadableFor: "Tệp còn tải về được trong",
     filesDownloadableShort: "Tệp còn",
+    clipName: "Tên clip",
+    copyName: "Sao chép tên",
     notSavedYet: "Chưa lưu · gõ để tạo clip",
     shortName:
       "Tên ngắn rất dễ đoán. Ai thử {name} cũng đọc được clip này, trừ khi bạn bật Link bí mật.",
@@ -17,8 +20,8 @@ export const clip: Messages["clip"] = {
     saveAsNew: "Lưu thành clip mới",
     removeFilesToEncrypt: "Hãy xoá các tệp đính kèm để thay đổi mã hoá",
     delete: "Xoá clip",
-    confirmDelete: "Xác nhận xoá",
-    deleteConfirm: "Xoá clip này khỏi máy chủ? Mọi thiết bị sẽ mất nó.",
+    confirmDelete: "Xoá",
+    deleteConfirm: "Xoá khỏi mọi thiết bị?",
     turnOnSecretLink: "Bật Link bí mật",
   },
   save: {
@@ -68,30 +71,7 @@ export const clip: Messages["clip"] = {
       body: "Clip đã được mã hoá lại sau khi link này được tạo, hoặc link đã bị sửa. Hãy xin người gửi link hiện tại.",
     },
   },
-  status: {
-    encrypted: "Đã mã hoá",
-    burnAfterRead: "Đọc xong tự huỷ",
-    deletedFromServer: "Đã xoá khỏi máy chủ",
-    liveSyncFull: "Đồng bộ trực tiếp đã đầy",
-    liveSyncOff: "Đồng bộ trực tiếp đang tắt",
-    liveSyncShort: { full: "Đồng bộ đầy", offline: "Mất đồng bộ", unavailable: "Không đồng bộ" },
-    connecting: "Đang kết nối…",
-    live: (devices: number) => (devices > 1 ? `Trực tiếp · ${devices} thiết bị` : "Trực tiếp"),
-    liveShort: (devices: number) => (devices > 1 ? `Trực tiếp · ${devices}` : "Trực tiếp"),
-    liveSyncFullHint: (devices: number) =>
-      `Đã có ${devices} thiết bị đang đồng bộ. Thay đổi vẫn được lưu; trang này sẽ cập nhật khi bạn quay lại.`,
-    liveSyncOffHint:
-      "Thay đổi vẫn được lưu. Đang kết nối lại; trang này sẽ cập nhật khi bạn quay lại.",
-    retrying: {
-      burn: "Máy chủ chưa xác nhận việc đổi chế độ đọc xong tự huỷ. Đang thử lại.",
-      expiry: "Máy chủ chưa xác nhận việc đổi thời hạn. Đang thử lại.",
-      encryption: "Máy chủ chưa xác nhận việc đổi mã hoá. Đang thử lại.",
-      delete: "Máy chủ chưa xác nhận việc xoá. Đang thử lại.",
-      reveal: "Máy chủ chưa mở được clip. Đang thử lại.",
-    },
-    liveSyncUnavailableHint:
-      "Máy chủ này chưa bật đồng bộ trực tiếp. Thay đổi vẫn được lưu; trang này sẽ cập nhật khi bạn quay lại.",
-  },
+  status,
   panel: {
     title: "Cài đặt clip",
     open: "Cài đặt",
@@ -211,11 +191,15 @@ export const clip: Messages["clip"] = {
     body: "Link được tạo bởi một phiên bản CopyPaste mới hơn. Hãy nhờ chủ trang cập nhật, hoặc xin người gửi một link thường.",
   },
   text: {
-    tooLarge: (maxBytes: number) =>
-      `Văn bản của bạn vượt quá ${size(maxBytes)}, nên chưa được lưu. Hãy rút gọn, hoặc chuyển nó vào một tệp.`,
+    tooLarge: (maxBytes: number, files: boolean) =>
+      files
+        ? `Văn bản của bạn vượt quá ${size(maxBytes)}, nên chưa được lưu. Hãy rút gọn, hoặc chuyển nó vào một tệp.`
+        : `Văn bản của bạn vượt quá ${size(maxBytes)}, nên chưa được lưu. Hãy rút gọn.`,
     moving: "Đang chuyển văn bản vào tệp…",
-    placeholder:
-      "Gõ hoặc dán vào đây. Ảnh chụp màn hình và văn bản quá dài được đính kèm thành tệp.",
+    placeholder: (files: boolean): string =>
+      files
+        ? "Gõ hoặc dán vào đây. Ảnh chụp màn hình và văn bản quá dài được đính kèm thành tệp."
+        : "Gõ hoặc dán vào đây.",
     label: "Nội dung clip",
     characters: (count: string) => `${count} ký tự`,
     copy: "Sao chép văn bản",
@@ -234,6 +218,7 @@ export const clip: Messages["clip"] = {
     uploadFailed: (why: string) => `Tải lên thất bại: ${why}`,
     uploading: (name: string) => `Đang tải lên ${name}`,
     waiting: "Đang chờ…",
+    cantOpen: "Trang này không còn nhận tệp, nên không mở được tệp này.",
     downloadFailed: "Tải về thất bại. Hãy thử lại.",
     undecryptable: "(tệp không giải mã được)",
     decrypting: "Đang giải mã…",
@@ -288,7 +273,7 @@ export const clip: Messages["clip"] = {
   },
   ended: {
     expired: "Clip này đã hết hạn.",
-    opened: "Có người đã mở clip này, nên nó đã bị xoá.",
+    revealed: "Có người đã mở clip này, nên nó đã bị xoá.",
     deleted: "Clip này đã bị xoá.",
     goneOrDeleted: "Clip này đã hết hạn hoặc bị xoá.",
     youDeleted: "Bạn đã xoá clip này.",

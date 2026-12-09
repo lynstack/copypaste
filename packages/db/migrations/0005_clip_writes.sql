@@ -13,6 +13,7 @@ returns boolean
 language sql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select p_expires_at > clock_timestamp()
 $$;
@@ -26,6 +27,7 @@ returns boolean
 language plpgsql
 volatile
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   until timestamptz;
@@ -45,6 +47,7 @@ create function copypaste.insert_key_slots(p_clip_id uuid, p_key_id text, p_slot
 returns void
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   if coalesce(jsonb_typeof(p_slots), '') <> 'array' or jsonb_array_length(p_slots) = 0
@@ -93,6 +96,7 @@ create function copypaste.create_clip(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   made copypaste.clips;
@@ -116,7 +120,7 @@ begin
   if p_write_proof_hash is not null then
     perform copypaste.insert_key_slots(made.id, made.key_id, p_key_slots);
   end if;
-  perform copypaste.record_clip_request(p_idempotency_key, made.id, made.version);
+  perform copypaste.record_clip_request(p_idempotency_key, made.id, 'create', made.version);
   return to_jsonb(made) - 'entry_private_key';
 end;
 $$;
@@ -129,6 +133,7 @@ returns text[]
 language sql
 immutable
 set search_path = ''
+set timezone = 'UTC'
 as $$
   select array[
     'content', 'crdt_state', 'crdt_snapshot', 'last_save_id', 'snapshot_version',
@@ -138,17 +143,20 @@ $$;
 
 -- Applies `p_change` (columns of clip_change_columns by name; any other is refused, SQLSTATE
 -- 22023) to the clip only if it is still at `p_version`, moving it to the next version, and keeps
--- the request `p_idempotency_key` (null: none named) with it. A column left out keeps its value,
--- read neither from TOAST nor written again. Returns the clip as changed, without its text
--- (clip_without_text), or null when it is gone, expired (lock_live_clip) or at another version.
+-- the request `p_idempotency_key` (null: none named) with it as the write `p_kind` says it is: a
+-- save, a change of the expiry or a rekey (any other is refused, SQLSTATE 22023). A column left
+-- out keeps its value, read neither from TOAST nor written again. Returns the clip as changed, without its text
+-- (clip_meta), or null when it is gone, expired (lock_live_clip) or at another version.
 create function copypaste.update_clip_at_version(
   p_clip_id uuid,
   p_version int,
   p_change jsonb,
-  p_idempotency_key uuid default null
+  p_idempotency_key uuid default null,
+  p_kind text default null
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   unknown text;
@@ -158,6 +166,11 @@ begin
     where k <> all (copypaste.clip_change_columns()) limit 1;
   if found then
     raise exception 'update_clip_at_version can''t change %', unknown using errcode = '22023';
+  end if;
+  if p_idempotency_key is not null
+    and coalesce(p_kind <> all (array['save', 'change_expiry', 'rekey']), true) then
+    raise exception 'update_clip_at_version keeps no request of the kind %', p_kind
+      using errcode = '22023';
   end if;
   if not copypaste.lock_live_clip(p_clip_id) then
     return null;
@@ -190,8 +203,8 @@ begin
   if not found then
     return null;
   end if;
-  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, moved);
-  return copypaste.clip_without_text(p_clip_id);
+  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, p_kind, moved);
+  return copypaste.clip_meta(p_clip_id);
 end;
 $$;
 
@@ -210,7 +223,7 @@ $$;
 -- one's seq, and `p_entries_count`, how many it holds up to it), and takes them from the clip as
 -- it is stored (take_clip_entries): refused as 'entriesChanged', storing nothing, once another
 -- merge took any of them. Never reads the text.
--- Returns {"status": "ok", "clip": <clip_without_text with `clip_files`>,
+-- Returns {"status": "ok", "clip": <clip_meta with `clip_files`>,
 -- "missed": [{"seq", "crdt_update"}], "log": {"updates", "bytes"}},
 -- {"status": "behind", "clip": <find_clip_catch_up>}, or
 -- {"status": "gone" (no clip, or expired: lock_live_clip) | "changed" | "encryption" | "full" |
@@ -230,6 +243,7 @@ create function copypaste.append_clip_update_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -289,7 +303,7 @@ begin
   return jsonb_build_object(
     'status', 'ok',
     -- Its files as of the version it returns: the append isn't conditional on one.
-    'clip', copypaste.clip_without_text(p_clip_id) || jsonb_build_object(
+    'clip', copypaste.clip_meta(p_clip_id) || jsonb_build_object(
       'clip_files', copypaste.clip_files_of(p_clip_id)
     ),
     'missed', missed,
@@ -309,7 +323,7 @@ $$;
 -- passphrase slot and MAX_LINK_SLOTS link slots (insert_key_slots, raising what it raises for a
 -- malformed slot). Moves the clip's version on, as a load shows its slots, and keeps the request
 -- `p_idempotency_key` with that version.
--- Returns {"status": "ok", "clip": <clip_without_text>}, or
+-- Returns {"status": "ok", "clip": <clip_meta>}, or
 -- {"status": "gone" (no clip, or expired: lock_live_clip) | "changed" | "replayed" (the clip
 -- holds the record of `p_idempotency_key`: a copy of this request committed first) | "encryption" |
 -- "slotTaken" (the clip has a slot of that id, which another request added) | "full"}.
@@ -322,6 +336,7 @@ create function copypaste.add_key_slot_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -339,6 +354,7 @@ begin
   if exists (
     select from copypaste.clip_requests
     where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now()
+      and kind = 'add_key_slot'
   ) then
     return jsonb_build_object('status', 'replayed');
   end if;
@@ -363,13 +379,13 @@ begin
   update copypaste.clips set version = version + 1, updated_at = now()
     where id = p_clip_id
     returning version into moved;
-  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, moved);
-  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_without_text(p_clip_id));
+  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, 'add_key_slot', moved);
+  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_meta(p_clip_id));
 end;
 $$;
 
 -- Gives the clip a new key, or none, its text sealed again under it: the one write that changes
--- a clip's key, turns encryption on or turns it off. `p_key_id` and
+-- a clip's key, turns encryption on or turns it off. `p_new_key_id` and
 -- `p_write_proof_hash` name the new key (both null: encryption off), `p_key_slots` its slots
 -- (insert_key_slots), `p_file_keys` each live file's key wrapped under it
 -- ({"<file id>": <wrapped key>}), and `p_change` the whole text as a save writes it ("content",
@@ -394,7 +410,7 @@ $$;
 -- an entry key with no key, and (clips_write_proof_moves_with_key) a new write proof under the
 -- clip's key id; what insert_key_slots raises for its slots; 22P02 for a file key named by anything but a UUID;
 -- what clip_links' checks raise for a link not in the new key's form.
--- Returns {"status": "ok", "clip": <clip_without_text>}, or
+-- Returns {"status": "ok", "clip": <clip_meta>}, or
 -- {"status": "gone" (no clip, or expired: lock_live_clip) | "changed" | "encryption" |
 -- "slotsChanged" (the clip has other slots than `p_expect_slot_ids`) | "stale" (at another
 -- version) | "linksChanged" (`p_links` replaces other kinds of link than the clip holds) |
@@ -407,7 +423,7 @@ create function copypaste.rekey_clip_as_authorized(
   p_expect_key_id text,
   p_expect_slot_ids uuid[],
   p_change jsonb,
-  p_key_id text,
+  p_new_key_id text,
   p_write_proof_hash text,
   p_key_slots jsonb,
   p_file_keys jsonb,
@@ -417,6 +433,7 @@ create function copypaste.rekey_clip_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -426,8 +443,8 @@ declare
 begin
   if (select count(*) from jsonb_object_keys(p_change)) <> 4
     or not p_change ?& array['content', 'crdt_state', 'crdt_snapshot', 'last_save_id']
-    or (p_key_id is null) <> (p_write_proof_hash is null)
-    or (p_key_id is null
+    or (p_new_key_id is null) <> (p_write_proof_hash is null)
+    or (p_new_key_id is null
       and (p_key_slots is not null or p_file_keys is not null or p_entry_key is not null))
     or p_expect_slot_ids is null
     or jsonb_typeof(p_links) is distinct from 'array'
@@ -476,7 +493,7 @@ begin
     from copypaste.clip_files f
     where f.clip_id = p_clip_id
       and copypaste.clip_file_is_live(f.uploaded, f.confirm_by, f.expires_at);
-  if p_key_id is not null and live is distinct from (
+  if p_new_key_id is not null and live is distinct from (
     select coalesce(array_agg(k::uuid order by k::uuid), '{}')
     from jsonb_object_keys(coalesce(p_file_keys, '{}')) k
   ) then
@@ -492,19 +509,20 @@ begin
     p_clip_id,
     p_version,
     p_change || jsonb_build_object('snapshot_version', p_version + 1),
-    p_idempotency_key
+    p_idempotency_key,
+    'rekey'
   );
   -- The key changes here alone, beside its slots and its files' keys (clip_change_columns).
   update copypaste.clips set
-    encrypted = p_key_id is not null, key_id = p_key_id, write_proof_hash = p_write_proof_hash,
+    encrypted = p_new_key_id is not null, key_id = p_new_key_id, write_proof_hash = p_write_proof_hash,
     entry_public_key = p_entry_key ->> 'public_key',
     entry_private_key = p_entry_key ->> 'private_key'
   where id = p_clip_id;
-  if p_key_id is not null then
+  if p_new_key_id is not null then
     update copypaste.clip_files f
-      set key_id = p_key_id, wrapped_key = p_file_keys ->> f.id::text
+      set key_id = p_new_key_id, wrapped_key = p_file_keys ->> f.id::text
       where f.clip_id = p_clip_id;
-    perform copypaste.insert_key_slots(p_clip_id, p_key_id, p_key_slots);
+    perform copypaste.insert_key_slots(p_clip_id, p_new_key_id, p_key_slots);
   end if;
   -- Each of its links replaced, in the order given: dropped here, not left to clips_drop_links,
   -- which a rekey that keeps the clip unencrypted (its key_id null before and after) never fires.
@@ -513,10 +531,10 @@ begin
     clip_id, link_id, kind, token_hash, secret, key_id, read_slot, entry_key_mac
   )
     select p_clip_id, (e ->> 'link_id')::uuid, e ->> 'kind', e ->> 'token_hash', e ->> 'secret',
-      p_key_id, e ->> 'read_slot', e ->> 'entry_key_mac'
+      p_new_key_id, e ->> 'read_slot', e ->> 'entry_key_mac'
     from jsonb_array_elements(p_links) with ordinality as l(e, n)
     order by n;
-  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_without_text(p_clip_id));
+  return jsonb_build_object('status', 'ok', 'clip', copypaste.clip_meta(p_clip_id));
 end;
 $$;
 
@@ -533,6 +551,7 @@ create function copypaste.delete_clip(
 ) returns boolean
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   paths text[];
@@ -559,6 +578,7 @@ create function copypaste.delete_expired_clip(p_clip_id uuid)
 returns boolean
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   perform 1 from copypaste.clips
@@ -584,6 +604,7 @@ create function copypaste.delete_clip_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -599,12 +620,13 @@ begin
   end if;
   deleted := copypaste.channel_subject_of(p_clip_id);
   perform copypaste.delete_clip(p_clip_id, p_delete_after);
-  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, null);
+  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, 'delete', null);
   return jsonb_build_object('status', 'ok', 'announce_on', deleted);
 end;
 $$;
 
--- Deletes a burn-after-read clip for the one reader who opens it, and returns the clip as it was
+-- Deletes a burn-after-read clip for the one reader who opens it; a clip whose burn-after-read was
+-- turned off meanwhile is returned and kept, with no request recorded. Returns the clip as it was
 -- deleted, read under the row lock, so a save that committed after the reader's earlier read is
 -- what they get: its row but its creator's token, its write proof's hash, its last save, its
 -- snapshot and its entry private key, with a `clip_files` array, a `clip_key_slots` one the
@@ -617,7 +639,7 @@ $$;
 -- on the key the reader checked its passphrase against (`p_expect_key_id`, null for an
 -- unencrypted clip): once the clip's key changed since, it is refused as 'encryption' (PT409),
 -- deleting nothing.
-create function copypaste.burn_clip(
+create function copypaste.burn_on_reveal(
   p_clip_id uuid,
   p_expect_key_id text,
   p_delete_after timestamptz,
@@ -625,6 +647,7 @@ create function copypaste.burn_clip(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   clip copypaste.clips;
@@ -658,7 +681,9 @@ begin
   burned := burned || jsonb_build_object('files_deleted_after', p_delete_after);
   perform copypaste.delete_clip(p_clip_id, p_delete_after);
   -- A retry of its reader's request gets the clip back, while its files can be fetched.
-  perform copypaste.record_clip_request(p_idempotency_key, p_clip_id, null, burned, p_delete_after);
+  perform copypaste.record_clip_request(
+    p_idempotency_key, p_clip_id, 'reveal', null, burned, p_delete_after
+  );
   return burned;
 end;
 $$;
@@ -693,6 +718,7 @@ create function copypaste.add_clip_link_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -711,7 +737,8 @@ begin
   end if;
   -- A copy of this request that waited for the lock while its first gave the link.
   select answer ->> 'link_id' into made from copypaste.clip_requests
-    where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now();
+    where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now()
+      and kind = 'add_link';
   if found then
     return jsonb_build_object(
       'status', 'replayed', 'link_id', made, 'links', copypaste.clip_links_of(p_clip_id)
@@ -758,7 +785,7 @@ begin
     where id = p_clip_id
     returning version into moved;
   perform copypaste.record_clip_request(
-    p_idempotency_key, p_clip_id, moved, jsonb_build_object('link_id', made)
+    p_idempotency_key, p_clip_id, 'add_link', moved, jsonb_build_object('link_id', made)
   );
   return jsonb_build_object(
     'status', 'ok', 'link_id', made, 'links', copypaste.clip_links_of(p_clip_id),
@@ -781,6 +808,7 @@ create function copypaste.remove_clip_link_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -818,6 +846,7 @@ create function copypaste.take_clip_entries(p_clip_id uuid, p_through bigint, p_
 returns boolean
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 begin
   if p_count is null or p_count < 1 or (
@@ -854,6 +883,7 @@ create function copypaste.send_clip_entry_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -883,7 +913,7 @@ begin
   if exists (
     select from copypaste.clip_requests
     where idempotency_key = p_idempotency_key and clip_id = p_clip_id and expires_at > now()
-      and answer ? 'entry'
+      and kind = 'send_entry'
   ) then
     return jsonb_build_object('status', 'replayed');
   end if;
@@ -897,7 +927,7 @@ begin
     values (p_clip_id, clip_key_id, p_entry)
     returning seq into made;
   perform copypaste.record_clip_request(
-    p_idempotency_key, p_clip_id, at_version, jsonb_build_object('entry', made)
+    p_idempotency_key, p_clip_id, 'send_entry', at_version, jsonb_build_object('entry', made)
   );
   return jsonb_build_object(
     'status', 'ok', 'seq', made, 'slug', clip_slug,
@@ -922,6 +952,7 @@ create function copypaste.drop_clip_entries_as_authorized(
 ) returns jsonb
 language plpgsql
 set search_path = ''
+set timezone = 'UTC'
 as $$
 declare
   burn boolean;
@@ -962,7 +993,7 @@ revoke execute on function
     jsonb
   ),
   copypaste.clip_change_columns(),
-  copypaste.update_clip_at_version(uuid, int, jsonb, uuid),
+  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text),
   copypaste.append_clip_update_as_authorized(
     uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int
   ),
@@ -973,7 +1004,7 @@ revoke execute on function
   copypaste.delete_clip(uuid, timestamptz),
   copypaste.delete_expired_clip(uuid),
   copypaste.delete_clip_as_authorized(uuid, boolean, text, timestamptz, uuid),
-  copypaste.burn_clip(uuid, text, timestamptz, uuid)
+  copypaste.burn_on_reveal(uuid, text, timestamptz, uuid)
 from public, anon, authenticated;
 
 grant execute on function
@@ -990,7 +1021,7 @@ grant execute on function
     jsonb
   ),
   copypaste.clip_change_columns(),
-  copypaste.update_clip_at_version(uuid, int, jsonb, uuid),
+  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text),
   copypaste.append_clip_update_as_authorized(
     uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int
   ),
@@ -1001,10 +1032,10 @@ grant execute on function
   copypaste.delete_clip(uuid, timestamptz),
   copypaste.delete_expired_clip(uuid),
   copypaste.delete_clip_as_authorized(uuid, boolean, text, timestamptz, uuid),
-  copypaste.burn_clip(uuid, text, timestamptz, uuid)
+  copypaste.burn_on_reveal(uuid, text, timestamptz, uuid)
 to service_role;
 
 -- migrate:down
 -- Forward only: a migration is never undone, as undoing one would drop what clips hold. Fix one
--- with a new migration (packages/db/AGENTS.md).
+-- with a new migration.
 do $$ begin raise exception 'CopyPaste migrations are forward only: add a new one instead'; end $$;

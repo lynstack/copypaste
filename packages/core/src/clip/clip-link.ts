@@ -45,7 +45,7 @@ export const linkFitsEncryption = (link: HeldLink, keyId: string | null) =>
  * when `secret` is one: both in the fragment, which no request carries, so no page load names the
  * clip or its key.
  */
-export const clipLinkPath = (name: string, secret: string | null = null) =>
+export const clipAddressPath = (name: string, secret: string | null = null) =>
   `${CLIP_LINK_PAGE}#${name}${secret === null ? "" : `.${SECRET_PART}${secret}`}`;
 
 /**
@@ -63,7 +63,7 @@ const CAPABILITY_PATTERN = /^[a-z][0-9][\w-]*$/;
 export type NoClipReason = "malformed" | "unsupported" | "incomplete";
 
 /**
- * What a page's location names: a clip by its link (`clipLinkPath`), with the secret of its key
+ * What a page's location names: a clip by its link (`clipAddressPath`), with the secret of its key
  * if the link carries one (null: none); a clip by a read-only or write-only link alone, with its
  * kind and what it carries (`holderLinkPath`), which names no clip; else why it names none.
  */

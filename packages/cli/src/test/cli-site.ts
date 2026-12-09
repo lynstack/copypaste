@@ -12,7 +12,7 @@ import {
 } from "@copypaste/server/test-site";
 import { vi } from "vitest";
 import type { CliIo } from "../cli-io.ts";
-import { type Cli, holdKey, keyFor, loadClip, readClip } from "../clips.ts";
+import { type Cli, holdKey, openKeyFor, loadClip, readClip } from "../clips.ts";
 import { cliOn } from "../connect.ts";
 import { PASSPHRASE_ENV } from "../passphrase.ts";
 import { createClip, type NewClip } from "../writes.ts";
@@ -86,7 +86,7 @@ export async function wholeClip(by: Cli) {
  */
 export async function textOn(by: Cli) {
   const clip = await wholeClip(by);
-  return (await readClip(by, clip, await keyFor(by, clip))).text;
+  return (await readClip(by, clip, await openKeyFor(by, clip))).text;
 }
 
 /** Deletes the clip `SLUG`, as `by`, which may. */
@@ -107,7 +107,7 @@ const emptyDoc = { text: "", state: new Uint8Array(), snapshot: new Uint8Array()
  */
 export async function rekeyAs(by: Cli, passphrase: string): Promise<HeldKey> {
   const clip = await wholeClip(by);
-  const from = await keyFor(by, clip);
+  const from = await openKeyFor(by, clip);
   const { text } = await readClip(by, clip, from);
   const clipKey = await by.clipKeys.newClipKey();
   const { slot, opener } = await by.clipKeys.newPassphraseSlot(SLUG, clipKey, passphrase);
@@ -146,7 +146,7 @@ export async function rekeyAs(by: Cli, passphrase: string): Promise<HeldKey> {
  */
 export async function giveLinkAs(by: Cli, kind: LinkKind): Promise<{ linkId: string } & HeldLink> {
   const clip = await wholeClip(by);
-  const held = await keyFor(by, clip);
+  const held = await openKeyFor(by, clip);
   // As the page gives one: a link its holder sends by, with the entry public key proved its own.
   const entryPublicKey =
     held !== null && SENDING_LINK_KINDS.includes(kind)

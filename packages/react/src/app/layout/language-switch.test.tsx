@@ -1,35 +1,45 @@
 // @vitest-environment jsdom
-import { act, render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { forgetPickedLocale, LocaleProvider } from "#/shared/i18n";
-import { LanguageSwitch } from "./language-switch";
+import { LanguageChoiceRow, LanguageMenu } from "./language-switch";
 
 afterEach(() => {
   forgetPickedLocale();
   document.cookie = "lang=; max-age=0";
 });
 
-describe("LanguageSwitch", () => {
-  it("offers the other language in its own words, and switches to it", () => {
-    render(
-      <LocaleProvider locale="en">
-        <LanguageSwitch />
-      </LocaleProvider>,
-    );
-    const toVietnamese = screen.getByRole("button", { name: "Tiếng Việt" });
-    expect(toVietnamese.getAttribute("lang")).toBe("vi");
-    act(() => toVietnamese.click());
-    expect(screen.getByRole("button", { name: "English" }).getAttribute("lang")).toBe("en");
-  });
+const inEnglish = (ui: ReactNode) => render(<LocaleProvider locale="en">{ui}</LocaleProvider>);
 
-  it("shows each language's flag beside its name, hidden from screen readers", () => {
-    render(
-      <LocaleProvider locale="en">
-        <LanguageSwitch />
-      </LocaleProvider>,
-    );
-    const flag = screen.getByRole("button", { name: "Tiếng Việt" }).querySelector("svg");
-    expect(flag?.getAttribute("aria-hidden")).toBe("true");
-    expect(flag?.querySelector("polygon")).not.toBeNull(); // Vietnam's star
+describe("LanguageMenu", () => {
+  it("shows the language's code, named in full, and offers each language in its own words", async () => {
+    const user = userEvent.setup();
+    inEnglish(<LanguageMenu />);
+    const button = screen.getByRole("button", { name: "EN · Language: English" });
+    expect(button.textContent).toBe("EN");
+    // Beside its flag, hidden from screen readers.
+    expect(button.querySelector("svg[aria-hidden]")?.getAttribute("viewBox")).toBe("0 0 30 20");
+    await user.click(button);
+    const vietnamese = screen.getByRole("menuitemradio", { name: "Tiếng Việt" });
+    expect(vietnamese.querySelector("polygon")).not.toBeNull(); // Vietnam's star
+    expect(vietnamese.querySelector("[lang]")?.getAttribute("lang")).toBe("vi");
+    expect(
+      screen.getByRole("menuitemradio", { name: "English" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    await user.click(vietnamese);
+    await waitFor(() => screen.getByRole("button", { name: "VI · Ngôn ngữ: Tiếng Việt" }));
+  });
+});
+
+describe("LanguageChoiceRow", () => {
+  it("switches the language on a press of another", async () => {
+    const user = userEvent.setup();
+    inEnglish(<LanguageChoiceRow />);
+    const row = screen.getByRole("radiogroup", { name: "Language" });
+    expect(row.querySelectorAll("svg[aria-hidden]")).toHaveLength(2);
+    await user.click(screen.getByText("Tiếng Việt"));
+    await waitFor(() => screen.getByRole("radiogroup", { name: "Ngôn ngữ" }));
   });
 });

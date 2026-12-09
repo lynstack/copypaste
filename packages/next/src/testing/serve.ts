@@ -1,9 +1,11 @@
-import { localeRewrites, mountRewrites } from "../routes/locale-rewrites";
+import { appFileFallbacks, localeRewrites, mountRewrites } from "../routes/locale-rewrites";
 
 export type RewrittenRequest = {
   path: string;
   query?: Record<string, string>;
   cookies?: Record<string, string>;
+  /** The host's own files and routes, e.g. its `public/robots.txt`; none by default. */
+  hostServes?: readonly string[];
 };
 type Headers = Record<string, string>;
 
@@ -23,11 +25,12 @@ function sourcePattern(source: string): RegExp {
 
 /**
  * Where the rewrites of the app mounted under `basePath` send a request, applied as Next.js
- * applies rewrites before files: each in turn on the path the ones before it produced, with
- * anchored conditions.
+ * applies them: those before files each in turn on the path the ones before it produced, with
+ * anchored conditions; then, unless the host serves the path itself (`hostServes`), those after
+ * files (`appFileFallbacks`).
  */
 export function serve(
-  { path, query = {}, cookies = {} }: RewrittenRequest,
+  { path, query = {}, cookies = {}, hostServes = [] }: RewrittenRequest,
   headers: Headers = {},
   basePath = "",
 ): string {
@@ -37,12 +40,16 @@ export function serve(
     return value !== undefined && new RegExp(`^${c.value}$`).test(value);
   };
   let current = path;
-  for (const rule of [...mountRewrites(basePath), ...localeRewrites(basePath)]) {
-    const match = sourcePattern(rule.source).exec(current);
-    if (!match) continue;
-    if (!(rule.has ?? []).every(holds) || (rule.missing ?? []).some(holds)) continue;
-    const path = match[1];
-    current = rule.destination.replace(/\/:path[*+]?/, path === undefined ? "" : `/${path}`);
-  }
+  const apply = (rules: ReturnType<typeof mountRewrites>) => {
+    for (const rule of rules) {
+      const match = sourcePattern(rule.source).exec(current);
+      if (!match) continue;
+      if (!(rule.has ?? []).every(holds) || (rule.missing ?? []).some(holds)) continue;
+      const path = match[1];
+      current = rule.destination.replace(/\/:path[*+]?/, path === undefined ? "" : `/${path}`);
+    }
+  };
+  apply([...mountRewrites(basePath), ...localeRewrites(basePath)]);
+  if (!hostServes.includes(current)) apply(appFileFallbacks(basePath));
   return current;
 }

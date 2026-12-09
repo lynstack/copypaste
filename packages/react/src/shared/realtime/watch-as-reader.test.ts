@@ -15,7 +15,7 @@ const fake = {
 };
 
 vi.mock("./realtime-clients", async () => ({
-  connectRealtimeClient: async () => async (token: () => Promise<string>) => {
+  connectHostRealtime: async () => async (token: () => Promise<string>) => {
     fake.token = token;
     await token();
     return {

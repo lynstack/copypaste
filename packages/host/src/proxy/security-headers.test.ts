@@ -21,7 +21,7 @@ describe("appSecurityHeaders", () => {
         "img-src 'self' blob: data:",
         "font-src 'self'",
         "connect-src 'self' wss://realtime.example.co https://files.example.co",
-        "frame-src blob:",
+        "frame-src 'self' blob:",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -48,19 +48,23 @@ describe("the CSP's realtime origins", () => {
   it.each([
     ["unset", {}],
     ["empty", { realtimeDriver: "" }],
-  ])("take the default driver's when the driver is %s, as the page does", (_, driver) => {
-    const config = shellConfig({ client: { ...driver, supabaseUrl: "https://p.supabase.co" } });
-    expect(connectSrc(config)).toBe("'self' https://p.supabase.co wss://p.supabase.co");
+    ["none", { realtimeDriver: "none" }],
+  ])("allow none when the driver is %s, whatever project the database is in", (_, driver) => {
+    const log = vi.fn();
+    const client = { ...driver, supabaseUrl: "https://p.supabase.co" };
+    expect(connectSrc(shellConfig({ client, log }))).toBe("'self'");
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("allow the Supabase project by its origin alone", () => {
-    const config = shellConfig({ client: { supabaseUrl: "https://p.supabase.co/ *" } });
+    const client = { realtimeDriver: "supabase", supabaseUrl: "https://p.supabase.co/ *" };
+    const config = shellConfig({ client });
     expect(connectSrc(config)).toBe("'self' https://p.supabase.co wss://p.supabase.co");
   });
 
   it("allow none, with no error, when the Supabase project is unset", () => {
     const log = vi.fn();
-    expect(connectSrc(shellConfig({ log }))).toBe("'self'");
+    expect(connectSrc(shellConfig({ client: { realtimeDriver: "supabase" }, log }))).toBe("'self'");
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -77,7 +81,7 @@ describe("the CSP's realtime origins", () => {
       "must be a ws:// or wss:// origin",
     ],
     ["copypaste", { realtimeUrl: "" }, "Missing the realtime server's URL"],
-    ["pusher-csp-test", {}, "The realtime driver must be one of supabase, copypaste"],
+    ["pusher-csp-test", {}, "The realtime driver must be one of supabase, copypaste, none"],
   ])("allow none for driver %j at %j, and say why once", (driver, urls, why) => {
     const log = vi.fn();
     const config = shellConfig({ client: { realtimeDriver: driver, ...urls }, log });
@@ -103,9 +107,15 @@ describe("the CSP's realtime origins", () => {
 });
 
 describe("the CSP's file origins", () => {
+  it("allow none, with no error, on a host that runs without a file store", () => {
+    const log = vi.fn();
+    expect(connectSrc(shellConfig({ files: null, log }))).toBe("'self'");
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it("name an origin the realtime host names already once", () => {
     const config = shellConfig({
-      client: { supabaseUrl: "https://p.supabase.co" },
+      client: { realtimeDriver: "supabase", supabaseUrl: "https://p.supabase.co" },
       files: ["https://p.supabase.co"],
     });
     expect(connectSrc(config)).toBe("'self' https://p.supabase.co wss://p.supabase.co");

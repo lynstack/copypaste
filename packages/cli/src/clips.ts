@@ -195,7 +195,7 @@ export function assertMay(action: RefusableAction, clip: LoadedClip): asserts cl
 /**
  * Whether this device may `action` on `clip` without proving its key (`canDo`): true for an
  * unencrypted clip, and for a few of its creator's actions on an encrypted one; false otherwise,
- * the key then opened first (`keyFor`).
+ * the key then opened first (`openKeyFor`).
  */
 export function mayWithoutKey(action: RefusableAction, clip: LoadedClip): boolean {
   const { kind, owner } = kindOf(clip);
@@ -258,14 +258,14 @@ export async function openClip(
     const clip = await loadClip(cli, slug, askOnce);
     if (!clip) throw new CliError("notFound", REFUSAL_WORDS.notFound);
     // Loaded proving its key, when it has one (`loadClip`): held, it is asked for no more.
-    if (!isSealed(clip)) return { clip, key: await keyFor(cli, clip), burned: false };
+    if (!isSealed(clip)) return { clip, key: await openKeyFor(cli, clip), burned: false };
     if (agreedFor === null) {
       await agreeToReveal(cli, reveal, beforeReveal);
       agreedFor = clip.createdAt;
     } else if (agreedFor !== clip.createdAt) {
       throw new CliError("refused", REFUSAL_WORDS.replaced, "replaced");
     }
-    const held = await keyFor(cli, clip);
+    const held = await openKeyFor(cli, clip);
     const ref = { slug, createdAt: clip.createdAt };
     const opened = await untilAnswered(cli, (idempotencyKey) =>
       cli.api.reveal(ref, { expectKeyId: clip.keyId }, { idempotencyKey }),
@@ -276,7 +276,7 @@ export async function openClip(
     if (opened) {
       // Proved, the key is the clip's still; one whose burn-after-read was turned off may be
       // unencrypted.
-      const key = held?.keyId === opened.clip.keyId ? held : await keyFor(cli, opened.clip);
+      const key = held?.keyId === opened.clip.keyId ? held : await openKeyFor(cli, opened.clip);
       return { clip: opened.clip, key, burned: opened.burned };
     }
     cli.io.stderr("The clip's key changed since it was loaded. Loading it again.\n");
@@ -369,7 +369,7 @@ async function openLock(
  * slot at a link without a secret; throws for a passphrase or a link's secret that opens none of
  * its slots.
  */
-export async function keyFor(
+export async function openKeyFor(
   cli: Cli,
   clip: Parameters<typeof clipKeyLockOf>[0] & { slug: string },
 ): Promise<HeldKey | null> {

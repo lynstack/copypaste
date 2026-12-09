@@ -15,7 +15,7 @@ vi.mock("@copypaste/db/queries", async (importOriginal) => ({
 const deps = testDeps();
 const KEY = "66666666-6666-4666-8666-666666666666";
 const req = () => new Request("http://x/api", { headers: { [IDEMPOTENCY_KEY_HEADER]: KEY } });
-const landed = { clipId: clipRow().id, version: 2, answer: null };
+const landed = { clipId: clipRow().id, kind: "save", version: 2, answer: null } as const;
 const replayed = () => json({ replayed: true });
 
 beforeEach(resetWorld);
@@ -24,9 +24,20 @@ describe("once", () => {
   it("carries out a write naming no key, looking up no record", async () => {
     world.appliedLookups = [landed];
     const carriedOut = vi.fn(async (key: string | null) => json({ key }));
-    const res = await once(deps, new Request("http://x/api"), carriedOut, async () => replayed());
+    const res = await once(deps, new Request("http://x/api"), ["save"], carriedOut, async () =>
+      replayed(),
+    );
     expect(await res.json()).toEqual({ key: null });
     expect(world.appliedLookups).toEqual([landed]);
+  });
+
+  it("replays a record of one of its kinds, and carries out a key another write's record is under", async () => {
+    world.applied.set(KEY, landed);
+    const carryOut = async () => json({ carriedOut: true });
+    const own = await once(deps, req(), ["create", "save"], carryOut, async () => replayed());
+    expect(await own.json()).toEqual({ replayed: true });
+    const other = await once(deps, req(), ["delete"], carryOut, async () => replayed());
+    expect(await other.json()).toEqual({ carriedOut: true });
   });
 });
 
@@ -42,6 +53,7 @@ describe("once, when carrying the write out fails", () => {
     const answer = once(
       deps,
       req(),
+      ["save"],
       async () => {
         throw error;
       },

@@ -39,7 +39,7 @@ export type AddOptions = {
   keyId?: string | null;
   replaces?: string | null;
   idempotencyKey?: string | null;
-  /** The site's `maxLinksPerKind`; unset, every site's ceiling. */
+  /** The site's most links of the link's kind (`maxLinksOfKind`); unset, every site's ceiling. */
   maxLinks?: number;
 };
 

@@ -1,7 +1,7 @@
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  burnClip,
+  burnOnReveal,
   deleteClipAsAuthorized,
   deleteExpiredClip,
   createClip,
@@ -108,12 +108,18 @@ describe("updateClipAtVersion", () => {
       fakeDb,
       { id: "c1", version: 4 },
       { content: "new" },
-      KEY,
+      { key: KEY, kind: "save" },
     );
     expect(result).toEqual({ status: "ok", clip: { id: "c1", version: 5 } });
     expect(fake.rpcCalls[0]).toEqual([
       "update_clip_at_version",
-      { p_clip_id: "c1", p_version: 4, p_change: { content: "new" }, p_idempotency_key: KEY },
+      {
+        p_clip_id: "c1",
+        p_version: 4,
+        p_change: { content: "new" },
+        p_idempotency_key: KEY,
+        p_kind: "save",
+      },
     ]);
   });
 
@@ -151,18 +157,18 @@ describe("deleteExpiredClip", () => {
   });
 });
 
-describe("burnClip", () => {
+describe("burnOnReveal", () => {
   const KEY = "66666666-6666-4666-8666-666666666666";
 
   it("burns the clip under the key it was checked against, keeping the request's key", async () => {
     fake.answer = { data: { id: "c1" }, error: null };
-    expect(await burnClip(fakeDb, "c1", "keyid", new Date(0), KEY)).toEqual({
+    expect(await burnOnReveal(fakeDb, "c1", "keyid", new Date(0), KEY)).toEqual({
       status: "ok",
       clip: { id: "c1" },
     });
     expect(fake.rpcCalls).toEqual([
       [
-        "burn_clip",
+        "burn_on_reveal",
         {
           p_clip_id: "c1",
           p_expect_key_id: "keyid",
@@ -174,13 +180,13 @@ describe("burnClip", () => {
   });
 
   it("names no key for a request that named none, and finds none already gone", async () => {
-    expect(await burnClip(fakeDb, "c1", null, new Date(0), null)).toEqual({ status: "gone" });
+    expect(await burnOnReveal(fakeDb, "c1", null, new Date(0), null)).toEqual({ status: "gone" });
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
   it("answers the database's refusal by its code", async () => {
     fake.answer = conflict("PT409", "key changed", "encryption");
-    expect(await burnClip(fakeDb, "c1", "keyid", new Date(0), null)).toEqual({
+    expect(await burnOnReveal(fakeDb, "c1", "keyid", new Date(0), null)).toEqual({
       status: "refused",
       reason: "key changed",
       code: "encryption",
@@ -189,7 +195,7 @@ describe("burnClip", () => {
 
   it("throws the database's other errors", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(burnClip(fakeDb, "c1", null, new Date(0), null)).rejects.toMatchObject({
+    await expect(burnOnReveal(fakeDb, "c1", null, new Date(0), null)).rejects.toMatchObject({
       message: "boom",
     });
   });

@@ -27,7 +27,10 @@ export function Popover({
   /** What the button shows. */
   trigger: ReactNode;
   triggerClassName: string;
-  /** The button's name when it shows only an icon. */
+  /**
+   * The button's name where what it shows doesn't name it (an icon alone, a code): starting with
+   * any words it shows, as a voice command names what it sees.
+   */
   triggerLabel?: string;
   /** The panel's name for screen readers. */
   label: string;

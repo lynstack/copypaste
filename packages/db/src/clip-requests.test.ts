@@ -8,10 +8,14 @@ describe("findAppliedRequest", () => {
   const KEY = "66666666-6666-4666-8666-666666666666";
 
   it("reads the record the key names, while it lasts", async () => {
-    fake.answer = { data: { clip_id: "c1", version: 4, answer: { file_id: "f" } }, error: null };
+    fake.answer = {
+      data: { clip_id: "c1", kind: "register_file", version: null, answer: { file_id: "f" } },
+      error: null,
+    };
     expect(await findAppliedRequest(fakeDb, KEY)).toEqual({
       clipId: "c1",
-      version: 4,
+      kind: "register_file",
+      version: null,
       answer: { file_id: "f" },
     });
     expect(fake.rpcCalls).toEqual([["find_applied_request", { p_key: KEY }]]);

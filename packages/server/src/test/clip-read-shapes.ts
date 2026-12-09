@@ -3,7 +3,7 @@ import type {
   ChannelSubjectRow,
   ClipCatchUpRow,
   ClipMetaRow,
-  ClipWithFiles,
+  WholeClip,
   ClipWithoutText,
 } from "@copypaste/db/rows";
 
@@ -30,7 +30,7 @@ export const channelSubjectOf = (
  * Like `clip_files_of`: the clip with its files pending, or uploaded and not yet expired
  * (`isLiveFile`), as every read loads them.
  */
-export function withLoadedFiles<Row extends Pick<ClipWithFiles, "clip_files">>(clip: Row): Row {
+export function withLoadedFiles<Row extends Pick<WholeClip, "clip_files">>(clip: Row): Row {
   return { ...clip, clip_files: clip.clip_files.filter((f) => !f.uploaded || isLiveFile(f)) };
 }
 
@@ -38,7 +38,7 @@ export function withLoadedFiles<Row extends Pick<ClipWithFiles, "clip_files">>(c
  * Like `find_and_renew_clip`: a clip still as `held` (the same `created_at` and version) comes as
  * its row alone, without its text, state, files or updates; any other comes whole.
  */
-export function foundClip(clip: ClipWithFiles, held?: { createdAt: string; version: number }) {
+export function foundClip(clip: WholeClip, held?: { createdAt: string; version: number }) {
   if (held?.createdAt !== clip.created_at || held.version !== clip.version) {
     return { held: false as const, clip: withLoadedFiles(clip) };
   }
@@ -49,7 +49,7 @@ export function foundClip(clip: ClipWithFiles, held?: { createdAt: string; versi
  * Like `find_clip_without_text`: the row without its text, its updates or the request that last
  * changed it, with whether it has a CRDT state, and its files.
  */
-export function withoutText(clip: ClipWithFiles): ClipWithoutText {
+export function withoutText(clip: WholeClip): ClipWithoutText {
   const {
     content: _content,
     crdt_state: state,
@@ -61,7 +61,7 @@ export function withoutText(clip: ClipWithFiles): ClipWithoutText {
 }
 
 /** Like `find_clip_catch_up`: the row without its text, with its snapshot and its updates. */
-export function catchUpOf(clip: ClipWithFiles): ClipCatchUpRow {
+export function catchUpOf(clip: WholeClip): ClipCatchUpRow {
   const {
     content: _content,
     crdt_state: _state,
@@ -72,8 +72,8 @@ export function catchUpOf(clip: ClipWithFiles): ClipCatchUpRow {
   return row;
 }
 
-/** Like `clip_without_text`: the row alone, without its text, its last save, files or updates. */
-export function metaOf(clip: ClipWithFiles): ClipMetaRow {
+/** Like `clip_meta`: the row alone, without its text, its last save, files or updates. */
+export function metaOf(clip: WholeClip): ClipMetaRow {
   const {
     content: _content,
     crdt_state: _state,

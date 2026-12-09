@@ -1,4 +1,4 @@
-/** How each kind of name two places share is spelled (AGENTS.md, "Code Style"). */
+/** How each kind of name two places share is spelled (docs/conventions.md). */
 export const NAME_CASE = {
   /** Refusal codes, like the API's JSON fields. */
   camel: /^[a-z][a-zA-Z0-9]*$/,

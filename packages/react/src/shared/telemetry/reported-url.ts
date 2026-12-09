@@ -1,5 +1,5 @@
 // The clip name is the secret: what a page's address may tell a tracker or an error report the
-// host adds. A clip's link holds the name, and its key's secret, in the hash (`clipLinkPath`); a
+// host adds. A clip's link holds the name, and its key's secret, in the hash (`clipAddressPath`); a
 // path the app has no page at holds whatever was typed there, a clip's name as well.
 
 import { CLIP_LINK_PAGE, pathBelow } from "@copypaste/core/paths";

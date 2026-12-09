@@ -1,4 +1,5 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
+import { status } from "./clip-status";
 import { plural, size } from "./format";
 
 export const clip = {
@@ -8,8 +9,11 @@ export const clip = {
     dropFiles: "Drop files to attach",
     copyLink: "Copy link",
     filesDownloadableFor: "Files downloadable for",
-    /** The same, short, in a phone's row of chips. */
+    /** The same, short, in a phone's header line. */
     filesDownloadableShort: "Files for",
+    /** The popover that shows a clip's name cut short in the header whole. */
+    clipName: "Clip name",
+    copyName: "Copy name",
     /** In the text's footer, where the save's state shows once it is typed. */
     notSavedYet: "Not saved yet · type to create it",
     shortName:
@@ -19,9 +23,10 @@ export const clip = {
     saveAsNew: "Save as a new clip",
     removeFilesToEncrypt: "Remove attached files to change encryption",
     delete: "Delete clip",
-    confirmDelete: "Confirm delete",
+    /** Delete clip's second step, in its place: the question, short to fit its line, and Delete. */
+    confirmDelete: "Delete",
     /** Asked before a clip is deleted, above Confirm delete. */
-    deleteConfirm: "Delete this clip from the server? Every device loses it.",
+    deleteConfirm: "Delete for every device?",
     /** Beside the short name's warning: opens the encryption row, where Secret link is. */
     turnOnSecretLink: "Turn on Secret link",
   },
@@ -71,35 +76,7 @@ export const clip = {
       body: "The clip was encrypted again after this link was made, or the link was changed. Ask whoever sent it for its current link.",
     },
   },
-  status: {
-    encrypted: "Encrypted",
-    burnAfterRead: "Burn after read",
-    deletedFromServer: "Deleted from server",
-    liveSyncFull: "Live sync full",
-    liveSyncOff: "Live sync off",
-    /** Why live sync is down, short, in a phone's row of chips: its panel says it in full. */
-    liveSyncShort: { full: "Sync full", offline: "Sync off", unavailable: "No live sync" },
-    /** Live sync joining, before it runs. */
-    connecting: "Connecting…",
-    /** Live sync running, with the devices on the clip: opens their list. */
-    live: (devices: number) => (devices > 1 ? `Live · ${devices} devices` : "Live"),
-    /** The same, short, in a phone's row of chips. */
-    liveShort: (devices: number) => (devices > 1 ? `Live · ${devices}` : "Live"),
-    liveSyncFullHint: (devices: number) =>
-      `${plural(devices, "device")} ${devices === 1 ? "is" : "are"} already syncing. Edits still save; this page catches up when you come back to it.`,
-    liveSyncOffHint:
-      "Edits still save. Reconnecting; this page catches up when you come back to it.",
-    /** A change of the tab's that can't reach the server yet, by its kind (`TabWrite`). */
-    retrying: {
-      burn: "The server hasn't confirmed the burn after read change yet. Trying again.",
-      expiry: "The server hasn't confirmed the expiry change yet. Trying again.",
-      encryption: "The server hasn't confirmed the encryption change yet. Trying again.",
-      delete: "The server hasn't confirmed the deletion yet. Trying again.",
-      reveal: "The server hasn't opened the clip yet. Trying again.",
-    },
-    liveSyncUnavailableHint:
-      "Live sync isn't set up on this server. Edits still save; this page catches up when you come back to it.",
-  },
+  status,
   panel: {
     title: "Clip settings",
     /** The button that opens them on a phone, its visible words within `title`. */
@@ -226,10 +203,15 @@ export const clip = {
     body: "A newer version of CopyPaste made it. Ask the site's owner to update, or ask whoever sent it for a plain link.",
   },
   text: {
-    tooLarge: (maxBytes: number) =>
-      `Your text is over ${size(maxBytes)}, so it isn't being saved. Shorten it, or move it into a file.`,
+    tooLarge: (maxBytes: number, files: boolean) =>
+      files
+        ? `Your text is over ${size(maxBytes)}, so it isn't being saved. Shorten it, or move it into a file.`
+        : `Your text is over ${size(maxBytes)}, so it isn't being saved. Shorten it.`,
     moving: "Moving text to a file…",
-    placeholder: "Type or paste here. Screenshots and very long text are attached as files.",
+    placeholder: (files: boolean): string =>
+      files
+        ? "Type or paste here. Screenshots and very long text are attached as files."
+        : "Type or paste here.",
     label: "Clip content",
     characters: (count: string, n: number) => `${count} ${n === 1 ? "character" : "characters"}`,
     copy: "Copy text",
@@ -249,6 +231,7 @@ export const clip = {
     uploadFailed: (why: string) => `Upload failed: ${why}`,
     uploading: (name: string) => `Uploading ${name}`,
     waiting: "Waiting…",
+    cantOpen: "This site no longer takes files, so this one can't be opened.",
     downloadFailed: "Download failed. Try again.",
     undecryptable: "(undecryptable file)",
     decrypting: "Decrypting…",
@@ -303,7 +286,7 @@ export const clip = {
   },
   ended: {
     expired: "This clip has expired.",
-    opened: "Someone opened this clip, so it was deleted.",
+    revealed: "Someone opened this clip, so it was deleted.",
     deleted: "This clip was deleted.",
     goneOrDeleted: "This clip expired or was deleted.",
     youDeleted: "You deleted this clip.",

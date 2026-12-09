@@ -49,14 +49,20 @@ export {
   type HeldClipVersion,
   type RenewedBy,
 } from "./clip-reads.ts";
-export { findAppliedRequest, type AppliedRequest } from "./clip-requests.ts";
 export {
-  burnClip,
+  APPLIED_REQUEST_KINDS,
+  findAppliedRequest,
+  type AppliedRequest,
+  type AppliedRequestKind,
+  type UpdateRequest,
+} from "./clip-requests.ts";
+export {
+  burnOnReveal,
   deleteClipAsAuthorized,
   deleteExpiredClip,
   createClip,
   updateClipAtVersion,
-  type BurnResult,
+  type RevealResult,
   type ExpiryChange,
   type NewEntryKey,
   type NewKeySlot,

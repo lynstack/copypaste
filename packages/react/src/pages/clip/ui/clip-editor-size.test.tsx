@@ -123,7 +123,9 @@ describe("ClipEditor text size", () => {
     await eventually(() => expect(world.uploadBodies).toHaveLength(1));
     await pastSaveDebounce();
     expect(a.text()).toBe(tooLarge);
-    screen.getByRole("button", { name: /moving text to a file/i });
+    fireEvent.click(screen.getByRole("button", { name: /moving text to a file/i }));
+    await flushPending();
+    expect(world.uploadBodies).toHaveLength(1);
     expect(serverContent()).toBe("hello");
   });
 

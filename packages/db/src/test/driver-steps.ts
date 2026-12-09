@@ -116,7 +116,7 @@ export async function runSteps(db: DbDriver): Promise<Step[]> {
       p_expect_key_id: null,
       p_expect_slot_ids: [],
       p_change: { content: "sealed", crdt_state: null, crdt_snapshot: null, last_save_id: null },
-      p_key_id: "keyid",
+      p_new_key_id: "keyid",
       p_write_proof_hash: PROOF_HASH,
       p_key_slots: [keySlot("passphrase")],
       p_file_keys: { [fileId]: WRAPPED_KEY },
@@ -152,7 +152,7 @@ export async function runSteps(db: DbDriver): Promise<Step[]> {
       p_expect_key_id: null,
       p_expect_slot_ids: [],
       p_change: { content: "sealed", crdt_state: null, crdt_snapshot: null, last_save_id: null },
-      p_key_id: "contract-key",
+      p_new_key_id: "contract-key",
       p_write_proof_hash: PROOF_HASH,
       p_key_slots: [keySlot("passphrase")],
       p_file_keys: {},
@@ -172,8 +172,8 @@ export async function runSteps(db: DbDriver): Promise<Step[]> {
   );
   const burning = await newClip("b", true, null);
   await step(
-    "burn_clip",
-    db.call("burn_clip", {
+    "burn_on_reveal",
+    db.call("burn_on_reveal", {
       p_clip_id: burning.id,
       p_expect_key_id: null,
       p_delete_after: at(7200),

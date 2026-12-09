@@ -111,6 +111,19 @@ describe("GET /api/cron/cleanup", () => {
     expect([...world.queuedObjects.keys()]).toEqual(["obj-1"]);
   });
 
+  it("leaves the queue as it is on a host that runs without a file store", async () => {
+    world.hasFileStore = false;
+    world.current = clipRow({ expires_at: PAST.toISOString(), clip_files: [fileRow()] });
+    queue(3);
+    const queued = new Map(world.queuedObjects);
+    const body = await (await run("Bearer s3cret")).json();
+    expect(body).toMatchObject({ expiredClips: 1, forgottenObjects: 0, failedObjects: 0 });
+    expect(body.pendingObjects).toBeGreaterThanOrEqual(3);
+    expect(world.claims).toEqual([]);
+    expect(world.deletedObjects).toEqual([]);
+    for (const [key, due] of queued) expect(world.queuedObjects.get(key)).toEqual(due);
+  });
+
   it("puts off an object storage couldn't delete, deleting and forgetting the rest", async () => {
     queue(3);
     world.undeletable.add("obj-1");

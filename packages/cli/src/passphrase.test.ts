@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { newPassphrase, passphrase, PASSPHRASE_ENV } from "./passphrase.ts";
+import {
+  newPassphrase,
+  noteShortPassphrase,
+  passphrase,
+  PASSPHRASE_ENV,
+  SHORT_PASSPHRASE,
+} from "./passphrase.ts";
 import { ioDouble } from "./test/io-double.ts";
 
 describe("passphrase", () => {
@@ -47,5 +53,22 @@ describe("newPassphrase", () => {
     const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: "env" }, interactive: true });
     expect(await newPassphrase(io)).toBe("env");
     expect(written.asked).toEqual([]);
+  });
+});
+
+describe("noteShortPassphrase", () => {
+  it.each([
+    ["a short passphrase", "short", SHORT_PASSPHRASE],
+    ["one of the advised length", "fifteen-letters", ""],
+  ])("of %s, says what its length calls for", (_case, made, said) => {
+    const { io, written } = ioDouble();
+    noteShortPassphrase(io, made);
+    expect(written.stderr).toBe(said);
+  });
+
+  it("words its note with the advised length", () => {
+    expect(SHORT_PASSPHRASE).toBe(
+      "This passphrase is short, so it is easy to guess: 15 characters or more is safer.\n",
+    );
   });
 });

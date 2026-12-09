@@ -3,6 +3,7 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import type { LinkKind } from "#/entities/clip";
 import { useMessages, type Message } from "#/shared/i18n";
+import { hostRunsLiveSync } from "#/shared/realtime";
 import { Button, CopyButton, CopyIcon, PlusIcon, Spinner, useFocusFallback } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import type { HolderLinkState, ShownLink } from "../../model/session/use-holder-link";
@@ -82,14 +83,10 @@ export function HolderLinkControl({
     const item = items[Math.min(focusedItem.current, items.length - 1)];
     return (item ?? controlRef.current)?.querySelector<HTMLElement>("button") ?? null;
   });
-  // Asked once while one is on its way. Its buttons stay enabled (aria-disabled), as disabling the
-  // focused one would drop the focus before the change takes it away.
-  const run = (change: () => Promise<boolean>) => {
-    if (busy) return;
+  const run = (change: () => Promise<boolean>) =>
     startTransition(async () => {
       if (await change()) setConfirming(null);
     });
-  };
 
   if (state.phase === "loading") {
     return (
@@ -110,12 +107,12 @@ export function HolderLinkControl({
           variant="destructive"
           size="sm"
           data-confirm
-          aria-disabled={busy}
+          busy={busy}
           onClick={() => run(change)}
         >
           {label}
         </Button>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>
+        <Button variant="ghost" size="sm" busy={busy} onClick={cancel}>
           {m.common.cancel}
         </Button>
       </div>
@@ -164,7 +161,7 @@ export function HolderLinkControl({
         focusedItem.current = item ? items.indexOf(item) : Number.POSITIVE_INFINITY;
       }}
     >
-      <p className="text-xs text-muted-foreground">{ofKind.about}</p>
+      <p className="text-xs text-muted-foreground">{ofKind.about(hostRunsLiveSync())}</p>
       {links.map((link, i) => {
         const asked = confirming?.linkId === link.linkId;
         return (
@@ -196,7 +193,7 @@ export function HolderLinkControl({
           variant="secondary"
           size="sm"
           className="self-start"
-          aria-disabled={busy}
+          busy={busy}
           onClick={() => run(onGive)}
         >
           {busy ? <Spinner /> : <PlusIcon />}

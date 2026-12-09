@@ -2,9 +2,9 @@
 // its own, in a folder that holds nothing yet.
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { DB_DRIVERS, STORAGE_DRIVERS } from "@copypaste/config/define";
+import { DB_DRIVERS, NO_FILE_STORE, STORAGE_CHOICES } from "@copypaste/config/define";
 import { PACKAGE_MANAGERS, type PackageManager } from "@copypaste/config/variables";
-import { REALTIME_DRIVERS } from "@copypaste/protocol/realtime-drivers";
+import { NO_LIVE_SYNC, REALTIME_CHOICES } from "@copypaste/protocol/realtime-drivers";
 import { planOfHost } from "./host-folder.ts";
 import { HOST_PACKAGE_VERSIONS } from "./host-packages.ts";
 import { PACKAGE_MANAGER_USE } from "./package-managers.ts";
@@ -33,12 +33,21 @@ export const QUESTIONS = {
       postgres: "Straight to a Postgres of your own",
     },
   },
+  storage: {
+    flag: "storage",
+    prompt: "Where do attached files live?",
+    choices: {
+      s3: "An S3-compatible bucket (Cloudflare R2, AWS S3, Supabase Storage, …)",
+      [NO_FILE_STORE]: "Nowhere: the site takes no files, and clips hold text alone",
+    },
+  },
   realtime: {
     flag: "realtime",
     prompt: "What carries live sync?",
     choices: {
       supabase: "Supabase Realtime",
       copypaste: "CopyPaste's realtime server, run from its image",
+      [NO_LIVE_SYNC]: "Nothing: pages still save and load, and catch up when looked at",
     },
   },
   packageManager: {
@@ -68,7 +77,8 @@ export function flaggedAnswers(
 const OFFERED = {
   runtime: RUNTIMES,
   db: DB_DRIVERS,
-  realtime: REALTIME_DRIVERS,
+  storage: STORAGE_CHOICES,
+  realtime: REALTIME_CHOICES,
   packageManager: PACKAGE_MANAGERS,
 } as const;
 
@@ -76,6 +86,7 @@ const OFFERED = {
 const OFFERED_FOR: Record<keyof typeof OFFERED, (running: PackageManager) => readonly string[]> = {
   runtime: () => OFFERED.runtime,
   db: () => OFFERED.db,
+  storage: () => OFFERED.storage,
   realtime: () => OFFERED.realtime,
   // The one that ran this first, as the default.
   packageManager: (running) => [running, ...PACKAGE_MANAGERS.filter((name) => name !== running)],
@@ -116,8 +127,8 @@ const isOneOf = <C extends string>(choices: readonly C[], value: string): value 
   (choices as readonly string[]).includes(value);
 
 /**
- * Each answer: the one its flag names, else the one `ask` gets, `defaults` the first offered for
- * the package manager (the one that ran this). Throws on a flag naming no choice.
+ * Each answer: the one its flag names, else the one `ask` gets, of those offered for
+ * `packageManager` (the one that ran this). Throws on a flag naming no choice offered.
  */
 export async function collectAnswers(
   flags: Partial<Record<keyof typeof OFFERED, string>>,
@@ -136,7 +147,11 @@ export async function collectAnswers(
   return answers as Answers;
 }
 
-/** The host `answers` make: one choice per axis, a project of its own, installed as they say. */
+/**
+ * The host `answers` make: one choice per axis, a project of its own, installed as they say. One
+ * answering no file store installs no storage driver, and one answering no live sync no realtime
+ * driver.
+ */
 export function answeredHost(answers: Answers): StandaloneSpec {
   return {
     placement: "standalone",
@@ -144,8 +159,8 @@ export function answeredHost(answers: Answers): StandaloneSpec {
       framework: FRAMEWORKS[0],
       runtimes: [answers.runtime],
       db: [answers.db],
-      storage: [STORAGE_DRIVERS[0]],
-      realtime: [answers.realtime],
+      storage: answers.storage === NO_FILE_STORE ? [] : [answers.storage],
+      realtime: answers.realtime === NO_LIVE_SYNC ? [] : [answers.realtime],
     },
     packageManager: answers.packageManager,
   };

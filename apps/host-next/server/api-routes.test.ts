@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_SITE_LIMITS } from "@copypaste/core/limits";
+import { DEFAULT_SITE_LIMITS, NO_FILES } from "@copypaste/core/limits";
 import { API_PATHS, APP_ROUTES } from "@copypaste/core/paths";
 import { ROUTE_TABLE } from "@copypaste/server/api";
 import { createNextApi } from "@lynstack/copypaste/next/api";
@@ -49,7 +49,12 @@ it("answers a request through the API's own handler", async () => {
 it("answers the site's settings through the API's handler, from this app's limits", async () => {
   const { GET } = await import("../app/copypaste-app/api/[...path]/route");
   vi.stubEnv("CLIP_MAX_FILES", "4");
+  vi.stubEnv("STORAGE_DRIVER", "s3");
   const res = await GET(new Request("http://test/api/settings"));
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ limits: { ...DEFAULT_SITE_LIMITS, maxFiles: 4 } });
+  // A host that names no store takes no files, whatever its limits say.
+  vi.stubEnv("STORAGE_DRIVER", "");
+  const without = await GET(new Request("http://test/api/settings"));
+  expect(await without.json()).toEqual({ limits: { ...DEFAULT_SITE_LIMITS, maxFiles: NO_FILES } });
 });

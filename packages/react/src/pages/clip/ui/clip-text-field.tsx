@@ -4,6 +4,7 @@ import { cva } from "@lynstack/class-recipe";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pastedAs, TextSize, textOverLimit } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
+import { takesFiles } from "#/shared/config";
 import {
   MarkdownEditor,
   openLink,
@@ -37,8 +38,8 @@ export const editorText = cva({
 
 /**
  * The clip's text in one card: the view, Copy and Attach on top, the editor with `overlay` at its
- * bottom left, its size and `saveStatus`, and below them `files`. When the text is too large to
- * save, a banner above says what to do.
+ * bottom left, its size and `saveStatus` (then `checks` at the footer's end), and below them
+ * `files`. When the text is too large to save, a banner above says what to do.
  */
 export function ClipTextField({
   slug,
@@ -55,6 +56,7 @@ export function ClipTextField({
   files,
   attach,
   saveStatus,
+  checks,
   overlay,
 }: {
   slug: string;
@@ -84,6 +86,8 @@ export function ClipTextField({
   attach?: { taken: number; empty: boolean };
   /** The save's state, after the text's size. */
   saveStatus?: ReactNode;
+  /** At the footer's end, where live sync brings no change: checking for changes. */
+  checks?: ReactNode;
   /** Shown over the text's bottom left, such as who else is typing. */
   overlay?: ReactNode;
 }) {
@@ -100,9 +104,11 @@ export function ClipTextField({
   const attachRef = useRef<HTMLButtonElement>(null);
   // The last file removed takes the files' section, and the focus in it, away.
   const keepsFocus = useFocusFallback(() => attachRef.current);
+  // Unknown limits offer files: the server refuses them on a site that takes none.
+  const offersFiles = limits === null || takesFiles(limits);
   // Unknown limits never say full: the server refuses a file past them.
   const filesFull = attach !== undefined && limits !== null && attach.taken >= limits.maxFiles;
-  const showsAttachHint = attach?.empty === true && limits !== null && !link;
+  const showsAttachHint = attach?.empty === true && limits !== null && offersFiles && !link;
 
   // The moved text takes the banner, and the focused button in it, away: focus follows the file.
   useLayoutEffect(() => {
@@ -120,23 +126,23 @@ export function ClipTextField({
           tone="danger"
           icon={<AlertIcon />}
           actions={
-            // aria-disabled, not disabled: disabling the focused button would drop the focus.
-            <Button
-              variant="secondary"
-              size="sm"
-              aria-disabled={moving}
-              onClick={() => {
-                if (moving) return;
-                movedFrom.current = true;
-                onMoveToFile();
-              }}
-            >
-              {moving && <Spinner />}
-              {moving ? t.moving : m.clipCommon.moveToFile}
-            </Button>
+            offersFiles && (
+              <Button
+                variant="secondary"
+                size="sm"
+                busy={moving}
+                onClick={() => {
+                  movedFrom.current = true;
+                  onMoveToFile();
+                }}
+              >
+                {moving && <Spinner />}
+                {moving ? t.moving : m.clipCommon.moveToFile}
+              </Button>
+            )
           }
         >
-          {t.tooLarge(overLimit)}
+          {t.tooLarge(overLimit, offersFiles)}
         </Banner>
       )}
 
@@ -174,7 +180,7 @@ export function ClipTextField({
             labelShown="from-sm"
             className="ml-auto"
           />
-          {attach && (
+          {attach && offersFiles && (
             <AttachButton ref={attachRef} disabled={filesFull} onPick={(list) => onAttach(list)} />
           )}
         </div>
@@ -184,7 +190,7 @@ export function ClipTextField({
             formatted={formatted}
             readOnly={readOnly}
             label={t.label}
-            placeholder={readOnly ? "" : t.placeholder}
+            placeholder={readOnly ? "" : t.placeholder(offersFiles)}
             onContentElement={onEditorElement}
             onCaretLink={setLink}
             remoteCursors={peerCarets}
@@ -201,13 +207,15 @@ export function ClipTextField({
           {overlay && <div className="pointer-events-none absolute bottom-3 left-3">{overlay}</div>}
         </div>
         <div className={TEXT_FOOTER}>
-          <span className="tabular-nums">
+          {/* Cut short first, so the save's state and the buttons at the end always fit. */}
+          <span className="min-w-0 truncate tabular-nums">
             {t.characters(text.length.toLocaleString(locale), text.length)}
           </span>
           <TextSize text={text} />
           {saveStatus}
+          <span aria-hidden className="flex-1" />
           {showsAttachHint && (
-            <span className="ml-auto truncate max-sm:hidden">
+            <span className="min-w-0 truncate max-sm:hidden">
               {m.clip.files.dropHint(limits.maxFiles, formatSize(limits.maxFileBytes, locale))}
             </span>
           )}
@@ -217,13 +225,14 @@ export function ClipTextField({
               size="xs"
               title={link}
               // Over the line's border, which its least height counts, so the line doesn't grow.
-              className="-my-px ml-auto"
+              className="-my-px shrink-0"
               onClick={() => openLink(link)}
             >
               <LinkIcon />
               <span className="truncate">{t.openLink(siteOf(link))}</span>
             </Button>
           )}
+          {checks}
         </div>
         {files}
       </div>

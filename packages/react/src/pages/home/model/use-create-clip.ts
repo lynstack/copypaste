@@ -4,7 +4,7 @@ import { replaceUnstorableText } from "@copypaste/core/text-size";
 import { useRef } from "react";
 import {
   CLIP_LINK_PAGE,
-  clipLinkPath,
+  clipAddressPath,
   createUnderFreeName,
   generateMemorableSlug,
   handOffFiles,
@@ -92,7 +92,7 @@ export function useCreateClip() {
     if (key) tabKeys().hold(slug, { ...key, createdAt: res.clip.createdAt, keptAt: Date.now() });
     handOffFiles(slug, attachments);
     // A secret link's clip opens only at its full link, which only its fragment carries.
-    router.push(pagePath(clipLinkPath(slug, sending.linkSecret)));
+    router.push(pagePath(clipAddressPath(slug, sending.linkSecret)));
   }
 
   return { warmUp, create };

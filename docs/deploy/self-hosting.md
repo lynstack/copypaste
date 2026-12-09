@@ -1,7 +1,8 @@
 # Self-hosting
 
-The whole app on one server with Docker Compose, with no Supabase, Cloudflare or other
-third-party service. `infra/docker/selfhost.yml` runs:
+This page is for an operator who wants the whole app on one server with Docker Compose, with no
+Supabase, Cloudflare or other third-party service. It covers installing, settings, the rate
+limit, updates, backups and stopping. `infra/docker/selfhost.yml` runs:
 
 | Service    | What it does                                                              |
 | ---------- | ------------------------------------------------------------------------- |
@@ -10,7 +11,7 @@ third-party service. `infra/docker/selfhost.yml` runs:
 | `realtime` | Our live-sync server (`apps/realtime-node`).                              |
 | `db`       | Postgres.                                                                 |
 | `s3`       | SeaweedFS, an S3-compatible file store.                                   |
-| `cleanup`  | Calls the app's cleanup every five minutes.                               |
+| `cleanup`  | Calls the app's [cleanup](../operations.md#cleanup).                      |
 
 It runs from a checkout of this repository: Compose builds the app's and the realtime server's
 images from its sources (`apps/host-next/Dockerfile`, `apps/realtime-node/Dockerfile`), unlike
@@ -36,8 +37,7 @@ the other options, which deploy a project of their own on the published package.
    ```
 
    This writes `infra/docker/.local/selfhost.env`, readable by you alone. It refuses to
-   overwrite an existing file. **Back it up**: the database is locked with the
-   `POSTGRES_PASSWORD` in it, and a new file can't open it.
+   overwrite an existing file. Keep a copy of it ([Back up](#back-up)).
 
 4. Start everything:
 
@@ -56,9 +56,9 @@ a value that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `
 again to apply a change.
 
 Set `DATABASE_SIZE_LIMIT_MB` to the disk you give Postgres. Its default, 500, is Supabase Free's
-limit: past 400 MB the cleanup would warn (`database_near_limit`) every five minutes. Set
-`FILE_STORAGE_LIMIT_MB` to well under the disk you give the store (default 8000): the store may
-hold more than the cap for a while ([Configuration](../configuration.md#limits)).
+limit: past 400 MB the cleanup would warn (`database_near_limit`) on every run. Set
+`FILE_STORAGE_LIMIT_MB` to well under the disk you give the store
+([The file storage ceiling](../configuration.md#the-file-storage-ceiling)).
 
 ## Rate limit
 
@@ -82,19 +82,11 @@ In the checkout, take the new version and build it again:
 git pull && pnpm install && pnpm selfhost:up
 ```
 
-## Stop
-
-```sh
-pnpm selfhost:down              # stop
-pnpm selfhost:down --volumes    # stop and delete every clip, file and certificate
-```
-
-Deleting the volumes also deletes Caddy's certificates, which it then requests again. Let's
-Encrypt limits how often.
-
 ## Back up
 
-Keep `selfhost.env` somewhere safe once: the database and the store are locked with it.
+Keep a copy of `infra/docker/.local/selfhost.env` somewhere safe, once. The database and
+the store are locked with it. The database's lock is the `POSTGRES_PASSWORD` in the file, and a
+new file can't open it.
 
 A copy of the live volumes may catch Postgres halfway through a write, and a file deleted between
 the two copies. So pause the app and the cleanup, dump the database and copy the files, then
@@ -103,7 +95,7 @@ start them again:
 ```sh
 docker compose -p copypaste stop app cleanup
 docker compose -p copypaste exec -T db pg_dump -U postgres -d copypaste -Fc > copypaste.dump
-docker run --rm -v copypaste_s3-data:/data:ro -v "$PWD":/backup alpine:3.24.4 \
+docker run --rm -v copypaste_s3-data:/data:ro -v "$PWD":/backup alpine:3.23 \
   tar czf /backup/copypaste-files.tar.gz -C /data .
 docker compose -p copypaste start app cleanup
 ```
@@ -116,10 +108,20 @@ To restore, on a server set up with the same `selfhost.env` and `pnpm selfhost:u
 docker compose -p copypaste stop app cleanup s3
 docker compose -p copypaste exec -T db \
   pg_restore -U postgres -d copypaste --clean --if-exists --single-transaction < copypaste.dump
-docker run --rm -v copypaste_s3-data:/data -v "$PWD":/backup alpine:3.24.4 \
+docker run --rm -v copypaste_s3-data:/data -v "$PWD":/backup alpine:3.23 \
   sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/copypaste-files.tar.gz -C /data'
 docker compose -p copypaste start s3 app cleanup
 ```
+
+## Stop
+
+```sh
+pnpm selfhost:down              # stop
+pnpm selfhost:down --volumes    # stop and delete every clip, file and certificate
+```
+
+Deleting the volumes also deletes Caddy's certificates, which it then requests again. Let's
+Encrypt limits how often.
 
 ## Try it on localhost
 

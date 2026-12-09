@@ -119,6 +119,47 @@ describe("the app's schema", () => {
     expect(rows.map((row) => row.schema)).toEqual(["public", "realtime"]);
   });
 
+  it("runs every function in UTC, whatever time zone its session is in", async () => {
+    const { rows } = await db.query<{ fn: string }>(
+      `select p.oid::regprocedure::text as fn from pg_proc p
+       where p.pronamespace = $1::regnamespace
+         and not coalesce(p.proconfig, '{}') @> array['TimeZone=UTC'] order by 1`,
+      [DB_SCHEMA],
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("returns no time for a session to render: none as a time, a row or a set", async () => {
+    // What a function returns is turned to text by the session that called it, in its time zone.
+    const { rows } = await db.query<{ fn: string }>(
+      `select p.oid::regprocedure::text as fn from pg_proc p join pg_type t on t.oid = p.prorettype
+       where p.pronamespace = $1::regnamespace
+         and (p.proretset or t.typtype in ('c', 'p') and t.typname not in ('void', 'trigger')
+           or t.typname in ('timestamptz', 'timestamp', 'timetz', 'time', 'date',
+             '_timestamptz', '_timestamp', '_timetz', '_time', '_date'))
+       order by 1`,
+      [DB_SCHEMA],
+    );
+    expect(rows).toEqual([]);
+  });
+
+  it("gives a session in another time zone a clip's times in UTC", async () => {
+    await db.exec("set local timezone to 'Asia/Ho_Chi_Minh'");
+    const { rows } = await db.query<{ session: string; created_at: string; expires_at: string }>(
+      `select to_jsonb(now()) #>> '{}' as session, made ->> 'created_at' as created_at,
+         made ->> 'expires_at' as expires_at
+       from copypaste.create_clip('zoned', '', null, null, null, false, null, null, null, false,
+         'hash', '2100-01-01T05:00:00Z', null) as made`,
+    );
+    expect(rows).toEqual([
+      {
+        session: expect.stringMatching(/\+07:00$/) as string,
+        created_at: expect.stringMatching(/\+00:00$/) as string,
+        expires_at: "2100-01-01T05:00:00+00:00",
+      },
+    ]);
+  });
+
   it("schedules the cleanup by the function's name in it", async () => {
     const { rows } = await db.query("select name, command from cron.job");
     expect(rows).toEqual([

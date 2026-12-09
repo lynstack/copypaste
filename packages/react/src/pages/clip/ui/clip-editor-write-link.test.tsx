@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "../test/mock-clip-modules";
+import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -49,6 +50,22 @@ describe("ClipEditor's write-only link", () => {
     expect(row.getByRole("button", { name: /^Read-only link/ }).textContent).toContain("Off");
     // Neither a read slot nor a code of an entry key, which an unencrypted clip has none of.
     expect([...world.readSlots, ...world.entryKeyMacs]).toEqual([]);
+  });
+
+  it("gives each up to the site's most write-only links, whatever its most read-only links", async () => {
+    const most = TEST_SITE_LIMITS.maxWriteLinks;
+    world.clip = clipFixture({ content: "hello" });
+    openTab();
+    const row = await writeLinkRow();
+    for (let n = 1; n <= most; n++) {
+      fireEvent.click(await row.findByRole("button", { name: "Create write-only link" }));
+      await eventually(() => expect(world.links).toHaveLength(n));
+      await eventually(() => row.getByRole("group", { name: `Write-only link ${n}` }));
+    }
+    expect(row.queryByRole("button", { name: "Create write-only link" })).toBeNull();
+    row.getByText(
+      `A clip can have ${most} write-only links at once on this site. Turn one off to create another.`,
+    );
   });
 
   it("gives an encrypted clip's its code of the clip's entry public key, and no read slot", async () => {

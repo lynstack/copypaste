@@ -1,6 +1,7 @@
 // Client only: the clip's live-sync channel, with presence and devices, over a transport.
 export {
   connectClipChannel,
+  hostRunsLiveSync,
   preloadRealtime,
   realtimeToPreconnect,
   isNotLive,
@@ -8,6 +9,8 @@ export {
   type NotLiveStatus,
   type ClipChannel,
 } from "./realtime";
+export { reportFailedJoin } from "./failed-join";
+export { NoLiveSyncError } from "./realtime-clients";
 export type { ChannelDevice } from "./device-tracker";
 export { watchAsReader, type ReaderWatch, type WatchStatus } from "./watch-as-reader";
 export { LiveSyncSetupError } from "@copypaste/client/live-sync-settings";

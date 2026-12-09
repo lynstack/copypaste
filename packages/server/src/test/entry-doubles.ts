@@ -43,9 +43,9 @@ export const entryDoubles = {
     if (!held) return { status: "changed" };
     if (row.key_id !== sent.keyId) return { status: "encryption" };
     const applied = key === null ? undefined : world.applied.get(key);
-    const { answer } = applied ?? { answer: null };
-    const sentBefore = typeof answer === "object" && answer !== null && "entry" in answer;
-    if (applied?.clipId === row.id && sentBefore) return { status: "replayed" };
+    if (applied?.clipId === row.id && applied.kind === "send_entry") {
+      return { status: "replayed" };
+    }
     const bytes = world.entries.reduce((sum, e) => sum + Buffer.byteLength(e.entry), 0);
     const full =
       world.entries.length + 1 > sent.maxEntries ||
@@ -54,7 +54,12 @@ export const entryDoubles = {
     const seq = ++world.entrySeq;
     holdEntries([...world.entries, { seq, key_id: row.key_id, entry: sent.entry }]);
     if (key !== null) {
-      world.applied.set(key, { clipId: row.id, version: row.version, answer: { entry: seq } });
+      world.applied.set(key, {
+        clipId: row.id,
+        kind: "send_entry",
+        version: row.version,
+        answer: { entry: seq },
+      });
     }
     return { status: "ok", seq, slug: row.slug, announce_on: channelSubjectOf(row) };
   },

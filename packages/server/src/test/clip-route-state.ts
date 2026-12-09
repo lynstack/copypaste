@@ -2,7 +2,7 @@ import { isExpired } from "@copypaste/core/expiry";
 import { uploadPathOf } from "@copypaste/core/files";
 import { UPLOAD_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
 import type { AppendResult, AppliedRequest, RegisterFileResult } from "@copypaste/db/queries";
-import type { ClipFileRow, ClipWithFiles } from "@copypaste/db/rows";
+import type { ClipFileRow, WholeClip } from "@copypaste/db/rows";
 import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { clipRow } from "./clip-fixtures.ts";
 
@@ -33,7 +33,7 @@ type AuthorizedWrite = {
  */
 export const world = {
   /** The clip the name holds, as the database has it: every write below reads and changes it. */
-  current: clipRow() as ClipWithFiles | null,
+  current: clipRow() as WholeClip | null,
   owner: false,
   /** Runs once at the start of the next write, as a request that slipped in after the route's
    * read; it may set itself again. `writeConcurrently` is the usual one. */
@@ -100,6 +100,8 @@ export const world = {
   copiedObjects: [] as { from: string; to: string }[],
   /** Storage paths the store fails to copy from. */
   uncopyable: new Set<string>(),
+  /** Whether the host runs a file store: `ServerDeps.storage` gives none while false. */
+  hasFileStore: true,
   /** Whether the store is reachable: a size asked throws while false. */
   storeReachable: true,
   /** Whether the database is reachable: a carried-out request looked up throws while false. */
@@ -172,6 +174,7 @@ export function resetWorld() {
   world.copiedObjects.length = 0;
   world.sizesAsked.length = 0;
   world.uncopyable.clear();
+  world.hasFileStore = true;
   world.storeReachable = true;
   world.databaseReachable = true;
   world.deletedObjects.length = 0;
@@ -188,7 +191,7 @@ export function resetWorld() {
  * Another request's write to the clip, which moves its version on like every write, and drops its
  * links as the database does (`moveOn`).
  */
-export function writeConcurrently(patch: Partial<ClipWithFiles>) {
+export function writeConcurrently(patch: Partial<WholeClip>) {
   const { current } = world;
   if (!current) throw new Error("No clip to write to");
   moveOn(current, patch);
@@ -220,7 +223,7 @@ export function runBeforeWrite() {
 export function locked(clip: {
   id: string;
   burn_after_read: boolean;
-}): ClipWithFiles | "gone" | "changed" {
+}): WholeClip | "gone" | "changed" {
   const { current } = world;
   if (current?.id !== clip.id || isExpired(current.expires_at)) return "gone";
   return current.burn_after_read === clip.burn_after_read ? current : "changed";
@@ -235,7 +238,7 @@ export function lockedUnderKey(clip: {
   id: string;
   burn_after_read: boolean;
   key_id: string | null;
-}): ClipWithFiles | "gone" | "changed" {
+}): WholeClip | "gone" | "changed" {
   const row = locked(clip);
   if (typeof row === "string") return row;
   return row.key_id === clip.key_id ? row : "changed";
@@ -246,7 +249,7 @@ export function lockedUnderKey(clip: {
  * (now by default), unless one is due later already (`queue_removed_file_object`, then the
  * function's own `greatest`; a pending one's upload stays queued).
  */
-export function deleteClip(clip: ClipWithFiles, deleteAfter = new Date()) {
+export function deleteClip(clip: WholeClip, deleteAfter = new Date()) {
   for (const f of clip.clip_files.filter((file) => file.uploaded)) {
     const queued = world.queuedObjects.get(f.storage_path);
     world.queuedObjects.set(f.storage_path, queued && queued > deleteAfter ? queued : deleteAfter);
@@ -258,7 +261,7 @@ export function deleteClip(clip: ClipWithFiles, deleteAfter = new Date()) {
  * Moves the clip's version on, as a write that changes what a reader sees does, dropping its links
  * once it turns burn-after-read or its key changes, as the `clips_drop_links` trigger does.
  */
-export function moveOn(clip: ClipWithFiles, patch: Partial<ClipChanged> = {}): ClipWithFiles {
+export function moveOn(clip: WholeClip, patch: Partial<ClipChanged> = {}): WholeClip {
   const moved = { ...clip, ...patch, version: clip.version + 1 };
   const dropsLinks =
     moved.key_id !== clip.key_id || (moved.burn_after_read && !clip.burn_after_read);
@@ -270,7 +273,7 @@ export function moveOn(clip: ClipWithFiles, patch: Partial<ClipChanged> = {}): C
  * A clip as a write leaves it, before the `keep_while_used` trigger: an expiry of null asks, with
  * its `kept_days`.
  */
-export type ClipChanged = Omit<ClipWithFiles, "expires_at"> & { expires_at: string | null };
+export type ClipChanged = Omit<WholeClip, "expires_at"> & { expires_at: string | null };
 
 /**
  * Like the `keep_while_used` trigger: an expiry of null keeps the clip while in use for its
@@ -278,7 +281,7 @@ export type ClipChanged = Omit<ClipWithFiles, "expires_at"> & { expires_at: stri
  * (`before`: the clip it moved from) renews a clip kept so by its own days, and one that sets
  * another expiry ends keeping it so. Both run `@copypaste/protocol/cases`.
  */
-export function keepWhileUsed(clip: ClipChanged, before?: ClipWithFiles): ClipWithFiles {
+export function keepWhileUsed(clip: ClipChanged, before?: WholeClip): WholeClip {
   const window = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
   const { expires_at, kept_days } = clip;
   if (expires_at === null) {

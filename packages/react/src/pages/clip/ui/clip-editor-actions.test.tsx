@@ -263,11 +263,11 @@ describe("ClipEditor actions", () => {
       const { page } = await openSealedEncrypted();
       const revealed = storedClip();
       world.clip = null;
-      serverAnnounce({ event: "deleted", payload: { opened: true } }, revealed);
+      serverAnnounce({ event: "deleted", payload: { revealed: true } }, revealed);
       await flushPending();
 
       await page.findByText(MESSAGES.en.clip.ended.deleted);
-      expect(page.queryByText(MESSAGES.en.clip.ended.opened)).toBeNull();
+      expect(page.queryByText(MESSAGES.en.clip.ended.revealed)).toBeNull();
     });
 
     it("tries a wrong passphrase on its slot, revealing nothing", async () => {
@@ -511,8 +511,8 @@ describe("ClipEditor actions", () => {
     const page = within(document.body);
     await eventually(() => page.getByText(/can't decrypt clips/i));
     expect(page.queryByText(/wrong passphrase/i)).toBeNull();
-    const unlock = page.getByRole<HTMLButtonElement>("button", { name: "Unlock" });
-    await eventually(() => expect(unlock.disabled).toBe(false));
+    const unlock = page.getByRole("button", { name: "Unlock" });
+    await eventually(() => expect(unlock.getAttribute("aria-disabled")).toBeNull());
   });
 
   it("puts the caret in the passphrase field of a clip opened locked, read with why it's asked", async () => {

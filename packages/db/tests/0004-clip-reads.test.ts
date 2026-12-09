@@ -187,13 +187,7 @@ describe("an encrypted clip", () => {
 
 // A volatile function takes a snapshot of its own: find_and_renew_clip's result would read two
 // again.
-it.each([
-  "clip_without_text",
-  "clip_files_of",
-  "clip_key_slots_of",
-  "clip_links_of",
-  "clip_updates_of",
-])(
+it.each(["clip_meta", "clip_files_of", "clip_key_slots_of", "clip_links_of", "clip_updates_of"])(
   "%s reads on its caller's snapshot, as find_and_renew_clip's one statement needs",
   async (name) => {
     const { volatility } = await one<{ volatility: string }>(

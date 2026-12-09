@@ -187,6 +187,7 @@ describe("POST /api/clip/files", () => {
       expect(registered()).toEqual([{ write: "registerFile", burn: false, key: KEY, keyId: null }]);
       expect(world.applied.get(KEY)).toEqual({
         clipId: clipRow().id,
+        kind: "register_file",
         version: null,
         answer: { file_id: fileId },
       });
@@ -202,7 +203,12 @@ describe("POST /api/clip/files", () => {
     it("refuses as busy a copy the database replays whose first's file no longer waits", async () => {
       // Its record names a file the clip no longer holds pending: nothing to respond with.
       const gone = "99999999-9999-4999-8999-999999999999";
-      world.applied.set(KEY, { clipId: clipRow().id, version: null, answer: { file_id: gone } });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "register_file",
+        version: null,
+        answer: { file_id: gone },
+      });
       world.registerResults = ["replayed"];
       await expectRefusal(once(), 503, "busy");
       expect(world.uploadLinks).toEqual([]);
@@ -217,6 +223,7 @@ describe("POST /api/clip/files", () => {
       world.current = clipRow({ ...IN_SLOTS, clip_files: [waiting] });
       world.applied.set(KEY, {
         clipId: clipRow().id,
+        kind: "register_file",
         version: null,
         answer: { file_id: waiting.id },
       });
@@ -241,7 +248,12 @@ describe("POST /api/clip/files", () => {
 
     it("refuses a copy sent again once its clip is gone", async () => {
       world.current = null;
-      world.applied.set(KEY, { clipId: clipRow().id, version: null, answer: { file_id: file.id } });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "register_file",
+        version: null,
+        answer: { file_id: file.id },
+      });
       await expectRefusal(once(), 404, "notFound");
       expect(registered()).toEqual([]);
       expect(world.uploadLinks).toEqual([]);
@@ -275,6 +287,7 @@ describe("POST /api/clip/files", () => {
         if (first.recordKept) {
           world.applied.set(KEY, {
             clipId: first.clip === "this" ? clipRow().id : "99999999-9999-4999-8999-999999999999",
+            kind: first.otherWrite ? "delete" : "register_file",
             version: null,
             answer: first.file === "none named" ? null : { file_id: waiting.id },
           });
@@ -303,6 +316,7 @@ describe("POST /api/clip/files", () => {
           ]);
           expect(world.applied.get(KEY)).toEqual({
             clipId: clipRow().id,
+            kind: "register_file",
             version: null,
             answer: { file_id: fileId },
           });
@@ -746,6 +760,44 @@ describe("POST /api/clip/files/[fileId]", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Invalid file id" });
     expect(world.authorized).toEqual([]);
+  });
+});
+
+describe("a host that runs without a file store", () => {
+  const file5 = { name: "a", mime: "", size: 5, keyId: null, wrappedKey: null };
+  beforeEach(() => {
+    world.hasFileStore = false;
+    world.owner = true;
+  });
+
+  it.each([
+    [
+      "an upload, registering nothing",
+      () => callRoute(startFileUpload, { slug: "my-clip" }, { body: file5, headers: shown() }),
+    ],
+    [
+      "a confirmation, asking the store nothing",
+      () => {
+        world.current = clipRow({ clip_files: [pending] });
+        return callRoute(confirmFileUpload, fileRoute, { headers: shown() });
+      },
+    ],
+    ["a download", () => callRoute(getFileUrl, fileRoute, { method: "GET" })],
+  ])("refuses %s, as filesOff", async (_, ask) => {
+    const res = ask();
+    const before = world.current;
+    await expectRefusal(res, 409, "filesOff");
+    expect(world.current).toEqual(before);
+    expect(world.authorized).toEqual([]);
+    expect([world.uploadLinks, world.downloadLinks, world.sizesAsked]).toEqual([[], [], []]);
+  });
+
+  it("removes a file stored before, its object queued and left in the store", async () => {
+    const res = await callRoute(removeFile, fileRoute, { method: "DELETE", headers: shown() });
+    expect(res.status).toBe(200);
+    expect(world.current?.clip_files).toEqual([]);
+    expect(world.deletedObjects).toEqual([]);
+    expect(world.queuedObjects.has(file.storage_path)).toBe(true);
   });
 });
 

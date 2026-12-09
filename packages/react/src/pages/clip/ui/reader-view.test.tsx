@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as Y from "yjs";
 import { clipKeys, sealBytes, sealFileMeta, sealText, linkKeys } from "#/entities/clip";
 import { ApiError, OPAQUE_MIME, type ClipMessage, type LinkedClip } from "#/shared/api";
 import type * as SharedApi from "#/shared/api";
 import { encodeChangesSince, encodeState, rootOf, seedDoc, textOf } from "#/shared/crdt";
+import { MESSAGES } from "#/shared/i18n";
 import { fromBase64, toBase64 } from "#/shared/lib";
+import { LiveSyncSetupError, NoLiveSyncError } from "#/shared/realtime";
 import type * as SharedRealtime from "#/shared/realtime";
+import { setClientErrorReporter, type ClientErrorReport } from "#/shared/telemetry";
 import { ReaderView } from "./reader-view";
+import { REJOIN_MAX_MS, REJOIN_MS } from "../model/session/use-recovery-while-not-live";
 
 const SECRET = "AbC_-9xyzXYZ0123456789";
+const WORDS = MESSAGES.en.links.view;
+const CHECK_WORDS = MESSAGES.en.clip.status;
 
 /** What the API answers each load with, in order; the last one again after them. */
 const loads: (LinkedClip | Error | Promise<LinkedClip>)[] = [];
@@ -21,7 +27,11 @@ let watching: {
   onEventsJoined: () => void;
   onStatus: (status: SharedRealtime.WatchStatus) => void;
 } | null = null;
-let liveSyncFails = false;
+/** What starting a watch fails with, while set. */
+let watchFails: Error | null = null;
+let watchesAsked = 0;
+/** While set, a watch stays "connecting" until it settles. */
+let watchHeld: Promise<void> | null = null;
 let grantsAsked = 0;
 let watchesClosed = 0;
 /** The channels the server's clip is on: those of the last load it answered. */
@@ -59,10 +69,13 @@ vi.mock("#/shared/realtime", async (importOriginal) => ({
   watchAsReader: async (
     options: NonNullable<typeof watching> & { grant: () => Promise<unknown> },
   ) => {
-    if (liveSyncFails) throw new Error("No live sync");
-    // As the real watch does, before it joins.
+    watchesAsked++;
+    if (watchFails) throw watchFails;
+    // As the real watch does, before it joins: its grant asked, then "connecting" told.
     await options.grant();
     watching = options;
+    options.onStatus("connecting");
+    if (watchHeld) await watchHeld;
     options.onStatus("live");
     const close = () => void watchesClosed++;
     // Granted for the channels the server's clip is on as it grants: the last load's.
@@ -77,7 +90,9 @@ afterEach(() => {
   loads.length = 0;
   loadsAsked = 0;
   watching = null;
-  liveSyncFails = false;
+  watchFails = null;
+  watchesAsked = 0;
+  watchHeld = null;
   grantsAsked = 0;
   watchesClosed = 0;
   served = "0123456789abcdef";
@@ -257,11 +272,7 @@ describe("ReaderView", () => {
     render(<ReaderView secret={SECRET} encrypted={false} />);
     const field = await textbox();
     act(() => watching?.onMessage({ event: "changed", payload: {} }));
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe(
-        "Not updating live: reload to see changes",
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(WORDS.notLive.offline));
     expect(field.textContent).toBe("hello");
   });
 
@@ -388,11 +399,7 @@ describe("ReaderView", () => {
     // A later load handing the clip over as unencrypted shows nothing of it: the text stays.
     loads.push(clipOf("forged").clip);
     act(() => watching?.onMessage({ event: "changed", payload: {} }));
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe(
-        "Not updating live: reload to see changes",
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(WORDS.notLive.offline));
     expect(loadsAsked).toBe(2);
     expect(field.textContent).toBe("hello world");
   });
@@ -469,16 +476,182 @@ describe("ReaderView", () => {
     act(() => retry.click());
     expect((await textbox()).textContent).toBe("hello");
   });
+});
 
-  it("says it doesn't update live where the site has no live sync", async () => {
-    liveSyncFails = true;
+/** A server without live sync, as it refuses the watch's grant. */
+const NO_LIVE_SYNC = new ApiError(503, "refused", { code: "liveSyncUnavailable" });
+const status = () => screen.getByRole("status").textContent;
+const checkButton = () => screen.findByRole("button", { name: "Check for changes" });
+/** Presses Check for changes, and lets the load it starts end. */
+const check = async () => {
+  const button = await checkButton();
+  await act(async () => button.click());
+  await flushed();
+};
+/** `clip` as stored once a device added " again" to its text, in `doc`. */
+function savedAgain(clip: LinkedClip, doc: Y.Doc): LinkedClip {
+  textOf(doc).insert(textOf(doc).length, " again");
+  const content = textOf(doc).toString();
+  return { ...clip, content, state: toBase64(encodeState(doc)), version: 2 };
+}
+/** Tells the page its tab is looked at again. */
+const lookAt = () => act(() => void window.dispatchEvent(new Event("focus")));
+/** Lets `ms` pass on a clock that also moves on its own, so `waitFor` and `flushed` still end. */
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+describe("ReaderView while it doesn't follow the clip live", () => {
+  it.each([
+    ["a server that grants none", NO_LIVE_SYNC],
+    ["a host that runs without", new NoLiveSyncError("This host runs without live sync")],
+  ])(
+    "says a site has no live sync on %s, never watching again, and catches up when looked at",
+    async (_, failure) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      watchFails = failure;
+      const { clip, doc } = clipOf("hello");
+      loads.push(clip, savedAgain(clip, doc));
+      render(<ReaderView secret={SECRET} encrypted={false} />);
+      const field = await textbox();
+      await waitFor(() => expect(status()).toBe(WORDS.notLive.unavailable));
+      screen.getByText(WORDS.about(false));
+      expect(screen.queryByText(WORDS.about(true))).toBeNull();
+
+      lookAt();
+      await waitFor(() => expect(field.textContent).toBe("hello again"));
+      await advance(REJOIN_MAX_MS);
+      expect(watchesAsked).toBe(1);
+      expect(status()).toBe(WORDS.notLive.unavailable);
+    },
+  );
+
+  it("reports a host that set live sync up wrong, and says the site has none", async () => {
+    const reports: ClientErrorReport[] = [];
+    setClientErrorReporter((report) => reports.push(report));
+    onTestFinished(() => setClientErrorReporter(null));
+    watchFails = new LiveSyncSetupError("Missing the realtime server's URL");
     loads.push(clipOf("hello").clip);
     render(<ReaderView secret={SECRET} encrypted={false} />);
     await textbox();
-    await waitFor(() =>
-      expect(screen.getByRole("status").textContent).toBe(
-        "Not updating live: reload to see changes",
-      ),
-    );
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.unavailable));
+    expect(reports).toEqual([
+      expect.objectContaining({ source: "live-sync", "error.type": "LiveSyncSetupError" }),
+    ]);
+  });
+
+  it("loads the clip again on Check for changes, and says when it couldn't", async () => {
+    watchFails = NO_LIVE_SYNC;
+    const { clip, doc } = clipOf("hello");
+    loads.push(clip, new ApiError(0, "offline"), savedAgain(clip, doc));
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    const field = await textbox();
+
+    expect(screen.getByText(/^Loaded at /)).not.toBeNull();
+    await check();
+    expect((await screen.findByRole("alert")).textContent).toBe(CHECK_WORDS.checkFailedShort);
+    expect(field.textContent).toBe("hello");
+    // Still the site's setup, which a failed load says nothing new of.
+    expect(status()).toBe(WORDS.notLive.unavailable);
+
+    await check();
+    await waitFor(() => expect(field.textContent).toBe("hello again"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // A reader can't tell the clip unchanged: no "Nothing new", the time of the load instead.
+    screen.getByText(/^Loaded at /);
+    expect(loadsAsked).toBe(3);
+  });
+
+  it("says the link no longer works once a check finds it gone", async () => {
+    watchFails = NO_LIVE_SYNC;
+    loads.push(clipOf("hello").clip, new ApiError(404, "refused", { code: "notFound" }));
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    await check();
+    await screen.findByRole("heading", { name: "This link no longer works" });
+  });
+
+  it("watches anew after a wait once a watch failed to start, then follows live", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    watchFails = new ApiError(0, "offline");
+    loads.push(clipOf("hello").clip);
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.offline));
+    await checkButton();
+    expect(watchesAsked).toBe(1);
+
+    watchFails = null;
+    await advance(REJOIN_MS); // the longest the first try to watch again waits
+    await waitFor(() => expect(status()).toBe(WORDS.live));
+    expect(watchesAsked).toBe(2);
+    expect(screen.queryByRole("button", { name: "Check for changes" })).toBeNull();
+  });
+
+  it("watches anew and loads again as soon as the tab is looked at", async () => {
+    watchFails = new ApiError(0, "offline");
+    loads.push(clipOf("hello").clip);
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.offline));
+
+    watchFails = null;
+    lookAt();
+    await waitFor(() => expect(status()).toBe(WORDS.live));
+    expect(watchesAsked).toBe(2);
+    expect(loadsAsked).toBe(2);
+  });
+
+  it("watches anew after a load failed, loading again once its events join", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    loads.push(clipOf("hello").clip, new ApiError(0, "offline"), clipOf("hello").clip);
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    act(() => watching?.onMessage({ event: "changed", payload: {} }));
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.offline));
+    // From here: a test before this one may close its watch as it unmounts, after the reset.
+    const closedBefore = watchesClosed;
+
+    await advance(REJOIN_MS); // the longest the first try to watch again waits
+    await waitFor(() => expect(watchesAsked).toBe(2));
+    expect(watchesClosed - closedBefore).toBe(1);
+    // Its watch hears again, but the text may still lack what the failed load would have brought.
+    expect(status()).toBe(WORDS.notLive.offline);
+    act(() => watching?.onEventsJoined());
+    await waitFor(() => expect(status()).toBe(WORDS.live));
+    expect(loadsAsked).toBe(3);
+  });
+
+  it("follows live again once a check loads the clip a load failed on, watching nothing anew", async () => {
+    loads.push(clipOf("hello").clip, new ApiError(0, "offline"), clipOf("hello").clip);
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    act(() => watching?.onMessage({ event: "changed", payload: {} }));
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.offline));
+
+    await check();
+    await waitFor(() => expect(status()).toBe(WORDS.live));
+    expect(screen.queryByRole("button", { name: "Check for changes" })).toBeNull();
+    expect(watchesAsked).toBe(1);
+  });
+
+  it("keeps saying it is off, and offering the check, while a watch started anew connects", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    watchFails = new ApiError(0, "offline");
+    loads.push(clipOf("hello").clip);
+    render(<ReaderView secret={SECRET} encrypted={false} />);
+    await textbox();
+    await waitFor(() => expect(status()).toBe(WORDS.notLive.offline));
+
+    watchFails = null;
+    let release = () => {};
+    watchHeld = new Promise((resolve) => (release = resolve));
+    await advance(REJOIN_MS); // the longest the first try to watch again waits
+    await waitFor(() => expect(watchesAsked).toBe(2));
+    await flushed();
+    // Its join not yet answered: still off, the check still offered.
+    expect(status()).toBe(WORDS.notLive.offline);
+    await checkButton();
+
+    await act(async () => release());
+    await waitFor(() => expect(status()).toBe(WORDS.live));
   });
 });

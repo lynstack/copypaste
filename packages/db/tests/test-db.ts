@@ -363,18 +363,19 @@ export async function createClipAs(slug: string, key: string | null) {
 
 /**
  * Changes the clip through update_clip_at_version, as the API does, over `version`, under the
- * idempotency key `key` (null: none): the clip as changed, without its text, or null when it
- * moved past `version`.
+ * idempotency key `key` (null: none) as the write `kind`: the clip as changed, without its text,
+ * or null when it moved past `version`.
  */
 export async function updateClipAt(
   clipId: string,
   version: number,
   change: Record<string, unknown>,
   key: string | null = null,
+  kind: string | null = "save",
 ) {
   const { changed } = await one<{ changed: Record<string, unknown> | null }>(
-    "select copypaste.update_clip_at_version($1, $2, $3::jsonb, $4) as changed",
-    [clipId, version, JSON.stringify(change), key],
+    "select copypaste.update_clip_at_version($1, $2, $3::jsonb, $4, $5) as changed",
+    [clipId, version, JSON.stringify(change), key, kind],
   );
   return changed;
 }
@@ -438,18 +439,4 @@ export const queued = async (path: string) =>
   maybeOne<{ delete_after: string }>(
     "select delete_after from storage_gc where storage_path = $1",
     [path],
-  );
-
-/** An `Idempotency-Key` the tests send. */
-export const REQUEST_KEY = "66666666-6666-4666-8666-666666666666";
-
-type KeptRequest = { clip_id: string; version: number | null; answer: unknown; hours: number };
-
-/** The request kept under `key`, with how many hours from now it is kept for. */
-export const keptRequest = (key = REQUEST_KEY) =>
-  maybeOne<KeptRequest>(
-    `select clip_id, version, answer,
-       round(extract(epoch from expires_at - now()) / 3600)::int as hours
-     from clip_requests where idempotency_key = $1`,
-    [key],
   );

@@ -30,7 +30,8 @@ export type LimitSources = {
   keptWhileUsedDays: Source;
   fileLifetimeDays: Source;
   maxLiveDevices: Source;
-  maxLinksPerKind: Source;
+  maxReadLinks: Source;
+  maxWriteLinks: Source;
   /** The database's size limit, in MB as hosts count them (1,000,000 bytes). */
   databaseSizeMb: Source;
   /** What the site's files may hold together, in MB as stores count them (1,000,000 bytes). */
@@ -111,7 +112,8 @@ export function readSiteLimits(sources: LimitSources): SiteLimits {
     keptWhileUsedDays: optional(sources.keptWhileUsedDays, bounded("keptWhileUsedDays")),
     fileLifetimeDays: optional(sources.fileLifetimeDays, bounded("fileLifetimeDays")),
     maxLiveDevices: optional(sources.maxLiveDevices, bounded("maxLiveDevices")),
-    maxLinksPerKind: optional(sources.maxLinksPerKind, bounded("maxLinksPerKind")),
+    maxReadLinks: optional(sources.maxReadLinks, bounded("maxReadLinks")),
+    maxWriteLinks: optional(sources.maxWriteLinks, bounded("maxWriteLinks")),
   });
   const defaults = DEFAULT_SITE_LIMITS;
   const lifetimes = set.lifetimes ?? defaults.lifetimes;
@@ -134,7 +136,8 @@ export function readSiteLimits(sources: LimitSources): SiteLimits {
     keptWhileUsedDays: set.keptWhileUsedDays ?? defaults.keptWhileUsedDays,
     fileLifetimeDays: set.fileLifetimeDays ?? defaults.fileLifetimeDays,
     maxLiveDevices: set.maxLiveDevices ?? defaults.maxLiveDevices,
-    maxLinksPerKind: set.maxLinksPerKind ?? defaults.maxLinksPerKind,
+    maxReadLinks: set.maxReadLinks ?? defaults.maxReadLinks,
+    maxWriteLinks: set.maxWriteLinks ?? defaults.maxWriteLinks,
   };
 }
 

@@ -172,7 +172,7 @@ export function RevealButton({ onReveal }: { onReveal: () => Promise<unknown> })
   const [busy, startTransition] = useTransition();
   return (
     <Button
-      disabled={busy}
+      busy={busy}
       onClick={() =>
         startTransition(async () => {
           await onReveal();

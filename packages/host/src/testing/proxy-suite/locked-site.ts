@@ -168,7 +168,7 @@ export function describeLockedSite(adapter: ProxyUnderTest): void {
 
     it("keeps the API locked to a POST that isn't the password form", async () => {
       const response = await locked(
-        new Request(`${SITE}/api/clip/open`, { method: "POST", body: "{}" }),
+        new Request(`${SITE}/api/clip/reveal`, { method: "POST", body: "{}" }),
       );
       expect(response.status).toBe(401);
       expect(await response.json()).toEqual(SITE_LOCKED);

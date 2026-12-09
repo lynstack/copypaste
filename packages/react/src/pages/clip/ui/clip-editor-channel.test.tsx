@@ -8,8 +8,8 @@ import type { ClipPayload } from "#/shared/api";
 import { MESSAGES } from "#/shared/i18n";
 import { setClientErrorReporter, type ClientErrorReport } from "#/shared/telemetry";
 import { LIVE_SYNC_RETRY_AFTER_MS } from "./live-sync-status";
-import { REJOIN_MAX_MS, REJOIN_MS } from "../model/session/use-clip-channel";
 import { BADGE_RETRY_MS } from "../model/session/use-owner-badge";
+import { REJOIN_MAX_MS, REJOIN_MS } from "../model/session/use-recovery-while-not-live";
 import {
   advance,
   pastTypingBroadcast,
@@ -81,7 +81,8 @@ describe("ClipEditor live sync channel", () => {
     world.badgeFailures = 1;
     openTab();
     await eventually(() => expect(world.badgeRequests).toBe(1));
-    await advance(BADGE_RETRY_MS - 1);
+    // From the attempt itself, which the wait above may have passed by a few ms.
+    await advance(world.lastBadgeAt + BADGE_RETRY_MS - 1 - Date.now());
     expect(world.badgeRequests).toBe(1);
     await advance(1);
     expect(world.badgeRequests).toBe(2);
@@ -186,7 +187,7 @@ describe("ClipEditor live sync channel", () => {
       onTestFinished(() => setClientErrorReporter(null));
       setUp();
       const a = openTab();
-      await a.findText(/isn't set up on this server/);
+      await eventually(() => expect(a.checkButton()).not.toBeNull());
       act(() => {
         window.dispatchEvent(new Event("focus"));
       });
@@ -199,16 +200,14 @@ describe("ClipEditor live sync channel", () => {
     },
   );
 
-  // [how live sync goes down, its badge, its hint, whether the person can try again]
+  // [how live sync goes down, its badge, its hint]
   it.each([
-    ["a dropped channel", "drop", /Live sync off/, /^Edits still save\. Reconnecting/, true],
-    ["a full channel", "full", /Live sync full/, /already syncing/, true],
-    ["a server without it", "unavailable", /Live sync off/, /isn't set up on this server/, false],
+    ["a dropped channel", "drop", /Live sync off/, /^Edits still save\. Reconnecting/],
+    ["a full channel", "full", /Live sync full/, /already syncing/],
   ] as const)(
     "says live sync is down on %s by its badge at once, offering Try again after a while",
-    async (_, how, badge, hint, retries) => {
+    async (_, how, badge, hint) => {
       if (how === "full") world.channelFull = true;
-      if (how === "unavailable") world.liveSyncUnavailable = true;
       const a = openTab();
       if (how === "drop") {
         await eventually(() => expect(world.members.size).toBe(1));
@@ -216,17 +215,25 @@ describe("ClipEditor live sync channel", () => {
         act(() => defined([...world.members][0]).onStatus("offline"));
       }
       await a.findText(badge);
-      // What the person can try again keeps its hint behind its badge, in the header, so the
-      // text below never moves; the server's setup says it beside the badge.
-      expect(a.queryAllText(hint)).toHaveLength(retries ? 0 : 1);
+      // Its hint stays behind its badge, in the header, so the text below never moves.
+      expect(a.queryAllText(hint)).toHaveLength(0);
       await advance(LIVE_SYNC_RETRY_AFTER_MS - 1);
       expect(a.offersLiveSyncRetry()).toBe(false);
       await advance(1);
-      expect(a.offersLiveSyncRetry()).toBe(retries);
-      if (retries) await a.openLiveSyncBadge();
+      expect(a.offersLiveSyncRetry()).toBe(true);
+      await a.openLiveSyncBadge();
       expect(a.queryAllText(hint)).toHaveLength(1);
     },
   );
+
+  it("says nothing in the header on a server without it, which no badge could help", async () => {
+    world.liveSyncUnavailable = true;
+    const a = openTab();
+    await eventually(() => expect(a.checkButton()).not.toBeNull());
+    expect(a.queryText(/Live sync/)).toBeNull();
+    await advance(LIVE_SYNC_RETRY_AFTER_MS);
+    expect(a.offersLiveSyncRetry()).toBe(false);
+  });
 
   it("joins again at once on Try again, which goes once live", async () => {
     const a = openTab();

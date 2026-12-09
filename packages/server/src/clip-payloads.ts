@@ -14,17 +14,21 @@ import type {
   ClipPayload,
   ClipSealed,
 } from "@copypaste/protocol/api";
+import { requireFileStore } from "./file-store.ts";
 import { toKeySlot } from "./key-slots.ts";
 import { channelMark } from "./live-sync/channel-topics.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
-/** Download link for a stored file, served as an attachment (`StorageDriver.downloadUrl`). */
+/**
+ * Download link for a stored file, served as an attachment (`StorageDriver.downloadUrl`); throws
+ * the refusal `filesOff` on a host that runs without a file store.
+ */
 export function signedFileUrl(
   deps: ServerDeps,
   path: string,
   expiresInSeconds: number,
 ): Promise<string> {
-  return deps.storage().downloadUrl(path, expiresInSeconds);
+  return requireFileStore(deps).downloadUrl(path, expiresInSeconds);
 }
 
 /** `url`, when given, is a signed download link to include. */

@@ -21,7 +21,7 @@ import {
   requireActiveClipWithoutText,
 } from "./active-clip.ts";
 import { announce } from "./announce.ts";
-import { canReadText, requesterAllowed, requesterOf } from "./clip-access.ts";
+import { canReadText, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { ENTRIES_CHANGED } from "./clip-entries.ts";
 import { lifetimeChange } from "./clip-lifetime.ts";
 import { toFile, toMeta, toPayload } from "./clip-payloads.ts";
@@ -48,7 +48,8 @@ export const saveClip = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    (key) => carryOutSave(deps, req, slug, body, key),
+    ["create", "save"],
+    (idempotencyKey) => carryOutSave(deps, req, slug, body, idempotencyKey),
     (applied) => replaySave(deps, req, slug, body, applied),
   );
 });
@@ -57,7 +58,7 @@ export const saveClip = handle(async (deps: ServerDeps, req: Request) => {
  * Responds again to a save carried out before, for its creator, while the name still holds the clip
  * it made or changed: a create as the first time, with the clip as it is now; a change with the
  * clip now, `replayed`, which may have moved past the version the save wrote, to a creator who may
- * still make it (`requesterAllowed`, refused otherwise). Null otherwise.
+ * still make it (`requireRequesterWhoCan`, refused otherwise). Null otherwise.
  */
 async function replaySave(
   deps: ServerDeps,
@@ -77,7 +78,7 @@ async function replaySave(
   const clip = await findActiveClipWithoutText(deps, slug);
   if (!clip || clip.id !== applied.clipId || !isOwner(clip, req)) return null;
   // As `checkUpdate` asked it first, so its creator still proves the key it saved under.
-  requesterAllowed(clip, req, changesBurnAlone(body) ? "changeBurn" : "edit");
+  requireRequesterWhoCan(clip, req, changesBurnAlone(body) ? "changeBurn" : "edit");
   const files = uploadedFiles(clip).map((f) => toFile(f));
   return json({ created: false, clip: toMeta(clip, files, true), replayed: true });
 }
@@ -87,7 +88,7 @@ async function carryOutSave(
   req: Request,
   slug: string,
   body: SaveClipBody,
-  key: string | null,
+  idempotencyKey: string | null,
 ): Promise<Response> {
   let existing = await findActiveClipWithoutText(deps, slug);
   if (!existing && body.mustExist) throw refused("notFound");
@@ -125,7 +126,7 @@ async function carryOutSave(
         owner_token_hash: hash,
         ...lifetimeChange(initialExpiry(lifetime), limits),
       },
-      key,
+      idempotencyKey,
     );
     if (created) {
       // Tabs already open on the unused name load the new clip, and join its own channel.
@@ -174,7 +175,7 @@ async function carryOutSave(
           ? { burn_after_read: update.burnAfterRead, burn_version: clip.burn_version + 1 }
           : {}),
       },
-      key,
+      idempotencyKey === null ? null : { key: idempotencyKey, kind: "save" },
     );
     if (result.status !== "ok") return CHANGED;
     announceSave(deps, slug, clip, update, result.clip);

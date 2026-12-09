@@ -9,9 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DB_DRIVERS } from "@copypaste/config/define";
+import { DB_DRIVERS, STORAGE_CHOICES } from "@copypaste/config/define";
 import { PACKAGE_MANAGERS } from "@copypaste/config/variables";
-import { REALTIME_DRIVERS } from "@copypaste/protocol/realtime-drivers";
+import { REALTIME_CHOICES } from "@copypaste/protocol/realtime-drivers";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   answeredHost,
@@ -44,6 +44,7 @@ describe("the questions' flags", () => {
     expect(QUESTION_OPTIONS).toEqual({
       runtime: { type: "string" },
       db: { type: "string" },
+      storage: { type: "string" },
       realtime: { type: "string" },
       "package-manager": { type: "string" },
     });
@@ -67,18 +68,21 @@ describe("collectAnswers", () => {
     expect(asked.map(({ prompt }) => prompt)).toEqual([
       QUESTIONS.runtime.prompt,
       QUESTIONS.db.prompt,
+      QUESTIONS.storage.prompt,
       QUESTIONS.realtime.prompt,
       QUESTIONS.packageManager.prompt,
     ]);
     expect(asked.map(({ offered }) => offered)).toEqual([
       ["vercel", "node"],
       ["postgrest", "postgres"],
-      ["supabase", "copypaste"],
+      ["s3", "none"],
+      ["supabase", "copypaste", "none"],
       ["pnpm", "npm"],
     ]);
     expect(answers).toEqual({
       runtime: "vercel",
       db: "postgrest",
+      storage: "s3",
       realtime: "supabase",
       packageManager: "pnpm",
     });
@@ -89,11 +93,13 @@ describe("collectAnswers", () => {
     const answers = await collectAnswers({ runtime: "node", realtime: "copypaste" }, ask, "npm");
     expect(asked.map(({ prompt }) => prompt)).toEqual([
       QUESTIONS.db.prompt,
+      QUESTIONS.storage.prompt,
       QUESTIONS.packageManager.prompt,
     ]);
     expect(answers).toEqual({
       runtime: "node",
       db: "postgres",
+      storage: "s3",
       realtime: "copypaste",
       packageManager: "npm",
     });
@@ -103,6 +109,7 @@ describe("collectAnswers", () => {
     [{ runtime: "fly" }, "--runtime must be one of vercel, node"],
     [{ packageManager: "yarn" }, "--package-manager must be one of npm, pnpm"],
     [{ db: "mysql" }, "--db must be one of postgrest, postgres"],
+    [{ storage: "dropbox" }, "--storage must be one of s3, none"],
     [{ realtime: "ably" }, "--realtime must be one of supabase, copypaste"],
   ])("refuses a flag naming no choice: %o", async (flags, message) => {
     await expect(collectAnswers(flags, scripted().ask, "npm")).rejects.toThrow(message);
@@ -118,7 +125,8 @@ describe("collectAnswers", () => {
   it("words each choice of each axis, and no other", () => {
     expect(Object.keys(QUESTIONS.runtime.choices)).toEqual([...RUNTIMES]);
     expect(Object.keys(QUESTIONS.db.choices)).toEqual([...DB_DRIVERS]);
-    expect(Object.keys(QUESTIONS.realtime.choices)).toEqual([...REALTIME_DRIVERS]);
+    expect(Object.keys(QUESTIONS.storage.choices)).toEqual([...STORAGE_CHOICES]);
+    expect(Object.keys(QUESTIONS.realtime.choices)).toEqual([...REALTIME_CHOICES]);
     expect(Object.keys(QUESTIONS.packageManager.choices)).toEqual([...PACKAGE_MANAGERS]);
   });
 });
@@ -128,6 +136,7 @@ describe("answeredHost", () => {
     const host = answeredHost({
       runtime: "node",
       db: "postgres",
+      storage: "s3",
       realtime: "copypaste",
       packageManager: "pnpm",
     });
@@ -143,6 +152,27 @@ describe("answeredHost", () => {
       packageManager: "pnpm",
     });
   });
+
+  it("installs no realtime driver for a host answered to run without live sync", () => {
+    const answers = {
+      runtime: "node",
+      db: "postgres",
+      storage: "s3",
+      packageManager: "npm",
+    } as const;
+    expect(answeredHost({ ...answers, realtime: "none" }).selection.realtime).toEqual([]);
+  });
+
+  it("installs no storage driver for a host answered to take no files", () => {
+    const answers = {
+      runtime: "node",
+      db: "postgres",
+      realtime: "supabase",
+      packageManager: "npm",
+    } as const;
+    expect(answeredHost({ ...answers, storage: "none" }).selection.storage).toEqual([]);
+    expect(answeredHost({ ...answers, storage: "s3" }).selection.storage).toEqual(["s3"]);
+  });
 });
 
 let root = "";
@@ -151,6 +181,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const host = answeredHost({
   runtime: "vercel",
   db: "postgrest",
+  storage: "s3",
   realtime: "supabase",
   packageManager: "npm",
 });

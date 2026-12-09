@@ -254,7 +254,7 @@ export function fakeSaves(actual: typeof SharedApi) {
       holdLinks([]);
     }
     if (body.saveId) world.lastSave = { id: body.saveId, version: clip.version + 1 };
-    carriedOut(key, { createdAt: world.clip.createdAt });
+    carriedOut(key, { kind: created ? "create" : "save", createdAt: world.clip.createdAt });
     world.saves++;
     const { content: _content, state: _state, updates: _updates, ...meta } = world.clip;
     if (body.encrypted !== undefined) await world.settingGate;
@@ -308,6 +308,7 @@ export function fakeSaves(actual: typeof SharedApi) {
       }
       return await once(
         key,
+        ["create", "save"],
         () => saveOnServer(sent, key),
         (done) => replaySave(body, done),
       );

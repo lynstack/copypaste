@@ -14,16 +14,28 @@
 
 ## Work on it
 
+- [A first change](first-change.md): what to read first, one save followed through the code, and
+  where each kind of change starts.
 - [Development](development.md): local setup, commands, tests and how the code is organized.
+- [Conventions](conventions.md): how code, comments, names, files and logs are written.
+- [Interface](interface.md): words, the checklist every screen meets, components and styling.
+- [Releasing](releasing.md): changelogs, versions, and how the packages and the realtime image
+  are published.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): how to propose a change.
-- [AGENTS.md](../AGENTS.md): the rules the code follows, for people and coding agents.
 
 ## How it works
 
-- [Overview](architecture/overview.md): the parts and how a request flows through them.
+- [Overview](architecture/overview.md): the parts, the terms, the principles that hold everywhere,
+  and a clip's life.
 - [Hosts](architecture/hosts.md): the axes a host is chosen on, and how drivers are named.
-- [Security](architecture/security.md): who may do what, encryption, and what the server sees.
+- [Security](architecture/security.md): what keeps a clip private, who may do what, burn after
+  read, the site password and the known gaps.
+- [Encryption](architecture/encryption.md): keys, passphrases and secret links, and what the
+  server sees.
+- [Links](architecture/links.md): read-only and write-only links, and what their holders can do.
+- [API routes](architecture/api.md): what every route does the same way.
 - [Concurrency](architecture/concurrency.md): how writes from many devices stay consistent.
 - [Live sync](architecture/live-sync.md): channels, presence and the device limit.
 - [Saving](architecture/saving.md): autosave, retries, and keeping unsaved text.
 - [Editor](architecture/editor.md): the Markdown editor.
+- [The clip page](architecture/clip-page.md): what a tab holds, its outbox, and its test doubles.

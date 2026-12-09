@@ -1,7 +1,7 @@
 import { globSync } from "node:fs";
 import { type AllowedRawColor, describeRawColors } from "@copypaste/ui/testing";
 
-/** Where a raw color is allowed (packages/ui/AGENTS.md): the lines it may be on, and why. */
+/** Where a raw color is allowed: the lines it may be on, and why. */
 const ALLOWED: AllowedRawColor[] = [
   {
     file: "src/proxy/lock-page.ts",

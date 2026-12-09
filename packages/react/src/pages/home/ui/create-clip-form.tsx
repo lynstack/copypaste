@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { pastedAs, TextSize, textOverLimit } from "#/entities/clip";
+import { useEffect, useRef, useState } from "react";
+import { pastedAs, TextSize, textOverLimit, useNewPassphrase } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
-import { offersLifetime, type Lifetime } from "#/shared/config";
+import { offersLifetime, takesFiles, type Lifetime } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/shared/i18n";
-import { errorMessage } from "#/shared/lib";
+import { answerNewClip, errorMessage } from "#/shared/lib";
 import {
   Button,
   cardVariants,
@@ -15,10 +15,24 @@ import {
   useFileDrop,
 } from "#/shared/ui";
 import { AttachmentList } from "./attachment-list";
-import { CreateOptions } from "./create-options";
+import { CreateOptions, type Encryption } from "./create-options";
 import { useAttachments } from "../model/use-attachments";
 import { useCreateClip } from "../model/use-create-clip";
 import { useWarnBeforeLeaving } from "../model/warn-before-leaving";
+
+/** Brings the paste box into view with the caret in it, and outlines it once, if motion is OK. */
+function showPasteBox(form: HTMLFormElement | null, text: HTMLTextAreaElement | null) {
+  if (!form || !text) return;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
+  form.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
+  text.focus({ preventScroll: true });
+  if (still) return;
+  const ring = "color-mix(in oklab, var(--color-primary) 35%, transparent)";
+  form.animate?.(
+    [{ boxShadow: `0 0 0 0 ${ring}` }, { boxShadow: `0 0 0 8px ${ring}`, offset: 0.4 }, {}],
+    { duration: 700, easing: "ease-out" },
+  );
+}
 
 /**
  * Creates a clip under a generated name, encrypted in the browser if given a passphrase, or as a
@@ -32,7 +46,8 @@ export function CreateClipForm() {
   const [text, setText] = useState("");
   const [burn, setBurn] = useState(false);
   const [passphrase, setPassphrase] = useState("");
-  const [secretLink, setSecretLink] = useState(false);
+  const newPassphrase = useNewPassphrase(passphrase, setPassphrase);
+  const [encryption, setEncryption] = useState<Encryption>("off");
   // Undefined: the site's default, which the server gives a clip asked for none.
   const [lifetime, setLifetime] = useState<Lifetime | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -41,22 +56,28 @@ export function CreateClipForm() {
   // Whether a create was stopped by the text's size; shown until the text fits or moves away.
   const [tooLargeShown, setTooLargeShown] = useState(false);
   const limits = useSiteLimits();
+  // Unknown limits offer files: the server refuses them on a site that takes none.
+  const offersFiles = limits === null || takesFiles(limits);
   // One the site stopped offering since it was chosen goes back to the site's default.
   const offered = lifetime === undefined || !limits || offersLifetime(limits, lifetime);
   const chosenLifetime = offered ? lifetime : undefined;
-  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [encryptionOpen, setEncryptionOpen] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // The header's New clip, pressed here or on the way here, brings the caret to the paste box.
+  useEffect(() => answerNewClip(() => showPasteBox(formRef.current, textRef.current)), []);
   const submitRef = useRef<HTMLButtonElement>(null);
   const { warmUp, create: createClip } = useCreateClip();
   const attachments = useAttachments({ listRef, fallbackRef: submitRef, onAttach: warmUp });
   // What is added while a clip is created would go once it is: the clip took what was there.
   const { dragging, dropTarget } = useFileDrop((files) => {
     if (!busy) attachments.attach(files);
-  }, !busy);
+  }, !busy && offersFiles);
 
   const overLimit = textOverLimit(text, limits);
   const tooLarge = overLimit !== null;
-  // A passphrase alone is not worth a prompt: it is typed again in a moment.
+  // A passphrase alone is not worth a prompt: it is typed or generated again in a moment.
   useWarnBeforeLeaving(text !== "" || attachments.files.length > 0);
 
   function moveTextToFile() {
@@ -68,15 +89,28 @@ export function CreateClipForm() {
   async function create() {
     if (busy) return;
     // Closed on every submit, so the panel hides neither an error nor the page come back to.
-    setOptionsOpen(false);
+    setEncryptionOpen(false);
     if (tooLarge) {
       setTooLargeShown(true);
+      return;
+    }
+    // A passphrase chosen is a choice to encrypt: never dropped for a clip made without it.
+    if (encryption === "passphrase" && passphrase === "") {
+      setError({ words: (m) => m.home.create.passphraseMissing });
+      setEncryptionOpen(true);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const inputs = { text, passphrase, secretLink, burn, lifetime: chosenLifetime };
+      const inputs = {
+        text,
+        // Typed under a choice since changed, it encrypts nothing.
+        passphrase: encryption === "passphrase" ? passphrase : "",
+        secretLink: encryption === "secretLink",
+        burn,
+        lifetime: chosenLifetime,
+      };
       await createClip(inputs, attachments.files, setRetrying);
       // The page is kept for coming back to, not unmounted: start the next clip fresh.
       startOver();
@@ -90,7 +124,7 @@ export function CreateClipForm() {
   function startOver() {
     setText("");
     setPassphrase("");
-    setSecretLink(false);
+    setEncryption("off");
     setBurn(false);
     setLifetime(undefined);
     attachments.clear();
@@ -99,6 +133,7 @@ export function CreateClipForm() {
 
   return (
     <form
+      ref={formRef}
       className={cardVariants({
         border: dragging ? "active" : "focusable",
         className: "relative p-3",
@@ -113,6 +148,7 @@ export function CreateClipForm() {
         {t.label}
       </label>
       <textarea
+        ref={textRef}
         id="new-clip"
         value={text}
         readOnly={busy}
@@ -131,7 +167,7 @@ export function CreateClipForm() {
           if (paste.as === "files") attachments.attach(paste.files);
           else attachments.attachPastedText(paste.pasted, paste.maxTextBytes);
         }}
-        placeholder={t.placeholder}
+        placeholder={t.placeholder(offersFiles)}
         rows={7}
         className={`w-full resize-y rounded-lg bg-transparent p-2 font-mono ${fieldText} outline-none`}
         onKeyDown={(e) => {
@@ -142,41 +178,44 @@ export function CreateClipForm() {
         }}
       />
       <p role="status" className="sr-only">
-        {overLimit === null ? "" : t.tooLarge(overLimit)}
+        {overLimit === null ? "" : t.tooLarge(overLimit, offersFiles)}
       </p>
       {tooLarge && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2 pb-2 text-sm">
           <TextSize text={text} />
-          <Button variant="secondary" onClick={moveTextToFile}>
-            {m.clipCommon.moveToFile}
-          </Button>
+          {offersFiles && (
+            <Button variant="secondary" onClick={moveTextToFile}>
+              {m.clipCommon.moveToFile}
+            </Button>
+          )}
         </div>
       )}
       {/* The clip is created with what these held at submit: none changes until it is. */}
       <fieldset disabled={busy} className="contents">
         <AttachmentList files={attachments.files} listRef={listRef} onRemove={attachments.remove} />
       </fieldset>
-      <div className="mt-2 flex items-center gap-2 border-t border-border pt-3">
+      {/* On a phone, Create takes a row of its own, so the chips' longest words fit beside. */}
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <fieldset disabled={busy} className="contents">
           <CreateOptions
             lifetime={chosenLifetime}
             onLifetime={setLifetime}
             burn={burn}
             onBurn={setBurn}
+            encryption={encryption}
+            onEncryption={setEncryption}
             passphrase={passphrase}
             onPassphrase={setPassphrase}
-            secretLink={secretLink}
-            onSecretLink={setSecretLink}
-            open={optionsOpen}
-            onOpenChange={setOptionsOpen}
+            newPassphrase={newPassphrase}
+            encryptionOpen={encryptionOpen}
+            onEncryptionOpen={setEncryptionOpen}
           />
         </fieldset>
-        {/* Not disabled while creating: it keeps focus, saying so; `create` ignores a press. */}
         <Button
           ref={submitRef}
           type="submit"
-          aria-disabled={busy || undefined}
-          className="ml-auto min-w-30 shrink-0"
+          busy={busy}
+          className="min-w-30 shrink-0 max-sm:w-full sm:ml-auto"
         >
           {busy && <Spinner />}
           {busy ? t.creating : t.create}
@@ -184,7 +223,7 @@ export function CreateClipForm() {
       </div>
       {tooLargeShown && overLimit !== null && (
         <p role="alert" className="mt-2 text-sm text-destructive">
-          {t.tooLarge(overLimit)}
+          {t.tooLarge(overLimit, offersFiles)}
         </p>
       )}
       {[attachments.error, error].map(
@@ -201,7 +240,9 @@ export function CreateClipForm() {
       </p>
       {limits ? (
         <p className="mt-2 text-xs text-muted-foreground">
-          {t.hint(limits.maxFiles, formatSize(limits.maxFileBytes, locale))}
+          {offersFiles
+            ? t.hint(limits.maxFiles, formatSize(limits.maxFileBytes, locale))
+            : t.hintNoFiles}
         </p>
       ) : (
         // As tall as the hint's line, so it takes its place without moving the form.

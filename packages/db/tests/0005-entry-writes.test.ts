@@ -18,16 +18,15 @@ import {
   removeLink,
   SEALED_SECRET,
 } from "./link-db.ts";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
 import {
   createClip,
   createClipInSlots,
   db,
   ENTRY_KEY,
-  keptRequest,
   keySlot,
   one,
   PROOF_HASH,
-  REQUEST_KEY,
   setupMigratedDb,
   subjectOf,
 } from "./test-db.ts";
@@ -133,7 +132,7 @@ describe("send_clip_entry_as_authorized by the send-entry cases", () => {
     // The first copy of a request sent again, which committed: sealed to the clip's key.
     if (send.replayed) await sendEntry(clipId, linkId, entryOf(send.bytes), { ...sent, keyId });
     if (send.otherWrite) {
-      await db.query("select copypaste.record_clip_request($1, $2, 1, $3::jsonb)", [
+      await db.query("select copypaste.record_clip_request($1, $2, 'add_link', 1, $3::jsonb)", [
         REQUEST_KEY,
         clipId,
         JSON.stringify({ link_id: linkId }),

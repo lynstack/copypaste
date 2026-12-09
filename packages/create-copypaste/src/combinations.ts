@@ -1,6 +1,8 @@
 // @lynstack/create-copypaste/combinations, this workspace's alone: the hosts the generator is
 // known to write well, and how far each is proven, which CI and the docs read.
+import { NO_FILE_STORE } from "@copypaste/config/define";
 import type { PackageManager } from "@copypaste/config/variables";
+import { NO_LIVE_SYNC } from "@copypaste/protocol/realtime-drivers";
 import { QUESTIONS } from "./create.ts";
 import type { HostSelection } from "./selection.ts";
 
@@ -60,15 +62,49 @@ export const COMBINATIONS: readonly Combination[] = [
     packageManager: "pnpm",
     proof: "build",
   },
+  {
+    name: "without-live-sync",
+    selection: {
+      framework: "next",
+      runtimes: ["node"],
+      db: ["postgres"],
+      storage: ["s3"],
+      realtime: [],
+    },
+    packageManager: "npm",
+    proof: "build",
+  },
+  {
+    name: "without-files",
+    selection: {
+      framework: "next",
+      runtimes: ["vercel"],
+      db: ["postgrest"],
+      storage: [],
+      realtime: ["supabase"],
+    },
+    packageManager: "pnpm",
+    proof: "build",
+  },
 ];
 
 type Question = keyof typeof QUESTIONS;
 
-/** What each question is answered with for a combination: the choices it names of that axis. */
+/** The choices `named` of an axis, or `none` alone for an axis that names none. */
+function namedOr(named: readonly string[], none: string): readonly [string, ...string[]] {
+  const [first, ...more] = named;
+  return first === undefined ? [none] : [first, ...more];
+}
+
+/**
+ * What each question is answered with for a combination: the choices it names of that axis, no
+ * file store for one naming no storage driver and no live sync for one naming no realtime driver.
+ */
 const ANSWERS_OF: Record<Question, (combination: Combination) => readonly [string, ...string[]]> = {
   runtime: ({ selection }) => selection.runtimes,
   db: ({ selection }) => selection.db,
-  realtime: ({ selection }) => selection.realtime,
+  storage: ({ selection }) => namedOr(selection.storage, NO_FILE_STORE),
+  realtime: ({ selection }) => namedOr(selection.realtime, NO_LIVE_SYNC),
   packageManager: ({ packageManager }) => [packageManager],
 };
 

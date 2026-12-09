@@ -1,4 +1,8 @@
-import { findAppliedRequest, type AppliedRequest } from "@copypaste/db/queries";
+import {
+  findAppliedRequest,
+  type AppliedRequest,
+  type AppliedRequestKind,
+} from "@copypaste/db/queries";
 import { IDEMPOTENCY_KEY_HEADER, IdempotencyKeyHeader } from "@copypaste/protocol/api";
 import { HttpError } from "./http.ts";
 import { parseHeader } from "./request-parsing.ts";
@@ -7,7 +11,9 @@ import type { ServerDeps } from "./server-deps.ts";
 /**
  * Carries out the write `req` names by its `Idempotency-Key` once (`carryOut`, given the key to
  * keep with the change; null when the request names none): a retry after the first copy was
- * carried out gets `replay`'s response, from its record. `replay` returns null when the record
+ * carried out gets `replay`'s response, from its record, which is of one of `kinds`: the writes
+ * this route records. A key that names a record of another kind names no copy of this request.
+ * `replay` returns null when the record
  * doesn't fit the request as it is now (the clip it changed was replaced): then the copy is
  * handled as new, and refused like any write on a clip it didn't name. A refusal is checked
  * against the record again, as the first copy may have committed while this one was checked.
@@ -15,18 +21,19 @@ import type { ServerDeps } from "./server-deps.ts";
 export async function once(
   deps: ServerDeps,
   req: Request,
-  carryOut: (key: string | null) => Promise<Response>,
+  kinds: readonly AppliedRequestKind[],
+  carryOut: (idempotencyKey: string | null) => Promise<Response>,
   replay: (applied: AppliedRequest) => Promise<Response | null>,
 ): Promise<Response> {
   const key = parseHeader(req, IDEMPOTENCY_KEY_HEADER, IdempotencyKeyHeader);
   if (key === null) return carryOut(null);
-  const answered = await replayed(deps, key, replay);
+  const answered = await replayed(deps, key, kinds, replay);
   if (answered) return answered;
   try {
     return await carryOut(key);
   } catch (err) {
     if (!(err instanceof HttpError) || err.status >= 500) throw err;
-    const raced = await replayed(deps, key, replay);
+    const raced = await replayed(deps, key, kinds, replay);
     if (raced) return raced;
     throw err;
   }
@@ -35,8 +42,9 @@ export async function once(
 async function replayed(
   deps: ServerDeps,
   key: string,
+  kinds: readonly AppliedRequestKind[],
   replay: (applied: AppliedRequest) => Promise<Response | null>,
 ): Promise<Response | null> {
   const applied = await findAppliedRequest(deps.db(), key);
-  return applied && replay(applied);
+  return applied && kinds.includes(applied.kind) ? replay(applied) : null;
 }

@@ -1,6 +1,6 @@
 import { sealedBase64Bytes } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import type { ClipWithFiles } from "@copypaste/db/rows";
+import type { WholeClip } from "@copypaste/db/rows";
 import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
@@ -48,7 +48,7 @@ const changed = { event: "changed", payload: {} };
 const KINDS = {
   plain: {},
   encrypted: IN_SLOTS,
-} satisfies Record<string, Partial<ClipWithFiles>>;
+} satisfies Record<string, Partial<WholeClip>>;
 
 /** Each requester, its owner token and its key's proof. */
 const REQUESTERS = {
@@ -121,7 +121,12 @@ describe("POST /api/clip/key-slots", () => {
       files: [SHOWN_FILE],
     });
     expect(world.authorized).toEqual([{ write: "addKeySlot", burn: false, key: KEY }]);
-    expect(world.applied.get(KEY)).toEqual({ clipId: clipRow().id, version: 2, answer: null });
+    expect(world.applied.get(KEY)).toEqual({
+      clipId: clipRow().id,
+      kind: "add_key_slot",
+      version: 2,
+      answer: null,
+    });
     expect(world.announced).toEqual([changed]);
     expect(world.announcedTo).toEqual([
       // Encrypted before the change: its notices hear it too.
@@ -189,7 +194,12 @@ describe("POST /api/clip/key-slots", () => {
     world.beforeWrite = () => {
       const { current } = world;
       if (current) world.current = { ...current, version: 2 };
-      world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "add_key_slot",
+        version: 2,
+        answer: null,
+      });
     };
     const res = await send(addKeySlot, adding);
     expect(res.status).toBe(200);
@@ -212,7 +222,12 @@ describe("POST /api/clip/key-slots", () => {
 
   it("answers a request sent again with the clip as it is now, adding nothing twice", async () => {
     world.current = clipRow({ ...IN_SLOTS, version: 4, clip_files: [fileRow()] });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, {
+      clipId: clipRow().id,
+      kind: "add_key_slot",
+      version: 2,
+      answer: null,
+    });
     const res = await send(addKeySlot, adding);
     expect(res.status).toBe(200);
     expect((await res.json()).clip).toMatchObject({ version: 4, files: [SHOWN_FILE] });
@@ -222,14 +237,19 @@ describe("POST /api/clip/key-slots", () => {
 
   it("adds the slot anew for a request sent again once the name holds another clip", async () => {
     world.current = clipRow(IN_SLOTS);
-    world.applied.set(KEY, { clipId: "another", version: 2, answer: null });
+    world.applied.set(KEY, { clipId: "another", kind: "add_key_slot", version: 2, answer: null });
     expect(await outcomeOf(await send(addKeySlot, adding))).toBe("ok");
     expect(world.authorized).toEqual([{ write: "addKeySlot", burn: false, key: KEY }]);
   });
 
   it("answers a request sent again without the key's proof to its creator, which proved it first", async () => {
     world.current = clipRow(IN_SLOTS);
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, {
+      clipId: clipRow().id,
+      kind: "add_key_slot",
+      version: 2,
+      answer: null,
+    });
     expect(await outcomeOf(await send(addKeySlot, adding, { proves: false }))).toBe("ok");
     expect(world.authorized).toEqual([]);
   });
@@ -237,7 +257,12 @@ describe("POST /api/clip/key-slots", () => {
   it("refuses a request sent again by someone no longer its creator", async () => {
     world.owner = false;
     world.current = clipRow(IN_SLOTS);
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, {
+      clipId: clipRow().id,
+      kind: "add_key_slot",
+      version: 2,
+      answer: null,
+    });
     expect(await outcomeOf(await send(addKeySlot, adding))).toBe("deniedChangeEncryption");
   });
 
@@ -350,7 +375,12 @@ describe("POST /api/clip/key", () => {
       write_proof_hash: hashSecret(NEW_PROOF),
       entry_public_key: SAVE_CASE.entryKey.publicKey,
     });
-    expect(world.applied.get(KEY)).toEqual({ clipId: clipRow().id, version: 2, answer: null });
+    expect(world.applied.get(KEY)).toEqual({
+      clipId: clipRow().id,
+      kind: "rekey",
+      version: 2,
+      answer: null,
+    });
     expect(world.announced).toEqual([changed]);
     expect(world.announcedTo).toEqual([
       // Encrypted before the change: its notices hear it too.
@@ -448,7 +478,7 @@ describe("POST /api/clip/key", () => {
   });
 
   // [case, the clip, the body, the refusal]
-  it.each<[string, () => ClipWithFiles, object, string]>([
+  it.each<[string, () => WholeClip, object, string]>([
     ["over a version the clip moved past", () => clipRow({ ...IN_SLOTS, version: 2 }), {}, "stale"],
     [
       "under a key the clip no longer has",
@@ -492,7 +522,7 @@ describe("POST /api/clip/key", () => {
 
   it("answers a rekey sent again with the clip as it is now, changing nothing twice", async () => {
     world.current = clipRow({ ...IN_SLOTS, version: 5 });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, { clipId: clipRow().id, kind: "rekey", version: 2, answer: null });
     const res = await send(rekeyClip, rekeying);
     expect(res.status).toBe(200);
     expect((await res.json()).clip).toMatchObject({ version: 5 });
@@ -503,7 +533,7 @@ describe("POST /api/clip/key", () => {
     const rekeyed = { key_id: NEW_KEY_ID, write_proof_hash: hashSecret(NEW_PROOF) };
     world.owner = true;
     world.current = clipRow({ ...IN_SLOTS, ...rekeyed, version: 2 });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, { clipId: clipRow().id, kind: "rekey", version: 2, answer: null });
     const res = await send(rekeyClip, rekeying);
     expect(res.status).toBe(200);
     expect((await res.json()).clip).toMatchObject({ keyId: NEW_KEY_ID, version: 2 });
@@ -513,7 +543,7 @@ describe("POST /api/clip/key", () => {
   it("answers a turn to plain sent again, its answer lost, with the plain clip", async () => {
     world.owner = true;
     world.current = clipRow({ version: 2 });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, { clipId: clipRow().id, kind: "rekey", version: 2, answer: null });
     const res = await send(rekeyClip, { ...rekeying, key: null });
     expect(res.status).toBe(200);
     expect((await res.json()).clip).toMatchObject({ encrypted: false, version: 2 });
@@ -522,7 +552,7 @@ describe("POST /api/clip/key", () => {
   it("answers a rekey sent again once another key replaced the one it gave, to its creator", async () => {
     world.owner = true;
     world.current = clipRow({ ...IN_SLOTS, key_id: NEW_KEY_ID, write_proof_hash: "f".repeat(64) });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, { clipId: clipRow().id, kind: "rekey", version: 2, answer: null });
     const res = await send(rekeyClip, rekeying);
     expect(res.status).toBe(200);
     expect((await res.json()).clip).toMatchObject({ keyId: NEW_KEY_ID });
@@ -532,7 +562,7 @@ describe("POST /api/clip/key", () => {
   it("refuses a rekey sent again by someone no longer its creator", async () => {
     world.owner = false;
     world.current = clipRow({ ...IN_SLOTS, version: 2 });
-    world.applied.set(KEY, { clipId: clipRow().id, version: 2, answer: null });
+    world.applied.set(KEY, { clipId: clipRow().id, kind: "rekey", version: 2, answer: null });
     expect(await outcomeOf(await send(rekeyClip, rekeying))).toBe("deniedChangeEncryption");
   });
 

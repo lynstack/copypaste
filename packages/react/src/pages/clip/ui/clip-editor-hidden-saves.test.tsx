@@ -355,7 +355,7 @@ describe("ClipEditor saving as the page hides", () => {
       await eventually(() => expect(editorText(editorField(view.container))).toBe("hello"));
       const user = setupUser();
       await user.click(page.getByRole("button", { name: "Delete clip" }));
-      await user.click(page.getByRole("button", { name: "Confirm delete" }));
+      await user.click(page.getByRole("button", { name: "Delete" }));
       await page.findByText(/you deleted this clip/i);
       view.rerender(editor("hidden"));
       await flushPending();

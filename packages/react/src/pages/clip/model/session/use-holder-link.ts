@@ -1,5 +1,6 @@
 "use client";
 
+import { maxLinksOfKind } from "@copypaste/core/limits";
 import { useEffect, useState } from "react";
 import {
   entryKeys,
@@ -71,7 +72,7 @@ async function stateOf(
 /**
  * The clip `clip`'s links of `kind`, loaded while `shown`, again each time the clip's version
  * moves (another device gave or turned one off) and after a write is refused, with whether the
- * clip has room for another (`room`, under the site's `maxLinksPerKind`) and how its creator gives
+ * clip has room for another (`room`, under the site's `maxLinksOfKind`) and how its creator gives
  * one, gives a new one in place of one (the old one stops working) or turns one off. On an
  * encrypted clip each link is made and opened under `held`, the clip key the tab holds. Each
  * resolves whether it was done, `error` saying why not; a write whose response is lost is sent
@@ -89,7 +90,8 @@ export function useHolderLink(
   // Counts the writes refused, each of which loads the links again: a refusal can say the list
   // this tab shows is no longer the clip's (another device gave or turned one off).
   const [refusals, setRefusals] = useState(0);
-  const maxLinks = useSiteLimits()?.maxLinksPerKind ?? null;
+  const limits = useSiteLimits();
+  const maxLinks = limits ? maxLinksOfKind(limits, kind) : null;
   /**
    * Runs `write`, sent over the clip at version `at`, taking the clip's links it answers with;
    * resolves whether it was done.

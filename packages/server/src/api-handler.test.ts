@@ -31,7 +31,7 @@ describe("the API's handler", () => {
     ["GET", "/api/clip/files/f1", "getFileUrl", { fileId: "f1" }],
     ["POST", "/api/clip/files/f1", "confirmFileUpload", { fileId: "f1" }],
     ["DELETE", "/api/clip/files/f1", "removeFile", { fileId: "f1" }],
-    ["POST", "/api/clip/open", "revealClip", {}],
+    ["POST", "/api/clip/reveal", "revealClip", {}],
     ["POST", "/api/clip/realtime", "grantRealtimeAccess", {}],
     ["POST", "/api/clip/key-slots", "addKeySlot", {}],
     ["POST", "/api/clip/key", "rekeyClip", {}],
@@ -138,7 +138,7 @@ describe("the API's handler, for the methods the table doesn't name", () => {
 
   it.each([
     ["PATCH", "/api/clip", "GET, PUT, DELETE, HEAD, OPTIONS"],
-    ["HEAD", "/api/clip/open", "POST, OPTIONS"],
+    ["HEAD", "/api/clip/reveal", "POST, OPTIONS"],
   ])("refuses %s on %s, naming what it takes", async (method, path, allow) => {
     const res = await send(path, method);
     expect(res.status).toBe(405);

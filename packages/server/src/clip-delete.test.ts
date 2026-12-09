@@ -68,6 +68,17 @@ describe("DELETE /api/clip", () => {
     expect(world.announced).toEqual([]);
   });
 
+  it("deletes the clip, its files' objects left queued, on a host without a file store", async () => {
+    world.owner = true;
+    world.hasFileStore = false;
+    const stored = fileRow();
+    world.current = clipRow({ clip_files: [stored] });
+    expect((await remove()).status).toBe(200);
+    expect(world.current).toBeNull();
+    expect(world.deletedObjects).toEqual([]);
+    expect(world.queuedObjects.has(stored.storage_path)).toBe(true);
+  });
+
   it("deletes its files' objects at once, a pending upload's left queued for its link", async () => {
     world.owner = true;
     const stored = fileRow();
@@ -141,22 +152,25 @@ describe("DELETE /api/clip", () => {
 
     it("answers a deletion carried out before as it did, though the clip is gone", async () => {
       world.current = null;
-      world.applied.set(KEY, { clipId: clipRow().id, version: null, answer: null });
+      world.applied.set(KEY, { clipId: clipRow().id, kind: "delete", version: null, answer: null });
       expect(await (await removeOnce()).json()).toEqual({ ok: true });
       expect(world.authorized).toEqual([]);
       expect(world.announced).toEqual([]);
     });
 
     it("answers it when the first copy deleted the clip while this one was checked", async () => {
-      world.appliedLookups = [null, { clipId: clipRow().id, version: null, answer: null }];
+      world.appliedLookups = [
+        null,
+        { clipId: clipRow().id, kind: "delete", version: null, answer: null },
+      ];
       world.beforeWrite = () => (world.current = null);
       expect(await (await removeOnce()).json()).toEqual({ ok: true });
       expect(world.announced).toEqual([]);
     });
 
-    it.each([
-      ["a change", { version: 2, answer: null }],
-      ["a burn", { version: null, answer: clipRow() }],
+    it.each<[string, Omit<DbModule.AppliedRequest, "clipId">]>([
+      ["a change", { kind: "save", version: 2, answer: null }],
+      ["a burn", { kind: "reveal", version: null, answer: clipRow() }],
     ])("deletes no less for a key %s was kept under", async (_write, record) => {
       world.applied.set(KEY, { clipId: clipRow().id, ...record });
       expect(await (await removeOnce()).json()).toEqual({ ok: true });

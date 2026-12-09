@@ -1,6 +1,6 @@
 import { SEALED_LINK_SECRET_LENGTH } from "@copypaste/core/limits";
 import type { DbDriver } from "@copypaste/db/driver";
-import type { ClipKeySlotRow, ClipWithFiles } from "@copypaste/db/rows";
+import type { ClipKeySlotRow, WholeClip } from "@copypaste/db/rows";
 import {
   ADD_SLOT_CASES,
   type KeyWriteClip,
@@ -26,7 +26,7 @@ const [PASSPHRASE_ROW, LINK_ROW] = [defined(SLOT_ROWS[0]), defined(SLOT_ROWS[1])
 beforeEach(resetWorld);
 
 /** The clip a case finds, under `SAVE_CASE.keyId` unless unencrypted, as the world holds it. */
-function rowOf(clip: KeyWriteClip): ClipWithFiles {
+function rowOf(clip: KeyWriteClip): WholeClip {
   const links = Array.from({ length: clip.linkSlots ?? 0 }, (_, i): ClipKeySlotRow => ({
     ...LINK_ROW,
     slot_id: `66666666-6666-4666-8666-${String(i).padStart(12, "0")}`,
@@ -76,9 +76,19 @@ describe("the key writes' doubles by the add-slot cases", () => {
 
   it.each(cases)("answers $when: $outcome", async (c) => {
     world.current = c.clip && rowOf(c.clip);
-    const recordOf = { kept: clipRow().id, anotherClip: "another clip", expired: clipRow().id };
+    const recordOf = {
+      kept: clipRow().id,
+      anotherClip: "another clip",
+      otherWrite: clipRow().id,
+      expired: clipRow().id,
+    };
     if (c.add.record)
-      world.applied.set(KEY, { clipId: recordOf[c.add.record], version: 1, answer: null });
+      world.applied.set(KEY, {
+        clipId: recordOf[c.add.record],
+        kind: c.add.record === "otherWrite" ? "save" : "add_key_slot",
+        version: 1,
+        answer: null,
+      });
     const taken = world.current?.clip_key_slots[0]?.slot_id;
     const slot = c.add.kind === "passphrase" ? PASSPHRASE_SLOT : LINK_SLOT;
     const added = {

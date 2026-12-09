@@ -1,5 +1,5 @@
 import { attach, clipLink, clipName, editor, saved, typeInEditor } from "@copypaste/e2e/clip-page";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
 import { COLLECTOR_PORT, TRACED_PORT, TRACED_SERVICE } from "./traced-site";
 
 // The same build as the other tests, sending its spans to the stand-in collector.

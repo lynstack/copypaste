@@ -24,8 +24,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:storage": "vitest run --config vitest.storage.config.mts",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+    "test:storage": "vitest run --config vitest.storage.config.mts"
   },
   "dependencies": {
     "@ark-ui/react": "5.40.1",

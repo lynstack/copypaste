@@ -1,20 +1,21 @@
 import { isLiveFile } from "@copypaste/core/files";
 import { MAX_SLOTS_OF_KIND } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import type { AddKeySlotResult, RekeyResult } from "@copypaste/db/queries";
+import type { AddKeySlotResult, AppliedRequestKind, RekeyResult } from "@copypaste/db/queries";
 import { slotRows } from "./clip-fixtures.ts";
 import { metaOf } from "./clip-read-shapes.ts";
 import { locked, moveOn, runBeforeWrite, world } from "./clip-route-state.ts";
 
 /** Keeps `key` with the change that moved the clip `clipId` to `version`, as the writes do. */
-function keep(key: string | null, clipId: string, version: number) {
-  if (key !== null) world.applied.set(key, { clipId, version, answer: null });
+function keep(key: string | null, clipId: string, kind: AppliedRequestKind, version: number) {
+  if (key !== null) world.applied.set(key, { clipId, kind, version, answer: null });
 }
 
 /** The doubles of a clip's key writes, reading and recording `world` as `dbDoubles` do. */
 export const keyDoubles = {
   // Like `add_key_slot_as_authorized`, in its order: gone or changed (`locked`), "replayed" while
-  // the clip holds the record of its key, "encryption" unless encrypted under `expectKeyId`,
+  // the clip holds the record of a slot added under its key, "encryption" unless encrypted under
+  // `expectKeyId`,
   // "slotTaken" for a slot id the clip has, "full" past MAX_SLOTS_OF_KIND's slots of its kind;
   // "ok" adds the slot under the clip's key and moves its version on, its key kept with it.
   addKeySlotAsAuthorized: async (
@@ -24,7 +25,10 @@ export const keyDoubles = {
     world.authorized.push({ write: "addKeySlot", burn: clip.burn_after_read, key });
     const row = locked(clip);
     if (typeof row === "string") return { status: row };
-    if (key !== null && world.applied.get(key)?.clipId === row.id) return { status: "replayed" };
+    const applied = key === null ? undefined : world.applied.get(key);
+    if (applied?.clipId === row.id && applied.kind === "add_key_slot") {
+      return { status: "replayed" };
+    }
     if (row.key_id === null || row.key_id !== expectKeyId) {
       return { status: "encryption" };
     }
@@ -34,7 +38,7 @@ export const keyDoubles = {
     if (held >= MAX_SLOTS_OF_KIND[slot.kind]) return { status: "full" };
     const added = slotRows([slot], expectKeyId, new Date().toISOString(), slots);
     const moved = moveOn(row, { clip_key_slots: [...slots, ...added] });
-    keep(key, row.id, moved.version);
+    keep(key, row.id, "add_key_slot", moved.version);
     return { status: "ok", clip: metaOf(moved) };
   },
   // Like `rekey_clip_as_authorized`, in its order: gone or changed (`locked`), "encryption" unless
@@ -99,7 +103,7 @@ export const keyDoubles = {
     });
     const rekeyed = { ...moved, clip_links: given };
     world.current = rekeyed;
-    keep(key, row.id, rekeyed.version);
+    keep(key, row.id, "rekey", rekeyed.version);
     return { status: "ok", clip: metaOf(rekeyed) };
   },
 };

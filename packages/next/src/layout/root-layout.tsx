@@ -43,10 +43,15 @@ export function createRootLayout(
     bodyEnd,
   }: { documentClassName: string; realtimeClients: ComponentType; bodyEnd?: () => ReactNode },
 ) {
-  /** Default title and description; pages may override them. */
+  /**
+   * Default title and description; pages may override them. Prerendered, before the site's
+   * settings are read, so they name no files: the home page names them once it knows the site
+   * takes them.
+   */
   async function generateMetadata(): Promise<Metadata> {
     const { site } = MESSAGES[await pageLocale()];
-    return { metadataBase: config.site.url(), title: site.title, description: site.description };
+    const title = site.title(false);
+    return { metadataBase: config.site.url(), title, description: site.description };
   }
 
   /**

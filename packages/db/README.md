@@ -14,7 +14,8 @@ import { connectPostgres } from "@copypaste/db/postgres";
 import { findAndRenewClip } from "@copypaste/db/queries";
 
 const { driver, end } = connectPostgres({ url: "postgres://app@localhost/copypaste" });
-const found = await findAndRenewClip(driver, "my-clip"); // null when the name is free
+// Null when the name is free. A key proof's hash in `proofHashes` renews an encrypted clip.
+const found = await findAndRenewClip(driver, "my-clip", { proofHashes: [] });
 await end();
 ```
 
@@ -53,4 +54,4 @@ function's or a table's current definition there, rather than across the migrati
 ## See also
 
 - [Database](../../docs/database.md)
-- [Rules for changing the schema](AGENTS.md)
+- [Rules for changing the schema](../../docs/database.md#working-on-the-schema)

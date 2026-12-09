@@ -1,5 +1,5 @@
 import type * as DbModule from "@copypaste/db/queries";
-import type { ClipWithFiles } from "@copypaste/db/rows";
+import type { WholeClip } from "@copypaste/db/rows";
 import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
 import {
   CHANGE_CASE,
@@ -80,7 +80,7 @@ async function outcomeOf(res: Response): Promise<ChangeCaseOutcome | undefined> 
 }
 
 /** Asserts what a change carried out wrote, deleted and announced, on the clip it found. */
-function expectDone({ change }: ChangeCase, found: ClipWithFiles) {
+function expectDone({ change }: ChangeCase, found: WholeClip) {
   const subject = { id: found.id, burn: found.burn_after_read, encrypted: found.encrypted };
   const announcedOn = [{ slug: "my-clip", clip: subject }];
   const changed = { event: "changed", payload: {} };
@@ -125,12 +125,12 @@ function expectDone({ change }: ChangeCase, found: ClipWithFiles) {
 }
 
 /** Asserts the reveal burned the clip, telling its creator's tabs it was opened. */
-function expectBurned(found: ClipWithFiles) {
+function expectBurned(found: WholeClip) {
   expect(world.burns).toEqual([
     { clipId: found.id, expectKeyId: found.key_id, deleteAfter: expect.any(Date), key: null },
   ]);
   expect(world.current).toBeNull();
-  expect(world.announced).toEqual([{ event: "deleted", payload: { opened: true } }]);
+  expect(world.announced).toEqual([{ event: "deleted", payload: { revealed: true } }]);
   const subject = { id: found.id, burn: true, encrypted: found.encrypted };
   expect(world.announcedTo).toEqual([{ slug: "my-clip", clip: subject }]);
 }
@@ -143,8 +143,8 @@ describe("the clip routes by the change cases", () => {
     expect(await outcomeOf(await send(c))).toBe(c.outcome);
     if (found && c.outcome === "done") return expectDone(c, found);
     if (found && c.outcome === "burned") return expectBurned(found);
-    // Refused before any write, or by the burn's own condition (`burn_clip`, under the row lock,
-    // on the key the reader was shown): the clip is as it was, and no device hears of it.
+    // Refused before any write, or by the burn's own condition (`burn_on_reveal`, under the row
+    // lock, on the key the reader was shown): the clip is as it was, and no device hears of it.
     expect(world.updates).toEqual([]);
     expect(world.authorized).toEqual([]);
     const { change } = c;

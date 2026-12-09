@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import { clipLinkPath } from "#/entities/clip";
+import { clipAddressPath } from "#/entities/clip";
 import type { ClipPayload } from "#/shared/api";
 import { pagePath } from "#/shared/config";
 import { pushLocation } from "#/shared/navigation";
@@ -71,7 +71,7 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
     () =>
       new ClipSession(
         slug,
-        (name, secret) => pushLocation(pagePath(clipLinkPath(name, secret))),
+        (name, secret) => pushLocation(pagePath(clipAddressPath(name, secret))),
         linkSecret,
       ),
   );
@@ -89,6 +89,16 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
 
   useEffect(() => session.followLink(linkSecret), [session, linkSecret]);
 
+  /**
+   * Loads the clip this device may have missed changes of, and merges the entries sent to it
+   * meanwhile (an append), where this device may.
+   */
+  const catchUp = () => {
+    const loaded = session.loader.reload();
+    session.entries.mergeMissed();
+    return loaded;
+  };
+
   const { phase, clip, serverClip, readOnly } = view;
   const channel = useClipChannel({
     slug,
@@ -102,11 +112,7 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
     isOwner: clip?.isOwner ?? false,
     onMessage: (msg) => void session.live.receive(msg),
     // Saves made while this device wasn't on the channel were missed.
-    onCatchUp: () => {
-      void session.loader.reload();
-      // News of entries sent meanwhile was missed too.
-      session.entries.checkMissed();
-    },
+    onCatchUp: () => void catchUp(),
   });
   const { send, noteTyping, status, peers, presenceKey, devices, joinedFor } = channel;
   useEffect(() => {
@@ -116,7 +122,25 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
   });
   useCaretOnJoin(session, devices, joinedFor);
 
-  return { session, view, channel };
+  return {
+    session,
+    view,
+    channel,
+    /**
+     * Catches up now, as the person asked where live sync brings no change: whether the server
+     * found the clip as this tab holds it (`same`), brought what changed, or couldn't be reached,
+     * which leaves the page as it was.
+     */
+    checkForChanges: async (): Promise<CheckOutcome> => {
+      await catchUp();
+      const { loader } = session;
+      if (loader.reloadFailure !== null) return "failed";
+      return loader.reloadFoundSame ? "same" : "changed";
+    },
+  };
 }
 
 export type ClipSessionHandle = ReturnType<typeof useClipSession>;
+
+/** What a check for changes found: the clip as held, a change, or no answer. */
+export type CheckOutcome = "same" | "changed" | "failed";

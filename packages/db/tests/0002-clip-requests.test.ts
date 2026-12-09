@@ -1,24 +1,51 @@
 import { IDEMPOTENCY_KEY_TTL_HOURS } from "@copypaste/core/limits";
 import { describe, expect, it } from "vitest";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
 import {
   createClip,
   createClipAs,
   db,
   one,
   registerFile,
-  keptRequest,
-  REQUEST_KEY,
   setupMigratedDb,
   updateClipAt,
 } from "./test-db.ts";
+import { APPLIED_REQUEST_KINDS } from "../src/clip-requests.ts";
 
 setupMigratedDb();
 
 describe("a request kept by its Idempotency-Key", () => {
+  it("is of a kind the API knows (APPLIED_REQUEST_KINDS), and of no other", async () => {
+    const clipId = await createClip();
+    const keep = (kind: string, version: number | null = 1) =>
+      db.query("select copypaste.record_clip_request($1, $2, $3, $4)", [
+        REQUEST_KEY,
+        clipId,
+        kind,
+        version,
+      ]);
+    for (const [kind, { versioned }] of Object.entries(APPLIED_REQUEST_KINDS)) {
+      await keep(kind, versioned ? 1 : null);
+      expect(await keptRequest()).toMatchObject({ kind, version: versioned ? 1 : null });
+      // With a version only for a kind that records one (`versioned`), and never without.
+      await expect(keep(kind, versioned ? null : 1)).rejects.toMatchObject({
+        constraint: "clip_requests_version_by_kind",
+      });
+    }
+    await expect(keep("another")).rejects.toMatchObject({ constraint: "clip_requests_kind_check" });
+    const listed = await one<{ def: string }>(
+      `select pg_get_constraintdef(oid) as def from pg_constraint
+        where conname = 'clip_requests_kind_check'`,
+    );
+    const inDatabase = [...listed.def.matchAll(/'(\w+)'::text/g)].map(([, kind]) => kind);
+    expect(inDatabase.sort()).toEqual(Object.keys(APPLIED_REQUEST_KINDS).sort());
+  });
+
   it("is kept with the clip a create made, at its version", async () => {
     const made = await createClipAs("made", REQUEST_KEY);
     expect(await keptRequest()).toEqual({
       clip_id: made?.id,
+      kind: "create",
       version: 1,
       answer: null,
       hours: IDEMPOTENCY_KEY_TTL_HOURS,
@@ -34,8 +61,25 @@ describe("a request kept by its Idempotency-Key", () => {
   it("is kept with the version an update moved the clip to", async () => {
     const clipId = await createClip();
     await updateClipAt(clipId, 1, { burn_after_read: true }, REQUEST_KEY);
-    expect(await keptRequest()).toMatchObject({ clip_id: clipId, version: 2 });
+    expect(await keptRequest()).toMatchObject({ clip_id: clipId, kind: "save", version: 2 });
   });
+
+  it("is kept as the write an update says it is", async () => {
+    const clipId = await createClip();
+    await updateClipAt(clipId, 1, { expiry_version: 1 }, REQUEST_KEY, "change_expiry");
+    expect(await keptRequest()).toMatchObject({ kind: "change_expiry", version: 2 });
+  });
+
+  it.each(["update", "delete", null])(
+    "isn't kept by an update as %s, no write of its own, which is refused",
+    async (kind) => {
+      const clipId = await createClip();
+      await expect(
+        updateClipAt(clipId, 1, { burn_after_read: true }, REQUEST_KEY, kind),
+      ).rejects.toMatchObject({ code: "22023" });
+      expect(await keptRequest()).toBeUndefined();
+    },
+  );
 
   it("isn't kept by an update refused for a version moved past", async () => {
     const clipId = await createClip();
@@ -50,6 +94,7 @@ describe("a request kept by its Idempotency-Key", () => {
     const again = await createClipAs("made", REQUEST_KEY);
     expect(await keptRequest()).toEqual({
       clip_id: again?.id,
+      kind: "create",
       version: 1,
       answer: null,
       hours: IDEMPOTENCY_KEY_TTL_HOURS,
@@ -62,7 +107,12 @@ describe("a request kept by its Idempotency-Key", () => {
       clipId,
       REQUEST_KEY,
     ]);
-    expect(await keptRequest()).toMatchObject({ clip_id: clipId, version: null, answer: null });
+    expect(await keptRequest()).toMatchObject({
+      clip_id: clipId,
+      kind: "delete",
+      version: null,
+      answer: null,
+    });
   });
 
   it("is kept by a burn with the clip as it burned, until its files go", async () => {
@@ -70,18 +120,18 @@ describe("a request kept by its Idempotency-Key", () => {
     await db.query("update clips set content = 'secret', burn_after_read = true where id = $1", [
       clipId,
     ]);
-    await db.query("select copypaste.burn_clip($1, null, now() + interval '2 hours', $2)", [
+    await db.query("select copypaste.burn_on_reveal($1, null, now() + interval '2 hours', $2)", [
       clipId,
       REQUEST_KEY,
     ]);
     const row = await keptRequest();
-    expect(row).toMatchObject({ clip_id: clipId, version: null, hours: 2 });
+    expect(row).toMatchObject({ clip_id: clipId, kind: "reveal", version: null, hours: 2 });
     expect(row?.answer).toMatchObject({ id: clipId, content: "secret" });
   });
 
   it("isn't kept by a reveal that burned nothing", async () => {
     const clipId = await createClip();
-    await db.query("select copypaste.burn_clip($1, null, now(), $2)", [clipId, REQUEST_KEY]);
+    await db.query("select copypaste.burn_on_reveal($1, null, now(), $2)", [clipId, REQUEST_KEY]);
     expect(await keptRequest()).toBeUndefined();
   });
 
@@ -92,7 +142,11 @@ describe("a request kept by its Idempotency-Key", () => {
     const fileId = await one<{ id: string }>("select id from clip_files where clip_id = $1", [
       clipId,
     ]);
-    expect(await keptRequest()).toMatchObject({ answer: { file_id: fileId.id } });
+    expect(await keptRequest()).toMatchObject({
+      kind: "register_file",
+      version: null,
+      answer: { file_id: fileId.id },
+    });
     // A copy of it waited for the lock: it registers nothing more.
     expect(await register(REQUEST_KEY, 10)).toBe("replayed");
     const files = await one<{ n: number }>(
@@ -108,7 +162,7 @@ describe("a request kept by its Idempotency-Key", () => {
   it("is dropped by the cleanup once its time is past", async () => {
     const clipId = await createClip();
     await db.query(
-      "insert into clip_requests values ($1, $2, 1, null, now() - interval '1 second')",
+      "insert into clip_requests values ($1, $2, 'save', 1, null, now() - interval '1 second')",
       [REQUEST_KEY, clipId],
     );
     await db.query("select copypaste.reclaim_expired()");
@@ -129,7 +183,12 @@ describe("find_applied_request", () => {
       { file_id: "f" },
       REQUEST_KEY,
     ]);
-    expect(await found()).toEqual({ clip_id: clipId, version: 2, answer: { file_id: "f" } });
+    expect(await found()).toEqual({
+      clip_id: clipId,
+      kind: "save",
+      version: 2,
+      answer: { file_id: "f" },
+    });
   });
 
   it("reads a deletion's record, which names no version", async () => {
@@ -138,7 +197,12 @@ describe("find_applied_request", () => {
       clipId,
       REQUEST_KEY,
     ]);
-    expect(await found()).toEqual({ clip_id: clipId, version: null, answer: null });
+    expect(await found()).toEqual({
+      clip_id: clipId,
+      kind: "delete",
+      version: null,
+      answer: null,
+    });
   });
 
   it("finds none for a key no request named, beside another key's record", async () => {

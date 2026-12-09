@@ -70,7 +70,12 @@ describe("the entry writes' doubles by the send-entry cases", () => {
     // The first copy of a request sent again, which committed: sealed to the clip's key.
     if (send.replayed) await sending("clip's");
     if (send.otherWrite) {
-      world.applied.set(KEY, { clipId: clipRow().id, version: 1, answer: { link_id: "l1" } });
+      world.applied.set(KEY, {
+        clipId: clipRow().id,
+        kind: "add_link",
+        version: 1,
+        answer: { link_id: "l1" },
+      });
     }
     const before = { entries: world.entries, clip: world.current };
     const answer = await sending();

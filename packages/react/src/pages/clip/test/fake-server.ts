@@ -10,7 +10,14 @@ import {
 } from "#/entities/clip";
 import type * as SharedApi from "#/shared/api";
 import { tabKeysHere } from "./fake-crypto";
-import { asServerHolds, proofFor, world, type CarriedOut } from "./fake-world";
+import {
+  asServerHolds,
+  proofFor,
+  world,
+  type CarriedOut,
+  type CarriedOutAs,
+  type CarriedOutKind,
+} from "./fake-world";
 import { fileExpired } from "../model/files/file-expiry";
 
 /**
@@ -60,6 +67,12 @@ export const tabCan = (
  */
 const CODE_OF_STATUS: Partial<Record<number, SharedApi.RefusalCode>> = { 404: "notFound" };
 
+/** Whether the record `done` is of one of `kinds`. */
+const isOfKinds = <K extends CarriedOutKind>(
+  done: CarriedOut,
+  kinds: readonly K[],
+): done is CarriedOutAs<K> => kinds.some((kind) => kind === done.kind);
+
 /** What every route of the fake server responds with, its errors built from the real ApiError. */
 export function fakeServer(actual: typeof SharedApi) {
   const notFound = () => refuse("notFound");
@@ -103,18 +116,20 @@ export function fakeServer(actual: typeof SharedApi) {
   };
   /**
    * Like the server's `once` (`packages/server/src/idempotency.ts`): a write retried under a key
-   * it was carried out under gets the response `replay` returns; `replay` returns null to have it
-   * carried out as new. A refusal is checked against the record again. A lost response is no
-   * refusal: it is rethrown.
+   * it was carried out under gets the response `replay` returns, from its record, which is of
+   * one of `kinds`: the writes this route records. A key kept with a write of another kind names
+   * no copy of this one. `replay` returns null to have it carried out as new. A refusal is
+   * checked against the record again. A lost response is no refusal: it is rethrown.
    */
-  const once = async <T>(
+  const once = async <T, K extends CarriedOutKind>(
     key: string | undefined,
+    kinds: readonly K[],
     carryOut: () => Promise<T>,
-    replay: (done: CarriedOut) => T | null,
+    replay: (done: CarriedOutAs<K>) => T | null,
   ): Promise<T> => {
     const replayed = () => {
       const done = key === undefined ? undefined : world.carriedOut.get(key);
-      return done ? replay(done) : null;
+      return done && isOfKinds(done, kinds) ? replay(done) : null;
     };
     const first = replayed();
     if (first) return first;

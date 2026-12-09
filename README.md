@@ -1,50 +1,77 @@
 # CopyPaste
 
-A temporary online clipboard. Paste text or files under any name, open its link on another
-device, and it is there. Clips sync live, expire on their own, can burn after one read, and can
-be encrypted end to end in the browser.
+A temporary online clipboard that devices and people share live. Open `/clip#<any-name>`, paste
+text or files, and every device on that link sees them as they are typed. Clips expire on their
+own, can burn after one read, and can be encrypted end to end in the browser. No account.
+
+## What sets it apart
+
+- **A clip is a page everyone edits, not a paste someone uploaded.** A pastebin stores a
+  finished text under a link it picks. Here the name is yours to pick, and every device on it
+  edits the same text at once, merged so no one's text is lost.
+- **A clip's links decide what their holders can do.** Whoever has its own link has the clip, a
+  secret link also carries its key, a read-only link shows it live, and a write-only link sends
+  text in and shows nothing. The last two don't reveal the clip's name.
+- **The server learns as little as it can.** A clip's name stays out of every request's path and
+  every log, an encrypted clip reaches the server only as ciphertext, file names included, and
+  nothing is stored for good.
+- **It runs where you choose.** As a site of your own, with no third-party service if you want
+  none, or mounted inside a Next.js app you already have ([Embedding](docs/embedding.md)).
+
+## Three ways in
+
+- **Run a site of your own.** `npm create @lynstack/copypaste@latest` asks where the site runs
+  and what it uses, and writes the project ([Deploy](#deploy)). It needs Node 26.
+- **Use one from a terminal.** [`@lynstack/copypaste-cli`](packages/cli/README.md) reads and
+  writes clips for scripts and coding agents.
+- **Work on the code.** [Run it from source](#run-it-from-source).
 
 ## Features
 
 - **Clips under any name.** Open `/clip#<any-name>` to start a clip, or let the home page pick
   a memorable name. The name travels in the link's fragment, so no page request sends it.
-- **Live sync.** Every open device sees changes as they are typed, with each device's caret,
-  who is typing, and which device created the clip. Edits made at the same time merge (a CRDT),
-  so no one's text is lost.
+- **Live sync.** Every open device sees changes as they are typed, with each device's caret and
+  who is typing. Edits made at the same time merge, so no one's text is lost.
 - **Expiry.** A clip lasts 15 minutes by default. Anyone with the link can add time; its creator
   can pick a new lifetime, or keep it for as long as it is in use.
 - **Burn after read.** The clip is deleted the first time someone clicks "Reveal clip". Link
   previews never open it.
-- **End-to-end encryption.** AES-256-GCM in the browser, under a passphrase or as a secret link
-  (`/clip#<name>.k1<key>`, the key never sent to the server). The server stores only ciphertext:
-  text, file names and file contents.
-- **Read-only links.** A clip's creator gives a link (`/clip#.r1<secret>`) that opens the clip
-  read-only and live, never naming it; the creator can give a new one or turn it off, and give
-  several at once where the site allows (`CLIP_MAX_LINKS_PER_KIND`). On an encrypted clip the
-  link (`/clip#.r1<secret>.e1`) opens its text and files, never its key: its holder can't write,
-  and reads nothing a server hands it as unencrypted. A change of the clip's
-  encryption gives each link a new one, cutting off the old. The CLI's `get` reads a clip by its
-  read-only link too.
-- **Write-only links.** A clip's creator gives a link (`/clip#.w1<secret>`) that opens a page to
-  send text into the clip by, showing nothing of the clip and never naming it. What is sent
-  joins the clip's text, a paragraph of its own, on a device that opened the clip; into an
-  encrypted clip it is sealed so that only the clip's key opens it, and only as what one of its
-  links' holders sent, never the server; its link (`/clip#.w1<secret>.e1`) sends nothing
-  unsealed. `copypaste send <link>` sends by one too.
+- **End-to-end encryption.** AES-256-GCM in the browser, under a passphrase or a secret link
+  whose key is never sent to the server. The server stores only ciphertext: text, file names
+  and file contents.
+- **Read-only links.** The creator shares a link that shows the clip live and can't change it.
+  The link doesn't reveal the clip's name, and the creator can turn it off.
+- **Write-only links.** The creator shares a link that only sends text into the clip. Its
+  holder sees nothing of the clip, not even its name.
 - **Files.** Attach files by pasting, dropping or picking them; images, PDFs and text preview
-  in the browser. Each file is deleted 48 hours after it is attached, even in a clip that lasts
-  longer.
+  in the browser. Each file is deleted 48 hours after it is attached. A site takes files once
+  it has a file store ([File storage](docs/file-storage.md)).
 - **Formatted text.** Markdown shows formatted as you type; a raw view shows every character.
 - **QR code** to open a clip on a phone.
 - **Optional site password** that locks the whole site.
 - **English and Vietnamese**, light and dark themes.
-- **A CLI** for scripts and coding agents: [`@lynstack/copypaste-cli`](packages/cli/README.md).
 
-## Quick start
+[Security](docs/architecture/security.md) says exactly what each kind of link and the server can
+and cannot read.
+
+## Deploy
+
+Start a site of your own with `npm create @lynstack/copypaste@latest` (or
+`pnpm create @lynstack/copypaste`). It writes a project that installs the published package.
+Then follow the project's README, or one of:
+
+| Option                                      | Runs on                                                          |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| [Vercel](docs/deploy/vercel.md)             | Vercel, a Supabase project, and Cloudflare R2 or S3              |
+| [Node server](docs/deploy/node-server.md)   | One container anywhere, with Supabase or any Postgres, and S3/R2 |
+| [Self-hosting](docs/deploy/self-hosting.md) | One server with Docker Compose. No third-party service           |
+
+## Run it from source
 
 You need Node 26 (see `.nvmrc`), pnpm and Docker.
 
 ```sh
+git clone https://github.com/lynstack/copypaste.git && cd copypaste
 pnpm install
 pnpm stack:up supabase                              # Postgres, Realtime and Storage in Docker
 pnpm stack:env supabase > apps/host-next/.env.local       # settings for that stack
@@ -53,18 +80,6 @@ pnpm dev                                            # http://localhost:27100
 
 `pnpm stack:down supabase` stops the stack. [Development](docs/development.md) covers the rest:
 tests, the other local stack, and how the code is organized.
-
-## Deploy
-
-Start a site of your own with `pnpm create @lynstack/copypaste` (or
-`npm create @lynstack/copypaste`): it asks where it runs and what it uses, and writes the
-project, which installs the published package. Then follow its README, or one of:
-
-| Option                                      | Runs on                                                          |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| [Vercel](docs/deploy/vercel.md)             | Vercel, a Supabase project, and Cloudflare R2 or S3              |
-| [Node server](docs/deploy/node-server.md)   | One container anywhere, with Supabase or any Postgres, and S3/R2 |
-| [Self-hosting](docs/deploy/self-hosting.md) | One server with Docker Compose. No third-party service           |
 
 ## Documentation
 

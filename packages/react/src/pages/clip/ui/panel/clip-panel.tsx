@@ -1,7 +1,6 @@
 "use client";
 
 import { Dialog, useDialog } from "@ark-ui/react/dialog";
-import { Portal } from "@ark-ui/react/portal";
 import {
   use,
   useEffectEvent,
@@ -9,27 +8,18 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useMessages } from "#/shared/i18n";
-import { buttonVariants, OVERLAY_LAYER, SlidersIcon, XIcon } from "#/shared/ui";
+import { useMatchesMedia } from "#/shared/lib";
+import { buttonVariants, Sheet, SlidersIcon } from "#/shared/ui";
 import { escapeBelongsToControl } from "./cancel-on-escape";
 import { NoticeHostContext } from "./notice-host";
 
 /** Tailwind's `lg`: from here the panel is a column beside the text. */
 export const WIDE_SCREEN = "(min-width: 64rem)";
-
-function subscribeWidth(onChange: () => void) {
-  const query = window.matchMedia?.(WIDE_SCREEN);
-  query?.addEventListener("change", onChange);
-  return () => query?.removeEventListener("change", onChange);
-}
-
-/** Whether the panel is a column; without `matchMedia` (tests), it is. */
-const isWideScreen = () => window.matchMedia?.(WIDE_SCREEN).matches ?? true;
 
 const isTextField = (element: Element) =>
   element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
@@ -51,7 +41,8 @@ function selectionOf(element: Element): [number, number] | null {
  * page can show one (`showRow`).
  */
 export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
-  const wide = useSyncExternalStore(subscribeWidth, isWideScreen, () => true);
+  // Without `matchMedia` (tests), and on the server, a column.
+  const wide = useMatchesMedia(WIDE_SCREEN, true);
   // Only the browser renders a clip: the page's server render is its skeleton.
   const [body] = useState(() => document.createElement("div"));
   const [opening, setOpening] = useState(0);
@@ -141,18 +132,31 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
 
 type ClipPanelState = ReturnType<typeof useClipPanel>;
 
-/** Opens the clip's panel as a sheet, below the width where it is a column. */
-export function ClipPanelButton({ state }: { state: ClipPanelState }) {
+/**
+ * Opens the clip's panel as a sheet, below the width where it is a column: a large button of the
+ * phone's bottom bar, named in full, `children` (the expiry, short) after its icon.
+ */
+export function ClipPanelButton({
+  state,
+  children,
+}: {
+  state: ClipPanelState;
+  children?: ReactNode;
+}) {
   const t = useMessages().clip.panel;
   return (
     <Dialog.RootProvider value={state.dialog}>
-      {/* Named in full; its short words, within the name, fit the phone's row of chips. */}
       <Dialog.Trigger
-        aria-label={t.title}
-        className={buttonVariants({ variant: "secondary", size: "chip", shape: "pill" })}
+        className={buttonVariants({
+          variant: "secondary",
+          size: "lg",
+          shape: "large",
+          className: "min-w-12 shrink-0",
+        })}
       >
         <SlidersIcon />
-        {t.open}
+        <span className="sr-only">{t.title}</span>
+        {children}
       </Dialog.Trigger>
     </Dialog.RootProvider>
   );
@@ -238,29 +242,17 @@ function PanelSheet({ state }: { state: ClipPanelState }) {
   });
   useLayoutEffect(() => () => leave(), []);
   return (
-    <Dialog.RootProvider value={dialog} lazyMount unmountOnExit>
-      <Portal>
-        <Dialog.Backdrop className={`fixed inset-0 bg-black/50 ${OVERLAY_LAYER}`} />
-        <Dialog.Positioner className={`fixed inset-x-0 bottom-0 flex ${OVERLAY_LAYER}`}>
-          <Dialog.Content className="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-xl border-t border-border bg-popover pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] text-popover-foreground shadow-lg outline-none">
-            <div className="flex items-center justify-between gap-2 pr-2 pl-4">
-              <Dialog.Title className="text-sm font-semibold">{t.clip.panel.title}</Dialog.Title>
-              <Dialog.CloseTrigger
-                ref={closeRef}
-                aria-label={t.common.close}
-                className={buttonVariants({ variant: "ghost", size: "icon" })}
-              >
-                <XIcon />
-              </Dialog.CloseTrigger>
-            </div>
-            <div className="px-3">
-              <PanelBody state={state} />
-            </div>
-            {/* The page's notices show here while it is open, stuck to its bottom. */}
-            <div ref={showNoticesHere} className="contents" />
-          </Dialog.Content>
-        </Dialog.Positioner>
-      </Portal>
-    </Dialog.RootProvider>
+    <Sheet
+      value={dialog}
+      title={t.clip.panel.title}
+      closeLabel={t.common.close}
+      closeRef={closeRef}
+    >
+      <div className="px-3">
+        <PanelBody state={state} />
+      </div>
+      {/* The page's notices show here while it is open, stuck to its bottom. */}
+      <div ref={showNoticesHere} className="contents" />
+    </Sheet>
   );
 }

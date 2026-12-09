@@ -7,20 +7,24 @@ import { setClientConfig } from "#/shared/config";
 import { generateDeviceKey } from "./device-key";
 import {
   connectClipChannel,
+  hostRunsLiveSync,
   preloadRealtime,
   TOKEN_REFRESH_MARGIN_SECONDS,
   TRACK_RETRY_MS,
 } from "./realtime";
 import {
   createRealtimeClients,
+  NoLiveSyncError,
   preloadRealtimeClient,
   type InstalledRealtimeClients,
 } from "./realtime-clients";
 import { badge as signBadge, serverJwk } from "./test/owner-badge";
+import { watchAsReader } from "./watch-as-reader";
 
 /** A host on Supabase's Realtime. */
 const SUPABASE = {
   basePath: "",
+  realtimeDriver: "supabase",
   supabaseUrl: "https://example.supabase.co",
   supabasePublishableKey: "sb_publishable_key",
 };
@@ -479,7 +483,7 @@ describe("the transport NEXT_PUBLIC_REALTIME_DRIVER picks", () => {
     expect(fake.loaded).toEqual(["copypaste", "copypaste"]);
   });
 
-  it("is Supabase's by default, the only one loaded", async () => {
+  it("is Supabase's for supabase, the only one loaded", async () => {
     await preloadRealtime();
     await connect([grant(null)]);
     expect(fake.loaded).toEqual(["supabase", "supabase"]);
@@ -518,6 +522,41 @@ describe("the transport NEXT_PUBLIC_REALTIME_DRIVER picks", () => {
     await expect(connectOnce()).rejects.toThrow("Missing the realtime server's URL");
   });
 
+  it("is none on a host that runs without live sync: nothing loaded, no grant asked", async () => {
+    // Its database's project is no realtime server of its.
+    setClientConfig({ ...SUPABASE, realtimeDriver: "none" });
+    expect(hostRunsLiveSync()).toBe(false);
+    await preloadRealtime();
+    // `connectOnce`'s grant throws another error if asked.
+    await expect(connectOnce()).rejects.toBeInstanceOf(NoLiveSyncError);
+    expect(fake.loaded).toEqual([]);
+    expect(fake.preloads).toBe(0);
+  });
+
+  it("watches nothing as a reader on a host that runs without live sync, asking no grant", async () => {
+    setClientConfig({ ...SUPABASE, realtimeDriver: "none" });
+    const grant = vi.fn();
+    const watching = watchAsReader({
+      grant,
+      onMessage: vi.fn(),
+      onEventsJoined: vi.fn(),
+      onStatus: vi.fn(),
+    });
+    await expect(watching).rejects.toBeInstanceOf(NoLiveSyncError);
+    expect(grant).not.toHaveBeenCalled();
+    expect(fake.loaded).toEqual([]);
+  });
+
+  it.each([
+    ["a driver with its settings", SUPABASE],
+    ["a driver without its settings", { basePath: "", realtimeDriver: "copypaste" }],
+    // Wrong, not off: it fails where the channel connects, which reports it.
+    ["a name no transport has", { ...SUPABASE, realtimeDriver: "pusher" }],
+  ])("counts a host as running live sync on %s", (_, config) => {
+    setClientConfig(config);
+    expect(hostRunsLiveSync()).toBe(true);
+  });
+
   it("is none for a name no transport has: preloading skips it, connecting says why", async () => {
     setClientConfig({ ...SUPABASE, realtimeDriver: "pusher" });
     await preloadRealtime();
@@ -526,7 +565,7 @@ describe("the transport NEXT_PUBLIC_REALTIME_DRIVER picks", () => {
       copypastePreloads: 0,
     });
     await expect(connectOnce()).rejects.toThrow(
-      "The realtime driver must be one of supabase, copypaste",
+      "The realtime driver must be one of supabase, copypaste, none",
     );
   });
 

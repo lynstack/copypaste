@@ -8,7 +8,8 @@ import { cpSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createStandaloneReference } from "@lynstack/create-copypaste/reference-host";
 import { PUBLISHED_HOST_ROOT, HOST_DIRS } from "./e2e-hosts.mts";
-import { packCopypaste, repo, run } from "./standalone-host.mts";
+import { repo, run } from "./pack-package.mts";
+import { packCopypaste } from "./standalone-host.mts";
 
 const hostNext = path.join(repo, "apps/host-next");
 const host = HOST_DIRS.published;

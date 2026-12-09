@@ -10,7 +10,7 @@ export const api = {
     `Storage didn't accept the file (error ${status}). Try again.`,
   refusals: {
     notFound: "Clip not found or expired",
-    alreadyOpened: "Clip was already opened",
+    alreadyRevealed: "Clip was already revealed",
     fileNotFound: "File not found",
     nameTaken: "That clip name is already taken",
     busy: "This clip is being changed by someone else. Try again.",
@@ -37,7 +37,8 @@ export const api = {
     slotsChanged: "This clip's passphrase or secret link changed on another device. Try again.",
     storageFull:
       "This site has no room for more files right now. Try again once older files expire.",
-    tooLarge: "The text is longer than this site allows. Shorten it, or move it into a file.",
+    filesOff: "This site doesn't take files.",
+    tooLarge: "The text is longer than this site allows. Shorten it.",
     fileTooLarge: "The file is larger than this site allows",
     emptyFile: "Empty files can't be attached",
     unstorableText:

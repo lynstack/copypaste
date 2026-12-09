@@ -1,7 +1,7 @@
 import type { LinkKind } from "@copypaste/core/access";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { ChannelSubjectRow } from "./channel-subject.ts";
-import type { ClipWithFiles, ClipWithoutText } from "./clip-rows.ts";
+import type { WholeClip, ClipWithoutText } from "./clip-rows.ts";
 import type { DbDriver } from "./db-driver.ts";
 
 /** What a link lets its holder do: read the clip, or send into it. */
@@ -51,7 +51,7 @@ export type AddClipLinkResult =
 
 /**
  * Gives the clip `link`, in place of its link `replaces` when one is named, else beside fewer than
- * `maxLinks` of its kind (the site's `maxLinksPerKind`), as authorized against its burn-after-read
+ * `maxLinks` of its kind (the site's `maxLinksOfKind`), as authorized against its burn-after-read
  * setting and key (`add_clip_link_as_authorized`), moving its version on; keeps the request
  * `idempotencyKey` with the new link's id.
  */
@@ -127,7 +127,7 @@ export function findAndRenewClipByLink(
   tokenHash: string,
   renewingKinds: readonly ClipLinkKind[],
   withText: true,
-): Promise<ClipByLink<ClipWithFiles> | null>;
+): Promise<ClipByLink<WholeClip> | null>;
 export function findAndRenewClipByLink(
   db: DbDriver,
   tokenHash: string,
@@ -139,11 +139,11 @@ export async function findAndRenewClipByLink(
   tokenHash: string,
   renewingKinds: readonly ClipLinkKind[],
   withText: boolean,
-): Promise<ClipByLink<ClipWithFiles | ClipWithoutText> | null> {
+): Promise<ClipByLink<WholeClip | ClipWithoutText> | null> {
   const data = await db.call("find_and_renew_clip_by_link", {
     p_token_hash: tokenHash,
     p_renewing_kinds: [...renewingKinds],
     p_with_text: withText,
   });
-  return (data as ClipByLink<ClipWithFiles | ClipWithoutText> | null) ?? null;
+  return (data as ClipByLink<WholeClip | ClipWithoutText> | null) ?? null;
 }

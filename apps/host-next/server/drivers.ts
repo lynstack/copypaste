@@ -4,7 +4,8 @@ import config from "@/copypaste.config";
 
 /**
  * The drivers this host installs: DB_DRIVER, STORAGE_DRIVER and NEXT_PUBLIC_REALTIME_DRIVER
- * pick one of each. Each loads only once chosen.
+ * pick one of each (none of storage's: the site takes no files; none of realtime's: the host
+ * runs without live sync). Each loads only once chosen.
  */
 export const INSTALLED_DRIVERS: InstalledDrivers = {
   db: {

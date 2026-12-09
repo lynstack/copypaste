@@ -1,5 +1,5 @@
 import type { NewKeySlot } from "@copypaste/db/queries";
-import type { ClipFileRow, ClipKeySlotRow, ClipWithFiles } from "@copypaste/db/rows";
+import type { ClipFileRow, ClipKeySlotRow, WholeClip } from "@copypaste/db/rows";
 import {
   CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
@@ -58,7 +58,7 @@ export const proofHeaders = (proves = false): Record<string, string> =>
   proves ? { [CLIP_KEY_PROOF_HEADER]: SAVE_CASE.keyProof } : {};
 
 /** A clip row as the DB returns it, with sensible defaults. */
-export function clipRow(overrides: Partial<ClipWithFiles> = {}): ClipWithFiles {
+export function clipRow(overrides: Partial<WholeClip> = {}): WholeClip {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     slug: "my-clip",

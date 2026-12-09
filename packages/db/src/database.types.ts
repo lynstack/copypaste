@@ -200,6 +200,7 @@ export type Database = {
           clip_id: string;
           expires_at: string;
           idempotency_key: string;
+          kind: string;
           version: number | null;
         };
         ComputedFields: never;
@@ -208,6 +209,7 @@ export type Database = {
           clip_id: string;
           expires_at: string;
           idempotency_key: string;
+          kind: string;
           version?: number | null;
         };
         Update: {
@@ -215,6 +217,7 @@ export type Database = {
           clip_id?: string;
           expires_at?: string;
           idempotency_key?: string;
+          kind?: string;
           version?: number | null;
         };
         Relationships: [];
@@ -397,7 +400,7 @@ export type Database = {
         };
         Returns: string;
       };
-      burn_clip: {
+      burn_on_reveal: {
         Args: {
           p_clip_id: string;
           p_delete_after: string;
@@ -427,8 +430,8 @@ export type Database = {
       clip_is_live: { Args: { p_expires_at: string }; Returns: boolean };
       clip_key_slots_of: { Args: { p_clip_id: string }; Returns: Json };
       clip_links_of: { Args: { p_clip_id: string }; Returns: Json };
+      clip_meta: { Args: { p_clip_id: string }; Returns: Json };
       clip_updates_of: { Args: { p_clip_id: string }; Returns: Json };
-      clip_with_files: { Args: { p_clip_id: string }; Returns: Json };
       clip_without_text: { Args: { p_clip_id: string }; Returns: Json };
       confirm_clip_file_as_authorized: {
         Args: {
@@ -539,6 +542,7 @@ export type Database = {
           p_clip_id: string;
           p_expires_at?: string;
           p_key: string;
+          p_kind: string;
           p_version: number;
         };
         Returns: undefined;
@@ -574,9 +578,9 @@ export type Database = {
           p_expect_slot_ids: string[];
           p_file_keys: Json;
           p_idempotency_key?: string;
-          p_key_id: string;
           p_key_slots: Json;
           p_links: Json;
+          p_new_key_id: string;
           p_version: number;
           p_write_proof_hash: string;
         };
@@ -632,6 +636,7 @@ export type Database = {
           p_change: Json;
           p_clip_id: string;
           p_idempotency_key?: string;
+          p_kind?: string;
           p_version: number;
         };
         Returns: Json;

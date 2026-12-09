@@ -22,7 +22,7 @@ function tellListeners() {
 
 /**
  * Moves the page to `path` without loading another, adding it to the history, and tells every
- * `subscribeToLocation` listener: for a path the page already shows, as a clip link's fragment.
+ * `subscribeToLocation` listener: for a path the page already shows, as a clip address's fragment.
  * Next.js takes native history calls into its router.
  */
 export function pushLocation(path: string): void {

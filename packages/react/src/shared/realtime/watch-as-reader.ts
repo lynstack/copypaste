@@ -1,11 +1,9 @@
 "use client";
 
-import { liveSyncSettings } from "@copypaste/client/live-sync-settings";
 import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
 import { PEER_EVENTS, SERVER_EVENTS, type ClipMessage, type LinkRealtimeGrant } from "#/shared/api";
-import { clientConfig } from "#/shared/config";
 import { hear } from "./hear";
-import { connectRealtimeClient } from "./realtime-clients";
+import { connectHostRealtime } from "./realtime-clients";
 
 /**
  * A watch's state: "connecting" until both the clip's channel and its events have answered its
@@ -23,8 +21,9 @@ export type ReaderWatch = {
 /**
  * Follows a clip live as a read-only link's holder, unseen: hears what its devices type on the
  * clip's channel, which it watches without joining its presence or sending anything, and what
- * the server announces on its events channel. Rejects if the transport's settings are missing,
- * the host installs no transport for them, or the first `grant` fails.
+ * the server announces on its events channel. Rejects as `connectHostRealtime` does (a host
+ * without live sync, settings missing, no transport installed for them), or if the first `grant`
+ * fails.
  */
 export async function watchAsReader(options: {
   /** Asks the API for a token to watch with (`api.byLink.realtimeGrant`). */
@@ -35,7 +34,7 @@ export async function watchAsReader(options: {
   onEventsJoined: () => void;
   onStatus: (status: WatchStatus) => void;
 }): Promise<ReaderWatch> {
-  const connect = await connectRealtimeClient(liveSyncSettings(clientConfig()));
+  const connect = await connectHostRealtime();
   const first = await options.grant();
   let grant = first;
   let ended = false;

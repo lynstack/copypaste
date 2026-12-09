@@ -19,10 +19,11 @@ import {
   typeInEditor,
 } from "@copypaste/e2e/clip-page";
 import { sitePath } from "@copypaste/e2e/servers";
+import { expect, test } from "@copypaste/e2e/test";
 import { THEME_COLORS } from "@copypaste/next/testing";
 import { REMEMBERED_KEY_DAYS } from "@copypaste/react/shared/config";
 import { KEY_STORE } from "@copypaste/react/shared/crypto";
-import { expect, test, type Request } from "@playwright/test";
+import { type Page, type Request } from "@playwright/test";
 import { REALTIME_SOCKET } from "./realtime-socket";
 
 // The main paths through the deployed app, end to end: the browser, the API, the database and
@@ -59,12 +60,12 @@ test("opens a deleted clip's name afresh from the home page", async ({ page }) =
   await expect(saved(page)).toBeVisible();
   await openClipPanel(page);
   await page.getByRole("button", { name: "Delete clip" }).click();
-  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("You deleted this clip.")).toBeVisible();
 
   // Next.js keeps the clip page, and shows it again for the same name.
   await page.getByRole("link", { name: "Create a new clip" }).click();
-  await page.getByLabel("Open by name").fill(name);
+  await page.getByRole("textbox", { name: "Have a clip name?" }).fill(name);
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`#${name}`);
   await typeInEditor(page, "made again");
@@ -147,10 +148,13 @@ test("syncs text between two devices, encrypted end to end", async ({ page, brow
 test("shares a clip by a secret link, whose key no request carries", async ({ page, browser }) => {
   const name = clipName();
   // Every request either device makes: its URL, headers and body.
-  const sent: string[] = [];
-  const record = async (req: Request) =>
-    sent.push(`${req.url()} ${JSON.stringify(await req.allHeaders())} ${req.postData() ?? ""}`);
-  page.context().on("request", (req) => void record(req));
+  const recorded: Promise<string>[] = [];
+  const record = (req: Request) => {
+    recorded.push(
+      req.allHeaders().then((all) => `${req.url()} ${JSON.stringify(all)} ${req.postData() ?? ""}`),
+    );
+  };
+  page.context().on("request", record);
   await page.goto(clipLink(name));
   await typeInEditor(page, "words for one link");
   await expect(saved(page)).toBeAttached();
@@ -174,7 +178,7 @@ test("shares a clip by a secret link, whose key no request carries", async ({ pa
   expect(JSON.stringify(stored)).not.toContain("words for one link");
 
   const reader = await browser.newContext();
-  reader.on("request", (req) => void record(req));
+  reader.on("request", record);
   const other = await reader.newPage();
   await other.goto(link);
   await expect(editor(other)).toHaveText("words for one link");
@@ -182,12 +186,33 @@ test("shares a clip by a secret link, whose key no request carries", async ({ pa
   await withoutKey.goto(clipLink(name));
   await expect(withoutKey.getByText("This clip opens only with its full link")).toBeVisible();
   await expect(withoutKey.getByRole("textbox", { name: "Passphrase" })).toHaveCount(0);
+  // Every request made so far, its headers read: none is left to read once the contexts close.
+  page.context().off("request", record);
+  reader.off("request", record);
+  const sent = await Promise.all(recorded);
   // What was recorded holds the clip's loads and saves, which a key would have gone with.
   expect(sent.some((line) => line.includes(API_PATHS.clip))).toBe(true);
   expect(sent.filter((line) => line.includes(secret))).toEqual([]);
 });
 
 /** The secret the link `url` carries for the clip `name` (`clipInLocation`); null: none. */
+/**
+ * Picks `language`, named in itself: from the header's language menu from `sm`, from the menu's
+ * sheet below it, which it closes again.
+ */
+async function switchLanguage(page: Page, language: string) {
+  if ((page.viewportSize()?.width ?? 0) >= 640) {
+    await page.getByRole("button", { name: /· (Language|Ngôn ngữ): / }).click();
+    await page.getByRole("menuitemradio", { name: language }).click();
+    return;
+  }
+  await page.getByRole("button", { name: /^(Menu|Tuỳ chọn)$/ }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText(language, { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+}
+
 function linkSecretIn(url: string, name: string): string | null {
   const { pathname, hash } = new URL(url);
   const shown = clipInLocation(pathname, hash);
@@ -534,7 +559,7 @@ test("serves the reader's language, and switches it without losing an unlocked c
   // The HTML itself is Vietnamese: nothing shows in English first.
   const html = (await (await page.goto(sitePath("/")))?.text()) ?? "";
   expect(html).toContain('<html lang="vi"');
-  expect(html).toContain("Dán ở đây. Mở ở bất kỳ đâu.");
+  expect(html).toContain("Clipboard online: dán ở đây, mở ở bất kỳ đâu");
 
   const url = clipLink(clipName());
   await page.goto(url);
@@ -546,16 +571,18 @@ test("serves the reader's language, and switches it without losing an unlocked c
   await page.keyboard.press("Escape");
 
   // The key lives in memory: switching must not reload the page.
-  await page.getByRole("button", { name: "English" }).click();
+  await switchLanguage(page, "English");
   await expect(encryptedShown(page)).toBeVisible();
   await expect(editor(page)).toHaveText("chữ bí mật");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 
   // Pages the router fetched before the switch follow the choice too.
   await page.getByRole("link", { name: "New clip" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Paste here. Open anywhere.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Online clipboard: paste here, open anywhere",
+  );
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await page.getByRole("button", { name: "Tiếng Việt" }).click();
+  await switchLanguage(page, "Tiếng Việt");
   const viEditor = page.getByRole("textbox", { name: "Nội dung clip" });
   // A page fetched after the switch mounts the app afresh in the picked language.
   await page.getByLabel("Văn bản cần chia sẻ").fill("clip khác");
@@ -570,9 +597,11 @@ test("serves the reader's language, and switches it without losing an unlocked c
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
 
   // The choice outlasts the page, and wins over the browser's language.
-  await page.getByRole("button", { name: "English" }).click();
+  await switchLanguage(page, "English");
   await page.goto(sitePath("/"));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Paste here. Open anywhere.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Online clipboard: paste here, open anywhere",
+  );
   await context.close();
 });
 

@@ -8,7 +8,8 @@ import {
   sitePath,
   HOST_DIR,
 } from "@copypaste/e2e/servers";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@copypaste/e2e/test";
+import { type Page } from "@playwright/test";
 import { LOCKED_PORT } from "./locked-site";
 
 // The same build as the other tests, served with SITE_PASSWORD set.
@@ -39,7 +40,7 @@ test("shows only the password page, which loads nothing of the app", async ({ pa
   expect(api.status()).toBe(401);
 });
 
-test("says a wrong password was wrong, then opens the clip link asked for, its fragment kept", async ({
+test("says a wrong password was wrong, then opens the clip address asked for, its fragment kept", async ({
   page,
 }) => {
   const name = `lock-${crypto.randomUUID().slice(0, 13)}`;

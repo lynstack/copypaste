@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createClipApi, type OwnerTokens } from "@copypaste/client/api";
-import type { SiteLimits } from "@copypaste/core/limits";
+import { type SiteLimits, withoutFiles } from "@copypaste/core/limits";
 import type { RefusalCode } from "@copypaste/core/refusals";
 import { createPostgresDriver, SERVICE_ROLE } from "@copypaste/db/postgres";
 import { db as testDb, one, setupMigratedDbPerStatement } from "@copypaste/db/test-db";
@@ -172,8 +172,13 @@ export function setupTestSite() {
     requests: [] as SiteRequest[],
     /** The bytes of each stored object, by its key. */
     stored: new Map<string, Uint8Array>(),
-    /** The limits the site holds clips to, read on each request. */
+    /** The limits the site's operator sets, read on each request. */
     limits: TEST_SITE_LIMITS as SiteLimits,
+    /**
+     * Whether the site runs a file store: without one it keeps the objects it stored, reaches
+     * none of them, and holds clips to no files, as a host's config makes of such a host.
+     */
+    fileStore: true,
     /** Whether the site has live sync: it grants channels and announces each change on them. */
     liveSync: true,
     /** Every announcement the server broadcast, in order. */
@@ -198,10 +203,10 @@ export function setupTestSite() {
 
   const deps: ServerDeps = {
     db: () => db,
-    storage: () => store.driver,
+    storage: () => (site.fileStore ? store.driver : null),
     liveSync: () => (site.liveSync ? { ...liveSync, driver: () => realtime } : null),
     cronSecret: () => null,
-    siteLimits: () => site.limits,
+    siteLimits: () => (site.fileStore ? site.limits : withoutFiles(site.limits)),
     databaseSizeLimitBytes: () => 1_000_000,
     fileStorageLimitBytes: () => TEST_FILE_STORAGE_LIMIT_BYTES,
     log: testLog,
@@ -264,6 +269,7 @@ export function setupTestSite() {
     site.requests = [];
     site.stored.clear();
     site.limits = TEST_SITE_LIMITS;
+    site.fileStore = true;
     site.liveSync = true;
     site.broadcasts = [];
     listeners = [];

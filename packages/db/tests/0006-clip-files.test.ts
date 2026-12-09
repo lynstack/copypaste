@@ -13,6 +13,7 @@ import {
 } from "@copypaste/protocol/cases";
 import { describe, expect, it } from "vitest";
 import { addLink, link } from "./link-db.ts";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
 import {
   COPY_WINDOW,
   FILE_DAYS,
@@ -29,8 +30,6 @@ import {
   registerFile,
   setupMigratedDb,
   UPLOAD_OBJECT_DUE,
-  keptRequest,
-  REQUEST_KEY,
   atCommit,
   createClipInSlots,
   IN_SLOTS,
@@ -733,13 +732,14 @@ describe("register_clip_file_as_authorized sent again", () => {
       await db.query("delete from clip_files where id = $1", [firstFile.id]);
     }
     await db.query(
-      `insert into clip_requests values ($1, $2, null, $3::jsonb,
+      `insert into clip_requests values ($1, $2, $5, null, $3::jsonb,
          now() + case when $4 then interval '1 hour' else interval '-1 second' end)`,
       [
         REQUEST_KEY,
         firstClipId,
         first.file === "none named" ? null : JSON.stringify({ file_id: firstFile.id }),
         first.recordKept,
+        first.otherWrite ? "delete" : "register_file",
       ],
     );
     const copyFileId = crypto.randomUUID();

@@ -22,7 +22,7 @@ export type ClipRow = Omit<StoredClipRow, "entry_private_key">;
  * A clip row with its file rows (`clip_files_of`), its key slots (`clip_key_slots_of`), its links
  * (`clip_links_of`), its updates (`clip_updates_of`) and how many entries it holds unmerged.
  */
-export type ClipWithFiles = ClipRow & {
+export type WholeClip = ClipRow & {
   clip_files: ClipFileRow[];
   clip_key_slots: ClipKeySlotRow[];
   clip_links: ClipLinkRow[];
@@ -32,7 +32,7 @@ export type ClipWithFiles = ClipRow & {
 
 /**
  * A clip row without its text and its last save, with its key slots (`clip_key_slots_of`), its
- * links (`clip_links_of`) and how many entries it holds unmerged, as `clip_without_text` reads
+ * links (`clip_links_of`) and how many entries it holds unmerged, as `clip_meta` reads
  * it.
  */
 export type ClipMetaRow = Omit<
@@ -58,11 +58,11 @@ export type ClipCatchUpRow = Omit<ClipRow, "content" | "crdt_state" | "last_save
 };
 
 /**
- * A clip as `burn_clip` returns it, without its write proof's hash. `files_deleted_after` is set
- * only once it burned, not when burn-after-read was turned off before the burn.
+ * A clip as `burn_on_reveal` returns it, without its write proof's hash. `files_deleted_after` is
+ * set only once it burned, not when burn-after-read was turned off before the burn.
  */
-export type BurnedClip = Omit<
-  ClipWithFiles,
+export type RevealedClip = Omit<
+  WholeClip,
   "owner_token_hash" | "write_proof_hash" | "last_save_id" | "crdt_snapshot"
 > & { files_deleted_after?: string };
 
@@ -70,6 +70,6 @@ const isUploaded = (file: ClipFileRow): file is UploadedFileRow =>
   file.uploaded && file.expires_at !== null;
 
 /** Confirmed uploads of a clip, in the order they were registered. */
-export function uploadedFiles(clip: Pick<ClipWithFiles, "clip_files">): UploadedFileRow[] {
+export function uploadedFiles(clip: Pick<WholeClip, "clip_files">): UploadedFileRow[] {
   return clip.clip_files.filter(isUploaded).sort((a, b) => a.seq - b.seq);
 }

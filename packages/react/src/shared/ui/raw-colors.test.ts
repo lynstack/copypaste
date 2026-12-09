@@ -1,7 +1,7 @@
 import { globSync } from "node:fs";
 import { type AllowedRawColor, describeRawColors } from "@copypaste/ui/testing";
 
-/** Where a raw color is allowed (packages/ui/AGENTS.md): the lines it may be on, and why. */
+/** Where a raw color is allowed: the lines it may be on, and why. */
 const ALLOWED: AllowedRawColor[] = [
   {
     file: "src/app/layout/language-flag.tsx",
@@ -12,11 +12,6 @@ const ALLOWED: AllowedRawColor[] = [
     file: "src/app/theme/theme.ts",
     line: /^export const THEME_COLORS = /,
     why: "the theme-color meta, mirroring the background tokens",
-  },
-  {
-    file: "src/pages/clip/ui/panel/clip-panel.tsx",
-    line: /<Dialog\.Backdrop className=\{`fixed inset-0 bg-black\/50 /,
-    why: "the black scrim behind a sheet, as shadcn/ui's overlay",
   },
   {
     file: "src/pages/clip/ui/panel/share-menu.tsx",

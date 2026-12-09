@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   BURN_FILE_GRACE_MINUTES,
   ENCRYPTION_OVERHEAD_BYTES,
+  FILE_CHUNK_BYTES,
   KDF_ITERATIONS,
+  PASSPHRASE_ADVISED_CHARACTERS,
   FOLD_AFTER_BYTES,
   FOLD_AFTER_UPDATES,
   MAX_CRDT_STATE_BYTES,
@@ -14,19 +16,23 @@ import {
   IDEMPOTENCY_KEY_TTL_HOURS,
   DEFAULT_SITE_LIMITS,
   longestLifetime,
+  sealedFileBytes,
 } from "./index.ts";
 
 const SITE = DEFAULT_SITE_LIMITS;
+const MB = 1024 * 1024;
 
 const count = (n: number) => n.toLocaleString("en-US");
 
 const OVERVIEW = "docs/architecture/overview.md";
 const SECURITY = "docs/architecture/security.md";
+const ENCRYPTION = "docs/architecture/encryption.md";
 const CONCURRENCY = "docs/architecture/concurrency.md";
 const LIVE_SYNC = "docs/architecture/live-sync.md";
 const SAVING = "docs/architecture/saving.md";
 const FILE_STORAGE = "docs/file-storage.md";
 const README = "README.md";
+const CLI_README = "packages/cli/README.md";
 
 describe("the docs' limits", () => {
   it.each([
@@ -34,7 +40,9 @@ describe("the docs' limits", () => {
     [OVERVIEW, `${SITE.defaultLifetime} minutes by default`],
     [README, `A clip lasts ${SITE.defaultLifetime} minutes by default`],
     [OVERVIEW, `up to ${longestLifetime(SITE) / 1440} days`],
-    [SECURITY, `${count(KDF_ITERATIONS)} iterations`],
+    [ENCRYPTION, `${count(KDF_ITERATIONS)} iterations`],
+    [ENCRYPTION, `at fewer than ${PASSPHRASE_ADVISED_CHARACTERS} characters`],
+    [CLI_README, `under ${PASSPHRASE_ADVISED_CHARACTERS} characters`],
     [OVERVIEW, `up to ${SITE.maxTextBytes / 1024} KB`],
     [CONCURRENCY, `the state's ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB cap`],
     [SAVING, `once the state passes ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB`],
@@ -42,11 +50,14 @@ describe("the docs' limits", () => {
     [README, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after it is attached`],
     [OVERVIEW, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after its upload`],
     [SECURITY, `downloadable for ${BURN_FILE_GRACE_MINUTES} minutes`],
-    [SECURITY, `keeps, for ${REMEMBERED_KEY_DAYS} days`],
+    [ENCRYPTION, `keeps, for ${REMEMBERED_KEY_DAYS} days`],
     [
       FILE_STORAGE,
-      `allow ${SITE.maxFileBytes / 1024 / 1024} MB plus ${ENCRYPTION_OVERHEAD_BYTES} bytes`,
+      `allow ${SITE.maxFileBytes / 1024 / 1024} MB plus ${sealedFileBytes(SITE.maxFileBytes) - SITE.maxFileBytes} bytes`,
     ],
+    [FILE_STORAGE, `plus ${sealedFileBytes(MB) - MB} bytes for each MB`],
+    [FILE_STORAGE, `in chunks of ${FILE_CHUNK_BYTES / 1024} KiB`],
+    [FILE_STORAGE, `each ${ENCRYPTION_OVERHEAD_BYTES} bytes larger`],
     [CONCURRENCY, `pile up (${FOLD_AFTER_UPDATES}, or ${FOLD_AFTER_BYTES / 1024} KB)`],
     [CONCURRENCY, `an append past ${MAX_LOG_UPDATES} updates`],
     [CONCURRENCY, `(\`crdt_snapshot\`, up to ${MAX_SNAPSHOT_BYTES / 1024} KB)`],

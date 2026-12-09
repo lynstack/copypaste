@@ -1,152 +1,289 @@
 "use client";
 
-import { BurnToggle } from "#/entities/clip";
+import { cva } from "@lynstack/class-recipe";
+import type { ReactNode } from "react";
+import { type NewPassphrase, NewPassphraseAid } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
 import type { Lifetime } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
+import { useMatchesMedia } from "#/shared/lib";
 import {
-  buttonVariants,
+  CheckIcon,
   ChevronDownIcon,
   ClockIcon,
   CONTROL_HEIGHT,
   FlameIcon,
-  inputVariants,
   LockIcon,
-  RenewIcon,
   PasswordInput,
   Popover,
+  PRESSABLE,
+  RadioMenu,
+  RenewIcon,
+  SegmentedControl,
+  Sheet,
   skeletonVariants,
-  Switch,
+  useSheet,
 } from "#/shared/ui";
 
-/** `<select>` values are strings; this one stands for a clip kept while in use (lifetime null). */
-const KEPT_WHILE_USED = "kept-while-used";
+/** How the new clip is encrypted: not, under a passphrase, or by its secret link's key. */
+export type Encryption = "off" | "passphrase" | "secretLink";
 
-/** A lifetime as a `<select>` value. */
+/** A `RadioMenu` value is a string; this one stands for a clip kept while in use (null). */
+const KEPT_WHILE_USED = "kept-while-used";
 const optionValue = (lifetime: Lifetime) =>
   lifetime === null ? KEPT_WHILE_USED : String(lifetime);
 const fromOptionValue = (value: string): Lifetime =>
   value === KEPT_WHILE_USED ? null : Number(value);
 
+/** Below Tailwind's `sm`, where the encryption's choices open in a sheet. */
+const PHONE = "(max-width: 39.98rem)";
+
 /**
- * The new clip's expiry, burn-after-read and encryption (a passphrase, or a secret link in place
- * of one), behind one button that sums up what is chosen, so the form stays one row until someone
- * wants to change them.
+ * A chip of the paste box's options: on (a choice made) in the primary's soft fill and edge, so
+ * a glance tells it, besides its words or pressed state.
+ */
+export const optionChip = cva({
+  base: `inline-flex ${CONTROL_HEIGHT.chip} min-w-0 items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium ${PRESSABLE}`,
+  variants: {
+    on: {
+      true: "border-primary bg-primary/10 text-primary hover:bg-primary/15",
+      false: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/70",
+    },
+  },
+});
+
+/** The words of a chip that a phone shows as its icon alone; screen readers read them still. */
+const ChipWords = ({ children }: { children: ReactNode }) => (
+  <span className="truncate max-sm:sr-only">{children}</span>
+);
+
+/**
+ * On a phone, where a chip shows its icon alone, a check that it is on: its color is never the
+ * only sign. Wider, its words say so.
+ */
+const OnMark = () => (
+  <span aria-hidden className="flex sm:hidden">
+    <CheckIcon />
+  </span>
+);
+
+/**
+ * The new clip's expiry, burn-after-read and encryption, as three chips under the text: each
+ * says what is chosen, and opens or toggles it in place.
  */
 export function CreateOptions({
   lifetime,
   onLifetime,
   burn,
   onBurn,
+  encryption,
+  onEncryption,
   passphrase,
   onPassphrase,
-  secretLink,
-  onSecretLink,
-  open,
-  onOpenChange,
+  newPassphrase,
+  encryptionOpen,
+  onEncryptionOpen,
 }: {
   /** The lifetime chosen; undefined: the site's default, which the server gives. */
   lifetime: Lifetime | undefined;
   onLifetime: (lifetime: Lifetime) => void;
   burn: boolean;
   onBurn: (burn: boolean) => void;
+  encryption: Encryption;
+  onEncryption: (encryption: Encryption) => void;
   passphrase: string;
   onPassphrase: (passphrase: string) => void;
-  /** Encrypted with a secret link's key, in place of the passphrase, which is then left out. */
-  secretLink: boolean;
-  onSecretLink: (on: boolean) => void;
-  /** The panel is open; the form closes it to create, so it hides no error or result. */
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  /** `useNewPassphrase` of `passphrase` and `onPassphrase`. */
+  newPassphrase: NewPassphrase;
+  /** The encryption's panel is open; the form closes it to create, so it hides no result. */
+  encryptionOpen: boolean;
+  onEncryptionOpen: (open: boolean) => void;
+}) {
+  const t = useMessages().clipCommon;
+  return (
+    <>
+      <LifetimeChip lifetime={lifetime} onLifetime={onLifetime} />
+      <button
+        type="button"
+        aria-pressed={burn}
+        className={optionChip({ on: burn })}
+        onClick={() => onBurn(!burn)}
+      >
+        <FlameIcon />
+        <ChipWords>{t.burn.label}</ChipWords>
+        {burn && <OnMark />}
+      </button>
+      <EncryptionChip
+        encryption={encryption}
+        onEncryption={onEncryption}
+        passphrase={passphrase}
+        onPassphrase={onPassphrase}
+        newPassphrase={newPassphrase}
+        open={encryptionOpen}
+        onOpenChange={onEncryptionOpen}
+      />
+    </>
+  );
+}
+
+/** The lifetime: a menu of the site's, the chip naming the one chosen (or the site's default). */
+function LifetimeChip({
+  lifetime,
+  onLifetime,
+}: {
+  lifetime: Lifetime | undefined;
+  onLifetime: (lifetime: Lifetime) => void;
 }) {
   const m = useMessages();
   const t = m.home.create;
   const limits = useSiteLimits();
   // Until the tab knows the site's default, a lifetime not chosen is only a placeholder.
   const shown = lifetime === undefined ? limits?.defaultLifetime : lifetime;
-  const never = shown === null;
-  const span = shown === undefined ? null : never ? m.clipCommon.keptWhileUsed : m.time.span(shown);
-  // Read in full by screen readers; shown short, with icons, so it fits beside Create.
-  const spoken = [
-    span !== null && (never ? span : t.expiresAfter(span)),
-    burn && m.clipCommon.burn.label,
-    secretLink ? t.secretLink : passphrase && t.passphraseSet,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
+  if (limits === null || shown === undefined) {
+    return <span className={skeletonVariants({ className: `${CONTROL_HEIGHT.chip} w-24` })} />;
+  }
+  const kept = shown === null;
+  const span = kept ? m.clipCommon.keptWhileUsed : m.time.span(shown);
   return (
-    <Popover
-      label={t.options}
-      open={open}
-      onOpenChange={onOpenChange}
-      className="flex w-80 flex-col gap-4 p-3"
-      triggerClassName={buttonVariants({ variant: "secondary", className: "min-w-0" })}
+    <RadioMenu
+      label={t.expires}
+      triggerLabel={kept ? span : t.expiresAfter(span)}
+      triggerClassName={optionChip({ on: lifetime !== undefined })}
       trigger={
         <>
-          <span className="sr-only">
-            {t.options}: {spoken}
-          </span>
-          <span aria-hidden className="flex min-w-0 items-center gap-1.5">
-            {never ? <RenewIcon /> : <ClockIcon />}
-            {span === null ? (
-              <span className={skeletonVariants({ className: "h-4 w-16" })} />
-            ) : (
-              <span className="truncate">{span}</span>
-            )}
-            {burn && <FlameIcon />}
-            {(secretLink || passphrase) && <LockIcon />}
-          </span>
+          {kept ? <RenewIcon /> : <ClockIcon />}
+          <span className="truncate">{span}</span>
           <ChevronDownIcon />
         </>
       }
-    >
-      <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">{t.expires}</span>
-        {limits === null || shown === undefined ? (
-          <span className={skeletonVariants({ className: `w-full ${CONTROL_HEIGHT.default}` })} />
-        ) : (
-          <select
-            value={optionValue(shown)}
-            onChange={(e) => onLifetime(fromOptionValue(e.target.value))}
-            className={inputVariants()}
-          >
-            {limits.lifetimes.map((minutes) => (
-              <option key={optionValue(minutes)} value={optionValue(minutes)}>
-                {minutes === null
-                  ? t.unused(limits.keptWhileUsedDays)
-                  : t.after(m.time.span(minutes))}
-              </option>
-            ))}
-          </select>
-        )}
-      </label>
-      <BurnToggle on={burn} onToggle={() => onBurn(!burn)} />
-      <Switch
-        checked={secretLink}
-        onCheckedChange={() => onSecretLink(!secretLink)}
-        label={
-          <>
-            <LockIcon />
-            {t.secretLink}
-          </>
-        }
-        description={t.secretLinkHint}
-        className="pointer-coarse:min-h-11"
+      value={optionValue(shown)}
+      options={limits.lifetimes.map((minutes) => ({
+        value: optionValue(minutes),
+        label:
+          minutes === null ? t.unused(limits.keptWhileUsedDays) : t.after(m.time.span(minutes)),
+      }))}
+      onValueChange={(value) => onLifetime(fromOptionValue(value))}
+    />
+  );
+}
+
+type EncryptionProps = {
+  encryption: Encryption;
+  onEncryption: (encryption: Encryption) => void;
+  passphrase: string;
+  onPassphrase: (passphrase: string) => void;
+  /** The passphrase's field, of `passphrase`: held with it, as the panel closes over the field. */
+  newPassphrase: NewPassphrase;
+};
+
+/**
+ * Encryption: a chip naming how the clip will be encrypted, which opens the choice in a popover,
+ * in a sheet on a phone. A passphrase chosen but not typed encrypts nothing yet: the chip shows it
+ * off, and the form won't create the clip until one is typed or encryption turned off.
+ */
+function EncryptionChip({
+  open,
+  onOpenChange,
+  ...choice
+}: EncryptionProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const m = useMessages();
+  const t = m.home.create.encryption;
+  const phone = useMatchesMedia(PHONE, false);
+  const sheet = useSheet({ open, onOpenChange: (details) => onOpenChange(details.open) });
+  const encrypts = encrypting(choice);
+  const chip = (
+    <>
+      <LockIcon />
+      <ChipWords>{encrypts ? t[choice.encryption] : t.label}</ChipWords>
+      {encrypts && <OnMark />}
+      <ChevronDownIcon />
+    </>
+  );
+  const chipName = encrypts ? `${t.label}: ${t[choice.encryption]}` : t.label;
+  if (!phone) {
+    return (
+      <Popover
+        label={t.label}
+        triggerLabel={chipName}
+        trigger={chip}
+        triggerClassName={optionChip({ on: encrypts })}
+        className="flex w-80 flex-col gap-3 p-3"
+        open={open}
+        onOpenChange={onOpenChange}
+      >
+        <EncryptionChoice {...choice} />
+      </Popover>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={chipName}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={optionChip({ on: encrypts })}
+        onClick={() => onOpenChange(true)}
+      >
+        {chip}
+      </button>
+      <Sheet value={sheet} title={t.label} closeLabel={m.common.close}>
+        <div className="flex flex-col gap-3 px-4 pt-2">
+          <EncryptionChoice {...choice} titled />
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+/** Whether the clip will be encrypted as chosen: a passphrase chosen counts once typed. */
+const encrypting = ({
+  encryption,
+  passphrase,
+}: Pick<EncryptionProps, "encryption" | "passphrase">) =>
+  encryption === "secretLink" || (encryption === "passphrase" && passphrase !== "");
+
+/** The ways to encrypt, then a passphrase's field, or what a secret link does. */
+function EncryptionChoice({
+  encryption,
+  onEncryption,
+  passphrase,
+  onPassphrase,
+  titled = false,
+  newPassphrase: fresh,
+}: EncryptionProps & { titled?: boolean }) {
+  const m = useMessages();
+  const t = m.home.create;
+  const ways = (["off", "passphrase", "secretLink"] as const).map((way) => ({
+    value: way,
+    label: t.encryption[way],
+  }));
+  return (
+    <>
+      <SegmentedControl<Encryption>
+        label={t.encryption.label}
+        value={encryption}
+        options={ways}
+        onValueChange={onEncryption}
+        labelHidden={titled}
       />
-      {/* One way to open the new clip: its link's key, or else a passphrase. */}
-      {!secretLink && (
-        <div className="flex flex-col gap-1.5">
+      {encryption === "passphrase" && (
+        <div className="flex flex-col gap-2.5">
           <PasswordInput
+            {...fresh.field}
             value={passphrase}
             onChange={(e) => onPassphrase(e.target.value)}
-            placeholder={t.passphrase}
-            aria-label={t.passphrase}
+            placeholder={t.encryption.passphrase}
+            aria-label={t.encryption.passphrase}
             autoComplete="new-password"
           />
+          <NewPassphraseAid {...fresh.aid} />
           <span className="text-xs text-muted-foreground">{m.clipCommon.shareSeparately}</span>
         </div>
       )}
-    </Popover>
+      {encryption === "secretLink" && (
+        <p className="text-xs text-muted-foreground">{t.secretLinkHint}</p>
+      )}
+    </>
   );
 }

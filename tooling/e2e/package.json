@@ -15,14 +15,15 @@
   "type": "module",
   "exports": {
     "./clip-page": "./src/clip-page.ts",
-    "./servers": "./src/servers.ts"
+    "./pack-package": "./src/pack-package.mts",
+    "./servers": "./src/servers.ts",
+    "./test": "./src/test.ts"
   },
   "scripts": {
     "published-host": "node src/published-host.mts",
     "combinations": "node src/combinations.mts",
     "lint": "eslint --max-warnings=0",
-    "typecheck": "tsc --noEmit",
-    "check": "pnpm lint && pnpm typecheck"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@copypaste/core": "workspace:*",

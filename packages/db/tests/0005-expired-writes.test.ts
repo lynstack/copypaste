@@ -63,12 +63,13 @@ const WRITES: Record<
     landed: "ok",
     gone: "gone",
   },
-  "a reveal (burn_clip)": {
+  "a reveal (burn_on_reveal)": {
     write: async ({ clipId }) => {
       await db.query("update clips set burn_after_read = true where id = $1", [clipId]);
-      return one<{ r: { id: string } | null }>("select copypaste.burn_clip($1, null, now()) as r", [
-        clipId,
-      ]).then(
+      return one<{ r: { id: string } | null }>(
+        "select copypaste.burn_on_reveal($1, null, now()) as r",
+        [clipId],
+      ).then(
         ({ r }) => (r?.id === clipId ? "burned" : r),
         (err: { code?: string; hint?: string }) => `${err.code} ${err.hint}`,
       );

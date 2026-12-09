@@ -5,6 +5,7 @@ import { ADD_SLOT_CASES, type KeyWriteClip, REKEY_CASES } from "@copypaste/proto
 import { describe, expect, it } from "vitest";
 import { clipWithEntries, entriesOf } from "./entry-db.ts";
 import { addLink, ENTRY_KEY_MAC, link, linksOf, PLAIN_SECRET, SEALED_SECRET } from "./link-db.ts";
+import { keptRequest, REQUEST_KEY } from "./request-db.ts";
 import {
   atCommit,
   confirmUpload,
@@ -15,14 +16,12 @@ import {
   addFile,
   db,
   dueAt,
-  keptRequest,
   keySlot,
   keySlotsOf,
   maybeOne,
   one,
   queued,
   registerFile,
-  REQUEST_KEY,
   setupMigratedDb,
   WRAPPED_KEY,
 } from "./test-db.ts";
@@ -116,7 +115,11 @@ describe("add_key_slot_as_authorized", () => {
       seq: expect.any(Number),
     });
     expect(await stateOf(clipId)).toMatchObject({ version: 2, slots: 2 });
-    expect(await keptRequest()).toMatchObject({ clip_id: clipId, version: 2 });
+    expect(await keptRequest()).toMatchObject({
+      clip_id: clipId,
+      kind: "add_key_slot",
+      version: 2,
+    });
     await atCommit();
   });
 
@@ -134,12 +137,14 @@ describe("add_key_slot_as_authorized", () => {
     const recorded = {
       kept: clipId,
       anotherClip: c.add.record === "anotherClip" ? await createClip() : clipId,
+      otherWrite: clipId,
       expired: clipId,
     };
     if (c.add.record) {
-      await db.query("select copypaste.record_clip_request($1, $2, 1)", [
+      await db.query("select copypaste.record_clip_request($1, $2, $3, 1)", [
         REQUEST_KEY,
         recorded[c.add.record],
+        c.add.record === "otherWrite" ? "save" : "add_key_slot",
       ]);
     }
     if (c.add.record === "expired") {
@@ -260,7 +265,11 @@ describe("rekey_clip_as_authorized", () => {
     expect(
       await one("select crdt_snapshot, last_save_id from clips where id = $1", [clipId]),
     ).toEqual({ crdt_snapshot: "snap", last_save_id: SAVE_ID });
-    expect(await keptRequest()).toMatchObject({ clip_id: clipId, version: 2 });
+    expect(await keptRequest()).toMatchObject({
+      clip_id: clipId,
+      kind: "rekey",
+      version: 2,
+    });
     await atCommit();
   });
 

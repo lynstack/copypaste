@@ -18,9 +18,10 @@ export const removeClip = handle(async (deps: ServerDeps, req: Request) => {
   return once(
     deps,
     req,
-    async (key) => {
+    ["delete"],
+    async (idempotencyKey) => {
       const { outcome, clip } = await changeFreshClip(deps, req, ref, "delete", async (clip) => {
-        const result = await deleteClipAsAuthorized(deps.db(), clip, key);
+        const result = await deleteClipAsAuthorized(deps.db(), clip, idempotencyKey);
         if (result.status === "changed") return CHANGED;
         return result;
       });
@@ -31,8 +32,8 @@ export const removeClip = handle(async (deps: ServerDeps, req: Request) => {
       announce(deps, ref.slug, outcome.announce_on, { event: "deleted", payload: {} });
       return json({ ok: true });
     },
-    // A delete's record names no version, as no clip is left to have one.
-    async (applied) =>
-      applied.version === null && applied.answer === null ? json({ ok: true }) : null,
+    // Whatever the name holds now: a delete's record names no version, as no clip is left to
+    // have one.
+    async () => json({ ok: true }),
   );
 });

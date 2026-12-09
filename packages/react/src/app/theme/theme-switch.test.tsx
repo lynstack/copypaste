@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LocaleProvider } from "#/shared/i18n";
 import { chooseTheme, THEME_CHOICES, THEME_STORAGE_KEY } from "./theme";
-import { DocumentTheme, ThemeSwitch } from "./theme-switch";
+import { DocumentTheme, ThemeChoiceRow, ThemeSwitch } from "./theme-switch";
 import { stubLightSystemTheme } from "../../../test/system-theme";
 
 beforeEach(stubLightSystemTheme);
@@ -82,5 +82,25 @@ describe("DocumentTheme", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "dark");
     act(() => window.dispatchEvent(new StorageEvent("storage", { key: THEME_STORAGE_KEY })));
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+});
+
+describe("ThemeChoiceRow", () => {
+  it("shows the kept choice checked, and applies and keeps another on a press", async () => {
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider locale="vi">
+        <ThemeChoiceRow />
+      </LocaleProvider>,
+    );
+    const row = screen.getByRole("radiogroup", { name: "Giao diện" });
+    // Each choice with its icon, as in the header's menu.
+    expect(row.querySelectorAll("svg[aria-hidden]")).toHaveLength(3);
+    expect((screen.getByRole("radio", { name: "Theo hệ thống" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    await user.click(screen.getByText("Tối"));
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   });
 });

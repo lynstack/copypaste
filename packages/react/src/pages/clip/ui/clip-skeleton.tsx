@@ -5,18 +5,21 @@ import { useMessages } from "#/shared/i18n";
 import { cardVariants, CONTROL_HEIGHT, skeletonVariants } from "#/shared/ui";
 import {
   BOTTOM_BAR,
-  CHIP_ROW,
   CLIP_CONTENT,
   CLIP_HEADER,
   CLIP_HEADER_BODY,
+  CLIP_HEADER_LINE,
   CLIP_NAME,
+  CLIP_NAME_TEXT,
   EDITOR_HEIGHT,
   TEXT_FOOTER,
   workspace,
 } from "./layout";
 
 // Each placeholder takes the height of the control that replaces it.
-const BUTTON = CONTROL_HEIGHT.default;
+
+/** A large button's height, as the bottom bar's (`buttonVariants`' `size: "lg"`). */
+const BAR_BUTTON = "min-h-12";
 const SMALL_BUTTON = CONTROL_HEIGHT.xs;
 const CHIP = CONTROL_HEIGHT.chip;
 
@@ -33,8 +36,8 @@ const SHOW_URL_NAME = `{const n=${CLIP_NAME_IN_LOCATION};if(n!==null)document.ge
 
 /**
  * The name in the static page, before the app's code knows it: an inline script reads it from
- * the URL into an attribute CSS shows, so a name that wraps takes its lines before the first
- * paint. React's own children stay untouched, so hydration matches.
+ * the URL into an attribute CSS shows, cut short as the page's is, before the first paint.
+ * React's own children stay untouched, so hydration matches.
  */
 function NameFromUrl() {
   return (
@@ -42,7 +45,7 @@ function NameFromUrl() {
       <h1
         id={URL_NAME_ID}
         suppressHydrationWarning
-        className={`group ${CLIP_NAME} data-name:before:text-muted-foreground data-name:before:content-['#'] data-name:after:content-[attr(data-name)]`}
+        className={`group ${CLIP_NAME} ${CLIP_NAME_TEXT} data-name:before:text-muted-foreground data-name:before:content-['#'] data-name:after:content-[attr(data-name)]`}
       >
         {/* Narrower on phones. */}
         <span
@@ -61,9 +64,9 @@ function NameFromUrl() {
 }
 
 /**
- * Placeholder in the clip page's layout (the header's band with the name and a status pill, below
- * `lg` its row of chips, the text's card, from `lg` the link's card and the
- * panel, below it the bottom bar), so content drops in without a layout shift.
+ * Placeholder in the clip page's layout (the header's band with the name and a status pill, the
+ * text's card, from `lg` the link's card and the panel, below it the bottom bar), so content drops
+ * in without a layout shift.
  */
 export function ClipSkeleton({ slug }: { slug?: string }) {
   const m = useMessages();
@@ -71,29 +74,22 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
     <main className={workspace({ bottomBar: true })} aria-busy="true" aria-label={m.clip.loading}>
       <header className={CLIP_HEADER}>
         <div className={CLIP_HEADER_BODY}>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className={CLIP_HEADER_LINE}>
             {slug ? (
-              <h1 className={CLIP_NAME}>
+              <h1 className={`${CLIP_NAME} ${CLIP_NAME_TEXT}`}>
                 <span className="text-muted-foreground">#</span>
                 {slug}
               </h1>
             ) : (
               <NameFromUrl />
             )}
+            {/* Live sync's status, at the line's end. */}
             <div
               className={skeletonVariants({
                 shape: "pill",
-                className: "h-[1.625rem] w-20 max-lg:hidden",
+                className: `ml-auto w-24 shrink-0 ${CHIP}`,
               })}
             />
-          </div>
-          {/* Below `lg`: live sync's chip, then the expiry's and the panel's button. */}
-          <div className={`${CHIP_ROW} lg:hidden`}>
-            <div className={skeletonVariants({ shape: "pill", className: `w-28 ${CHIP}` })} />
-            <div
-              className={skeletonVariants({ shape: "pill", className: `ml-auto w-20 ${CHIP}` })}
-            />
-            <div className={skeletonVariants({ shape: "pill", className: `w-24 ${CHIP}` })} />
           </div>
         </div>
       </header>
@@ -139,9 +135,11 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
           </div>
         </div>
       </div>
+      {/* Copy link, Share, and the panel's button with the expiry. */}
       <div className={BOTTOM_BAR}>
-        <div className={skeletonVariants({ className: `flex-1 ${BUTTON}` })} />
-        <div className={skeletonVariants({ className: `flex-1 ${BUTTON}` })} />
+        <div className={skeletonVariants({ className: `flex-1 ${BAR_BUTTON}` })} />
+        <div className={skeletonVariants({ className: `w-12 ${BAR_BUTTON}` })} />
+        <div className={skeletonVariants({ className: `w-24 ${BAR_BUTTON}` })} />
       </div>
     </main>
   );

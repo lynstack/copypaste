@@ -7,7 +7,18 @@ end to end in the browser.
 [`apps/host-next`](https://github.com/lynstack/copypaste/tree/main/apps/host-next) is the reference
 host: it runs on this package and nothing else of the app, its tests aside.
 
+The quickest start is a generated project, which already mounts this package:
+
+```sh
+npm create @lynstack/copypaste@latest
+```
+
+To mount it in an app you already have, generate one the same way and copy from it, as
+[Embedding](https://github.com/lynstack/copypaste/blob/main/docs/embedding.md) walks through.
+
 ## Install
+
+Requires Node 22.12 or later.
 
 ```sh
 npm install @lynstack/copypaste next react react-dom tailwindcss @ark-ui/react \
@@ -21,20 +32,41 @@ npm install @supabase/postgrest-js  # DB_DRIVER=postgrest, the default
 npm install postgres                # DB_DRIVER=postgres
 ```
 
-The peers are libraries your app must hold one copy of. The optional ones are each for one part you
-may leave out: `next` for the `/next/*` subpaths, which a Next.js app mounts the app with (the
-`/host/*` ones are any framework's), `@supabase/postgrest-js` and `postgres` for their database's
-driver, and OpenTelemetry's SDK (`@opentelemetry/sdk-trace`, `/core`, `/resources`,
-`/context-async-hooks`, `/exporter-trace-otlp-proto`) for `/host/tracing`, which starts it on your
-settings. A test of the package fails when another subpath reaches one. The realtime servers'
-transports need nothing more: Supabase's realtime-js is built in, with a fix for tabs that sleep.
-Your app installs and loads only the drivers it lists, and a page downloads only the transport it
-runs ([Embedding](https://github.com/lynstack/copypaste/blob/main/docs/embedding.md)).
+The peers above are libraries your app must hold one copy of. The optional peers are each for
+one part you may leave out:
+
+| Optional peer                                                                                                                                                   | Needed for                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `next`                                                                                                                                                          | The `/next/*` subpaths, which a Next.js app mounts the app with |
+| `@supabase/postgrest-js`                                                                                                                                        | The `postgrest` database driver                                 |
+| `postgres`                                                                                                                                                      | The `postgres` database driver                                  |
+| `@opentelemetry/sdk-trace`, `@opentelemetry/core`, `@opentelemetry/resources`, `@opentelemetry/context-async-hooks`, `@opentelemetry/exporter-trace-otlp-proto` | `/host/tracing`, which starts tracing on your settings          |
+
+Live sync needs no further install: Supabase's realtime-js is built in. Your app loads only the
+drivers it lists, and a page downloads only the live-sync transport it runs.
 
 ## Usage
 
-Each subpath is one part of the app, documented in the README of the package it comes from, where
-`@copypaste/next/layout` is `@lynstack/copypaste/next/layout` here:
+Your stylesheet imports the app's, which your Tailwind builds:
+
+```css
+/* globals.css */
+@import "@lynstack/copypaste/styles.css";
+```
+
+Each page of the app is a re-export, as a generated project's `app/` folder has them:
+
+```tsx
+// app/copypaste-app/[lang]/clip/page.tsx
+export { ClipPage as default } from "@lynstack/copypaste/react/pages/clip";
+export { generateClipMetadata as generateMetadata } from "@lynstack/copypaste/next/routes";
+```
+
+The layout above them comes from `createRootLayout` (`@lynstack/copypaste/next/layout`), on the
+settings and drivers your app chooses; a generated project holds that wiring to copy.
+
+Each subpath is one part of the app. Its documentation is the README of the workspace package it
+comes from: read `@copypaste/next/layout` there as `@lynstack/copypaste/next/layout` here.
 
 | Subpath                                                                              | Holds                                                         | Docs                                                                                    |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -52,17 +84,8 @@ Each subpath is one part of the app, documented in the README of the package it 
 | `/realtime/supabase/client`, `/realtime/copypaste/client`, `/react/realtime-clients` | Each realtime server's transport, and how a host gives them   | [next](https://github.com/lynstack/copypaste/blob/main/packages/next/README.md#usage)   |
 | `/styles.css`                                                                        | The stylesheet your Tailwind builds                           | [next](https://github.com/lynstack/copypaste/blob/main/packages/next/README.md#usage)   |
 
-```css
-/* globals.css */
-@import "@lynstack/copypaste/styles.css";
-```
-
 ## How it is built
 
-The package holds no code: each file in `src/` re-exports one subpath of a private workspace
-package (`@copypaste/*`) under the same path, and [tsdown](https://tsdown.dev) builds them all into
-`dist/`, each module at its own path so its `"use client"` stays. Publish it with `pnpm publish`:
-npm ignores `publishConfig.exports`, which point at `dist/`. Its dependencies are the private
-packages' npm dependencies, but those built into `dist/vendor/` with their licenses: each package
-the workspace patches, which would run unpatched from npm, and its importer (`BUILT_IN_NPM` in
-`@copypaste/tsdown-config`); `apps/host-next/test/published-package.test.ts` checks both.
+The package holds no code of its own: it re-exports the workspace's private packages, built into
+`dist/`. [Releasing](https://github.com/lynstack/copypaste/blob/main/docs/releasing.md) says how
+it is built and published.

@@ -154,17 +154,31 @@ export const newPassphraseFor = (keyId: string, passphrase: string) => ({
 export const encryptedClip = (keyId = "keyidkeyidkeyid0") =>
   clipFixture({ encrypted: true, keyId, content: "enc:hello" });
 
+/** What a record of each kind of write holds beyond the clip, for its replay. */
+type CarriedOutBy = {
+  create: object;
+  save: object;
+  change_expiry: object;
+  rekey: object;
+  add_key_slot: object;
+  delete: object;
+  /** The clip as it burned. */
+  reveal: { burned: ClipPayload };
+  /** The link the write gave. */
+  add_link: { linkId: string };
+};
+export type CarriedOutKind = keyof CarriedOutBy;
+
 /**
  * A write the fake server carried out under an `Idempotency-Key`: the clip it changed, by its
- * `createdAt`, and for a burn, the clip as it burned; `deleted` for a deletion.
+ * `createdAt`, and which write it was, under the kind the server records it as
+ * (`APPLIED_REQUEST_KINDS` in `packages/db/src/clip-requests.ts`).
  */
 export type CarriedOut = {
-  createdAt: string;
-  burned?: ClipPayload;
-  deleted?: true;
-  /** The link a link's write gave. */
-  linkId?: string;
-};
+  [K in CarriedOutKind]: { kind: K; createdAt: string } & CarriedOutBy[K];
+}[CarriedOutKind];
+/** A record of one of the kinds `K`. */
+export type CarriedOutAs<K extends CarriedOutKind> = Extract<CarriedOut, { kind: K }>;
 
 type ExpiryRequest = {
   minutes: number;
@@ -282,6 +296,8 @@ function freshWorld() {
     announced: [] as ClipMessage[],
     /** Calls asking the channel for an owner badge. */
     badgeRequests: 0,
+    /** When (the fake clock's ms) the last owner badge was asked for. */
+    lastBadgeAt: 0,
     /** How many of the next badge requests fail. */
     badgeFailures: 0,
     /** While set, the channel already has as many devices as may sync. */

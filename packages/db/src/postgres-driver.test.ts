@@ -136,7 +136,7 @@ describe("createPostgresDriver", () => {
         p_expect_key_id: null,
         p_expect_slot_ids: [],
         p_change: { content: "x", crdt_state: null, crdt_snapshot: null, last_save_id: null },
-        p_key_id: "keyid",
+        p_new_key_id: "keyid",
         p_write_proof_hash: "0".repeat(64),
         p_key_slots: [keySlot("passphrase")],
         p_file_keys: Object.fromEntries(rows.map((f) => [f.id, WRAPPED_KEY])),

@@ -32,7 +32,7 @@ describe("reportedUrl", () => {
     [`${SITE}/clip#${SECRET}`, "", `${SITE}/clip`],
     [`${SITE}/clip?x=1#${SECRET}.k1abc`, "", `${SITE}/clip`],
     [`${SITE}/paste/clip#${SECRET}`, "/paste", `${SITE}/paste/clip`],
-  ])("reports the clip link %s as its page alone", (url, basePath, reported) => {
+  ])("reports the clip address %s as its page alone", (url, basePath, reported) => {
     expect(reportedUrl(url, basePath)).toBe(reported);
   });
 

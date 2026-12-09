@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { manifest, packageNames, PROGRAMS } from "./workspace-packages";
 
-// AGENTS.md: a package exports by group, one subpath each, never a root that loads them all,
+// A package exports by group, one subpath each, never a root that loads them all,
 // nor a pattern that makes every internal folder public.
 describe.each(packageNames.filter((name) => !PROGRAMS.includes(name)))("packages/%s", (name) => {
   it("exports subpaths only, no root", () => {

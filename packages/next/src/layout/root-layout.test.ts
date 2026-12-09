@@ -20,7 +20,21 @@ describe("the root layout on its config", () => {
   it("names the site by the config's address, in the page's language", async () => {
     const metadata = await createRootLayout(config, OPTIONS).generateMetadata();
     expect(String(metadata.metadataBase)).toBe("https://copy.example/");
-    expect(metadata.title).toBe(MESSAGES.vi.site.title);
+    // Prerendered for every site: without files, which only some take.
+    expect(metadata.title).toBe(MESSAGES.vi.site.title(false));
+    expect(metadata.description).toBe(MESSAGES.vi.site.description);
+    expect(`${String(metadata.title)} ${metadata.description}`).not.toMatch(/tệp/);
+  });
+
+  it("answers 404 for a language it doesn't speak", async () => {
+    language.current = "fr";
+    try {
+      await expect(createRootLayout(config, OPTIONS).generateMetadata()).rejects.toThrow(
+        /NEXT_HTTP_ERROR_FALLBACK;404/,
+      );
+    } finally {
+      language.current = "vi";
+    }
   });
 
   it("prerenders a copy for each language", () => {

@@ -21,20 +21,32 @@ siteLimitsProblems(DEFAULT_SITE_LIMITS); // []: within SITE_LIMIT_BOUNDS
 
 ## Exports
 
-| Import                            | Contents                                                                                                                                                                                                                                 |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@copypaste/core/clip-link`       | Where a clip's name and a secret link's secret are in its link (`/clip#name.k1<secret>`, `LINK_SECRET_PATTERN`), what a read-only or write-only link carries (`HeldLink`, `linkFitsEncryption`), and reading them from a page's location |
-| `@copypaste/core/access`          | `canDo`: the one table of who may do what to a clip; `DENIED_CODE`                                                                                                                                                                       |
-| `@copypaste/core/expiry`          | Expiry math: a new clip's expiry, extending it, whether it has passed                                                                                                                                                                    |
-| `@copypaste/core/files`           | `OPAQUE_MIME`, the type every encrypted file is recorded with; a file's storage keys; splitting files by the limits; which files count as the clip's (`isLiveFile`) and keep its key (`keyChangeBlockedByFiles`)                         |
-| `@copypaste/core/limits`          | Protocol sizes and counts, how a key is made (`KEY_KINDS`) and its iterations, and the operator's `SiteLimits` with their defaults and bounds                                                                                            |
-| `@copypaste/core/live-file-cases` | Shared test cases: which uploads count toward the file limit                                                                                                                                                                             |
-| `@copypaste/core/locales`         | The supported languages (`en`, `vi`) and the default                                                                                                                                                                                     |
-| `@copypaste/core/origin`          | Checks that a setting is a bare origin                                                                                                                                                                                                   |
-| `@copypaste/core/paths`           | The clip page every clip's link opens (`CLIP_LINK_PAGE`), what the app serves below its base path that isn't a page, the API's routes, the paths at the host's root, and the segments a base path can't start with                       |
-| `@copypaste/core/refusals`        | `REFUSALS`: each refusal's HTTP status and message, by code, and the groups a client handles alike                                                                                                                                       |
-| `@copypaste/core/slug`            | Valid clip names, and memorable names to suggest                                                                                                                                                                                         |
-| `@copypaste/core/text-size`       | How big a clip's text may be, and which characters it can't store                                                                                                                                                                        |
+| Import                            | Contents                                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/core/clip-link`       | What a clip's link carries, and reading it from a page's location                                                                             |
+| `@copypaste/core/access`          | `canDo`: the one table of who may do what to a clip; `DENIED_CODE`                                                                            |
+| `@copypaste/core/expiry`          | Expiry math: a new clip's expiry, extending it, whether it has passed                                                                         |
+| `@copypaste/core/files`           | A file's type, storage keys and limits, and which files count as the clip's                                                                   |
+| `@copypaste/core/limits`          | Protocol sizes and counts, how a key is made (`KEY_KINDS`) and its iterations, and the operator's `SiteLimits` with their defaults and bounds |
+| `@copypaste/core/live-file-cases` | Shared test cases: which uploads count toward the file limit                                                                                  |
+| `@copypaste/core/locales`         | The supported languages (`en`, `vi`) and the default                                                                                          |
+| `@copypaste/core/origin`          | Checks that a setting is a bare origin                                                                                                        |
+| `@copypaste/core/paths`           | The app's paths: the clip page, the API's routes, what sits at the host's root                                                                |
+| `@copypaste/core/refusals`        | `REFUSALS`: each refusal's HTTP status and message, by code, and the groups a client handles alike                                            |
+| `@copypaste/core/slug`            | Valid clip names, and memorable names to suggest                                                                                              |
+| `@copypaste/core/text-size`       | How big a clip's text may be, and which characters it can't store                                                                             |
+
+Three groups in full:
+
+- **`clip-link`**: where a clip's name and a secret link's secret are in its link
+  (`/clip#name.k1<secret>`, `LINK_SECRET_PATTERN`); what a read-only or write-only link carries
+  (`HeldLink`, `linkFitsEncryption`); and reading them from a page's location.
+- **`files`**: `OPAQUE_MIME`, the type every encrypted file is recorded with; a file's storage
+  keys; splitting files by the limits; which files count as the clip's (`isLiveFile`) and keep
+  its key (`keyChangeBlockedByFiles`).
+- **`paths`**: the clip page every clip's link opens (`CLIP_LINK_PAGE`); what the app serves
+  below its base path that isn't a page; the API's routes; the paths at the host's root; and the
+  segments a base path can't start with.
 
 ## Notes
 

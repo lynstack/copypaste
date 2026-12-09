@@ -137,7 +137,8 @@ export function realtimeEnv(stack: LocalStack, realtime: OwnRealtime): Record<st
 
 /**
  * The app's environment on `stack`: its database, files on the stack's S3 store, and live sync
- * on Supabase's Realtime, or on our realtime server at `realtime` (the standalone stack's only).
+ * on Supabase's Realtime, or on our realtime server at `realtime` (the standalone stack's only),
+ * its driver named either way: unnamed, the app would run without live sync.
  */
 export function appEnv(stack: LocalStack, realtime: OwnRealtime | null): Record<string, string> {
   if (stack.setup === "standalone" && realtime === null) {
@@ -170,7 +171,7 @@ export function appEnv(stack: LocalStack, realtime: OwnRealtime | null): Record<
           NEXT_PUBLIC_REALTIME_URL: realtime.url,
           REALTIME_SERVER_SECRET: realtime.serverSecret,
         }
-      : {}),
+      : { NEXT_PUBLIC_REALTIME_DRIVER: "supabase" }),
   };
 }
 

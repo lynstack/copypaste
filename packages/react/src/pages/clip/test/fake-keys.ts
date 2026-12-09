@@ -101,7 +101,7 @@ export const fakeOpenSecret = (secrets: CryptoKey, sealed: string, label: Secret
 export const fakeContentKeyBits = (root: Uint8Array) =>
   Uint8Array.from(createHash("sha256").update("content").update(root).digest());
 
-/** The fake content key whose bytes are `bits` (`contentKeyOf`). */
+/** The fake content key whose bytes are `bits` (`importContentKey`). */
 const fakeContentKeyOf = (bits: Uint8Array) => fakeKeyFrom(`content:${toBase64(bits)}`);
 
 /** The fake content key a root secret makes. */

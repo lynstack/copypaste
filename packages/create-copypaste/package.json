@@ -1,6 +1,6 @@
 {
   "name": "@lynstack/create-copypaste",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "description": "Generate a CopyPaste host: the Next.js app, its drivers and its deployment files.",
   "keywords": [
     "copypaste",
@@ -46,11 +46,11 @@
   },
   "scripts": {
     "build": "tsdown",
+    "prepublishOnly": "pnpm build",
     "lint": "eslint --max-warnings=0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:coverage"
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@copypaste/config": "workspace:*",

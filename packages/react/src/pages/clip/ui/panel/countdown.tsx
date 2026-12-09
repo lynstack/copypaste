@@ -79,10 +79,31 @@ export function formatRemaining(ms: number, m: Messages): string {
 }
 
 /**
- * Ticks down to `expiresAt` on the server's clock. `onExpire` fires on every tick from zero on,
- * so unmount it then or ignore the repeats.
+ * Remaining time in its largest unit, for a button with little room: whole days ("6 days"), whole
+ * hours ("3 hours"), or under an hour "m:ss". The exact time shows in the panel.
  */
-export function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
+function formatRemainingShort(ms: number, m: Messages): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const d = Math.floor(total / 86400);
+  const h = Math.floor(total / 3600);
+  if (d > 0) return m.time.span(d * 24 * 60);
+  if (h > 0) return m.time.span(h * 60);
+  return formatRemaining(ms, m);
+}
+
+/**
+ * Ticks down to `expiresAt` on the server's clock (`short`: `formatRemainingShort`'s words).
+ * `onExpire` fires on every tick from zero on, so unmount it then or ignore the repeats.
+ */
+export function Countdown({
+  expiresAt,
+  onExpire,
+  short = false,
+}: {
+  expiresAt: string;
+  onExpire: () => void;
+  short?: boolean;
+}) {
   const m = useMessages();
   const { locale } = useLocale();
   const target = new Date(expiresAt).getTime();
@@ -104,7 +125,7 @@ export function Countdown({ expiresAt, onExpire }: { expiresAt: string; onExpire
       className={remainingTime({ phase: phaseOf(remaining) })}
       title={new Date(expiresAt).toLocaleString(locale)}
     >
-      {formatRemaining(remaining, m)}
+      {(short ? formatRemainingShort : formatRemaining)(remaining, m)}
     </span>
   );
 }
