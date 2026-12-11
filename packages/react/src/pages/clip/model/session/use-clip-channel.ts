@@ -55,7 +55,7 @@ export function useClipChannel(options: {
   /**
    * Called whenever this device may have missed changes: on every join of the channel the server
    * announces on, including rejoins, and,
-   * only while live sync is off or full, each time the tab is looked at again.
+   * only while live sync isn't running, each time the tab is looked at again.
    */
   onCatchUp: () => void;
 }) {
@@ -68,6 +68,8 @@ export function useClipChannel(options: {
   // A host that runs without live sync has nothing to join: said at once, with no request.
   const hostHasNone = !hostRunsLiveSync();
   const [joinStatus, setStatus] = useState<ChannelStatus>("connecting");
+  /** When (ms) a join's outcome was last told: a day spent is the one it was told in. */
+  const [statusAt, setStatusAt] = useState(0);
   const status = hostHasNone ? "unavailable" : joinStatus;
   const [devices, setDevices] = useState<ChannelDevice[]>([]);
   const [presenceKey] = useState(() => crypto.randomUUID());
@@ -105,6 +107,7 @@ export function useClipChannel(options: {
       onDevices: whileCurrent(setDevices),
       onStatus: whileCurrent((next) => {
         setStatus((current) => statusWhileRecovering(current, next));
+        if (next !== "connecting") setStatusAt(Date.now());
         if (next === "live") rejoins.current = 0;
       }),
     })
@@ -118,6 +121,7 @@ export function useClipChannel(options: {
         // A person sees live sync is off; what the host must fix, its error reporter hears.
         const failed = reportFailedJoin(error);
         setStatus((current) => statusWhileRecovering(current, failed));
+        setStatusAt(Date.now());
       });
 
     return () => {
@@ -174,6 +178,8 @@ export function useClipChannel(options: {
     joins: enabled,
     /** The channel's `ChannelStatus`; always "offline" while disabled. */
     status: enabled ? status : ("offline" as const),
+    /** When (ms) the status was last told, by a join's outcome; 0 before any. */
+    statusAt,
     /** Devices on the channel, including this one; empty unless live. */
     devices: shown,
     peers: shown.length,

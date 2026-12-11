@@ -126,7 +126,10 @@ where one exists (`http.request.method`, `http.route`, `error.type`, …), plus
 The realtime server logs `realtime_server_started` and `realtime_server_error`, and every five
 minutes `realtime_stats`, counts only: its open connections, channels in use and the largest
 channel's members, and, since it started, the connections it closed for sending too much, the
-joins it refused on a full channel and the connections it refused while full
+joins it refused on a full channel, the connections it refused while full and those it stopped at
+each limit on an address or a day; and the bytes it sent since the UTC day began. It logs
+`realtime_day_spent` (warn) as it sends the last of `REALTIME_DAILY_MB`: live sync is off for
+everyone until the next day
 ([What our server holds](architecture/live-sync.md#what-our-server-holds)). Its `service.name` is
 `copypaste-realtime-node` by default. Counts that rise from one line to the next mean a flood,
 or limits set too low for the site.
@@ -231,10 +234,11 @@ header its proxy writes the address in
   rate-limit plugin, or a Cloudflare rule), at least as loose as above.
 
 With `NEXT_PUBLIC_REALTIME_DRIVER=copypaste`, put the realtime server behind the same proxy,
-limiting the connections each client holds and opens a minute. The server itself bounds what
-each connection sends, how many share a channel and how many it holds in all
-([What our server holds](architecture/live-sync.md#what-our-server-holds)), but not how many one
-client opens.
+limiting the connections each client opens a minute. The server itself bounds what each connection
+sends, how many share a channel and how many it holds in all
+([What our server holds](architecture/live-sync.md#what-our-server-holds)) and, where you set them,
+the connections each address holds and what it sends in a day
+([What live sync may send in a day](configuration.md#what-live-sync-may-send-in-a-day)).
 
 ## Analytics
 

@@ -237,6 +237,38 @@ describe("watchClip, live", () => {
     await watch.stop();
   });
 
+  it("says which limit of the server's stopped its channel, and polls", async () => {
+    fakeTimers();
+    await seedClip("one");
+    const watch = await watchingLive();
+    const [channel] = joined.values();
+    const loaded = gets();
+    channel?.status("addressSpent");
+    await advance(POLL_MS);
+    expect(gets()).toBe(loaded + 1);
+    expect(watch.written.stderr).toBe(
+      "Live sync is unavailable (this network has used its live sync for today); checking every 5 s.\n",
+    );
+    await watch.stop();
+  });
+
+  it("says the limit met as the transport reconnects after a drop", async () => {
+    fakeTimers();
+    await seedClip("one");
+    const watch = await watchingLive();
+    const [channel] = joined.values();
+    const loaded = gets();
+    channel?.status("ended");
+    channel?.status("siteSpent");
+    expect(watch.written.stderr).toBe(
+      `${LIVE_SYNC_DOWN}Live sync is unavailable (the site has used its live sync for today); checking every 5 s.\n`,
+    );
+    // One poll at a time, though told twice.
+    await advance(POLL_MS);
+    expect(gets()).toBe(loaded + 1);
+    await watch.stop();
+  });
+
   it("stops polling once stopped while its channel is down", async () => {
     fakeTimers();
     await seedClip("one");

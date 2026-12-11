@@ -6,6 +6,7 @@ import {
   realtimeDriverOf,
 } from "@copypaste/client/live-sync-settings";
 import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
+import type { LiveSyncLimit } from "@copypaste/protocol/wire";
 import {
   PEER_EVENTS,
   SERVER_EVENTS,
@@ -24,16 +25,22 @@ import { connectHostRealtime, preloadRealtimeClient } from "./realtime-clients";
 /**
  * Connection state, for the live-sync indicator. "live" only once this device is among the
  * devices allowed to sync and hears the events channel too; "full": too many devices are, so this
- * one left; "offline": either channel dropped or never joined; "unavailable": the server has no
- * live sync, so joining is never tried again. `connectClipChannel` reports each but
+ * one left; "offline": either channel dropped or never joined; a `LiveSyncLimit`: the realtime
+ * server ended the connection, or refused it, at that limit of its own; "unavailable": the server
+ * has no live sync, so joining is never tried again. `connectClipChannel` reports each but
  * "unavailable", which its caller sets when the connect is refused for that reason, or at once
  * for a host that runs without live sync (`hostRunsLiveSync`).
  */
-export type ChannelStatus = "connecting" | "live" | "full" | "offline" | "unavailable";
+export type ChannelStatus =
+  "connecting" | "live" | "full" | "offline" | LiveSyncLimit | "unavailable";
 /** The statuses in which the channel delivers changes, or soon may. */
 const MAY_DELIVER = ["connecting", "live"] as const satisfies readonly ChannelStatus[];
 /** A status in which the channel can't deliver changes, so the page must catch up itself. */
 export type NotLiveStatus = Exclude<ChannelStatus, (typeof MAY_DELIVER)[number]>;
+
+/** The status a channel's join leaves once it ended as `status` says. */
+export const statusOfEnd = (status: Exclude<JoinStatus, "joined">): "offline" | LiveSyncLimit =>
+  status === "ended" ? "offline" : status;
 
 export function isNotLive(status: ChannelStatus): status is NotLiveStatus {
   return !MAY_DELIVER.some((delivering) => delivering === status);
@@ -63,7 +70,7 @@ export type ClipChannel = {
 /**
  * The clip's events channel alone, as a grant naming no channel of the clip's gives it: a device
  * proving no key of an encrypted clip hears the clip change, end or get a new key, never its
- * devices, and sends nothing. "live" once it hears them; "offline" while it doesn't.
+ * devices, and sends nothing. "live" once it hears them; `statusOfEnd`'s while it doesn't.
  */
 async function listenToEvents(
   connect: Awaited<ReturnType<typeof connectHostRealtime>>,
@@ -85,7 +92,7 @@ async function listenToEvents(
   options.onStatus("connecting");
   events.join((status: JoinStatus) => {
     if (ended) return;
-    if (status !== "joined") return options.onStatus("offline");
+    if (status !== "joined") return options.onStatus(statusOfEnd(status));
     options.onEventsJoined();
     options.onStatus("live");
   });
@@ -277,28 +284,28 @@ export async function connectClipChannel(options: {
   events.join((status: JoinStatus) => {
     if (ended) return;
     eventsJoined = status === "joined";
-    if (eventsJoined) {
+    if (status === "joined") {
       options.onEventsJoined();
       showLiveOnceJoined();
       return;
     }
     shownLive = false;
     // Saves go unheard while it is down: the channels join again, and catch up.
-    options.onStatus("offline");
+    options.onStatus(statusOfEnd(status));
   });
   channel.join((status: JoinStatus) => {
     if (ended) return;
     joined = status === "joined";
     admitted = false;
     shownLive = false;
-    if (joined) {
+    if (status === "joined") {
       track(); // "live" once the presence that lists it shows it within the limit
       return;
     }
     // Devices listed before a disconnect may have left.
     devices.clear();
     options.onDevices([]);
-    options.onStatus("offline");
+    options.onStatus(statusOfEnd(status));
   });
 
   return {

@@ -40,6 +40,8 @@ export type ReaderView =
        * watch hears; "unavailable" where the site has no live sync, or its host set it up wrong.
        */
       live: ReaderLive;
+      /** When (ms) a watch's outcome last told `live`; 0 before any. */
+      liveAt: number;
       /** When (ms, this device's clock) the server last gave the text shown. */
       loadedAt: number;
     }
@@ -98,6 +100,7 @@ export function useReaderClip(
     /** How the watch stands, and whether the last load failed: a text that may be behind. */
     let watched: ReaderLive = "connecting";
     let behind = false;
+    let liveAt = 0;
     let loadedAt = 0;
     /** A watch that hears beside a load that failed follows nothing for sure: shown as offline. */
     const live = (): ReaderLive => (behind && watched === "live" ? "offline" : watched);
@@ -106,7 +109,8 @@ export function useReaderClip(
     let loadsBegun = 0;
     let loadShown = 0;
     const show = () => {
-      if (current && doc) setView({ phase: "shown", doc, files, key, live: live(), loadedAt });
+      if (!current || !doc) return;
+      setView({ phase: "shown", doc, files, key, live: live(), liveAt, loadedAt });
     };
     const end = (next: ReaderView) => {
       if (!current) return;
@@ -226,6 +230,7 @@ export function useReaderClip(
             if (status === "live") rewatches.current = 0;
             // A watch started anew keeps saying it is off until it hears, as the editor's does.
             watched = statusWhileRecovering(live(), status);
+            if (status !== "connecting") liveAt = Date.now();
             show();
           },
         });
@@ -235,6 +240,7 @@ export function useReaderClip(
         if (!isCurrent()) return;
         // The text stays as loaded, said not to follow live.
         watched = reportFailedJoin(err);
+        liveAt = Date.now();
         show();
       }
     }

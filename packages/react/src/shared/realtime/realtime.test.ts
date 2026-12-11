@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { LiveSyncSetupError } from "@copypaste/client/live-sync-settings";
+import type { JoinStatus } from "@copypaste/client/realtime";
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RealtimeGrant, type DeviceKey } from "#/shared/api";
@@ -38,9 +39,9 @@ const fake = {
   trackHeld: null as Promise<boolean> | null,
   sent: [] as string[],
   /** The clip's channel's join callback: the channel with a presence key. */
-  join: null as ((status: "joined" | "ended") => void) | null,
+  join: null as ((status: JoinStatus) => void) | null,
   /** Each channel's join callback, by topic. */
-  joined: {} as Record<string, (status: "joined" | "ended") => void>,
+  joined: {} as Record<string, (status: JoinStatus) => void>,
   /** The presence-sync handler the code registered; resolves once the sync is handled. */
   sync: null as (() => Promise<void>) | null,
   presence: {} as Record<string, unknown[]>,
@@ -78,7 +79,7 @@ const SUPABASE_CLIENT = {
             onPresenceSync(hear: (state: Record<string, unknown[]>) => unknown) {
               fake.sync = async () => void (await hear(fake.presence));
             },
-            join(onStatus: (status: "joined" | "ended") => void) {
+            join(onStatus: (status: JoinStatus) => void) {
               if (options) fake.join = onStatus;
               fake.joined[topic] = onStatus;
             },
@@ -257,6 +258,15 @@ describe("connectClipChannel", () => {
     expect(onStatus).toHaveBeenLastCalledWith("offline");
   });
 
+  it.each([
+    ["the events channel", "clip-events-abc"],
+    ["the clip's channel", "clip-abc"],
+  ])("reports the server's limit that ended %s", async (_, topic) => {
+    const { onStatus } = await connect([grant(null)]);
+    fake.joined[topic]?.("addressSpent");
+    expect(onStatus).toHaveBeenLastCalledWith("addressSpent");
+  });
+
   it.each(["supabaseUrl", "supabasePublishableKey"] as const)(
     "rejects before asking for a grant when the host gives no %s",
     async (name) => {
@@ -408,6 +418,12 @@ describe("connectClipChannel granted the events channel alone", () => {
     fake.joined["clip-events-abc"]?.("joined");
     expect(onStatus).toHaveBeenLastCalledWith("live");
     expect(onEventsJoined).toHaveBeenCalledOnce();
+  });
+
+  it("reports the server's limit that ended the events channel", async () => {
+    const { onStatus } = await connect([eventsAlone()], { eventsJoin: false });
+    fake.joined["clip-events-abc"]?.("siteSpent");
+    expect(onStatus).toHaveBeenLastCalledWith("siteSpent");
   });
 
   it("stops hearing once closed, and asks the next token of a grant running low", async () => {

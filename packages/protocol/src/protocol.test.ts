@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   applyPresenceDiff,
   ClientFrame,
+  CLOSE_CODES,
+  liveSyncDayEnds,
+  liveSyncLimitOf,
   parseFrame,
   type PresenceState,
   realtimeHttpOrigin,
@@ -130,5 +133,35 @@ describe("realtimeHttpOrigin", () => {
     ["wss://realtime.example.co", "https://realtime.example.co"],
   ])("takes %s's HTTP at %s", (wsOrigin, httpOrigin) => {
     expect(realtimeHttpOrigin(wsOrigin)).toBe(httpOrigin);
+  });
+});
+
+describe("liveSyncLimitOf", () => {
+  it.each([
+    [CLOSE_CODES.addressFull, "addressFull"],
+    [CLOSE_CODES.addressSpent, "addressSpent"],
+    [CLOSE_CODES.siteSpent, "siteSpent"],
+    [CLOSE_CODES.tokenRefused, null],
+    [CLOSE_CODES.badMessage, null],
+    [CLOSE_CODES.rateExceeded, null],
+    [1006, null],
+  ])("reads a close of %d as %s", (code, limit) => {
+    expect(liveSyncLimitOf(code)).toBe(limit);
+  });
+
+  it("has a code of its own for each close, so none reads as another", () => {
+    const codes = Object.values(CLOSE_CODES);
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+});
+
+describe("liveSyncDayEnds", () => {
+  const MIDNIGHT = Date.UTC(2026, 11, 12);
+  it.each([
+    ["during the day", MIDNIGHT - 15 * 60 * 60 * 1000, MIDNIGHT],
+    ["in its last millisecond", MIDNIGHT - 1, MIDNIGHT],
+    ["as the next begins", MIDNIGHT, Date.UTC(2026, 11, 13)],
+  ])("is the next midnight in UTC %s", (_, now, ends) => {
+    expect(liveSyncDayEnds(now)).toBe(ends);
   });
 });

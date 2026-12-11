@@ -9,8 +9,15 @@ export const status = {
   deletedShort: "Deleted",
   liveSyncFull: "Live sync full",
   liveSyncOff: "Live sync off",
+  /** Live sync stopped at a limit of the server's, until the day ends or another page closes. */
+  liveSyncPaused: "Live sync paused",
   /** Why live sync is down, short, in a phone's header line: its panel says it in full. */
-  liveSyncShort: { full: "Sync full", offline: "Sync off", unavailable: "No live sync" },
+  liveSyncShort: {
+    full: "Sync full",
+    offline: "Sync off",
+    paused: "Sync paused",
+    unavailable: "No live sync",
+  },
   /** Live sync joining, before it runs. */
   connecting: "Connecting…",
   /** Live sync running, with the devices on the clip: opens their list. */
@@ -20,6 +27,17 @@ export const status = {
   liveSyncFullHint: (devices: number) =>
     `${plural(devices, "device")} ${devices === 1 ? "is" : "are"} already syncing. Edits still save; this page catches up when you come back to it.`,
   liveSyncOffHint: "Edits still save. Reconnecting; this page catches up when you come back to it.",
+  /** The server holds as many connections of this network as it may. */
+  liveSyncAddressFullHint:
+    "Too many pages on your network are syncing with this site. Close the ones you don't need, then try again. Edits still save.",
+  /** This network used its day of live sync; `back`: when it starts again (`dayEndsAt`). */
+  liveSyncAddressSpentHint: (back: string) =>
+    `Your network has used all the live sync this site gives one in a day. It starts again by ${back}. Edits still save; to see what other devices changed, press Check for changes (the round arrow under the text).`,
+  /** Every visitor together used the site's day of it. */
+  liveSyncSiteSpentHint: (back: string) =>
+    `This site has used all its live sync for today. It starts again by ${back}. Edits still save; to see what other devices changed, press Check for changes (the round arrow under the text).`,
+  /** When the day of live sync ends, on this device's clock: today, or past its midnight. */
+  dayEndsAt: (time: string, tomorrow: boolean) => (tomorrow ? `${time} tomorrow` : time),
   /** A change of the tab's that can't reach the server yet, by its kind (`TabWrite`). */
   retrying: {
     burn: "The server hasn't confirmed the burn after read change yet. Trying again.",

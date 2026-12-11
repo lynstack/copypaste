@@ -15,6 +15,10 @@ const appConfig = defineRealtimeConfig({
   serverSecret: env("REALTIME_SERVER_SECRET"),
   maxConnections: env("REALTIME_MAX_CONNECTIONS"),
   maxChannelMembers: env("REALTIME_MAX_CHANNEL_MEMBERS"),
+  clientAddressHeader: env("CLIENT_ADDRESS_HEADER"),
+  addressMaxConnections: env("REALTIME_ADDRESS_MAX_CONNECTIONS"),
+  addressDailyMb: env("REALTIME_ADDRESS_DAILY_MB"),
+  dailyMb: env("REALTIME_DAILY_MB"),
   log: {
     level: env("LOG_LEVEL"),
     format: env("LOG_FORMAT"),
@@ -89,6 +93,86 @@ describe("our realtime server's settings", () => {
   it("holds 2,000 connections, and 200 on a channel, by default", () => {
     expect(DEFAULT_REALTIME_MAX_CONNECTIONS).toBe(2000);
     expect(DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS).toBe(200);
+  });
+
+  describe("what each address, and all together, may hold and send", () => {
+    /** The four variables, each unset but those given. */
+    const usageLimits = (set: Record<string, string>) => {
+      const names = [
+        "CLIENT_ADDRESS_HEADER",
+        "REALTIME_ADDRESS_MAX_CONNECTIONS",
+        "REALTIME_ADDRESS_DAILY_MB",
+        "REALTIME_DAILY_MB",
+      ];
+      for (const name of names) vi.stubEnv(name, set[name] ?? "");
+      return appConfig.usageLimits();
+    };
+    const NONE = { addressConnections: null, addressDailyBytes: null, dailyBytes: null };
+    const HEADER = { CLIENT_ADDRESS_HEADER: "Fly-Client-IP" };
+
+    it.each([
+      ["no limit unless one is set", {}, { addressHeader: null, limits: NONE }],
+      ["no limit for a header alone", HEADER, { addressHeader: "fly-client-ip", limits: NONE }],
+      [
+        "each limit set",
+        {
+          ...HEADER,
+          REALTIME_ADDRESS_MAX_CONNECTIONS: "30",
+          REALTIME_ADDRESS_DAILY_MB: "300",
+          REALTIME_DAILY_MB: "301",
+        },
+        {
+          addressHeader: "fly-client-ip",
+          limits: {
+            addressConnections: 30,
+            addressDailyBytes: 300_000_000,
+            dailyBytes: 301_000_000,
+          },
+        },
+      ],
+      [
+        "a day for all together without reading addresses",
+        { REALTIME_DAILY_MB: "2000" },
+        { addressHeader: null, limits: { ...NONE, dailyBytes: 2_000_000_000 } },
+      ],
+      [
+        "an address's day alone",
+        { ...HEADER, REALTIME_ADDRESS_DAILY_MB: "300" },
+        { addressHeader: "fly-client-ip", limits: { ...NONE, addressDailyBytes: 300_000_000 } },
+      ],
+    ])("are %s", (_, set, expected) => {
+      expect(usageLimits(set)).toEqual(expected);
+    });
+
+    it.each([
+      [
+        "an address's connections without the header",
+        { REALTIME_ADDRESS_MAX_CONNECTIONS: "30" },
+        /^REALTIME_ADDRESS_MAX_CONNECTIONS needs CLIENT_ADDRESS_HEADER: connections are counted by address$/,
+      ],
+      [
+        "an address's day without the header",
+        { REALTIME_ADDRESS_DAILY_MB: "300" },
+        /^REALTIME_ADDRESS_DAILY_MB needs CLIENT_ADDRESS_HEADER: what is sent is counted by address$/,
+      ],
+      [
+        "an address's day as large as everyone's",
+        { ...HEADER, REALTIME_ADDRESS_DAILY_MB: "300", REALTIME_DAILY_MB: "300" },
+        /^REALTIME_ADDRESS_DAILY_MB must be below REALTIME_DAILY_MB$/,
+      ],
+      [
+        "no connections for an address",
+        { ...HEADER, REALTIME_ADDRESS_MAX_CONNECTIONS: "0" },
+        /^REALTIME_ADDRESS_MAX_CONNECTIONS must be a whole number, 1 or more$/,
+      ],
+      [
+        "a malformed day",
+        { REALTIME_DAILY_MB: "2GB" },
+        /^REALTIME_DAILY_MB must be a whole number of MB, 1 or more$/,
+      ],
+    ])("refuse %s", (_, set, message) => {
+      expect(() => usageLimits(set)).toThrow(message);
+    });
   });
 
   it("names its log lines as the realtime server's unless told otherwise", () => {

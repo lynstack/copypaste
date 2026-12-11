@@ -18,7 +18,7 @@ import {
 } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import * as v from "valibot";
-import { HeaderName, optional, readSettings, type Rule, WholeMb } from "./read-settings.ts";
+import { HeaderName, nameOf, optional, readSettings, type Rule, WholeMb } from "./read-settings.ts";
 import { UNSET, type Source } from "./source.ts";
 
 /** Where the limits an operator sets come from: each unset takes `DEFAULT_SITE_LIMITS`'. */
@@ -107,9 +107,6 @@ const implicitDefault = (offered: SiteLimits): Lifetime =>
   offersLifetime(offered, DEFAULT_SITE_LIMITS.defaultLifetime)
     ? DEFAULT_SITE_LIMITS.defaultLifetime
     : fixedDefaultLifetime(offered);
-
-/** The name of the variable `source` reads, or `key` for one read from none, or left out. */
-const nameOf = (source: Source | undefined, key: string) => source?.read().label ?? key;
 
 /**
  * The limits the operator sets, each unset taking `DEFAULT_SITE_LIMITS`'; throws a

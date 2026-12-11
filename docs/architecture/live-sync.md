@@ -175,6 +175,8 @@ their tokens.
 - **When it retries.** While shown, it tries again after 15–30 s, doubling up to 5 minutes.
 - **A dropped channel.** A device whose channel dropped or never joined ("Live sync off") does the
   same, and also rejoins at once when its tab is looked at.
+- **A limit of the server's.** A device our server stopped at one of its own limits shows "Live
+  sync paused" ([What our server holds](#what-our-server-holds)).
 - **Try again.** Once live sync has been down for 5 seconds (`LIVE_SYNC_RETRY_AFTER_MS`), the page
   offers Try again, which joins at once.
 - **A read-only link's page** recovers the same way (`useRecoveryWhileNotLive`, which it shares
@@ -223,7 +225,7 @@ others are settings of ours ([Configuration](../configuration.md#our-realtime-se
   them at once and 512 KB a second after that (`FRAME_BUDGET`). One that sends more is closed for
   good (`CLOSE_CODES.rateExceeded`), before the frame is read as a message. A page sends a few
   frames a second, and of text at most 200 KB twice a second ([Rates](#rates)), so it stays
-  within both.
+  within both. A websocket ping counts as a frame.
 - **Presence.** A connection's presence is at most 2 KB (`MAX_PRESENCE_BYTES`); a page's is a
   few hundred bytes. A larger one is refused, and what the connection tracked before stays.
 - **Channels.** A connection joins only the channels its token names, three at most. One
@@ -231,18 +233,33 @@ others are settings of ours ([Configuration](../configuration.md#our-realtime-se
   the channel until a member leaves.
 - **Connections.** The server holds `REALTIME_MAX_CONNECTIONS` at once (2,000 by default),
   signed in or not. One more is refused as it connects, with a 503.
+- **Each address, and all of them together.** With a limit set, the server counts the connections
+  each client address holds, and the bytes sent in a UTC day on each one's account and in all
+  ([Configuration](../configuration.md#what-live-sync-may-send-in-a-day)). What a device sends to
+  the others on a channel, and what its coming and going tells them, is on its own account; what
+  the app's server announces, on that of each device it reaches. The server ends the connections
+  of an address, or every one, as its day runs out, and may pass the amount by that last message.
 - **Slow and closed connections.** One that reads slower than it is sent to is dropped rather
   than queued for without end. One the server closed is dropped a second later unless it closed
   its end, and nothing it sends meanwhile is handled.
 
-A page closed or refused this way shows live sync off and still saves. It joins again as one
+A page closed or refused this way still saves, and shows live sync off, or paused at a limit on an
+address or a day (below). It joins again as one
 whose channel dropped does, after 15–30 s and then longer, or at once when its tab is looked at
 ([Device limit](#device-limit)); one refused as it connects tries again within seconds
-([Rates](#rates)). The server counts what it refused in its `realtime_stats`
+([Rates](#rates)).
+
+A browser isn't told why its upgrade is refused, so a connection past an address's limit or a
+spent day is opened, then closed with the limit's own code (`LiveSyncLimit` in
+`@copypaste/protocol/wire`), up to 10 of a network at once; past those it gets the 503. The page
+then shows "Live sync paused", says which limit and, for a day, when it ends, and offers Check for
+changes. It joins again as above, and at once on Try again, offered only for an address's
+connections, as closing another page makes room.
+
+The server counts what it refused in its `realtime_stats`
 line ([Operations](../operations.md#logs)).
 
-The server doesn't limit how many connections one address opens, or how fast: that is the
-reverse proxy's job ([Operations](../operations.md#rate-limiting)). Supabase's Realtime holds
+The server doesn't limit how fast an address opens connections: that is the reverse proxy's job ([Operations](../operations.md#rate-limiting)). Supabase's Realtime holds
 quotas of its own, per project.
 
 ## Where the code is

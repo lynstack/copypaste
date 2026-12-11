@@ -100,6 +100,62 @@ On Supabase Free, set `SITE_DAILY_READS_MB` to 120 beside `CLIENT_ADDRESS_HEADER
 visitors can't spend the month's 5 GB of egress in an afternoon
 ([Configuration](../configuration.md#what-the-site-may-send-in-a-day)).
 
+Supabase's Realtime counts against the same organization's quotas as the database. A public site
+can keep the two apart by running live sync on our own server instead:
+
+1. Generate the host with `--realtime copypaste`, and set `NEXT_PUBLIC_REALTIME_DRIVER=copypaste`,
+   `NEXT_PUBLIC_REALTIME_URL` and `REALTIME_SERVER_SECRET` on Vercel
+   ([Live sync](../configuration.md#live-sync)).
+2. Run `ghcr.io/lynstack/copypaste-realtime-node:<version>`, the version of `@lynstack/copypaste`
+   your host installs, on any host that keeps one container running, as a single instance: its
+   channels live in memory. A host that puts an idle container to sleep drops live sync with it. On
+   Fly.io, for example, with this `fly.toml`:
+
+   ```toml
+   app = "my-paste-realtime"
+   primary_region = "sin"
+
+   [build]
+   image = "ghcr.io/lynstack/copypaste-realtime-node:<version>"
+
+   [env]
+   CLIENT_ADDRESS_HEADER = "fly-client-ip"
+   REALTIME_ADDRESS_MAX_CONNECTIONS = "30"
+   REALTIME_ADDRESS_DAILY_MB = "300"
+   REALTIME_DAILY_MB = "2000"
+
+   [http_service]
+   internal_port = 27101
+   force_https = true
+   auto_stop_machines = "off"
+
+   [http_service.concurrency]
+   type = "connections"
+   soft_limit = 2000
+
+   [[http_service.checks]]
+   path = "/health"
+   interval = "30s"
+   timeout = "5s"
+
+   [[vm]]
+   size = "shared-cpu-1x"
+   memory = "256mb"
+   ```
+
+   `REALTIME_PUBLIC_KEY` and `REALTIME_SERVER_SECRET` go in with `fly secrets set`. Deploy with
+   `fly deploy --ha=false`: by default Fly.io starts a spare machine, and devices on two machines
+   never hear each other, each with a day's amount of its own.
+
+3. Set the limits above, as the host bills what the server sends
+   ([What live sync may send in a day](../configuration.md#what-live-sync-may-send-in-a-day)).
+
+Files on Cloudflare R2 are billed past its free operations, and an upload link may be used again
+until it expires. Put a proxy before the bucket (`S3_PUBLIC_URL`,
+[File storage](../file-storage.md#cloudflare-r2)), such as
+[s3-proxy](https://github.com/lynstack/s3-proxy) on Cloudflare Workers, whose free plan stops at
+100,000 requests a day, with a rate limiting rule on its host name.
+
 ## 5. Rate limit
 
 Add one Vercel Firewall rule: 1,000 requests a minute per IP to anything under `/api/`. On Hobby,

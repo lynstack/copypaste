@@ -2,6 +2,7 @@ import { ApiError } from "@copypaste/client/api";
 import {
   channelsAgainst,
   grantRunsLow,
+  LiveSyncLimitError,
   type TransportConnection,
 } from "@copypaste/client/realtime";
 import type { HeldKey } from "@copypaste/client/sealing";
@@ -188,7 +189,10 @@ export async function watchClip(
 /** What the watch says when its channel stops hearing, and checks every `POLL_MS` instead. */
 export const LIVE_SYNC_DOWN = `Live sync stopped; checking every ${POLL_MS / 1000} s until it's back.\n`;
 
-/** What the watch says when it can't follow the clip live from the start, and polls instead. */
+/**
+ * What the watch says when it can't follow the clip live from the start, or the server stops it at
+ * one of its limits, and polls instead.
+ */
 export const liveSyncUnavailable = (err: unknown) =>
   `Live sync is unavailable (${describeFailure(err)}); checking every ${POLL_MS / 1000} s.\n`;
 
@@ -243,7 +247,8 @@ async function followLive(
   }
   // Stopped, the channel may still report: realtime-js ends it a moment after it is closed.
   let stopped = false;
-  // Neither transport tells a drop it mends from an end for good: polling covers both.
+  // A drop the transport mends reads as an end for good, but at a limit of the server's, which is
+  // said: polling covers each.
   let polling: (() => void) | null = null;
   events.join((status) => {
     if (stopped) return;
@@ -252,10 +257,12 @@ async function followLive(
       polling?.();
       polling = null;
       void reload();
-    } else if (!polling) {
-      cli.io.stderr(LIVE_SYNC_DOWN);
-      polling = poll(reload);
+      return;
     }
+    // Told though it polls already: a limit met as the transport reconnects ends it for good.
+    if (status !== "ended") cli.io.stderr(liveSyncUnavailable(new LiveSyncLimitError(status)));
+    else if (!polling) cli.io.stderr(LIVE_SYNC_DOWN);
+    polling ??= poll(reload);
   });
   const stop = () => {
     stopped = true;

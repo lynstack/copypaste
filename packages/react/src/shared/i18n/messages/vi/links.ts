@@ -15,6 +15,12 @@ export const links = {
         "Không cập nhật trực tiếp. Đang kết nối lại; trang này sẽ cập nhật khi bạn quay lại.",
       unavailable:
         "Máy chủ này chưa bật đồng bộ trực tiếp. Trang này sẽ cập nhật khi bạn quay lại.",
+      addressFull:
+        "Đồng bộ trực tiếp tạm dừng: mạng của bạn đang mở quá nhiều trang đồng bộ với trang web này. Hãy đóng bớt trang không dùng. Trang này sẽ cập nhật khi bạn quay lại.",
+      addressSpent: (back: string) =>
+        `Đồng bộ trực tiếp tạm dừng: mạng của bạn đã dùng hết lượng trang web này cho một mạng trong một ngày. Muộn nhất ${back} sẽ chạy lại. Trong lúc chờ, hãy bấm Kiểm tra thay đổi (mũi tên vòng dưới văn bản).`,
+      siteSpent: (back: string) =>
+        `Đồng bộ trực tiếp tạm dừng: trang web này đã dùng hết lượng của hôm nay. Muộn nhất ${back} sẽ chạy lại. Trong lúc chờ, hãy bấm Kiểm tra thay đổi (mũi tên vòng dưới văn bản).`,
     },
     gone: {
       title: "Link không còn dùng được",

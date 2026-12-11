@@ -50,6 +50,10 @@ export const WholeMb: Rule<number> = v.pipe(
 /** What an error names a setting by: its source's label (a variable's name), else `key`. */
 export const settingName = ({ label }: Reading, key: string): string => label ?? key;
 
+/** The name of the variable `source` reads, or `key` for one read from none, or left out. */
+export const nameOf = (source: Source | undefined, key: string): string =>
+  source?.read().label ?? key;
+
 /** One of `names`, a driver's: its message lists them. */
 export const oneOf = <const N extends readonly string[]>(names: N): Rule<N[number]> =>
   v.pipe(v.string(), v.picklist(names, `must be one of ${names.join(", ")}`));

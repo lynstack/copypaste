@@ -27,6 +27,7 @@ import { ClipSkeleton } from "./clip-skeleton";
 import { editorText } from "./clip-text-field";
 import { FileRow } from "./files/file-row";
 import { TEXT_FOOTER } from "./layout";
+import { useLiveSyncBack, useLiveSyncWords } from "./live-sync-status";
 import type { FileUrlOf } from "../model/files/file-bytes";
 import { readerLinkOf, useReaderClip, type ReaderLive } from "../model/reader/use-reader-clip";
 
@@ -79,11 +80,16 @@ function SharedText({ doc, footer }: { doc: Y.Doc; footer?: ReactNode }) {
   );
 }
 
-/** What the page says of how it follows the clip, in each state of its watch. */
-const liveWords = ({ links }: Messages): Record<ReaderLive, string> => ({
+/**
+ * What the page says of how it follows the clip, in each state of its watch; `back`: when the
+ * realtime server's day ends (`useLiveSyncBack`).
+ */
+const liveWords = ({ links }: Messages, back: string): Record<ReaderLive, string> => ({
   connecting: "",
   live: links.view.live,
   ...links.view.notLive,
+  addressSpent: links.view.notLive.addressSpent(back),
+  siteSpent: links.view.notLive.siteSpent(back),
 });
 
 /** Why a read-only link shows no clip, worded, and what to do next. */
@@ -120,6 +126,9 @@ function SharedEndScreen({ phase, retry }: { phase: "gone" | "failed"; retry: ()
 export function ReaderView({ secret, encrypted }: HeldLink) {
   const m = useMessages();
   const { view, retry, checkForChanges } = useReaderClip(secret, encrypted);
+  const toldAt = view.phase === "shown" ? view.liveAt : 0;
+  const following = liveWords(m, useLiveSyncBack(toldAt));
+  const liveSyncWords = useLiveSyncWords(toldAt);
   if (view.phase === "loading") return <ClipSkeleton />;
   if (view.phase !== "shown") return <SharedEndScreen phase={view.phase} retry={retry} />;
   const fileUrlOf: FileUrlOf = async (fileId) =>
@@ -138,7 +147,7 @@ export function ReaderView({ secret, encrypted }: HeldLink) {
         {m.links.view.about(view.live !== "unavailable")}
       </p>
       <p className="text-sm text-muted-foreground" role="status">
-        {liveWords(m)[view.live]}
+        {following[view.live]}
       </p>
       <SharedText
         key={view.doc.guid}
@@ -149,7 +158,7 @@ export function ReaderView({ secret, encrypted }: HeldLink) {
               <span aria-hidden className="flex-1" />
               <CheckForChanges
                 check={checkForChanges}
-                why={liveWords(m)[view.live]}
+                why={{ label: liveSyncWords[view.live].label, hint: following[view.live] }}
                 loadedAt={view.loadedAt}
               />
             </>

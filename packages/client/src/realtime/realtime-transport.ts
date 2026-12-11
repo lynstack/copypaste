@@ -1,9 +1,27 @@
 /**
- * Where a channel's join stands: "joined", or "ended". An error or a time-out ends it until the
- * transport joins it again on its own; a close the server made ends it for good, and the page
- * connects anew (`use-recovery-while-not-live`). The logic treats both the same.
+ * Where a channel's join stands: "joined"; "ended"; or the limit of the server's that ended it
+ * (`LiveSyncLimit`). An error or a time-out ends it until the transport joins it again on its own;
+ * a close the server made, at a limit too, ends it for good, and the page connects anew
+ * (`use-recovery-while-not-live`).
  */
-export type JoinStatus = "joined" | "ended";
+export type JoinStatus = "joined" | "ended" | LiveSyncLimit;
+
+/** What each limit of the server's says in English, for a log or a terminal. */
+const LIMIT_WORDS: Record<LiveSyncLimit, string> = {
+  addressFull: "this network has as many live sync connections as the site allows",
+  addressSpent: "this network has used its live sync for today",
+  siteSpent: "the site has used its live sync for today",
+};
+
+/** A connection the server ended at one of its limits before any channel could be joined. */
+export class LiveSyncLimitError extends Error {
+  override name = "LiveSyncLimitError";
+  readonly limit: LiveSyncLimit;
+  constructor(limit: LiveSyncLimit) {
+    super(LIMIT_WORDS[limit]);
+    this.limit = limit;
+  }
+}
 
 /**
  * The devices on a channel, by presence key (several entries a key when connections share it,
@@ -12,7 +30,7 @@ export type JoinStatus = "joined" | "ended";
 export type { PresenceState } from "@copypaste/protocol/wire";
 import type { LiveSyncSettings } from "@copypaste/protocol/api";
 import type { RealtimeDriverName } from "@copypaste/protocol/realtime-drivers";
-import type { PresenceState } from "@copypaste/protocol/wire";
+import type { LiveSyncLimit, PresenceState } from "@copypaste/protocol/wire";
 
 /** One private channel, joined with the connection's token. */
 export type TransportChannel = {
@@ -44,7 +62,8 @@ export type TransportConnection = {
 
 /**
  * Connects, asking `token` for the grant's token, and resolves once channels may be joined with
- * it. While connected, it asks `token` again at least every minute (realtime-js: each 25 s
+ * it; rejects with `LiveSyncLimitError` when the server ended the connection at one of its limits
+ * first. While connected, it asks `token` again at least every minute (realtime-js: each 25 s
  * heartbeat), which is when a grant is refreshed, and hands the server any new token it gives.
  */
 export type ConnectTransport = (token: () => Promise<string>) => Promise<TransportConnection>;

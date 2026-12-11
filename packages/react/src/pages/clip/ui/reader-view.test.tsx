@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { LiveSyncLimitError } from "@copypaste/client/realtime";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import * as Y from "yjs";
@@ -568,6 +569,24 @@ describe("ReaderView while it doesn't follow the clip live", () => {
     await check();
     await screen.findByRole("heading", { name: "This link no longer works" });
   });
+
+  it.each([
+    ["addressFull", WORDS.notLive.addressFull],
+    ["addressSpent", /^Live sync paused: your network has used .* by \d\d:00/],
+    ["siteSpent", /^Live sync paused: this site has used .* by \d\d:00/],
+  ] as const)(
+    "says the realtime server's limit it met, %s, and offers a check",
+    async (limit, said) => {
+      watchFails = new LiveSyncLimitError(limit);
+      loads.push(clipOf("hello").clip);
+      render(<ReaderView secret={SECRET} encrypted={false} />);
+      await textbox();
+      await waitFor(() => expect(status()).toMatch(said));
+      await checkButton();
+      screen.getByRole("button", { name: CHECK_WORDS.liveSyncPaused });
+      expect(screen.queryByRole("button", { name: CHECK_WORDS.liveSyncOff })).toBeNull();
+    },
+  );
 
   it("watches anew after a wait once a watch failed to start, then follows live", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

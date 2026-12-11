@@ -30,12 +30,34 @@ export type Grant = { topics: TokenTopics; expiresAt: number };
 
 /**
  * One browser's connection, as the hub reaches it: `send` takes a `ServerFrame` encoded as
- * JSON, encoded once for every member a message fans out to.
+ * JSON, encoded once for every member a message fans out to. `spend` is told the bytes sent on
+ * its account (`costOf`), to this connection or to others, and may be told after it closed; it
+ * may end any connection at once, this one too (`HubConnection.closed`). `pong` answers a
+ * websocket ping with its data.
  */
-export type Peer = { send: (frame: string) => void; close: (code: number) => void };
+export type Peer = {
+  send: (frame: string) => void;
+  pong: (data: Buffer) => void;
+  close: (code: number) => void;
+  spend: (bytes: number) => void;
+};
 
-/** A connection the hub serves: each frame it receives, and its end. */
-export type HubConnection = { receive: (frame: string) => Promise<void>; closed: () => void };
+/** About what the network adds to a frame: the websocket's, TLS's, TCP's and IP's headers. */
+export const FRAME_OVERHEAD_BYTES = 100;
+
+/** What sending `frame` once takes of the server's bandwidth, in bytes. */
+export const costOf = (frame: string | Buffer): number =>
+  Buffer.byteLength(frame) + FRAME_OVERHEAD_BYTES;
+
+/**
+ * A connection the hub serves: each frame it receives, each websocket ping, taken from the same
+ * budget and answered on its account, and its end, after which nothing it sent is handled.
+ */
+export type HubConnection = {
+  receive: (frame: string) => Promise<void>;
+  pinged: (data: Buffer) => void;
+  closed: () => void;
+};
 
 type Connection = {
   peer: Peer;
@@ -89,13 +111,27 @@ export function createHub({
   let closedOverBudget = 0;
   let refusedJoins = 0;
 
-  const sendTo = (connection: Connection, message: ServerFrame) =>
-    connection.peer.send(JSON.stringify(message));
-
-  /** Sends `message` to each of `members` but `except`, encoded once for all of them. */
-  const fanOut = (members: Iterable<Member>, message: ServerFrame, except?: Member) => {
+  /** Sends `message` to `connection`, on its own account. */
+  const sendTo = (connection: Connection, message: ServerFrame) => {
     const frame = JSON.stringify(message);
-    for (const member of members) if (member !== except) member.connection.peer.send(frame);
+    connection.peer.send(frame);
+    connection.peer.spend(costOf(frame));
+  };
+
+  /**
+   * Sends `message` to each of `members`, encoded once for all of them, on the
+   * account of `from`, the connection that caused it: one device can't spend the day of those it
+   * writes to. Null: the app's server did, so each member is sent it on its own account.
+   */
+  const fanOut = (members: Iterable<Member>, message: ServerFrame, from: Connection | null) => {
+    const frame = JSON.stringify(message);
+    let sent = 0;
+    for (const { connection } of members) {
+      connection.peer.send(frame);
+      if (from === null) connection.peer.spend(costOf(frame));
+      else sent += costOf(frame);
+    }
+    if (sent > 0) from?.peer.spend(sent);
   };
 
   /**
@@ -112,13 +148,19 @@ export function createHub({
   };
 
   /**
-   * Tells each of `members` who may hear presence what changed in `topic`'s presence: never the
-   * whole state again.
+   * Tells each of `members` who may hear presence what `from` changed in `topic`'s presence: never
+   * the whole state again.
    */
-  const syncPresence = (topic: string, members: Set<Member>, diff: PresenceDiff) =>
+  const syncPresence = (
+    from: Connection,
+    topic: string,
+    members: Set<Member>,
+    diff: PresenceDiff,
+  ) =>
     fanOut(
       [...members].filter((m) => m.hearsPresence),
       { type: "presence-diff", topic, ...diff },
+      from,
     );
 
   /** `presence` as a diff's side: its payload under its key; none when it never tracked. */
@@ -134,7 +176,10 @@ export function createHub({
     if (member.members.size === 0) channels.delete(topic);
     if (ended) sendTo(connection, { type: "ended", topic });
     if (member.presence !== null) {
-      syncPresence(topic, member.members, { joins: {}, leaves: entry(member.presence) });
+      syncPresence(connection, topic, member.members, {
+        joins: {},
+        leaves: entry(member.presence),
+      });
     }
   };
 
@@ -218,7 +263,7 @@ export function createHub({
         const left = entry(member.presence);
         const meta = { ...message.payload, presence_ref: newRef() };
         member.presence = { key, meta, order: ++tracks };
-        syncPresence(message.topic, member.members, {
+        syncPresence(connection, message.topic, member.members, {
           joins: entry(member.presence),
           leaves: left,
         });
@@ -228,7 +273,9 @@ export function createHub({
         const member = sender(connection, message.topic);
         if (member === null) return;
         const { topic, event, payload } = message;
-        fanOut(member.members, { type: "broadcast", topic, event, payload }, member);
+        // Never back to the one that sent it.
+        const others = [...member.members].filter((m) => m !== member);
+        fanOut(others, { type: "broadcast", topic, event, payload }, connection);
         return;
       }
       case "heartbeat":
@@ -252,17 +299,20 @@ export function createHub({
         if (connection.grant === null) refuse(connection, CLOSE_CODES.tokenRefused);
       }, AUTH_WAIT_MS);
       const budget = createFrameBudget();
+      /** Takes `bytes` received from its budget; false, closing it for good, past the budget. */
+      const takes = (bytes: number) => {
+        if (budget.take(bytes)) return true;
+        closedOverBudget += 1;
+        refuse(connection, CLOSE_CODES.rateExceeded);
+        return false;
+      };
       // Frames are handled one at a time, in order: a join waits for the token before it.
       let queue = Promise.resolve();
       return {
         receive(frame) {
           // Checked as the frame comes, before it queues: what a flood queues is bounded too.
           if (!connection.open) return queue;
-          if (!budget.take(Buffer.byteLength(frame))) {
-            closedOverBudget += 1;
-            refuse(connection, CLOSE_CODES.rateExceeded);
-            return queue;
-          }
+          if (!takes(Buffer.byteLength(frame))) return queue;
           queue = queue.then(async () => {
             if (!connection.open) return;
             const message = parseFrame(ClientFrame, frame);
@@ -270,6 +320,11 @@ export function createHub({
             await handle(connection, message);
           });
           return queue;
+        },
+        pinged(data) {
+          if (!connection.open || !takes(data.length)) return;
+          peer.pong(data);
+          peer.spend(costOf(data));
         },
         closed() {
           open.delete(connection);
@@ -279,7 +334,7 @@ export function createHub({
     },
     /** Sends `event` to every connection on `topic`, as the server: on any channel. */
     broadcast(topic: string, event: string, payload: Record<string, unknown>) {
-      fanOut(channels.get(topic) ?? [], { type: "broadcast", topic, event, payload });
+      fanOut(channels.get(topic) ?? [], { type: "broadcast", topic, event, payload }, null);
     },
     /**
      * What the hub holds now (its open connections, the channels with a connection on them, and

@@ -36,7 +36,7 @@ import {
   workspace,
 } from "./layout";
 import { useSessionLinkInAddressBar } from "./link-in-address-bar";
-import { liveSyncDown } from "./live-sync-status";
+import { liveSyncDown, useLiveSyncWords } from "./live-sync-status";
 import { ClipPanelButton, useClipPanel } from "./panel/clip-panel";
 import { ExpiryShort } from "./panel/expiry-card";
 import { PANEL_ROW } from "./panel/panel-rows";
@@ -138,9 +138,11 @@ export function ClipWorkspace({
     onShowDevices: () => clipPanel.showRow(PANEL_ROW.devices),
   };
   const typingOnTouch = useTypingOnTouch();
-  // Live sync down by the server's setup: the clip's changes come in when the person checks, and
-  // on a free name, a clip another device created.
-  const syncsByChecking = liveSyncDown(handle) === "unavailable" && !readOnly;
+  // Live sync down for long, by the server's setup or a limit of its own: the clip's changes come
+  // in when the person checks, and on a free name, a clip another device created.
+  const liveSyncWords = useLiveSyncWords(channel.statusAt);
+  const down = liveSyncDown(handle);
+  const syncsByChecking = down && !readOnly && liveSyncWords[down].checks && liveSyncWords[down];
   const endedWords = useLastWords(ended ? t.endedTextKept(say(ended)) : "");
   useFocusWhenSharingEnds(offersSharing, editorRef);
 
@@ -254,7 +256,7 @@ export function ClipWorkspace({
                 syncsByChecking && (
                   <CheckForChanges
                     check={handle.checkForChanges}
-                    why={m.clip.status.liveSyncUnavailableHint}
+                    why={syncsByChecking.inHeader ? null : syncsByChecking}
                     loadedAt={view.loadedAt}
                   />
                 )

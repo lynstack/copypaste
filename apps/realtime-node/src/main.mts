@@ -12,6 +12,7 @@ try {
     serverSecret: config.serverSecret(),
     maxConnections: config.maxConnections(),
     maxChannelMembers: config.maxChannelMembers(),
+    ...config.usageLimits(),
   });
   log("realtime_server_started", { port: server.port });
   const stop = () => void server.close().then(() => process.exit(0));

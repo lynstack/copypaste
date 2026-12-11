@@ -18,6 +18,13 @@ export const links = {
       offline: "Not updating live. Reconnecting; this page catches up when you come back to it.",
       unavailable:
         "Live sync isn't set up on this server. This page catches up when you come back to it.",
+      /** At a limit of the realtime server's; `back`: when its day ends (`dayEndsAt`). */
+      addressFull:
+        "Live sync paused: too many pages on your network are syncing with this site. Close the ones you don't need. This page catches up when you come back to it.",
+      addressSpent: (back: string) =>
+        `Live sync paused: your network has used all this site gives one in a day. It starts again by ${back}. Until then, press Check for changes (the round arrow under the text).`,
+      siteSpent: (back: string) =>
+        `Live sync paused: this site has used all it has for today. It starts again by ${back}. Until then, press Check for changes (the round arrow under the text).`,
     },
     gone: {
       title: "Link no longer works",

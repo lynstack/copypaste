@@ -34,12 +34,12 @@ export const checkWords = cva({
 
 /**
  * Where live sync brings no change, at the end of the text's footer: when the server last gave
- * this page the clip (`loadedAt`), with `why` it doesn't follow on its own behind an info button,
- * then a button that fetches the clip again, so two devices open side by side need no reload.
- * While `check` runs it spins and takes no second press. A check that reached the server is read to
- * screen readers, each one again, and says "Nothing new" for `NOTHING_NEW_MS` when the server found
- * the clip as the page held it; one that failed says so until the next. Its words give way first
- * when the line is short; the button never does.
+ * this page the clip (`loadedAt`), with `why` it doesn't follow on its own behind an info button
+ * where the page says so nowhere else, then a button that fetches the clip again, so two devices
+ * open side by side need no reload. While `check` runs it spins and takes no second press. A check
+ * that reached the server is read to screen readers, each one again, and says "Nothing new" for
+ * `NOTHING_NEW_MS` when the server found the clip as the page held it; one that failed says so
+ * until the next. Its words give way first when the line is short; the button never does.
  */
 export function CheckForChanges({
   check,
@@ -47,8 +47,11 @@ export function CheckForChanges({
   loadedAt,
 }: {
   check: () => Promise<CheckOutcome>;
-  /** Why the page doesn't follow the clip on its own, behind the info button. */
-  why: string;
+  /**
+   * Why the page doesn't follow the clip on its own: the info button's name and what it opens;
+   * null where the header says it.
+   */
+  why: { label: string; hint: string } | null;
   /** When the server last answered a load of the clip (ms); null before it has. */
   loadedAt: number | null;
 }) {
@@ -80,21 +83,23 @@ export function CheckForChanges({
   };
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <Popover
-        align="end"
-        side="top"
-        label={t.liveSyncOff}
-        trigger={<InfoIcon />}
-        triggerLabel={t.liveSyncOff}
-        triggerClassName={buttonVariants({
-          variant: "ghost",
-          size: "icon-xs",
-          className: "-my-px",
-        })}
-        className="w-72 p-3 text-sm"
-      >
-        {why}
-      </Popover>
+      {why && (
+        <Popover
+          align="end"
+          side="top"
+          label={why.label}
+          trigger={<InfoIcon />}
+          triggerLabel={why.label}
+          triggerClassName={buttonVariants({
+            variant: "ghost",
+            size: "icon-xs",
+            className: "-my-px",
+          })}
+          className="w-72 p-3 text-sm"
+        >
+          {why.hint}
+        </Popover>
+      )}
       <span
         role={state === "failed" ? "alert" : undefined}
         className={checkWords({ failed: state === "failed" })}

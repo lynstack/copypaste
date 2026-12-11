@@ -79,20 +79,46 @@ Our realtime server is a program of its own and reads its own settings. In your 
 in `realtime/.env`, and its `.env.example` says what each holds. In this repository they are in
 `apps/realtime-node/.env`.
 
-| Required | Variable                                       | What it is                                                                                                                                               |
-| -------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Yes      | `REALTIME_PUBLIC_KEY`                          | The public half of the app's `REALTIME_SIGNING_KEY`: the same JSON without `"d"`. A private key is refused, so the server never holds what signs tokens. |
-| Yes      | `REALTIME_SERVER_SECRET`                       | The same value as the app's.                                                                                                                             |
-| No       | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME` | The log settings, as the app's ([Logs](#logs)).                                                                                                          |
-| No       | `REALTIME_MAX_CONNECTIONS` (default 2000)      | The connections it holds at once, each about 10 KB of memory while idle. One more is refused as it connects.                                             |
-| No       | `REALTIME_MAX_CHANNEL_MEMBERS` (default 200)   | The connections it lets on one channel. Keep it well over `LIVE_SYNC_MAX_DEVICES`: those following a clip by a read-only link count too.                 |
-| No       | `PORT` (default 27101)                         | In this repository only: the port it listens on.                                                                                                         |
+| Required | Variable                                                                                                      | What it is                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Yes      | `REALTIME_PUBLIC_KEY`                                                                                         | The public half of the app's `REALTIME_SIGNING_KEY`: the same JSON without `"d"`. A private key is refused, so the server never holds what signs tokens. |
+| Yes      | `REALTIME_SERVER_SECRET`                                                                                      | The same value as the app's.                                                                                                                             |
+| No       | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME`                                                                | The log settings, as the app's ([Logs](#logs)).                                                                                                          |
+| No       | `REALTIME_MAX_CONNECTIONS` (default 2000)                                                                     | The connections it holds at once, each about 10 KB of memory while idle. One more is refused as it connects.                                             |
+| No       | `REALTIME_MAX_CHANNEL_MEMBERS` (default 200)                                                                  | The connections it lets on one channel. Keep it well over `LIVE_SYNC_MAX_DEVICES`: those following a clip by a read-only link count too.                 |
+| No       | `CLIENT_ADDRESS_HEADER`, `REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB`, `REALTIME_DAILY_MB` | [What live sync may send in a day](#what-live-sync-may-send-in-a-day).                                                                                   |
+| No       | `PORT` (default 27101)                                                                                        | In this repository only: the port it listens on.                                                                                                         |
 
-[What our server holds](architecture/live-sync.md#what-our-server-holds) says what the two limits
+[What our server holds](architecture/live-sync.md#what-our-server-holds) says what these limits
 bound, and what the server bounds without a setting.
 
 When you rotate the signing key, update `REALTIME_PUBLIC_KEY` too. Until then, the server refuses
 every token and pages save without live sync.
+
+### What live sync may send in a day
+
+What one device types goes to every other on its clip, so a script with a few connections can make
+the server send gigabytes a minute. Where the host charges for bandwidth, set all four; unset, as by
+default, the server holds no one to any.
+
+- **`CLIENT_ADDRESS_HEADER`**: the request header the proxy before the realtime server writes each
+  client's address in, which no client can write itself: `fly-client-ip` on Fly.io (whose
+  `x-forwarded-for` ends in the app's own address), else as for the app
+  ([Which header](#what-one-address-may-store-in-a-day)). The two limits on an address need it. An
+  IPv6 address counts by its /64, and requests without the header count as one address.
+- **`REALTIME_ADDRESS_MAX_CONNECTIONS`**: the connections one address may hold at once. Each page
+  open on a clip is one, so an office or a mobile carrier behind one address shares them.
+- **`REALTIME_ADDRESS_DAILY_MB`**: the MB (1,000,000 bytes) sent in a UTC day on one address's
+  account. It must be below the next.
+- **`REALTIME_DAILY_MB`**: the MB the server sends in a UTC day in all, which bounds the bill. Past
+  it, **no one has live sync** until the next day. Addresses that each spend their own amount reach
+  it together.
+
+A public site on a small plan may start at 30, 300 and 2000. Past a limit, a page says live sync is
+paused and why, still saves, and offers Check for changes. The counts include about 100 bytes a
+message for what the network adds, and leave out handshakes, refusals and answers over HTTP, which
+the proxy's rate limit bounds. They are kept in memory, so a server started again starts the
+day anew.
 
 ## File storage
 

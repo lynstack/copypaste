@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { JoinStatus } from "@copypaste/client/realtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinkRealtimeGrant } from "#/shared/api";
 import { setClientConfig } from "#/shared/config";
@@ -7,7 +8,7 @@ import { watchAsReader, type WatchStatus } from "./watch-as-reader";
 /** The connection the watch makes: each channel's handlers and join, by topic. */
 const fake = {
   heard: {} as Record<string, Record<string, (payload: unknown) => unknown>>,
-  joined: {} as Record<string, (status: "joined" | "ended") => void>,
+  joined: {} as Record<string, (status: JoinStatus) => void>,
   presence: [] as string[],
   sent: [] as string[],
   closed: 0,
@@ -26,7 +27,7 @@ vi.mock("./realtime-clients", async () => ({
             (fake.heard[topic] ??= {})[event] = hear;
           },
           onPresenceSync: () => fake.presence.push(topic),
-          join(onStatus: (status: "joined" | "ended") => void) {
+          join(onStatus: (status: JoinStatus) => void) {
             fake.joined[topic] = onStatus;
           },
           track: async () => {
@@ -120,6 +121,14 @@ describe("watchAsReader", () => {
     const { statuses } = await watch();
     fake.joined["clip-events-abc"]?.("ended");
     expect(statuses).toEqual(["connecting", "offline"]);
+  });
+
+  it("tells the server's limit that ended it, over the drop before", async () => {
+    const { statuses } = await watch();
+    fake.joined["clip-abc"]?.("ended");
+    fake.joined["clip-events-abc"]?.("ended");
+    fake.joined["clip-events-abc"]?.("addressFull");
+    expect(statuses).toEqual(["connecting", "offline", "offline", "addressFull"]);
   });
 
   it("asks for a new grant once the one it holds runs low, and stops when closed", async () => {

@@ -1,20 +1,27 @@
 "use client";
 
 import { useEffect, useEffectEvent } from "react";
-import type { ChannelStatus, NotLiveStatus } from "#/shared/realtime";
+import { type ChannelStatus, isNotLive, type NotLiveStatus } from "#/shared/realtime";
 
 /**
- * While live sync is off or full and the tab is shown, try to join again: the network may be
- * back, or a device may have left.
+ * While live sync is off, full or at a limit of the server's and the tab is shown, try to join
+ * again: the network may be back, or a device may have left.
  */
 export const REJOIN_MS = 30_000;
 /** Each retry that fails again waits up to twice as long, up to this (see `backoffDelay`). */
 export const REJOIN_MAX_MS = 5 * 60_000;
 
-/** While off or full, a retry's own steps don't replace it; only its outcome does. */
+/** What a retry may report that leaves a full channel shown full. */
+const KEEPS_FULL: ReadonlySet<ChannelStatus> = new Set(["connecting", "offline", "unavailable"]);
+
+/**
+ * While live sync is down, the status a retry leaves: its own steps ("connecting") don't replace
+ * what is shown, only its outcome does, and a full channel stays full until the retry runs live or
+ * meets a limit of the server's, which is told instead.
+ */
 export function statusWhileRecovering<S extends ChannelStatus>(current: S, next: S): S {
-  if (current === "full") return next === "live" ? next : current;
-  if (current === "offline" && next === "connecting") return current;
+  if (current === "full" && KEEPS_FULL.has(next)) return current;
+  if (next === "connecting" && isNotLive(current)) return current;
   return next;
 }
 
@@ -22,6 +29,10 @@ export function statusWhileRecovering<S extends ChannelStatus>(current: S, next:
 const RETRIES: Record<NotLiveStatus, { afterDelay: boolean; whenLookedAt: boolean }> = {
   full: { afterDelay: true, whenLookedAt: false },
   offline: { afterDelay: true, whenLookedAt: true },
+  // Another page of the network may have closed since, or the day ended.
+  addressFull: { afterDelay: true, whenLookedAt: true },
+  addressSpent: { afterDelay: true, whenLookedAt: true },
+  siteSpent: { afterDelay: true, whenLookedAt: true },
   unavailable: { afterDelay: false, whenLookedAt: false },
 };
 

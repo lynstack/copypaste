@@ -295,6 +295,16 @@ describe("the realtime server, through the copypaste transport", () => {
     });
   });
 
+  it.each(["//", "//a:b", "/\\"])("stays up when asked for %s, which is no URL", async (target) => {
+    const { origin } = await setup();
+    const socket = connect(Number(new URL(origin).port), LOOPBACK);
+    onTestFinished(() => void socket.destroy());
+    const answer = new Promise<string>((resolve) => socket.once("data", (d) => resolve(String(d))));
+    socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\n\r\n`);
+    expect(await answer).toMatch(/^HTTP\/1\.1 404 /);
+    expect((await fetch(`${origin}${HEALTH_PATH}?x=1`)).status).toBe(200);
+  });
+
   it("stays up when a connection it refuses is reset as it answers", async () => {
     const { wsUrl, origin } = await setup({ maxConnections: 1 });
     await opening(wsUrl).outcome;

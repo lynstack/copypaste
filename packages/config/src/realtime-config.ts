@@ -1,3 +1,4 @@
+import { LoggableError } from "@copypaste/logger/exception";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { PublicJwk, ServerSecret } from "@copypaste/protocol/settings";
 import {
@@ -7,7 +8,7 @@ import {
 } from "@copypaste/protocol/wire";
 import * as v from "valibot";
 import { logDefaults, type LogSources, readLog } from "./log-settings.ts";
-import { optional, readSettings, required } from "./read-settings.ts";
+import { HeaderName, nameOf, optional, readSettings, required, WholeMb } from "./read-settings.ts";
 import type { Source } from "./source.ts";
 
 /** Our realtime server's log settings when it has none, or a malformed one. */
@@ -39,7 +40,25 @@ export type RealtimeSources = {
   maxConnections: Source;
   /** The connections it lets on one channel; unset, `DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS`. */
   maxChannelMembers: Source;
+  /** The request header its reverse proxy writes each client's address in; unset, it reads none. */
+  clientAddressHeader: Source;
+  /** The connections one client address may hold at once; unset, no limit. */
+  addressMaxConnections: Source;
+  /** What it may send in a UTC day on one address's account, in MB (1,000,000 bytes); as above. */
+  addressDailyMb: Source;
+  /** What it may send in a UTC day in all, in MB; as above. */
+  dailyMb: Source;
   log: LogSources;
+};
+
+/** What our realtime server holds each client address, and all of them, to; null: no such limit. */
+type RealtimeUsageLimits = {
+  addressHeader: string | null;
+  limits: {
+    addressConnections: number | null;
+    addressDailyBytes: number | null;
+    dailyBytes: number | null;
+  };
 };
 
 /** Our realtime server's config: each of its settings read when asked, checked by its rule. */
@@ -49,8 +68,39 @@ export type RealtimeConfig = {
   serverSecret: () => string;
   maxConnections: () => number;
   maxChannelMembers: () => number;
+  usageLimits: () => RealtimeUsageLimits;
   log: () => LogSettings;
 };
+
+/**
+ * What an address and the server may hold and send. Throws a `LoggableError` for a limit on an
+ * address without the header that names it, which would hold every visitor together to it, and for
+ * an address's day that reaches the server's: one visitor would end everyone's live sync.
+ */
+function readUsageLimits(sources: RealtimeSources): RealtimeUsageLimits {
+  const { header, ...limits } = readSettings({
+    header: optional(sources.clientAddressHeader, HeaderName),
+    addressConnections: optional(sources.addressMaxConnections, Count),
+    addressDailyBytes: optional(sources.addressDailyMb, WholeMb),
+    dailyBytes: optional(sources.dailyMb, WholeMb),
+  });
+  const addressDaily = nameOf(sources.addressDailyMb, "addressDailyMb");
+  if (header === null) {
+    const name = nameOf(sources.clientAddressHeader, "clientAddressHeader");
+    if (limits.addressConnections !== null) {
+      const connections = nameOf(sources.addressMaxConnections, "addressMaxConnections");
+      throw new LoggableError(`${connections} needs ${name}: connections are counted by address`);
+    }
+    if (limits.addressDailyBytes !== null) {
+      throw new LoggableError(`${addressDaily} needs ${name}: what is sent is counted by address`);
+    }
+  }
+  const { addressDailyBytes, dailyBytes } = limits;
+  if (addressDailyBytes !== null && dailyBytes !== null && addressDailyBytes >= dailyBytes) {
+    throw new LoggableError(`${addressDaily} must be below ${nameOf(sources.dailyMb, "dailyMb")}`);
+  }
+  return { addressHeader: header, limits };
+}
 
 /** The settings `sources` give our realtime server. */
 export function defineRealtimeConfig(sources: RealtimeSources): RealtimeConfig {
@@ -65,6 +115,7 @@ export function defineRealtimeConfig(sources: RealtimeSources): RealtimeConfig {
     maxChannelMembers: () =>
       readSettings({ max: optional(sources.maxChannelMembers, Count) }).max ??
       DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+    usageLimits: () => readUsageLimits(sources),
     log: () => readLog(sources.log, DEFAULT_REALTIME_LOG_SETTINGS.serviceName),
   };
 }

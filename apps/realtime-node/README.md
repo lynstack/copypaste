@@ -37,6 +37,10 @@ Every setting and the variable it comes from is in `realtime.config.ts`.
 | `REALTIME_SERVER_SECRET`                       | Yes      | The app's secret for posting announcements (32+ random characters). |
 | `REALTIME_MAX_CONNECTIONS`                     | No       | The connections it holds at once. Default 2000.                     |
 | `REALTIME_MAX_CHANNEL_MEMBERS`                 | No       | The connections it lets on one channel. Default 200.                |
+| `CLIENT_ADDRESS_HEADER`                        | No       | The header its proxy writes each client's address in.               |
+| `REALTIME_ADDRESS_MAX_CONNECTIONS`             | No       | The connections one address may hold. No limit by default.          |
+| `REALTIME_ADDRESS_DAILY_MB`                    | No       | The MB sent a day on one address's account. No limit by default.    |
+| `REALTIME_DAILY_MB`                            | No       | The MB it sends a day in all. No limit by default.                  |
 | `PORT`                                         | No       | Port to listen on. Default 27101.                                   |
 | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME` | No       | As the app's. Service name defaults to `copypaste-realtime-node`.   |
 
@@ -48,8 +52,10 @@ Every setting and the variable it comes from is in `realtime.config.ts`.
 - It bounds what each connection sends (`MAX_FRAME_BYTES`, `FRAME_BUDGET`, `MAX_PRESENCE_BYTES`),
   how many share a channel and how many it holds in all, and drops a connection that stops
   reading ([What our server holds](../../docs/architecture/live-sync.md#what-our-server-holds)).
-  It doesn't limit how many one client opens: put it behind a reverse proxy that limits
-  connections and request rates per client, as the app's
+  With its address and day limits set, it also bounds what each client address, and all of them,
+  hold and send ([What live sync may send in a
+  day](../../docs/configuration.md#what-live-sync-may-send-in-a-day)). It doesn't limit how fast a
+  client opens connections: put it behind a reverse proxy that does, as the app's
   ([Operations](../../docs/operations.md#rate-limiting)).
 
 ## See also

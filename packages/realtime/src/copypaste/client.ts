@@ -6,6 +6,7 @@ import {
   reconnectDelay,
   type ConnectTransport,
   type JoinStatus,
+  LiveSyncLimitError,
   type PresenceState,
   type RealtimeTransport,
   type TransportChannel,
@@ -16,6 +17,7 @@ import {
   type ClientFrame,
   CLOSE_CODES,
   HEARTBEAT_MS,
+  liveSyncLimitOf,
   parseFrame,
   ServerFrame,
 } from "@copypaste/protocol/wire";
@@ -59,6 +61,8 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
   let socket: WebSocket | null = null;
   /** Closed by us, or by the server for good: never connected again. */
   let finished = false;
+  /** What every channel ended with, once the server ended the connection for good; else null. */
+  let endedWith: JoinStatus | null = null;
   let reconnects = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
@@ -155,15 +159,19 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
     }
   };
 
-  const onClose = (forGood: boolean) => {
+  const onClose = (code: number) => {
     clearInterval(heartbeatTimer);
     socket = null;
     sentToken = null;
     pendingHeartbeatRef = null;
     for (const answer of tracks.values()) answer(false);
     tracks.clear();
-    for (const channel of channels.values()) report(channel, "ended");
-    if (forGood) finished = true;
+    const endsWith = liveSyncLimitOf(code) ?? "ended";
+    for (const channel of channels.values()) report(channel, endsWith);
+    if (FOR_GOOD.includes(code)) {
+      finished = true;
+      endedWith = endsWith;
+    }
     if (finished) return;
     const delay = reconnectDelay(reconnects);
     reconnects += 1;
@@ -183,8 +191,9 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
       };
       opened.onclose = (event) => {
         if (socket !== opened) return;
-        reject(new Error("Realtime connection closed"));
-        onClose(FOR_GOOD.includes(event.code));
+        const limit = liveSyncLimitOf(event.code);
+        reject(limit ? new LiveSyncLimitError(limit) : new Error("Realtime connection closed"));
+        onClose(event.code);
       };
       opened.onopen = () => {
         sendToken(opened)
@@ -262,7 +271,9 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
       },
       join(onStatus) {
         channel.onStatus = onStatus;
-        sendJoin(channel);
+        // Ended for good before this join: no reconnect would ever send it.
+        if (endedWith !== null) report(channel, endedWith);
+        else sendJoin(channel);
       },
       track(payload) {
         if (channel.status !== "joined") return Promise.resolve(false);

@@ -94,6 +94,19 @@ export const HEALTH_PATH = "/health";
 export const realtimeHttpOrigin = (wsOrigin: string): string => wsOrigin.replace(/^ws/, "http");
 
 /**
+ * The close code for each limit of the server's that ended a connection, or refused a new one just
+ * after it opened, as a browser is told nothing of a refused upgrade. Each names what a person is
+ * told:
+ * - `addressFull`: the connection's address holds as many connections as one may;
+ * - `addressSpent`: its address spent its day of live sync (`liveSyncDayEnds`);
+ * - `siteSpent`: every address together spent the server's.
+ */
+const LIMIT_CLOSES = { addressFull: 4004, addressSpent: 4005, siteSpent: 4006 } as const;
+
+/** A limit of the realtime server's that a page can meet (`LIMIT_CLOSES`). */
+export type LiveSyncLimit = keyof typeof LIMIT_CLOSES;
+
+/**
  * Close codes the realtime server ends a connection with, for good: the browser connects again
  * only with a new grant (`use-recovery-while-not-live`). Any other close it reconnects after.
  */
@@ -104,7 +117,19 @@ export const CLOSE_CODES = {
   badMessage: 4002,
   /** The connection sent more frames, or more bytes, than `FRAME_BUDGET` allows. */
   rateExceeded: 4003,
+  ...LIMIT_CLOSES,
 } as const;
+
+/** The limit a connection closed with `code` met; null for any other close. */
+export function liveSyncLimitOf(code: number): LiveSyncLimit | null {
+  const limits = Object.keys(LIMIT_CLOSES) as LiveSyncLimit[];
+  return limits.find((limit) => LIMIT_CLOSES[limit] === code) ?? null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When (ms) the UTC day of `now` ends: what was spent of a day of live sync is given back then. */
+export const liveSyncDayEnds = (now: number): number => (Math.floor(now / DAY_MS) + 1) * DAY_MS;
 
 // What a server owes the order of what it sends, which clients and the conformance suite rely on:
 // - it handles one connection's frames one at a time, in order, each one's fan-out sent before

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   type JoinStatus,
+  LiveSyncLimitError,
   longestReconnectWait,
   RECONNECT_MAX_MS,
 } from "@copypaste/client/realtime";
@@ -283,19 +284,69 @@ describe("copypasteRealtimeClient", () => {
     },
   );
 
-  it.each(Object.entries(CLOSE_CODES))(
-    "ends every channel for good on a close of %s, never reconnecting",
-    async (_, code) => {
+  /** What a channel ends with on each close that is for good: a limit of the server's by name. */
+  const ENDS: Record<keyof typeof CLOSE_CODES, JoinStatus> = {
+    tokenRefused: "ended",
+    badMessage: "ended",
+    rateExceeded: "ended",
+    addressFull: "addressFull",
+    addressSpent: "addressSpent",
+    siteSpent: "siteSpent",
+  };
+  const closes = (Object.keys(ENDS) as (keyof typeof ENDS)[]).map(
+    (name) => [name, ENDS[name]] as const,
+  );
+
+  it.each(closes)(
+    "ends every channel for good on a close of %s, as %s, never reconnecting",
+    async (name, end) => {
       const { connection, socket } = await connect();
       const statuses: JoinStatus[] = [];
       connection.channel("clip-a").join((status) => statuses.push(status));
       socket.hear({ type: "joined", topic: "clip-a" });
-      socket.drop(code);
+      socket.drop(CLOSE_CODES[name]);
       await vi.advanceTimersByTimeAsync(10 * RECONNECT_MAX_MS);
       expect(FakeSocket.made).toHaveLength(1);
-      expect(statuses).toEqual(["joined", "ended"]);
+      expect(statuses).toEqual(["joined", end]);
     },
   );
+
+  it.each(closes)(
+    "tells a channel joined after a close of %s that it is over: %s",
+    async (name, end) => {
+      const { connection, socket } = await connect();
+      socket.drop(CLOSE_CODES[name]);
+      const statuses: JoinStatus[] = [];
+      connection.channel("clip-a").join((status) => statuses.push(status));
+      expect(statuses).toEqual([end]);
+    },
+  );
+
+  it("tells the limit met as it reconnects, which a drop before it didn't", async () => {
+    const { connection, socket } = await connect();
+    const statuses: JoinStatus[] = [];
+    connection.channel("clip-a").join((status) => statuses.push(status));
+    socket.hear({ type: "joined", topic: "clip-a" });
+    socket.drop(1006);
+    await vi.advanceTimersByTimeAsync(longestReconnectWait(0));
+    lastSocket().accept();
+    lastSocket().drop(CLOSE_CODES.addressFull);
+    expect(statuses).toEqual(["joined", "ended", "addressFull"]);
+  });
+
+  it("rejects naming the limit the server refused the first connection at", async () => {
+    vi.useFakeTimers();
+    FakeSocket.made = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    const connecting = copypasteRealtimeClient.configure({ url: URL })(async () => "t1");
+    lastSocket().drop(CLOSE_CODES.siteSpent);
+    const refused = await connecting.catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(LiveSyncLimitError);
+    expect(refused).toMatchObject({
+      limit: "siteSpent",
+      message: "the site has used its live sync for today",
+    });
+  });
 
   it("never joins again a channel the server ended", async () => {
     const { connection, socket } = await connect();

@@ -11,7 +11,7 @@ import {
   type ServerFrame,
 } from "@copypaste/protocol/wire";
 import { describe, expect, it, vi } from "vitest";
-import { createHub, type Grant } from "./hub.ts";
+import { costOf, createHub, FRAME_OVERHEAD_BYTES, type Grant } from "./hub.ts";
 
 const NOW_S = 1_800_000_000;
 const A = { topic: "clip-a", eventsTopic: "clip-events-a", watchTopic: null };
@@ -41,9 +41,15 @@ function setup({ maxChannelMembers }: { maxChannelMembers?: number } = {}) {
   const connect = () => {
     const sent: ServerFrame[] = [];
     const closes: number[] = [];
+    /** What was sent on this connection's account, in bytes. */
+    const account = { spent: 0 };
+    const pongs: string[] = [];
+    const ping = (data: string) => connection.pinged(Buffer.from(data));
     const connection = hub.connect({
       send: (frame) => sent.push(JSON.parse(frame) as ServerFrame),
+      pong: (data) => pongs.push(String(data)),
       close: (code) => closes.push(code),
+      spend: (bytes) => (account.spent += bytes),
     });
     const say = (message: ClientFrame | string) =>
       connection.receive(typeof message === "string" ? message : JSON.stringify(message));
@@ -56,7 +62,17 @@ function setup({ maxChannelMembers }: { maxChannelMembers?: number } = {}) {
         if (m.type === "presence-diff" && m.topic === topic) return applyPresenceDiff(state, m);
         return state;
       }, {});
-    return { sent, closes, say, of, presence, closed: () => connection.closed() };
+    return {
+      sent,
+      closes,
+      account,
+      pongs,
+      ping,
+      say,
+      of,
+      presence,
+      closed: () => connection.closed(),
+    };
   };
   return { hub, connect };
 }
@@ -99,6 +115,77 @@ describe("presence", () => {
     expect(peer.of("tracked")).toEqual([{ type: "tracked", ref: 7, ok: false }]);
     expect(peer.of("presence").map(({ state }) => state)).toEqual([{}]);
     expect(peer.of("presence-diff")).toEqual([]);
+  });
+});
+
+describe("whose account a message is sent on", () => {
+  const cost = (message: ServerFrame) => costOf(JSON.stringify(message));
+
+  it("costs a frame its bytes in UTF-8 and what the network adds", () => {
+    expect(costOf("é")).toBe(2 + FRAME_OVERHEAD_BYTES);
+  });
+
+  it("is the sender's for what it broadcasts, once for each device that hears it", async () => {
+    const { connect } = setup();
+    const peers = [];
+    for (let i = 0; i < 3; i++) peers.push(await joinedOn(connect, "token-a", "clip-a"));
+    for (const peer of peers) peer.account.spent = 0;
+    const [sender, ...others] = peers;
+    const message = { topic: "clip-a", event: "update", payload: { update: "u" } };
+    await sender?.say({ type: "broadcast", ...message });
+    expect(sender?.account.spent).toBe(2 * cost({ type: "broadcast", ...message }));
+    expect(others.map((peer) => peer.account.spent)).toEqual([0, 0]);
+  });
+
+  it("is each device's own for what the app's server announces", async () => {
+    const { hub, connect } = setup();
+    const peers = [
+      await joinedOn(connect, "token-a", "clip-events-a"),
+      await joinedOn(connect, "token-a", "clip-events-a"),
+    ];
+    for (const peer of peers) peer.account.spent = 0;
+    hub.broadcast("clip-events-a", "saved", { version: 2 });
+    const each = cost({
+      type: "broadcast",
+      topic: "clip-events-a",
+      event: "saved",
+      payload: { version: 2 },
+    });
+    expect(peers.map((peer) => peer.account.spent)).toEqual([each, each]);
+  });
+
+  it("is the connection's own for what answers it", async () => {
+    const { connect } = setup();
+    const peer = connect();
+    await peer.say({ type: "auth", token: "token-a" });
+    await peer.say({ type: "heartbeat", ref: 1 });
+    expect(peer.account.spent).toBe(cost({ type: "heartbeat", ref: 1 }));
+  });
+
+  it("is the connection's own for its pings, taken from its budget of frames", () => {
+    const { connect } = setup();
+    const peer = connect();
+    for (let i = 0; i < FRAME_BUDGET.frames.burst; i++) peer.ping("p");
+    expect(peer.pongs).toHaveLength(FRAME_BUDGET.frames.burst);
+    expect(peer.account.spent).toBe(FRAME_BUDGET.frames.burst * costOf("p"));
+    expect(peer.closes).toEqual([]);
+    peer.ping("p");
+    peer.ping("p");
+    expect(peer.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(peer.pongs).toHaveLength(FRAME_BUDGET.frames.burst);
+  });
+
+  it("is the one's that came or left for the presence it changed, after it closed too", async () => {
+    const { connect } = setup();
+    const stays = await joinedOn(connect, "token-a", "clip-a");
+    const leaves = await joinedOn(connect, "token-a", "clip-a", "k");
+    await leaves.say({ type: "track", topic: "clip-a", ref: 1, payload: {} });
+    stays.account.spent = leaves.account.spent = 0;
+    leaves.closed();
+    const [left] = stays.of("presence-diff").slice(-1);
+    expect(left?.joins).toEqual({});
+    expect(leaves.account.spent).toBe(left && cost(left));
+    expect(stays.account.spent).toBe(0);
   });
 });
 
@@ -408,7 +495,12 @@ describe("the server's broadcasts", () => {
     let release: (grant: Grant | null) => void = () => {};
     const hub = createHub({ verify: () => new Promise((resolve) => (release = resolve)) });
     const closes: number[] = [];
-    const connection = hub.connect({ send: () => {}, close: (code) => closes.push(code) });
+    const connection = hub.connect({
+      send: () => {},
+      pong: () => {},
+      close: (code) => closes.push(code),
+      spend: () => {},
+    });
     const auth = connection.receive(JSON.stringify({ type: "auth", token: "token-a" }));
     await vi.advanceTimersByTimeAsync(0);
     connection.closed();

@@ -41,5 +41,5 @@ beside `CLOSE_CODES`:
 - an announcement reaches each member after what was sent to it before.
 
 What a server does beyond the protocol is for its own tests to check: its logs, its ping
-interval, how much it queues for a slow reader, how many connections it holds and how many of
-them on one channel.
+interval, how much it queues for a slow reader, how many connections it holds, how many of
+them on one channel, and what it holds each client address to.

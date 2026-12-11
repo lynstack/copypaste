@@ -7,6 +7,7 @@ export {
   SHOWN_CHECK_MS,
 } from "./connection-check.ts";
 export { grantRunsLow, TOKEN_REFRESH_MARGIN_SECONDS } from "./grant-timing.ts";
+export { LiveSyncLimitError } from "./realtime-transport.ts";
 export type {
   ConnectTransport,
   JoinStatus,

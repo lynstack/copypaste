@@ -3,13 +3,19 @@
 import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
 import { PEER_EVENTS, SERVER_EVENTS, type ClipMessage, type LinkRealtimeGrant } from "#/shared/api";
 import { hear } from "./hear";
+import { type ChannelStatus, statusOfEnd } from "./realtime";
 import { connectHostRealtime } from "./realtime-clients";
 
 /**
  * A watch's state: "connecting" until both the clip's channel and its events have answered its
- * join; "live" once it hears both; "offline" while either dropped or never joined.
+ * join; "live" once it hears both; "offline" while either dropped or never joined, or the limit of
+ * the realtime server's that ended them.
  */
-export type WatchStatus = "connecting" | "live" | "offline";
+export type WatchStatus = Exclude<ChannelStatus, "full" | "unavailable">;
+
+/** Whether a channel's join answered, and not as joined. */
+const hasEnded = (status: JoinStatus | undefined): status is Exclude<JoinStatus, "joined"> =>
+  status !== undefined && status !== "joined";
 
 /** A read-only link's watch of a clip, as `watchAsReader` starts it. */
 export type ReaderWatch = {
@@ -47,15 +53,17 @@ export async function watchAsReader(options: {
   hear(watched, PEER_EVENTS, options.onMessage);
   hear(events, SERVER_EVENTS, options.onMessage);
   /** Each channel's join, as it last answered; undefined until it has. */
-  const joined: Record<"watched" | "events", boolean | undefined> = {
+  const joined: Record<"watched" | "events", JoinStatus | undefined> = {
     watched: undefined,
     events: undefined,
   };
   const joinedAs = (which: keyof typeof joined) => (status: JoinStatus) => {
     if (ended) return;
-    joined[which] = status === "joined";
-    if (which === "events" && joined.events) options.onEventsJoined();
-    if (joined.watched === false || joined.events === false) options.onStatus("offline");
+    joined[which] = status;
+    if (which === "events" && status === "joined") options.onEventsJoined();
+    // The newest first: a limit met on a retry is told over the drop before it.
+    const down = [status, joined.watched, joined.events].find(hasEnded);
+    if (down) options.onStatus(statusOfEnd(down));
     else if (joined.watched && joined.events) options.onStatus("live");
   };
   options.onStatus("connecting");

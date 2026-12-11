@@ -54,6 +54,34 @@ export const REALTIME_VARIABLES: readonly EnvVariable[] = [
       "LIVE_SYNC_MAX_DEVICES, with room for those following a clip by a read-only link.",
     ],
   },
+  {
+    name: "CLIENT_ADDRESS_HEADER",
+    comment: [
+      "Optional. The request header the reverse proxy before it writes each client's address in",
+      "(fly-client-ip on Fly.io, x-forwarded-for behind Caddy). The address limits below need it.",
+    ],
+  },
+  {
+    name: "REALTIME_ADDRESS_MAX_CONNECTIONS",
+    comment: [
+      "Optional. The connections one client address may hold at once, one for each page open on a",
+      "clip (default: no limit); one more is refused, and its page saves without live sync.",
+    ],
+  },
+  {
+    name: "REALTIME_ADDRESS_DAILY_MB",
+    comment: [
+      "Optional. The MB it may send in a day (UTC) on one address's account, below",
+      "REALTIME_DAILY_MB (default: no limit); past it, the address has no live sync until the next.",
+    ],
+  },
+  {
+    name: "REALTIME_DAILY_MB",
+    comment: [
+      "Optional. The MB it may send in a day in all (default: no limit), which bounds its host's",
+      "bill; past it, no one has live sync until the next day, and pages still save.",
+    ],
+  },
   // Compose fixes the port a host outside the workspace publishes the server on.
   {
     name: "PORT",

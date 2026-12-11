@@ -80,6 +80,7 @@ export function StatusPills({
         burnOn={burnOn}
         burned={burned}
         liveSync={liveSyncDown(handle)}
+        liveSyncAt={channel.statusAt}
         onRetryLiveSync={channel.rejoinNow}
         compact={compact}
       />
