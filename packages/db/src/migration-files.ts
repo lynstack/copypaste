@@ -43,7 +43,7 @@ export function upPart(file: string, text: string): string {
  * Each migration a published release of `@lynstack/copypaste` holds, by file name, with the
  * SHA-256 of its text (hex): a deployment may have applied it, so it never changes. Making a
  * version (`pnpm release:version`) adds the migrations not listed yet to the file it is read
- * from (`releasingEveryMigration`); none is released so far.
+ * from (`releasingEveryMigration`).
  */
 export const RELEASED_MIGRATIONS: Readonly<Record<string, string>> = releasedMigrations;
 
