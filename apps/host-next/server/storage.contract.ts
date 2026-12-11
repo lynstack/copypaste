@@ -100,9 +100,9 @@ describe(`storage driver "${config.hasFileStore() ? config.storage().driver : "n
     expect((await fetch(url)).ok).toBe(false);
   });
 
-  it("names, for the CSP, every origin its links point at", async () => {
+  it("links only at the origins the config names for the CSP", async () => {
     const k = key("origins");
-    const origins = store().browserOrigins();
+    const origins = config.fileOrigins();
     expect(origins).toContain(originOf((await store().directUpload(k, 1, 60)).url));
     expect(origins).toContain(originOf(await store().downloadUrl(k, 60)));
   });

@@ -97,9 +97,6 @@ describe("storage", () => {
     expect(url.origin).toBe("https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com");
     expect(url.pathname).toBe("/files/clip/file");
     expect(url.searchParams.get("X-Amz-Credential")).toMatch(/^key-id\/\d{8}\/auto\/s3\//);
-    expect(fileStore().browserOrigins()).toEqual([
-      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
-    ]);
   });
 
   it("signs R2 uploads for the account's host with the bucket in the path, region auto", async () => {
@@ -131,7 +128,6 @@ describe("storage", () => {
     expect(new URL((await fileStore().directUpload("k", 5, 60)).url).host).toBe(
       "files.example.test",
     );
-    expect(fileStore().browserOrigins()).toEqual(["https://files.example.test"]);
   });
 
   it("is any S3-compatible store when named s3", async () => {
@@ -161,22 +157,25 @@ describe("storage", () => {
     vi.stubEnv("STORAGE_DRIVER", "s3");
     stub();
     const store = fileStore();
-    expect(store.browserOrigins()).toHaveLength(1);
     expect(loaded).toEqual([]);
     await store.downloadUrl("clip/file", 300);
     await store.directUpload("clip/file", 5, 60);
     expect(loaded).toEqual(["storage:s3"]);
   });
 
-  it("points the browser where the driver's links go, from the settings alone", async () => {
+  it.each([
+    ["the bucket's own host", {}],
+    ["the bucket in the path", { S3_FORCE_PATH_STYLE: "true" }],
+    ["a files proxy", { S3_PUBLIC_URL: "files.example.test" }],
+  ])("links at the origins the config names for the CSP: %s", async (_, settings) => {
     vi.stubEnv("STORAGE_DRIVER", "s3");
     stubS3Env();
-    const store = fileStore();
-    expect(store.browserOrigins()).toEqual(["https://files.s3.eu-test-1.example.test"]);
-    expect(loaded).toEqual([]);
-    expect(new URL(await store.downloadUrl("clip/file", 300)).origin).toBe(
-      "https://files.s3.eu-test-1.example.test",
-    );
+    for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+    const origins = appConfig.fileOrigins();
+    const upload = await fileStore().directUpload("clip/file", 5, 60);
+    const download = await fileStore().downloadUrl("clip/file", 300);
+    expect([new URL(upload.url).origin]).toEqual(origins);
+    expect([new URL(download).origin]).toEqual(origins);
   });
 
   it("refuses a store the host doesn't install, naming none when it installs none", () => {
@@ -197,9 +196,6 @@ describe("storage", () => {
     const store = fileStore(
       createDrivers(appConfig, { ...EVERY_DRIVER, storage: { s3: failing } }),
     );
-    expect(store.browserOrigins()).toEqual([
-      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
-    ]);
     await expect(store.downloadUrl("k", 60)).rejects.toThrow("module not found");
     await expect(store.directUpload("k", 1, 60)).rejects.toThrow("module not found");
     await expect(store.objectSize("k")).rejects.toThrow("module not found");
@@ -398,7 +394,7 @@ describe("the signing key", () => {
 });
 
 describe("the API's dependencies on the settings", () => {
-  it("gives no file store for a host that names no driver, or says it runs without", () => {
+  it("gives no file store for a host that names no driver, or says it runs without", async () => {
     const deps = serverDeps(appConfig, drivers);
     vi.stubEnv("STORAGE_DRIVER", "none");
     expect(deps.storage()).toBeNull();
@@ -409,9 +405,9 @@ describe("the API's dependencies on the settings", () => {
     vi.stubEnv("S3_BUCKET", "");
     expect(() => deps.storage()).toThrow(/Missing S3_/);
     stubR2Env();
-    expect(deps.storage()?.browserOrigins()).toEqual([
-      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
-    ]);
+    await expect(deps.storage()?.downloadUrl("clip/file", 300)).resolves.toContain(
+      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/files/clip/file?",
+    );
   });
 
   it("leaves live sync off for a host that names no driver, or says it runs without", () => {

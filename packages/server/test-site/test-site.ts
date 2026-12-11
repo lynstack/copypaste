@@ -133,7 +133,6 @@ function memoryStore(objects: Map<string, Uint8Array>) {
       for (const key of keys) objects.delete(key);
       return [];
     },
-    browserOrigins: () => [STORE_ORIGIN],
   };
   /** Responds to a link's `PUT` (only of the size it was issued for) or `GET`. */
   async function serve(req: Request): Promise<Response> {

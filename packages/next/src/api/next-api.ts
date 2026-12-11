@@ -7,7 +7,6 @@ import { after, connection } from "next/server";
 export function apiDeps(config: AppConfig): ServerDeps {
   return {
     ...config.api,
-    storage: config.storage,
     // LogInputs extends the API's own, so each of its events takes the input it takes there.
     log: (event, input) => config.log(event, input as LogInputs[typeof event]),
     after,

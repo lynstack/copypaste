@@ -45,7 +45,10 @@ export const LOG_EVENTS: EventRegistry<LogInputs> = {
       };
     },
   },
-  csp_config_error: failure("error", "A host in the settings is malformed; the CSP leaves it out"),
+  csp_config_error: failure(
+    "error",
+    "A host setting is missing or malformed; the CSP leaves it out",
+  ),
   live_sync_config_error: failure(
     "warn",
     "A live-sync setting is missing or malformed; clients other than the page get no live sync",

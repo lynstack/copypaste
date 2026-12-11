@@ -164,7 +164,5 @@ export function createS3Driver(config: S3Config): StorageDriver {
       }
       return failed;
     },
-
-    browserOrigins: () => [browserOrigin],
   };
 }

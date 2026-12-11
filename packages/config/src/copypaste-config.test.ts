@@ -130,7 +130,6 @@ describe("the settings, read", () => {
       secretAccessKey: "secret",
       forcePathStyle: true,
       publicOrigin: null,
-      browserOrigins: ["https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com"],
     });
   });
 
@@ -150,13 +149,12 @@ describe("the settings, read", () => {
       region: "local",
       forcePathStyle: false,
       publicOrigin: null,
-      browserOrigins: ["http://files.127.0.0.1:54321"],
     });
     vi.stubEnv("S3_FORCE_PATH_STYLE", "true");
     vi.stubEnv("S3_PUBLIC_URL", "http://localhost:8787");
     expect(appConfig.storage()).toMatchObject({
       forcePathStyle: true,
-      browserOrigins: ["http://localhost:8787"],
+      publicOrigin: "http://localhost:8787",
     });
     vi.stubEnv("S3_FORCE_PATH_STYLE", "yes");
     expect(() => appConfig.storage()).toThrow("S3_FORCE_PATH_STYLE must be true or false");
@@ -170,6 +168,47 @@ describe("the settings, read", () => {
       expect(() => appConfig.storage()).toThrow(/^S3_ENDPOINT must be an http\(s\) URL/);
     },
   );
+
+  it.each([
+    ["the bucket's own host", {}, "https://files.s3.example.com"],
+    ["the bucket in the path", { S3_FORCE_PATH_STYLE: "true" }, "https://s3.example.com"],
+    ["a files proxy", { S3_PUBLIC_URL: "files.example.com" }, "https://files.example.com"],
+  ])(
+    "names where the browser reaches files, without the settings only the driver needs: %s",
+    (_, settings, origin) => {
+      stubR2();
+      vi.stubEnv("S3_ENDPOINT", "https://s3.example.com/api");
+      vi.stubEnv("S3_FORCE_PATH_STYLE", "");
+      for (const driverOnly of ["S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]) {
+        vi.stubEnv(driverOnly, "");
+      }
+      for (const [name, value] of Object.entries(settings)) vi.stubEnv(name, value);
+      expect(appConfig.fileOrigins()).toEqual([origin]);
+      expect(() => store()).toThrow(
+        /^Missing S3_REGION; Missing S3_ACCESS_KEY_ID; Missing S3_SECRET_ACCESS_KEY$/,
+      );
+    },
+  );
+
+  it.each(["none", ""])("names no origin of files with the storage driver %j", (driver) => {
+    stubR2();
+    vi.stubEnv("STORAGE_DRIVER", driver);
+    expect(appConfig.fileOrigins()).toEqual([]);
+    expect(() => store()).toThrow("File storage is off: this host reaches no file store");
+  });
+
+  it.each([
+    ["STORAGE_DRIVER", "dropbox", "STORAGE_DRIVER must be one of s3, none"],
+    ["S3_ENDPOINT", "", "Missing S3_ENDPOINT"],
+    ["S3_BUCKET", "", "Missing S3_BUCKET"],
+    ["S3_BUCKET", "x https://evil.example", "S3_BUCKET must be 3 to 63 lowercase letters"],
+    ["S3_FORCE_PATH_STYLE", "yes", "S3_FORCE_PATH_STYLE must be true or false"],
+    ["S3_PUBLIC_URL", "files.example.com/path", "S3_PUBLIC_URL must be a host name"],
+  ])("refuses to name the origins of files with %s %j", (name, value, refusal) => {
+    stubR2();
+    vi.stubEnv(name, value);
+    expect(() => appConfig.fileOrigins()).toThrow(refusal);
+  });
 
   it("refuses a bucket that could not be part of a host name", () => {
     stubR2();
@@ -633,6 +672,7 @@ describe("a config without a driver's settings", () => {
   it.each([
     ["postgres", () => bare.db()],
     ["s3", () => bare.storage()],
+    ["s3", () => bare.fileOrigins()],
     ["copypaste", () => bare.liveSync.realtime()],
   ])("refuses the %s driver, saying its settings are missing", (driver, read) => {
     expect(read).toThrow(`No ${driver} settings in the app's config`);

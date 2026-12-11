@@ -86,14 +86,19 @@ describe("S3 driver URLs", () => {
     );
   });
 
-  it("names the origin the browser's links point at", () => {
-    expect(driver().browserOrigins()).toEqual(["https://s3.example.test"]);
-    expect(driver({ forcePathStyle: false }).browserOrigins()).toEqual([
-      "https://files.s3.example.test",
-    ]);
-    expect(driver({ publicOrigin: "https://files.example.test" }).browserOrigins()).toEqual([
+  it.each([
+    ["the endpoint's, the bucket in the path", {}, "https://s3.example.test"],
+    ["the bucket's own host", { forcePathStyle: false }, "https://files.s3.example.test"],
+    [
+      "the public host",
+      { publicOrigin: "https://files.example.test" },
       "https://files.example.test",
-    ]);
+    ],
+  ])("points both of the browser's links at %s", async (_, overrides, origin) => {
+    const store = driver(overrides);
+    const upload = await store.directUpload("clip/file", 5, 60);
+    expect(new URL(upload.url).origin).toBe(origin);
+    expect(new URL(await store.downloadUrl("clip/file", 60)).origin).toBe(origin);
   });
 });
 

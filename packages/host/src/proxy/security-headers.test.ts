@@ -109,7 +109,7 @@ describe("the CSP's realtime origins", () => {
 describe("the CSP's file origins", () => {
   it("allow none, with no error, on a host that runs without a file store", () => {
     const log = vi.fn();
-    expect(connectSrc(shellConfig({ files: null, log }))).toBe("'self'");
+    expect(connectSrc(shellConfig({ files: [], log }))).toBe("'self'");
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe("the CSP's file origins", () => {
     ]);
   });
 
-  it("allow none when the store gives what isn't a bare origin", () => {
+  it("allow none when the host's config gives what isn't a bare origin", () => {
     const config = shellConfig({ files: ["https://files.example.test https://evil.example"] });
     expect(connectSrc(config)).toBe("'self'");
   });
@@ -149,7 +149,7 @@ describe("exactOrigin", () => {
     "https://evil.example; img-src *",
     "https://evil.example;",
     "files.example.test",
-  ])("refuses %j, which a custom store could return", (origin) => {
+  ])("refuses %j, which a host's config could give", (origin) => {
     expect(() => exactOrigin(origin)).toThrow("is not a bare origin");
   });
 

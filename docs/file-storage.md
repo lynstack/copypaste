@@ -19,6 +19,11 @@ The browser never holds a credential: it reaches the store only through short-li
 server signs ([Security](architecture/security.md)). [How uploads stay safe](#how-uploads-stay-safe)
 describes what a link may write.
 
+Only a server that runs the API needs all of these. One that serves the pages alone needs where the
+browser's links point, for its Content Security Policy: `STORAGE_DRIVER`, `S3_ENDPOINT`,
+`S3_BUCKET`, `S3_FORCE_PATH_STYLE` and `S3_PUBLIC_URL`, each set as on the API's server. If one
+differs, the browser may block every upload and download, and no log says so.
+
 A file never passes through the server:
 
 - **Encrypted, a file is stored in chunks**, each encrypted on its own
@@ -152,7 +157,7 @@ uploads, reads and deletes a few small objects under `contract-test/`. It fails 
 - can't copy an object inside the store, or lets a later upload to the source change the copy;
 - serves a download as anything but an `application/octet-stream` attachment;
 - keeps a download link working after it expires;
-- serves its links from an origin the driver didn't declare.
+- serves its links from an origin the settings don't name (`fileOrigins`).
 
 A store set to skip signature checks (some emulators are, by default) fails, as it should.
 
@@ -171,7 +176,9 @@ Storage, your own server) needs a driver of its own:
 2. The rules for its settings in `@copypaste/storage/settings`, and its name in
    `STORAGE_DRIVERS`.
 3. Where its settings come from in `CopypasteSources` (`packages/config/src/storage-settings.ts`),
-   and the `StorageSettings` read from them, with the origins its links point at.
+   the `StorageSettings` read from them, and the origins its links point at (`readFileOrigins`).
+   Those are read from no secret: the Content Security Policy is built from them, on a server that
+   may hold none.
 4. A subpath of `@lynstack/copypaste` that exports it (`storage/<name>`), and its variables in
    `@copypaste/config/variables`, which writes every host's `.env.example`.
 5. What a generated host gets for it (`packages/create-copypaste`): its variables in the
@@ -185,9 +192,8 @@ The interface's comments say what each method must guarantee. The ones security 
   it expires. Headers it asks the browser to send must also be allowed by the store's CORS rule.
 - `downloadUrl` returns a link served as an attachment, never rendered: uploaders choose the
   stored content type.
-- `browserOrigins` names every origin those links point at, from settings alone. The Content
-  Security Policy is built from the same origins in `StorageSettings`, read without loading the
-  driver.
+- Both links point only at the origins `readFileOrigins` names for the driver's settings: the
+  Content Security Policy allows no other.
 - Nothing the browser receives holds a credential.
 
 Then run `pnpm test:storage` against a real store ([Check a store](#check-a-store)).

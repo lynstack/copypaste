@@ -66,14 +66,11 @@ function madeAtFirstCall(make: () => Promise<DbDriver>): DbDriver {
 }
 
 /**
- * A store made by `make` at its first call, which every later call reuses, pointing the browser
- * at `browserOrigins` without making it. One that can't be made fails every call but
- * `deleteObjects`, which resolves with every key, none deleted, as `StorageDriver` owes.
+ * A store made by `make` at its first call, which every later call reuses. One that can't be made
+ * fails every call but `deleteObjects`, which resolves with every key, none deleted, as
+ * `StorageDriver` owes.
  */
-function storeMadeAtFirstCall(
-  make: () => Promise<StorageDriver>,
-  browserOrigins: string[],
-): StorageDriver {
+function storeMadeAtFirstCall(make: () => Promise<StorageDriver>): StorageDriver {
   let made: Promise<StorageDriver> | null = null;
   const store = () => (made ??= make());
   return {
@@ -85,7 +82,6 @@ function storeMadeAtFirstCall(
       const loaded = await store().catch(() => null);
       return loaded ? loaded.deleteObjects(keys) : keys;
     },
-    browserOrigins: () => browserOrigins,
   };
 }
 
@@ -98,8 +94,8 @@ export type Drivers = {
   db: () => DbDriver;
   /**
    * The file store, its settings read and its being installed checked on each call, its module
-   * loaded at its first call to the store; `browserOrigins` reads the settings alone. Null for a
-   * host whose driver setting says it runs without one (`NO_FILE_STORE`) or is unset.
+   * loaded at its first call to the store. Null for a host whose driver setting says it runs
+   * without one (`NO_FILE_STORE`) or is unset.
    */
   storage: () => StorageDriver | null;
   /**
@@ -132,7 +128,7 @@ export function createDrivers(config: CopypasteConfig, installed: InstalledDrive
       const chosen = config.storage();
       const setting = config.driverSettings().storage;
       const make = maker<StorageSettings, StorageDriver>(setting, installed.storage, chosen);
-      return storeMadeAtFirstCall(make, chosen.browserOrigins);
+      return storeMadeAtFirstCall(make);
     },
     realtime: () => {
       const chosen = config.liveSync.realtime();

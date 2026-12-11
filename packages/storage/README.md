@@ -25,13 +25,13 @@ const files = createS3Driver({
 
 ## Exports
 
-| Import                         | Contents                                                          |
-| ------------------------------ | ----------------------------------------------------------------- |
-| `@copypaste/storage/driver`    | The `StorageDriver` interface and the guarantees each method owes |
-| `@copypaste/storage/s3`        | `createS3Driver`                                                  |
-| `@copypaste/storage/s3-config` | `S3Config`, and the origin its links point at (`s3BrowserOrigin`) |
-| `@copypaste/storage/sigv4`     | AWS Signature V4 presigning, done locally                         |
-| `@copypaste/storage/settings`  | Rules for the store's settings (`BucketName`, `S3Endpoint`, …)    |
+| Import                         | Contents                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `@copypaste/storage/driver`    | The `StorageDriver` interface and the guarantees each method owes                                        |
+| `@copypaste/storage/s3`        | `createS3Driver`                                                                                         |
+| `@copypaste/storage/s3-config` | `S3Config`, its part with no secret (`S3Address`), and the origin its links point at (`s3BrowserOrigin`) |
+| `@copypaste/storage/sigv4`     | AWS Signature V4 presigning, done locally                                                                |
+| `@copypaste/storage/settings`  | Rules for the store's settings (`BucketName`, `S3Endpoint`, …)                                           |
 
 ## Notes
 

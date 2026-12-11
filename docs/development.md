@@ -246,7 +246,8 @@ The app's shell is spread over one app and three packages:
 - `server/`: server only (`import "server-only"`). It holds the drivers the settings choose
   (`drivers.ts`) and the `log`. Tracing is started from `instrumentation.ts`.
 - `server/configured-*.ts`: the API's config, the proxy's shell and the site's config (pages,
-  version), built on those. They are apart so the pages load no driver.
+  version). Only the API's is built on the drivers: they are apart so the pages and the proxy
+  load none.
 - `ui/`: fonts, `globals.css`, the live-sync transports the host installs
   (`realtime-clients.tsx`) and its analytics. `globals.css` takes
   `@lynstack/copypaste/styles.css`, which is `@copypaste/next`'s styles on `@copypaste/ui`'s

@@ -30,6 +30,7 @@ import { optional, readSettings, required, settingName, TEXT } from "./read-sett
 import { UNSET, type Source } from "./source.ts";
 import {
   hasFileStore,
+  readFileOrigins,
   readStorage,
   STORAGE_DRIVER_KEY,
   type StorageSettings,
@@ -126,6 +127,12 @@ export type CopypasteConfig = {
   /** The file store's settings; throws for a host that runs without one (`hasFileStore`). */
   storage: () => StorageSettings;
   /**
+   * Every origin the file store's links point the browser at, which the CSP allows: none on a
+   * host that runs without one. Reads no secret of the store's; throws when a setting it reads is
+   * missing or malformed.
+   */
+  fileOrigins: () => string[];
+  /**
    * Whether the host runs a file store: false when its driver setting says `NO_FILE_STORE` or
    * is unset.
    */
@@ -208,6 +215,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     db: () => readDb(sources.db, { project: supabase, url: at("supabase.url") }),
     postgresUrl: () => readPostgresUrl(sources.db),
     storage: () => readStorage(sources.storage),
+    fileOrigins: () => readFileOrigins(sources.storage),
     hasFileStore: () => hasFileStore(sources.storage),
     liveSync: liveSyncSettings(
       sources.liveSync,

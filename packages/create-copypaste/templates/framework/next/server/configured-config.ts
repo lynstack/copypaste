@@ -7,6 +7,7 @@ import { drivers } from "./drivers";
 
 const {
   db,
+  storage,
   liveSync,
   cronSecret,
   siteLimits,
@@ -20,6 +21,7 @@ export const configuredConfig: AppConfig = {
   ...configuredShell,
   api: {
     db,
+    storage,
     liveSync,
     cronSecret,
     siteLimits,

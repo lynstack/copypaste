@@ -25,7 +25,6 @@ const store: StorageDriver = {
     world.deletedObjects.push({ keys, afterAuthorized: world.authorized.length });
     return keys.filter((key) => world.undeletable.has(key));
   },
-  browserOrigins: () => [],
 };
 
 /** The file store of a route test's host: `store`, or none while `world.hasFileStore` is false. */

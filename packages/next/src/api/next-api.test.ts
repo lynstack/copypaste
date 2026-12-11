@@ -12,8 +12,7 @@ vi.mock("next/server", async (actual) => ({
 const config = {
   client: () => ({ basePath: "" }),
   log: testLog,
-  storage: () => ({}),
-  api: { db: () => ({}), liveSync: () => null, cronSecret: () => "s3cret" },
+  api: { db: () => ({}), storage: () => ({}), liveSync: () => null, cronSecret: () => "s3cret" },
 } as unknown as AppConfig;
 
 describe("the API's dependencies on the app's config", () => {
@@ -39,6 +38,7 @@ describe("the API's dependencies on the app's config", () => {
     const deps = apiDeps(config);
     expect(deps.cronSecret).toBe(config.api.cronSecret);
     expect(deps.liveSync).toBe(config.api.liveSync);
+    expect(deps.storage).toBe(config.api.storage);
   });
 });
 

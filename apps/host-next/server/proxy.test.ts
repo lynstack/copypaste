@@ -90,7 +90,7 @@ describe("proxy's files source", () => {
     },
   );
 
-  it("allows the S3 store the storage driver names", async () => {
+  it("allows the S3 store the settings name", async () => {
     vi.stubEnv("STORAGE_DRIVER", "s3");
     vi.stubEnv("S3_ENDPOINT", "https://s3.eu-test-1.example.test");
     vi.stubEnv("S3_REGION", "eu-test-1");
@@ -114,7 +114,17 @@ describe("proxy's files source", () => {
     expect(await connectSrc()).toBe("'self' https://db.example.co wss://db.example.co");
   });
 
-  it("allows no store when the driver's settings are missing, logging which", async () => {
+  it("allows the store, with no error, on a server that holds none of its secrets", async () => {
+    vi.stubEnv("S3_ACCESS_KEY_ID", "");
+    vi.stubEnv("S3_SECRET_ACCESS_KEY", "");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await connectSrc()).toBe(
+      "'self' https://db.example.co wss://db.example.co https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    );
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("allows no store when the settings of its address are missing, logging which", async () => {
     vi.stubEnv("S3_BUCKET", "");
     const spies = consoleSpies();
     expect(await connectSrc()).toBe("'self' https://db.example.co wss://db.example.co");

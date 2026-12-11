@@ -7,10 +7,10 @@ type ShellSettings = {
   /** The pages' settings beyond `basePath` (""), as a host may give them, valid or not. */
   client?: Partial<Record<keyof ClientConfig, string>>;
   /**
-   * The origins the file store lets browsers reach; a function that throws for one it can't;
-   * null for a host that runs without a file store.
+   * The origins browsers reach the file store at, none for a host that runs without one; or a
+   * function, which throws as a malformed setting does.
    */
-  files?: string[] | (() => string[]) | null;
+  files?: string[] | (() => string[]);
   /** The site's password; null leaves it open. */
   password?: string | null;
   log?: ShellConfig["log"];
@@ -23,14 +23,11 @@ export function shellConfig({
   password = null,
   log = vi.fn(),
 }: ShellSettings = {}): ShellConfig {
-  const browserOrigins = typeof files === "function" ? files : () => files ?? [];
   return {
     site: { url: () => new URL("https://copy.example"), deploymentId: () => null },
     client: () => ({ basePath: "", ...client }) as ClientConfig,
     password: () => password,
     log,
-    // The proxy reads only where browsers reach the store; the rest of a driver is the API's.
-    storage: () =>
-      files === null ? null : ({ browserOrigins } as unknown as ReturnType<ShellConfig["storage"]>),
+    fileOrigins: typeof files === "function" ? files : () => files,
   };
 }

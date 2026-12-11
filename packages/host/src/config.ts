@@ -22,23 +22,27 @@ export type SiteConfig = {
   client: () => ClientConfig;
 };
 
-/** The site's, its log, its file store and its password: what the proxy reads. */
+/** The site's, its log, where its files' links point and its password: what the proxy reads. */
 export type ShellConfig = SiteConfig & {
   /** With one, every visitor sees only a password page until they give it. */
   password: () => string | null;
   log: CopypasteLog;
-  /** Where attached files are kept, which the CSP lets pages reach too; null: nowhere. */
-  storage: ServerDeps["storage"];
+  /**
+   * The origins pages upload files to and download them from, which the CSP allows; none on a
+   * host that runs without a file store. Throws when the store's settings are missing or wrong.
+   */
+  fileOrigins: () => string[];
 };
 
 /**
- * Everything the app runs on: the shell's, and the API's database, live sync, cron secret and
- * limits.
+ * Everything the app runs on: the shell's, and the API's database, file store, live sync, cron
+ * secret and limits.
  */
 export type AppConfig = ShellConfig & {
   api: Pick<
     ServerDeps,
     | "db"
+    | "storage"
     | "liveSync"
     | "cronSecret"
     | "siteLimits"

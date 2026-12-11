@@ -10,7 +10,8 @@ type DirectUpload = {
 
 /**
  * Where attached files are kept. The browser never holds a credential: it uploads to and
- * downloads from short-lived links the server issues. Keys are the `storage_path` the database
+ * downloads from short-lived links the server issues, at the origins the host's config names for
+ * the CSP (`fileOrigins` in `@copypaste/config`). Keys are the `storage_path` the database
  * records. `apps/host-next/server/storage.contract.ts` checks every rule below against a real
  * store.
  */
@@ -43,9 +44,4 @@ export type StorageDriver = {
    * respond), for the caller to try again later; never rejects.
    */
   deleteObjects(keys: string[]): Promise<string[]>;
-  /**
-   * Origins the links above point at, for the CSP's `connect-src`. Runs on every request, so it
-   * reads settings only and never calls the store.
-   */
-  browserOrigins(): string[];
 };

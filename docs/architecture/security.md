@@ -172,13 +172,14 @@ The proxy (`packages/host/src/proxy`, run by `packages/next/src/proxy`) runs bef
 request, static files included, and sets:
 
 - a Content Security Policy, without nonces, so pages stay static. It allows only the origins
-  the storage and realtime drivers name;
+  the settings give the file store (`fileOrigins` in `@copypaste/config`) and the realtime
+  server;
 - `X-Content-Type-Options: nosniff`;
 - `Referrer-Policy: no-referrer`;
 - a `Permissions-Policy`.
 
-A malformed setting for one of those origins is logged once (`csp_config_error`) and that origin
-left out, instead of failing every page.
+A missing or malformed setting for one of those origins is logged once (`csp_config_error`) and
+that origin left out, instead of failing every page.
 
 `Strict-Transport-Security` is the host's job: Vercel sends it; the self-hosted Caddy does too.
 

@@ -41,12 +41,9 @@ export function exactOrigin(origin: string): string {
 function connectSources(config: ShellConfig): string {
   const realtime = hostSetting(config, () => connectOrigins(config.client()));
   // Where the browser uploads and downloads files: nowhere on a host that runs without a file
-  // store. A storage setting that's missing or malformed allows none, so uploads fail rather than
-  // go somewhere unintended.
-  const files = hostSetting(
-    config,
-    () => config.storage()?.browserOrigins().map(exactOrigin) ?? [],
-  );
+  // store. A missing or malformed setting of those allows none, so uploads fail rather than go
+  // somewhere unintended.
+  const files = hostSetting(config, () => config.fileOrigins().map(exactOrigin));
   const sources = ["'self'"];
   if (Array.isArray(realtime)) sources.push(...realtime);
   if (Array.isArray(files)) sources.push(...files.filter((origin) => !sources.includes(origin)));
