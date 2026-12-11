@@ -8,7 +8,9 @@ import {
   PASSPHRASE_ADVISED_CHARACTERS,
   FOLD_AFTER_BYTES,
   FOLD_AFTER_UPDATES,
+  LEAST_CRDT_STATE_BYTES,
   MAX_CRDT_STATE_BYTES,
+  maxCrdtStateBytes,
   MAX_LOG_UPDATES,
   MAX_SNAPSHOT_BYTES,
   BROADCAST_MAX_BYTES,
@@ -31,6 +33,7 @@ const CONCURRENCY = "docs/architecture/concurrency.md";
 const LIVE_SYNC = "docs/architecture/live-sync.md";
 const SAVING = "docs/architecture/saving.md";
 const FILE_STORAGE = "docs/file-storage.md";
+const CONFIGURATION = "docs/configuration.md";
 const README = "README.md";
 const CLI_README = "packages/cli/README.md";
 
@@ -44,8 +47,10 @@ describe("the docs' limits", () => {
     [ENCRYPTION, `at fewer than ${PASSPHRASE_ADVISED_CHARACTERS} characters`],
     [CLI_README, `under ${PASSPHRASE_ADVISED_CHARACTERS} characters`],
     [OVERVIEW, `up to ${SITE.maxTextBytes / 1024} KB`],
-    [CONCURRENCY, `the state's ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB cap`],
-    [SAVING, `once the state passes ${MAX_CRDT_STATE_BYTES / 1024 / 1024} MB`],
+    [CONCURRENCY, `a state (${maxCrdtStateBytes(SITE) / MB} MB on the`],
+    [SAVING, `once the state passes ${maxCrdtStateBytes(SITE) / MB} MB on the default site`],
+    [SAVING, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],
+    [CONFIGURATION, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],
     [OVERVIEW, `${SITE.maxFiles} files × ${SITE.maxFileBytes / 1024 / 1024} MB`],
     [README, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after it is attached`],
     [OVERVIEW, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after its upload`],

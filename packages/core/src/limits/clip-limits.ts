@@ -30,18 +30,18 @@ export const plainFileBytes = (sealedBytes: number) =>
     sealedBytes - ENCRYPTION_OVERHEAD_BYTES * Math.ceil(sealedBytes / SEALED_FILE_CHUNK_BYTES),
   );
 /**
- * Bytes of a clip's CRDT state (`@copypaste/crdt`) before encryption; a bigger one is seeded
- * anew.
+ * The most bytes of a clip's CRDT state (`@copypaste/crdt`) any site keeps, before encryption; a
+ * site keeps `maxCrdtStateBytes` of one, and a bigger one is seeded anew.
  */
 export const MAX_CRDT_STATE_BYTES = 2 * 1024 * 1024;
 /**
- * The stored size of the largest state: base64 of its ciphertext. The database enforces it
- * (`clips_crdt_state_size`).
+ * The stored size of the largest state any site keeps: base64 of its ciphertext. The database
+ * enforces it (`clips_crdt_state_size`), and the API a site's own (`maxStoredCrdtStateBytes`).
  */
 export const MAX_STORED_CRDT_STATE_BYTES = sealedBase64Bytes(MAX_CRDT_STATE_BYTES);
 /**
  * The changes a clip's text holds past its stored state (`clip_updates`), each saved as one
- * update: at most this many, and at most `MAX_STORED_CRDT_STATE_BYTES` together, the cap on one
+ * update: at most this many, and at most `maxStoredCrdtStateBytes` together, the cap on one
  * too. Past either, a save is refused until a device folds them into the state. The database
  * enforces both (`append_clip_update_as_authorized`, `clip_updates_size`).
  */

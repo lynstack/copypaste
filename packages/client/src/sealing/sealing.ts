@@ -122,26 +122,44 @@ export type SealCaps = Record<
   | "MAX_REQUEST_BODY_BYTES"
   | "MAX_STORED_CRDT_STATE_BYTES",
   number
->;
+> &
+  Pick<typeof CORE_LIMITS, "maxCrdtStateBytes" | "maxStoredCrdtStateBytes">;
 
-/** `caps` as `createSealing` takes them: the server's, or a test's stand-in for them. */
-export const sealLimitsOf = (caps: SealCaps): SealLimits => ({
-  maxStateBytes: caps.MAX_CRDT_STATE_BYTES,
+/**
+ * What a seal is kept under on a site whose limits are `site`: `caps`, the server's or a test's
+ * stand-in for them, its own cap on a clip's state and updates among them. With `site` null (its
+ * limits not known yet), the caps of any site, which the server may refuse as `tooLarge`.
+ */
+export const sealLimitsOf = (
+  caps: SealCaps,
+  site: Pick<CORE_LIMITS.SiteLimits, "maxTextBytes"> | null,
+): SealLimits => ({
+  maxStateBytes: Math.min(
+    caps.MAX_CRDT_STATE_BYTES,
+    site ? caps.maxCrdtStateBytes(site) : Infinity,
+  ),
   maxSnapshotBytes: caps.MAX_SNAPSHOT_BYTES,
   maxRequestBodyBytes: caps.MAX_REQUEST_BODY_BYTES,
-  maxUpdateBytes: caps.MAX_STORED_CRDT_STATE_BYTES,
+  maxUpdateBytes: Math.min(
+    caps.MAX_STORED_CRDT_STATE_BYTES,
+    site ? caps.maxStoredCrdtStateBytes(site) : Infinity,
+  ),
 });
 
-/** The server's caps (`@copypaste/core/limits`). */
-export const SEAL_LIMITS: SealLimits = sealLimitsOf(CORE_LIMITS);
+/** The caps of any site (`@copypaste/core/limits`), for a client that knows no site's limits. */
+export const SEAL_LIMITS: SealLimits = sealLimitsOf(CORE_LIMITS, null);
 
 const bodyBytes = (body: object) => new TextEncoder().encode(JSON.stringify(body)).length;
 
 /**
  * How a clip's text, its doc and its files' names are sealed for the server under the clip's key
- * (null: an unencrypted clip, sent as it is), and opened again, with `cipher`, under `limits`.
+ * (null: an unencrypted clip, sent as it is), and opened again, with `cipher`, under the limits
+ * `limitsNow` gives, asked at each seal of a text or an append, as a site's may change.
  */
-export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) {
+export function createSealing(
+  cipher: Cipher,
+  limitsNow: () => SealLimits | Promise<SealLimits> = () => SEAL_LIMITS,
+) {
   /**
    * `bytes`, a clip's `item`, as they go to the server or the channel: base64, encrypted under
    * `under` if any, bound to the item's kind and the key's id (`contentItemData`).
@@ -187,7 +205,7 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
    * A sealed Yjs snapshot as a save sends it beside its text or update: none past
    * `limits.maxSnapshotBytes`, as then peers fetch the save instead.
    */
-  const snapshotWithin = (sealed: string): { snapshot?: string } =>
+  const snapshotWithin = (sealed: string, limits: SealLimits): { snapshot?: string } =>
     sealed.length > limits.maxSnapshotBytes ? {} : { snapshot: sealed };
 
   /** An encrypted file's name and type, as its server-side `name`, under the file's `key`. */
@@ -228,9 +246,10 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
 
   /**
    * `sent` sealed under `under` (null: unencrypted), whatever the clip's key: with its state and
-   * snapshot when they fit `limits`, else without.
+   * snapshot when they fit the limits (`limitsNow`), else without.
    */
   async function sealText(under: SealKey | null, sent: TextToSeal): Promise<SealedText> {
+    const limits = await limitsNow();
     const sealed: SealedText = {
       content: await sealString(under, "text", sent.text),
       expectKeyId: under?.keyId ?? null,
@@ -240,7 +259,7 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
     const chosen = {
       ...sealed,
       state: await sealBytes(under, "doc", sent.state),
-      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot))),
+      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot)), limits),
     };
     // Plain text full of characters JSON escapes can take the body past what the server takes.
     const { encrypted: _encrypted, ...sentFields } = chosen;
@@ -256,14 +275,15 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
   /**
    * `sent` as an append to a clip sealed under `under` (null: unencrypted) sends it: its update and
    * snapshot sealed, over the version it was taken at, to a clip that must exist. Throws
-   * FoldNeeded for an update past `limits.maxUpdateBytes`.
+   * FoldNeeded for an update past the limits' `maxUpdateBytes`.
    */
   async function sealAppend(under: SealKey | null, sent: ChangesToAppend): Promise<SealedAppend> {
+    const limits = await limitsNow();
     const update = await sealBytes(under, "doc", sent.update);
     if (update.length > limits.maxUpdateBytes) throw new FoldNeeded();
     return {
       update,
-      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot))),
+      ...snapshotWithin(await sealBytes(under, "snapshot", Uint8Array.from(sent.snapshot)), limits),
       expectKeyId: under?.keyId ?? null,
       baseVersion: sent.version,
       baseCreatedAt: sent.createdAt,
@@ -291,7 +311,6 @@ export function createSealing(cipher: Cipher, limits: SealLimits = SEAL_LIMITS) 
   return {
     sealBytes,
     openBytes,
-    snapshotWithin,
     sealFileMeta,
     openFileMeta,
     sealFile,

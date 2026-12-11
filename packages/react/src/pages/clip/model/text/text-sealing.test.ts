@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "#/shared/api";
 import { DEFAULT_SITE_LIMITS, MAX_CRDT_STATE_BYTES, MAX_SNAPSHOT_BYTES } from "#/shared/config";
 import { fromBase64 } from "#/shared/lib";
 import type { TextToSave } from "./clip-text.types";
 import { EncryptionPending, TextNotShown } from "./save-errors";
-import { sealForClip } from "./text-sealing";
+import { sealForClip, sendWithinStateCap } from "./text-sealing";
 import { sealedClipFixture } from "../../test/fake-world";
 import { clipInTab } from "../session/clip-in-tab";
 import { ClipState } from "../session/clip-state";
@@ -86,5 +87,41 @@ describe("sealForClip", () => {
     const sealed = await seal(toSave(controls, MAX_CRDT_STATE_BYTES));
     expect(sealed.content).toBe(controls);
     expect(sealed).not.toHaveProperty("state");
+  });
+});
+
+describe("sendWithinStateCap", () => {
+  const sealed = {
+    content: "hello",
+    state: "AQID",
+    snapshot: "BAU=",
+    expectKeyId: null,
+    encrypted: false,
+  };
+  const alone = { ...sealed, state: undefined, snapshot: undefined };
+  const tooLarge = new ApiError(413, "refused", { code: "tooLarge" });
+
+  it("sends the text once with its state when the server takes it", async () => {
+    const send = vi.fn(async () => "saved");
+    expect(await sendWithinStateCap(sealed, send)).toEqual({ res: "saved", sealed });
+    expect(send.mock.calls).toEqual([[sealed]]);
+  });
+
+  it("sends it again without its state when refused over a limit, and says it went so", async () => {
+    const send = vi.fn<() => Promise<string>>().mockRejectedValueOnce(tooLarge);
+    send.mockResolvedValueOnce("saved");
+    // Its state left out is what has the doc regrow from the seed every other device takes.
+    expect(await sendWithinStateCap(sealed, send)).toEqual({ res: "saved", sealed: alone });
+    expect(send.mock.calls).toEqual([[sealed], [alone]]);
+  });
+
+  it.each([
+    ["text refused with no state to leave out", alone, tooLarge],
+    ["any other refusal", sealed, new ApiError(409, "refused", { code: "stale" })],
+    ["a response lost", sealed, new ApiError(0, "offline")],
+  ])("sends %s no second time", async (_case, sent, err) => {
+    const send = vi.fn().mockRejectedValue(err);
+    await expect(sendWithinStateCap(sent, send)).rejects.toBe(err);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

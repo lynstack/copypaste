@@ -1,5 +1,9 @@
 import type { Requester } from "@copypaste/core/access";
-import { sealedBase64Bytes, type SiteLimits } from "@copypaste/core/limits";
+import {
+  maxStoredCrdtStateBytes,
+  sealedBase64Bytes,
+  type SiteLimits,
+} from "@copypaste/core/limits";
 import { textFits } from "@copypaste/core/text-size";
 import type { ClipCatchUpRow, ClipWithoutText } from "@copypaste/db/rows";
 import { changesBurnAlone, type SaveClipBody } from "@copypaste/protocol/api";
@@ -91,12 +95,13 @@ export function checkUpdate(
 }
 
 /**
- * The site's text limit is on the plaintext. The schema took content up to any site's most, so
- * it is held here to this site's, as the plaintext or as its ciphertext once the clip's
- * encryption is known.
+ * Holds the text a write brings, and the CRDT state with it, to this site's limits: the schema
+ * took both up to any site's most. The text's limit is on the plaintext, so `content` is checked
+ * as the plaintext, or as its ciphertext once the clip's encryption is known. Does nothing for a
+ * write without text, which brings no state.
  */
 export function assertTextFits(
-  content: string | undefined,
+  { content, state }: Pick<SaveClipBody, "content" | "state">,
   encrypted: boolean,
   limits: SiteLimits,
 ) {
@@ -105,4 +110,7 @@ export function assertTextFits(
     ? content.length <= sealedBase64Bytes(limits.maxTextBytes)
     : textFits(content, limits.maxTextBytes);
   if (!fits) throw refused("tooLarge");
+  if (state !== undefined && state.length > maxStoredCrdtStateBytes(limits)) {
+    throw refused("tooLarge");
+  }
 }

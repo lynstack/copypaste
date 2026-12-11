@@ -2,6 +2,7 @@ import { MAX_SLOTS_OF_KIND } from "@copypaste/core/limits";
 import { RekeyClipRequest } from "@copypaste/protocol/api";
 import * as v from "valibot";
 import type * as SharedApi from "#/shared/api";
+import { maxStoredCrdtStateBytes } from "#/shared/config";
 import { serverAnnounce } from "./fake-realtime";
 import { fakeServer } from "./fake-server";
 import { savedElsewhere } from "./fake-server-text";
@@ -51,6 +52,11 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
       world.rekeys.push(body);
       // As the route parses it (`parseRekeyBody`): a body it would refuse as malformed fails here.
       v.parse(RekeyClipRequest, body);
+      // Like the route's `assertTextFits`, as far as the state goes: before the clip is read.
+      if ((body.state ?? "").length > maxStoredCrdtStateBytes(world.siteLimits)) {
+        actual.siteLimits.refusedWith("tooLarge");
+        throw new actual.ApiError(413, "refused", { code: "tooLarge" });
+      }
       // A 5xx is returned as is, never a stored response, even when an earlier attempt of the
       // write committed.
       if (world.failSave && world.failSave >= 500) {

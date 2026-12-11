@@ -147,6 +147,9 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
 | `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
 
+- `CLIP_MAX_TEXT_KB` also caps the editing history a clip keeps beside its text, at four times
+  the limit, from 256 KB to 2 MB: it sets how much one clip takes in the database. Past it the
+  clip keeps its text and starts its history anew, which empties the undo history.
 - `CLIP_LIFETIMES` lists what a new clip may take, and what its creator may give it later, in the
   order offered: minutes (`m`), hours (`h`) or days (`d`), and `in-use`, which keeps a clip until it
   goes unused for `CLIP_KEPT_WHILE_USED_DAYS`. At least one must expire. The longest caps how far

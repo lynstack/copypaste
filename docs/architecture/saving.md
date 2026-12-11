@@ -34,7 +34,7 @@ file instead.
 
 Only the saving device checks the limit, since the server can't read an encrypted clip's merged
 text. So two devices appending at once can take a clip past it: nothing is lost, and saving
-resumes once the text is trimmed. The cap on the stored state (`MAX_STORED_CRDT_STATE_BYTES`)
+resumes once the text is trimmed. The cap on the stored state (`maxStoredCrdtStateBytes`)
 still bounds it.
 
 ## No room for now
@@ -112,8 +112,11 @@ longer uses still opens it. How it opens depends on the slots:
 
 Edits from several devices merge by their CRDT only while their texts grew from the same seed.
 
-Text is saved without its CRDT state once the state passes 2 MB. Such a save starts a new CRDT
-state from the saved text alone, on every device, and empties the undo history. Two things follow:
+Text is saved without its CRDT state once the state passes 2 MB on the default site: four times
+the site's text limit, from 256 KB to 2 MB (`maxCrdtStateBytes`). A page that doesn't know the
+site's limits, or learned them before they were lowered, is refused and sends the text again
+without its state (`sendWithinStateCap`). Such a save starts a new CRDT state from the saved text
+alone, on every device, and empties the undo history. Two things follow:
 
 - Text that other devices had sent the saving device over the channel, but had not saved
   themselves yet, is saved as the saving device's own text. Such a device may then be offered its

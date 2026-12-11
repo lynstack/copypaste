@@ -6,7 +6,7 @@ import type { TextToSave } from "./clip-text.types";
 import { encryptionOf, mergeAfterStale, refusedUnderReplacedKey } from "./refused-save";
 import { assertTextFits, RefusalStands } from "./save-errors";
 import { besideSaveIdFor, type Flight, type SaveBase } from "./save-flight";
-import { sealForClip } from "./text-sealing";
+import { sealForClip, sendWithinStateCap } from "./text-sealing";
 import { clipTakenBase, createBody, wholeSaveBody } from "./whole-save";
 import type { ClipSession } from "../session/clip-session";
 
@@ -93,20 +93,26 @@ export class TextSaver {
     assertTextFits(sent.text);
     // A change to the clip that exists names it: one the doc took.
     const base = existing ? clipTakenBase(sent) : null;
-    const sealed = await sealForClip(state, sent);
-    const { content, state: sentState, expectKeyId } = sealed;
+    const made = await sealForClip(state, sent);
+    const { content, expectKeyId } = made;
     const { burn } = this.session.inTab;
     // Made once: every copy of the create sends the same key, its entry key pair included.
-    const create = base ? null : await createBody(sealed, { burnAfterRead: burn.forNewClip });
+    const create = base ? null : await createBody(made, { burnAfterRead: burn.forNewClip });
     if (!existing) burn.noteCreateSent();
-    const res = await this.sendAsFlight(
-      sent,
-      (saveId) =>
-        base
-          ? api.saveText(slug, wholeSaveBody(sealed, base, { saveId, expectKeyId }), { keepalive })
-          : api.saveText(slug, { ...create, saveId }, { keepalive }),
-      { keepsHistory: sentState !== undefined },
+    const { res, sealed } = await sendWithinStateCap(made, (sealed) =>
+      this.sendAsFlight(
+        sent,
+        (saveId) => {
+          const { state: doc, snapshot } = sealed;
+          const body = base
+            ? wholeSaveBody(sealed, base, { saveId, expectKeyId })
+            : { ...create, state: doc, snapshot, saveId };
+          return api.saveText(slug, body, { keepalive });
+        },
+        { keepsHistory: sealed.state !== undefined },
+      ),
     );
+    const { state: sentState } = sealed;
     // A response a newer version overtook (taken while it was in flight) changes nothing.
     if (!state.applySaved(res, { content, state: sentState ?? null })) return;
     this.recordSaved(sent, sealed, res.clip);

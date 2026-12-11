@@ -1,6 +1,6 @@
 import { longestResendWait } from "@copypaste/client/outbox";
 import { createSealing, SEAL_LIMITS } from "@copypaste/client/sealing";
-import { KDF_ITERATIONS } from "@copypaste/core/limits";
+import { KDF_ITERATIONS, maxCrdtStateBytes } from "@copypaste/core/limits";
 import { API_PATHS } from "@copypaste/core/paths";
 import {
   applyStored,
@@ -514,11 +514,25 @@ describe("appendText", () => {
   it("saves the whole text, appending nothing, past what an update may hold", async () => {
     await seedClip("first");
     const cli = cliOnSite();
-    const sealing = createSealing(cipher, { ...SEAL_LIMITS, maxUpdateBytes: 1 });
+    const sealing = createSealing(cipher, () => ({ ...SEAL_LIMITS, maxUpdateBytes: 1 }));
     await appendText({ ...cli, sealing }, SLUG, "!", PLAIN);
     expect(sentToClip()).toEqual([GET, PUT]);
     expect(bodies().at(-1)).toHaveProperty("content", "first!");
     expect(await textOn(cli)).toBe("first!");
+  });
+
+  it("keeps the state it seals within the site's own cap, lower than any site's", async () => {
+    const { sealing } = cliOnSite();
+    const sealed = (bytes: number) =>
+      sealing.sealText(null, {
+        text: "x",
+        state: new Uint8Array(bytes),
+        snapshot: new Uint8Array(),
+        createdAt: null,
+      });
+    const cap = maxCrdtStateBytes(TEST_SITE_LIMITS);
+    expect(await sealed(cap)).toHaveProperty("state");
+    expect(await sealed(cap + 1)).not.toHaveProperty("state");
   });
 
   it("makes the clip holding the words when the name holds none", async () => {

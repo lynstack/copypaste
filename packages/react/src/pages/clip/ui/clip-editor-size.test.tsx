@@ -321,7 +321,8 @@ describe("ClipEditor text size", () => {
       siteTells(LOWERED);
       old.type(overLowered);
       await old.findText(/isn't being saved/i);
-      expect(world.saveAttempts).toBe(1);
+      // Once with its state, and once the text alone, which is over the limit itself.
+      expect(world.saveAttempts).toBe(2);
       expect(serverContent()).toBe("hello");
       old.close();
 

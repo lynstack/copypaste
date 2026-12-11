@@ -3,7 +3,7 @@ import { changesBurnAlone, refusalOfIssue } from "@copypaste/protocol/api";
 import * as v from "valibot";
 import type * as SharedApi from "#/shared/api";
 import type { ClipPayload, SaveClipBody } from "#/shared/api";
-import { fitsBroadcast, MAX_LOG_UPDATES, MAX_STORED_CRDT_STATE_BYTES } from "#/shared/config";
+import { fitsBroadcast, MAX_LOG_UPDATES, maxStoredCrdtStateBytes } from "#/shared/config";
 import { holdsEntries, takeEntries } from "./fake-entries";
 import { serverAnnounce } from "./fake-realtime";
 import { fakeServer, tabCan } from "./fake-server";
@@ -70,7 +70,7 @@ export function fakeSaves(actual: typeof SharedApi) {
     const bytes = world.log.reduce((n, u) => n + u.update.length, 0) + sent.update.length;
     if (
       world.log.length + 1 > (world.logCap ?? MAX_LOG_UPDATES) ||
-      bytes > (world.logBytesCap ?? MAX_STORED_CRDT_STATE_BYTES)
+      bytes > (world.logBytesCap ?? maxStoredCrdtStateBytes(world.siteLimits))
     ) {
       throw refuse("logFull");
     }
@@ -199,14 +199,14 @@ export function fakeSaves(actual: typeof SharedApi) {
     if (world.failSave) {
       throw failWith(world.failSave, world.failSaveRetryAfterMs);
     }
-    // Like the server's `assertTextFits` for unencrypted text, against the site's limit now; the
-    // tab's record is told of the refusal as the real client tells it (`onRefused`).
+    // Like the server's `assertTextFits`, for unencrypted text and any state, against the site's
+    // limit now; the tab's record is told of the refusal as the real client tells it
+    // (`onRefused`).
     const plain = !(body.encrypted ?? world.clip?.encrypted ?? false);
-    if (
-      plain &&
-      body.content !== undefined &&
-      !textFits(body.content, world.siteLimits.maxTextBytes)
-    ) {
+    const textOver =
+      plain && body.content !== undefined && !textFits(body.content, world.siteLimits.maxTextBytes);
+    const stateOver = (body.state ?? "").length > maxStoredCrdtStateBytes(world.siteLimits);
+    if (textOver || stateOver) {
       actual.siteLimits.refusedWith("tooLarge");
       throw new actual.ApiError(413, "refused", { code: "tooLarge" });
     }

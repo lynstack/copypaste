@@ -1,4 +1,4 @@
-import { sealedBase64Bytes, sealedFileBytes } from "./clip-limits.ts";
+import { MAX_CRDT_STATE_BYTES, sealedBase64Bytes, sealedFileBytes } from "./clip-limits.ts";
 import { MAX_CLIP_LINKS_OF_A_KIND } from "./key-slots.ts";
 import type { LinkKind } from "../clip/access.ts";
 
@@ -116,6 +116,32 @@ export function withinBounds(key: Bounded, value: number): boolean {
  * a route holds it to the site's own `maxTextBytes`.
  */
 export const MAX_STORED_TEXT_BYTES = sealedBase64Bytes(SITE_LIMIT_BOUNDS.maxTextBytes.max);
+
+/** A clip's CRDT state may take this many times its text's limit: the rest is its history. */
+export const CRDT_STATE_PER_TEXT = 4;
+/**
+ * The CRDT state any site keeps, however little text it takes: a short text edited for long has a
+ * history many times its size. Sealed, it is over `FOLD_AFTER_BYTES`, so a device folds a clip's
+ * updates before their cap refuses one.
+ */
+export const LEAST_CRDT_STATE_BYTES = 256 * KB;
+
+/**
+ * Bytes of a clip's CRDT state before encryption on a site of `limits`: past it, a client saves
+ * the text without its state, which is seeded anew.
+ */
+export const maxCrdtStateBytes = ({ maxTextBytes }: Pick<SiteLimits, "maxTextBytes">): number =>
+  Math.min(
+    MAX_CRDT_STATE_BYTES,
+    Math.max(LEAST_CRDT_STATE_BYTES, CRDT_STATE_PER_TEXT * maxTextBytes),
+  );
+
+/**
+ * The stored size of `maxCrdtStateBytes`, encrypted or not: the server takes no larger state from
+ * a save, nor more updates past a clip's state, one or all together.
+ */
+export const maxStoredCrdtStateBytes = (limits: Pick<SiteLimits, "maxTextBytes">): number =>
+  sealedBase64Bytes(maxCrdtStateBytes(limits));
 
 /** The largest file any site stores, encrypted: the database's and the bucket's ceiling. */
 export const MAX_STORED_FILE_BYTES = sealedFileBytes(SITE_LIMIT_BOUNDS.maxFileBytes.max);

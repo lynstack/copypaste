@@ -31,6 +31,12 @@ export function siteTellsNothing() {
   vi.mocked(actualApi.siteSettings).mockReturnValue(new Promise(() => {}));
 }
 
+/** Has the site be out of reach of a tab that asks its limits, its other requests answered. */
+export function siteFailsToTell() {
+  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
+  vi.mocked(actualApi.siteSettings).mockRejectedValue(new Error("offline"));
+}
+
 /** What names a change, as the API's calls take it. */
 type Named = Parameters<typeof SharedApi.api.remove>[1];
 

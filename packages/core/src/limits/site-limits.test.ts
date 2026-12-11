@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { MAX_REQUEST_BODY_BYTES, MAX_SNAPSHOT_BYTES } from "./clip-limits.ts";
+import {
+  FOLD_AFTER_BYTES,
+  MAX_CRDT_STATE_BYTES,
+  MAX_REQUEST_BODY_BYTES,
+  MAX_SNAPSHOT_BYTES,
+  MAX_STORED_CRDT_STATE_BYTES,
+} from "./clip-limits.ts";
 import {
   DEFAULT_SITE_LIMITS,
   fixedDefaultLifetime,
   keptWhileUsedRenewBelowMinutes,
   lifetimeName,
   longestLifetime,
+  maxCrdtStateBytes,
   maxLinksOfKind,
+  maxStoredCrdtStateBytes,
   NO_FILES,
   MAX_STORED_TEXT_BYTES,
   offersLifetime,
@@ -152,6 +160,29 @@ describe("the text's most", () => {
   it("still fits one request plain, each character escaped to six bytes", () => {
     const escaped = JSON.stringify({ content: "\u0001".repeat(max) });
     expect(new TextEncoder().encode(escaped).length).toBeLessThan(MAX_REQUEST_BODY_BYTES);
+  });
+});
+
+describe("a clip's CRDT state on a site", () => {
+  const KB = 1024;
+  const { min, max } = SITE_LIMIT_BOUNDS.maxTextBytes;
+  it.each([
+    ["the least text a site may take", min, 256 * KB],
+    ["the most text the least state holds", 64 * KB, 256 * KB],
+    ["a byte of text more", 64 * KB + 1, 256 * KB + 4],
+    ["a text between", 128 * KB, 512 * KB],
+    ["the default text", DEFAULT_SITE_LIMITS.maxTextBytes, MAX_CRDT_STATE_BYTES],
+    ["the most text a site may take", max, MAX_CRDT_STATE_BYTES],
+  ])("is capped for %s", (_, maxTextBytes, bytes) => {
+    expect(maxCrdtStateBytes({ maxTextBytes })).toBe(bytes);
+  });
+
+  it("is stored as its ciphertext in base64, on the default site as on any", () => {
+    expect(maxStoredCrdtStateBytes(DEFAULT_SITE_LIMITS)).toBe(MAX_STORED_CRDT_STATE_BYTES);
+  });
+
+  it("leaves a device room to fold a clip's updates before their cap refuses one", () => {
+    expect(maxStoredCrdtStateBytes({ maxTextBytes: min })).toBeGreaterThan(FOLD_AFTER_BYTES);
   });
 });
 

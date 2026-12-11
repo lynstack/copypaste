@@ -1,4 +1,4 @@
-import { sealedBase64Bytes } from "@copypaste/core/limits";
+import { maxStoredCrdtStateBytes, sealedBase64Bytes } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import type { WholeClip } from "@copypaste/db/rows";
 import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
@@ -517,6 +517,25 @@ describe("POST /api/clip/key", () => {
     const content = "A".repeat(sealedBase64Bytes(TEST_SITE_LIMITS.maxTextBytes) + 4);
     const res = await send(rekeyClip, { ...rekeying, ...noFiles, content });
     expect(res.status).toBe(413);
+    expect(await outcomeOf(res)).toBe("tooLarge");
+    expect(world.authorized).toEqual([]);
+  });
+
+  it.each([
+    ["takes the largest text's ciphertext under a new key", sealedBase64Bytes, {}, "ok"],
+    ["refuses as much plain text with no key", sealedBase64Bytes, { key: null }, "tooLarge"],
+    ["takes the largest plain text with no key", (bytes: number) => bytes, { key: null }, "ok"],
+  ])("%s", async (_case, lengthOf, change, outcome) => {
+    world.current = clipRow(IN_SLOTS);
+    const content = "A".repeat(lengthOf(TEST_SITE_LIMITS.maxTextBytes));
+    const res = await send(rekeyClip, { ...rekeying, ...noFiles, ...change, content });
+    expect(await outcomeOf(res)).toBe(outcome);
+  });
+
+  it("refuses a state over the site's cap as tooLarge, writing nothing", async () => {
+    world.current = clipRow(IN_SLOTS);
+    const state = "A".repeat(maxStoredCrdtStateBytes(TEST_SITE_LIMITS) + 4);
+    const res = await send(rekeyClip, { ...rekeying, ...noFiles, state });
     expect(await outcomeOf(res)).toBe("tooLarge");
     expect(world.authorized).toEqual([]);
   });

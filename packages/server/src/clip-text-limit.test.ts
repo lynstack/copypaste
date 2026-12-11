@@ -1,4 +1,4 @@
-import { sealedBase64Bytes } from "@copypaste/core/limits";
+import { maxStoredCrdtStateBytes, sealedBase64Bytes } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,5 +90,24 @@ describe("PUT /api/clip by the site's text limit, on the plaintext", () => {
       writeConcurrently({ encrypted: false, key_id: null, write_proof_hash: null });
     expect((await putClip({ content: plainOver, ...TO_CLIP_ROW }, withKey)).status).toBe(413);
     expect(world.updates).toHaveLength(1);
+  });
+});
+
+describe("PUT /api/clip by the site's cap on a clip's CRDT state", () => {
+  const largest = "A".repeat(maxStoredCrdtStateBytes(TEST_SITE_LIMITS));
+  const over = `${largest}AAAA`;
+
+  it("takes the largest state when creating, and refuses a larger one", async () => {
+    world.current = null;
+    await expectRefusal(putClip({ content: "x", state: over }), 413, "tooLarge");
+    expect(world.inserts).toEqual([]);
+    expect((await putClip({ content: "x", state: largest })).status).toBe(201);
+  });
+
+  it("takes the largest state when updating, and refuses a larger one", async () => {
+    const update = { content: "x", ...TO_CLIP_ROW, baseVersion: clipRow().version };
+    await expectRefusal(putClip({ ...update, state: over }), 413, "tooLarge");
+    expect(world.updates).toEqual([]);
+    expect((await putClip({ ...update, state: largest })).status).toBe(200);
   });
 });

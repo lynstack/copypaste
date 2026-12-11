@@ -6,6 +6,7 @@ import {
   keyedClipRequester,
   sealLimitsOf,
 } from "@copypaste/client/sealing";
+import { siteLimits } from "#/shared/api";
 import * as CONFIG from "#/shared/config";
 import {
   contentKey,
@@ -43,14 +44,13 @@ import {
 } from "#/shared/crypto";
 
 /**
- * How the page seals a clip's text, doc and file names under its key. The cipher and caps come
- * through `#/shared` (`sealLimitsOf`), not `SEAL_LIMITS`, so the page's tests can stand in for
- * them. A clip's key is made by `clipKeys`.
+ * How the page seals a clip's text, doc and file names under its key, within the site's limits as
+ * the tab's record holds them. The cipher and caps come through `#/shared` (`sealLimitsOf`), not
+ * `SEAL_LIMITS`, so the page's tests can stand in for them. A clip's key is made by `clipKeys`.
  */
 export const {
   sealBytes,
   openBytes,
-  snapshotWithin,
   sealFileMeta,
   openFileMeta,
   sealFile,
@@ -58,7 +58,9 @@ export const {
   sealText,
   sealAppend,
   openText,
-} = createSealing({ encryptText, decryptText, encryptBytes, decryptBytes }, sealLimitsOf(CONFIG));
+} = createSealing({ encryptText, decryptText, encryptBytes, decryptBytes }, () =>
+  sealLimitsOf(CONFIG, siteLimits.get()),
+);
 
 /** How the page makes and opens a clip's key, its slots and its files' keys. */
 export const clipKeys = createClipKeys({

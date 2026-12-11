@@ -6,7 +6,9 @@ import {
   createLinkKeys,
   type HeldKey,
   keyedClipRequester,
+  sealLimitsOf,
 } from "@copypaste/client/sealing";
+import * as CORE_LIMITS from "@copypaste/core/limits";
 import * as cipher from "@copypaste/crypto/cipher";
 import * as clipKeyCipher from "@copypaste/crypto/clip-keys";
 import * as entryKeyCipher from "@copypaste/crypto/entry-keys";
@@ -30,13 +32,13 @@ export function cliOn(deps: Pick<ClipApiDeps, "url" | "ownerTokens" | "sitePass"
     return held === undefined ? [] : [held.proof];
   };
   const api = createClipApi({ ...deps, keyProofs: { get: proofsOf } });
-  const sealing = createSealing(cipher);
+  const limits = limitsOnce(api);
+  const sealing = createSealing(cipher, async () => sealLimitsOf(CORE_LIMITS, await limits()));
   const keyCipher = { ...clipKeyCipher, ...entryKeyCipher, newLinkSecret };
   const clipKeys = createClipKeys(keyCipher);
   const linkKeys = createLinkKeys(keyCipher);
   const entryKeys = createEntryKeys(entryKeyCipher);
   const newClipRequest = keyedClipRequester(clipKeys, sealing.sealText);
-  const limits = limitsOnce(api);
   const { ownerTokens } = deps;
   return {
     api,

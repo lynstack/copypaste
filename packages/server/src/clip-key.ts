@@ -131,7 +131,7 @@ function filesRekeyed(clip: ClipWithoutText, key: NewClipKey | null) {
 export const rekeyClip = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
   const body = parseRekeyBody(await readJson(req));
-  assertTextFits(body.content, body.key !== null, deps.siteLimits());
+  assertTextFits(body, body.key !== null, deps.siteLimits());
   return once(
     deps,
     req,

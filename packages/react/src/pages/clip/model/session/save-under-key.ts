@@ -13,7 +13,7 @@ import { randomUuid } from "#/shared/lib";
 import type { ClipSession } from "./clip-session";
 import { isNextVersion } from "../../lib/clip-order";
 import { encryptionOf, MAX_MERGE_ATTEMPTS, mergeAfterStale } from "../text/refused-save";
-import { sealWithoutKeptBack } from "../text/text-sealing";
+import { sealWithoutKeptBack, sendWithinStateCap } from "../text/text-sealing";
 import { clipTakenBase } from "../text/whole-save";
 
 /** Whether `clip` is still as the rekey of `sent` wrote it: the next version of the same clip. */
@@ -92,7 +92,7 @@ export async function saveUnderKey(session: ClipSession, plan: KeyPlan) {
     for (let attempt = 1; ; attempt++) {
       const sent = doc.toSave();
       const base = clipTakenBase(sent);
-      const sealed = await sealWithoutKeptBack(held, sent);
+      const made = await sealWithoutKeptBack(held, sent);
       // A new link in place of each of the clip's, under the new key: none outlives the old one.
       const entryKey = held && (await clipKeys.newEntryKey(held));
       const under = held && entryKey && { clipKey: held, entryPublicKey: entryKey.publicKey };
@@ -104,17 +104,18 @@ export async function saveUnderKey(session: ClipSession, plan: KeyPlan) {
         expectKeyId: from.keyId,
         expectSlotIds: slotIdsOf(fromKey),
         key: held && entryKey && (await newKeyOf(held, entryKey, fromKey, state.files)),
-        content: sealed.content,
-        ...(sealed.state === undefined ? {} : { state: sealed.state }),
-        ...(sealed.snapshot === undefined ? {} : { snapshot: sealed.snapshot }),
+        content: made.content,
         saveId: randomUuid(),
         links: links.map(({ link }) => link),
       };
       const ref = { slug, createdAt: base.createdAt };
       try {
-        const res = await inTab.send(
-          { kind: "encryption", turnsOn: held !== null },
-          () => (idempotencyKey) => api.rekey(ref, body, { idempotencyKey }),
+        const { res, sealed } = await sendWithinStateCap(made, ({ state: doc, snapshot }) =>
+          inTab.send(
+            { kind: "encryption", turnsOn: held !== null },
+            () => (idempotencyKey) =>
+              api.rekey(ref, { ...body, state: doc, snapshot }, { idempotencyKey }),
+          ),
         );
         // Committed before, with text or changes committed since: the clip is loaded under it.
         if (!writtenBy(res.clip, sent)) {

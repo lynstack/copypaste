@@ -53,7 +53,6 @@ export {
   sealAppend,
   sealText,
   linkKeys,
-  snapshotWithin,
   type ClipKey,
   type ClipKeyLock,
   type FileMeta,

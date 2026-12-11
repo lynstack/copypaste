@@ -4,7 +4,7 @@ import {
   DATABASE_FULL_SHARE,
   fitsBroadcast,
   MAX_LOG_UPDATES,
-  MAX_STORED_CRDT_STATE_BYTES,
+  maxStoredCrdtStateBytes,
   offersLifetime,
 } from "@copypaste/core/limits";
 import {
@@ -100,7 +100,7 @@ async function carryOutSave(
 
   const limits = deps.siteLimits();
   if (!existing) {
-    assertTextFits(body.content, body.encrypted ?? false, limits);
+    assertTextFits(body, body.encrypted ?? false, limits);
     const lifetime = body.ttlMinutes === undefined ? limits.defaultLifetime : body.ttlMinutes;
     if (!offersLifetime(limits, lifetime)) throw refused("lifetimeNotOffered");
     const { token, hash } = creatorToken(req);
@@ -164,7 +164,7 @@ async function carryOutSave(
     if (checkUpdate(clip, update, requester) === "behind") {
       throw refusedAsBehind(await findClipCatchUp(deps.db(), clip.id), update, requester);
     }
-    assertTextFits(update.content, clip.encrypted, limits);
+    assertTextFits(update, clip.encrypted, limits);
     const result = await updateClipWithinBudget(
       deps.db(),
       clip,
@@ -224,7 +224,7 @@ async function appendToText(
         after: body.baseVersion ?? clip.version,
         update: body.update,
         maxUpdates: MAX_LOG_UPDATES,
-        maxBytes: MAX_STORED_CRDT_STATE_BYTES,
+        maxBytes: maxStoredCrdtStateBytes(deps.siteLimits()),
         saveId: body.saveId ?? null,
         beside: body.besideSaveId ?? null,
         entries: body.entries ?? null,

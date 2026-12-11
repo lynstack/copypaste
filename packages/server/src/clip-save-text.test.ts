@@ -275,10 +275,4 @@ describe("PUT /api/clip with the text's CRDT state", () => {
     expect((await res.json()).error).toContain(error);
     expect([...world.inserts, ...world.updates]).toEqual([]);
   });
-
-  it("takes the largest encrypted state", async () => {
-    world.current = null;
-    const largest = "A".repeat(MAX_STORED_CRDT_STATE_BYTES);
-    expect((await putClip({ content: "x", state: largest })).status).toBe(201);
-  });
 });

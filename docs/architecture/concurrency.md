@@ -55,8 +55,10 @@ A save is one of two kinds:
   and a fold once the updates pile up (50, or 256 KB). A whole save folds the updates in and is
   conditional on the version.
 
-The server refuses an append past 500 updates, or past the state's 2 MB cap with the updates
-together (`409 logFull`). The device folds first.
+The server refuses an append past 500 updates, or past the site's cap on a state (2 MB on the
+default site, `maxCrdtStateBytes`) with the updates together (`409 logFull`). The device folds
+first. A whole save, a create or a change of encryption whose state is past that cap is refused as
+text past its limit is (`413 tooLarge`).
 
 ### This tab's own saves
 

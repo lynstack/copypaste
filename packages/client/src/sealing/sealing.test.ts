@@ -1,7 +1,10 @@
+import * as CORE_LIMITS from "@copypaste/core/limits";
 import {
   FILE_CHUNK_BYTES,
   MAX_CRDT_STATE_BYTES,
   MAX_SNAPSHOT_BYTES,
+  maxCrdtStateBytes,
+  maxStoredCrdtStateBytes,
   sealedFileBytes,
 } from "@copypaste/core/limits";
 import * as cipher from "@copypaste/crypto/cipher";
@@ -14,6 +17,7 @@ import {
   FoldNeeded,
   needsFold,
   SEAL_LIMITS,
+  sealLimitsOf,
   type SealedAppend,
   type SealLimits,
 } from "./sealing.ts";
@@ -187,7 +191,7 @@ describe("sealAppend", () => {
 
   it("appends an update up to its cap, and asks for a fold past it", async () => {
     const under = (maxUpdateBytes: number) =>
-      createSealing(cipher, { ...SEAL_LIMITS, maxUpdateBytes }).sealAppend(null, sent);
+      createSealing(cipher, () => ({ ...SEAL_LIMITS, maxUpdateBytes })).sealAppend(null, sent);
     expect(await under("AQID".length)).toMatchObject({ update: "AQID" });
     await expect(under("AQID".length - 1)).rejects.toBeInstanceOf(FoldNeeded);
   });
@@ -262,7 +266,7 @@ describe("sealText under the caps it is given", () => {
     createdAt: null,
   };
   const under = (limits: Partial<SealLimits>) =>
-    createSealing(cipher, { ...SEAL_LIMITS, ...limits }).sealText(null, sent);
+    createSealing(cipher, () => ({ ...SEAL_LIMITS, ...limits })).sealText(null, sent);
 
   it("keeps the state up to its cap, and leaves it out past it", async () => {
     expect(await under({ maxStateBytes: 2 })).toMatchObject({ state: "AQI=" });
@@ -288,6 +292,30 @@ describe("sealText under the caps it is given", () => {
       expectKeyId: null,
       encrypted: false,
     });
+  });
+});
+
+describe("sealLimitsOf", () => {
+  it("keeps a clip's state and updates within the site's own caps", () => {
+    const site = { maxTextBytes: 1024 };
+    expect(sealLimitsOf(CORE_LIMITS, site)).toEqual({
+      ...SEAL_LIMITS,
+      maxStateBytes: maxCrdtStateBytes(site),
+      maxUpdateBytes: maxStoredCrdtStateBytes(site),
+    });
+    expect(maxCrdtStateBytes(site)).toBeLessThan(MAX_CRDT_STATE_BYTES);
+  });
+
+  it("keeps any site's caps where they are the lower", () => {
+    const caps = { ...CORE_LIMITS, MAX_CRDT_STATE_BYTES: 2, MAX_STORED_CRDT_STATE_BYTES: 4 };
+    expect(sealLimitsOf(caps, { maxTextBytes: 1024 })).toMatchObject({
+      maxStateBytes: 2,
+      maxUpdateBytes: 4,
+    });
+  });
+
+  it("is any site's caps while the site's limits aren't known", () => {
+    expect(sealLimitsOf(CORE_LIMITS, null)).toEqual(SEAL_LIMITS);
   });
 });
 

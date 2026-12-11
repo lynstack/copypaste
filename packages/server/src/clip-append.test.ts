@@ -1,11 +1,11 @@
 import {
   BROADCAST_MAX_BYTES,
   MAX_LOG_UPDATES,
-  MAX_STORED_CRDT_STATE_BYTES,
+  maxStoredCrdtStateBytes,
 } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { randomOwnerToken } from "@copypaste/protocol/api";
-import { SAVE_CASE } from "@copypaste/protocol/cases";
+import { SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { MAX_CHANGE_ATTEMPTS } from "./fresh-clip.ts";
@@ -93,7 +93,7 @@ describe("PUT /api/clip with an update to append", () => {
       after: 1,
       update: "dXBk",
       maxUpdates: MAX_LOG_UPDATES,
-      maxBytes: MAX_STORED_CRDT_STATE_BYTES,
+      maxBytes: maxStoredCrdtStateBytes(TEST_SITE_LIMITS),
       saveId: null,
       beside: null,
       entries: null,

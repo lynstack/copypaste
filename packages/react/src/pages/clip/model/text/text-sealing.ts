@@ -1,4 +1,5 @@
 import { sealText, type SealedText } from "#/entities/clip";
+import { ApiError } from "#/shared/api";
 import type { HeldKey } from "#/shared/crypto";
 import type { TextToSave } from "./clip-text.types";
 import { EncryptionChanged, EncryptionPending, TextNotShown } from "./save-errors";
@@ -49,4 +50,24 @@ export async function sealForClip(state: ClipState, sent: TextToSave): Promise<S
   const held = state.heldKey;
   assertMayLeave(state, held?.key ?? null, held?.keyId ?? null);
   return sealWithoutKeptBack(held, sent);
+}
+
+/**
+ * Sends `sealed` by `send`, and once more without its CRDT state when the server refuses it over a
+ * limit: the state may be past the cap of a site whose limits this tab doesn't know, or knew before
+ * they changed (`maxCrdtStateBytes`), and the text alone may fit. Returns the response with the
+ * text as the server took it; throws the last refusal, of the text itself when both were refused.
+ */
+export async function sendWithinStateCap<S extends SealedText, T>(
+  sealed: S,
+  send: (sealed: S) => Promise<T>,
+): Promise<{ res: T; sealed: S }> {
+  try {
+    return { res: await send(sealed), sealed };
+  } catch (err) {
+    const overLimit = err instanceof ApiError && err.code === "tooLarge";
+    if (!overLimit || sealed.state === undefined) throw err;
+    const alone = { ...sealed, state: undefined, snapshot: undefined };
+    return { res: await send(alone), sealed: alone };
+  }
 }
