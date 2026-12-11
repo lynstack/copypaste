@@ -161,12 +161,9 @@ describe("the app's schema", () => {
   });
 
   it("schedules the cleanup by the function's name in it", async () => {
-    const { rows } = await db.query("select name, command from cron.job");
-    expect(rows).toEqual([
-      {
-        name: "copypaste-reclaim-expired",
-        command: `select ${DB_SCHEMA}.reclaim_expired()`,
-      },
-    ]);
+    const { rows } = await db.query(
+      "select command from cron.job where name = 'copypaste-reclaim-expired'",
+    );
+    expect(rows).toEqual([{ command: `select ${DB_SCHEMA}.reclaim_expired()` }]);
   });
 });

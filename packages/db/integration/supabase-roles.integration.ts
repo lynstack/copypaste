@@ -36,6 +36,16 @@ describe("the migrations", () => {
       command: "select copypaste.reclaim_expired()",
     });
   });
+
+  // For a role that may not maintain a table, VACUUM warns, skips it and succeeds.
+  it("schedule the vacuum with pg_cron every night, as the tables' owner", async () => {
+    const [job] = await sql<{ schedule: string; username: string }[]>`
+      select schedule, username from cron.job where jobname = 'copypaste-vacuum'`;
+    const owners = await sql<{ owner: string }[]>`
+      select distinct tableowner as owner from pg_tables where schemaname = ${DB_SCHEMA}`;
+    expect(owners).toHaveLength(1);
+    expect(job).toEqual({ schedule: "32 20 * * *", username: owners[0]?.owner });
+  });
 });
 
 describe("function privileges", () => {

@@ -49,13 +49,51 @@ Each run writes one log line, `cleanup`, with its counts:
 
 What to watch:
 
-| Sign                                                     | What to do                                                                                                                                                                                                                                                                                |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No `cleanup` line at the time scheduled                  | Check the scheduler, and that it sends `CRON_SECRET` as the endpoint above shows. Unset or wrong, the call is refused.                                                                                                                                                                    |
-| `cleanup.pending_objects` grows from one run to the next | The runs don't keep up with what is queued. Schedule the cleanup more often. Until the backlog goes, its files count against [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling).                                                                                        |
-| `cleanup.failed_objects` above zero                      | The store refused or failed a delete. A failed file is tried again an hour later. If the count stays above zero run after run, check the store with the [health check](#health-check), and that its key may delete objects ([File storage](file-storage.md#set-up-a-store)).              |
-| A `database_near_limit` warning                          | The database holds 80% of `DATABASE_SIZE_LIMIT_MB`. At 90% the site makes no new clip, and on a plan capped there, saves fail past the cap: give the database more room, or set the limit to what it really has ([The database's size limit](configuration.md#the-databases-size-limit)). |
-| A `file_storage_near_limit` warning                      | The site's files hold 80% of `FILE_STORAGE_LIMIT_MB`. Past it every upload is refused until files expire: raise the limit if the store has the room, and see who fills it ([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day)).                  |
+| Sign                                                     | What to do                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `cleanup` line at the time scheduled                  | Check the scheduler, and that it sends `CRON_SECRET` as the endpoint above shows. Unset or wrong, the call is refused.                                                                                                                                                                                                                    |
+| `cleanup.pending_objects` grows from one run to the next | The runs don't keep up with what is queued. Schedule the cleanup more often. Until the backlog goes, its files count against [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling).                                                                                                                                        |
+| `cleanup.failed_objects` above zero                      | The store refused or failed a delete. A failed file is tried again an hour later. If the count stays above zero run after run, check the store with the [health check](#health-check), and that its key may delete objects ([File storage](file-storage.md#set-up-a-store)).                                                              |
+| A `database_near_limit` warning                          | The database holds 80% of `DATABASE_SIZE_LIMIT_MB`. At 90% the site makes no new clip, and on a plan capped there, saves fail past the cap: give the database more room, [vacuum it](#nightly-vacuum) where no job does, or set the limit to what it really has ([The database's size limit](configuration.md#the-databases-size-limit)). |
+| A `file_storage_near_limit` warning                      | The site's files hold 80% of `FILE_STORAGE_LIMIT_MB`. Past it every upload is refused until files expire: raise the limit if the store has the room, and see who fills it ([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day)).                                                                  |
+
+## Nightly vacuum
+
+A clip that expired, and each version of one a save replaced, leaves its room inside the
+database's files. Where the database runs `pg_cron`, as on Supabase, a job (`copypaste-vacuum`)
+gives that room back to the disk every night at 20:32 UTC, with `VACUUM FULL` on each of the app's
+tables. Without it, a database that once reached
+[its size limit](configuration.md#the-databases-size-limit) could make no new clip even after its
+clips are gone.
+
+- **Requests wait while it runs**: each table is locked as it is written anew. On local databases,
+  450 MB of clips took 3 to 9 seconds, and an empty one a tenth of a second. A request that waits
+  past the API's own limit (8 seconds on Supabase) fails, and the page sends its save again.
+- **It waits for a transaction already open** on a table, and requests wait behind it: keep its
+  hour clear of a dump (`pg_dump`) or any other long read.
+- **It needs free disk** while it runs: a second copy of the largest table's live rows, and about
+  as much again in Postgres's log (WAL) for all it writes.
+- **To move it** to your site's quiet hour, run this as the role that migrates, with a time in UTC:
+
+  ```sql
+  select cron.alter_job(jobid, schedule => '32 3 * * *')
+  from cron.job where jobname = 'copypaste-vacuum';
+  ```
+
+  A release that adds a table schedules the job again, at its own hour: move it again after that.
+
+- **To check it**, read its last runs. One canceled by a statement timeout leaves the tables it
+  had not reached as they were: raise the timeout of the role that runs it.
+
+  ```sql
+  select status, return_message, start_time, end_time
+  from cron.job_run_details join cron.job using (jobid)
+  where jobname = 'copypaste-vacuum' order by start_time desc limit 5;
+  ```
+
+On a Postgres without `pg_cron` the job never runs. Run its statement yourself when the database
+nears its limit, as the tables' owner; `select command from cron.job where name =
+'copypaste-vacuum'` gives it.
 
 ## Logs
 

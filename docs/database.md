@@ -127,7 +127,7 @@ arm, ia32, Alpine's musl included), macOS (x64, arm64) and Windows (x64). On ano
 `db:migrate` stops, naming the platform; run it from one of these.
 
 On plain Postgres there is no `pg_cron`, so the app's [cleanup](operations.md#cleanup) removes
-expired clips instead.
+expired clips instead, and the [nightly vacuum](operations.md#nightly-vacuum) is yours to run.
 
 ## Security
 
@@ -211,6 +211,9 @@ supabase`, then `pnpm db:types`, then `pnpm stack:down supabase`). A stack keeps
 - **The app's objects live in the `copypaste` schema** (`DB_SCHEMA`), none in `public`, which a
   host's own tables may share: a migration names each object by that schema. Only `service_role`
   has usage of it (`supabase-roles.integration.ts`, `copypaste-schema.test.ts`).
+- **A migration that makes a table adds it to the nightly vacuum**: it schedules
+  `copypaste-vacuum` again with the table named (`0010-nightly-vacuum.test.ts`), and its changeset
+  says that this sets the job's hour back for a site that moved it.
 - **RLS is on with no policies** for every table in `copypaste`, and `anon` and `authenticated`
   hold no privilege on any table or function there (tests check each; a new function is revoked
   from them in its migration, as Postgres lets every role execute it by default). The policies on

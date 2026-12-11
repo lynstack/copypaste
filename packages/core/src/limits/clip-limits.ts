@@ -116,9 +116,9 @@ export const SHORT_SLUG_WARNING_LENGTH = 12;
 export const IDEMPOTENCY_KEY_TTL_HOURS = 24;
 
 /**
- * Supabase Free's database size, in bytes as it counts them: past it the project turns read-only,
- * and every save fails. The default of the size the daily cleanup warns near, and no clip is made
- * close to (`DATABASE_FULL_SHARE`, `@copypaste/config`).
+ * Supabase Free's database size, in bytes as it counts them: an organization that stays past it
+ * may have its projects' API refused, every save with it. The default of the size the daily
+ * cleanup warns near, and no clip is made close to (`DATABASE_FULL_SHARE`, `@copypaste/config`).
  */
 export const DEFAULT_DATABASE_SIZE_LIMIT_BYTES = 500_000_000;
 /**

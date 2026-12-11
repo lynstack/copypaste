@@ -41,11 +41,13 @@ describe("migrateDatabase on Postgres", () => {
     expect(clip?.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("records the cleanup's job in the stand-in where the server runs pg_cron elsewhere", async () => {
+  it("records each job in the stand-in where the server runs pg_cron elsewhere", async () => {
     const url = await freshDatabaseUrl();
     await migrateDatabase(url);
-    const jobs = await client(url).unsafe<{ name: string }[]>("select name from cron.job");
-    expect(jobs.map((job) => job.name)).toEqual(["copypaste-reclaim-expired"]);
+    const jobs = await client(url).unsafe<{ name: string }[]>(
+      "select name from cron.job order by name",
+    );
+    expect(jobs.map((job) => job.name)).toEqual(["copypaste-reclaim-expired", "copypaste-vacuum"]);
   });
 
   // A release older than the one that migrated it must not run on it. Nothing is pending, so
