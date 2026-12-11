@@ -1,6 +1,6 @@
 {
   "name": "@lynstack/copypaste-cli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Read and write CopyPaste clips from a terminal: text, files, encryption and live watch.",
   "keywords": [
     "clipboard",

@@ -60,9 +60,7 @@ package subpath that doesn't exist fails `tooling/vitest-config/repo-docs.test.t
   the encryption format; the Realtime channels or events; environment variables; the deployment
   region; any user-visible change to how clips expire, burn or are shared; and whether a change
   must stay compatible with an older page, server or stored data. Don't add a compatibility path
-  by default, or keep one past its need. Until the first release (`RELEASED_MIGRATIONS` is
-  empty) the answer is no: no page, server or browser holds an earlier form, and a stored
-  format's version stays 1.
+  by default, or keep one past its need.
 - 🚫 **Never**:
   - Disable a check, weaken a test or add a lint exception to get past an obstacle: stop and
     report instead.
@@ -150,8 +148,7 @@ mutates only what the branch changed.
 - The owner's work is committed to `main`, with no pull request; an outside contributor opens a
   pull request against `main`. CI (`.github/workflows/ci.yml`) runs on both, and must pass on each.
 - A change someone who runs a site, embeds the app or uses the CLI would notice carries a
-  changeset in its commit (docs/releasing.md, "Note a change"). Until the first release,
-  `.changeset/first-release.md` stands for them all.
+  changeset in its commit (docs/releasing.md, "Note a change").
 
 ## References
 
