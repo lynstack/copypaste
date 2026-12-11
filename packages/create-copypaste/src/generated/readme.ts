@@ -120,7 +120,7 @@ const VERCEL_REALTIME = `
 Vercel's functions hold no websocket: run \`realtime/\` on a server of yours (\`.env\` there from
 its \`.env.example\`, then \`docker compose up --detach\`), behind a proxy giving it an HTTPS
 origin, and set \`NEXT_PUBLIC_REALTIME_URL\` to its \`wss://\` origin.
-[Self-hosting](${DOCS}/deploy/self-hosting.md) shows such a proxy.`;
+[Run the realtime server](${DOCS}/deploy/realtime-server.md) walks through it.`;
 
 /** What an upgrade of a host on our realtime server raises beside the package. */
 const REALTIME_UPGRADE = ", and the realtime image in `realtime/compose.yml` to the same";
@@ -155,6 +155,12 @@ ${steps.join(stepGap)}
 ## Deploy
 
 ${selection.runtimes.map((runtime) => DEPLOY[runtime](facts)).join("\n\n")}
+
+## Open it to the public
+
+The app counts no requests: set a rate limit in front of it, and the sizes your plans allow, before
+people you don't know use the site. [Limits and abuse](${DOCS}/limits.md#before-you-open-a-site) lists
+what to set.
 
 ## Upgrade
 

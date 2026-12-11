@@ -4,12 +4,15 @@
 
 - Start a site of your own: `pnpm create @lynstack/copypaste` writes the project
   ([Hosts](architecture/hosts.md#a-host-is-generated)).
-- [Configuration](configuration.md): every setting, and the limits clips are held to.
 - Deploy: [Vercel](deploy/vercel.md), [Node server](deploy/node-server.md), or
   [self-hosting](deploy/self-hosting.md) on one server.
+- [Run the realtime server](deploy/realtime-server.md): live sync without Supabase's Realtime.
+- [Configuration](configuration.md): every setting, its default and its bounds.
 - [Database](database.md): the two database drivers and the migrations.
 - [File storage](file-storage.md): where attached files live, and how to add a store.
-- [Operations](operations.md): cleanup, logs, rate limiting, analytics and new versions.
+- [Limits and abuse](limits.md): what to set before you open a site, the rate limit, and what one
+  address and the whole site may spend.
+- [Operations](operations.md): cleanup, logs, traces, health, analytics and new versions.
 - [Embedding](embedding.md): mount CopyPaste in your own Next.js app.
 
 ## Work on it

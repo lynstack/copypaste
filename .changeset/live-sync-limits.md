@@ -11,5 +11,5 @@ Check for changes; `copypaste watch` says so and checks every few seconds.
 
 A server without these settings holds no one to them, as before. To set them, update the realtime
 server's image and give it `CLIENT_ADDRESS_HEADER`, `REALTIME_ADDRESS_MAX_CONNECTIONS`,
-`REALTIME_ADDRESS_DAILY_MB` and `REALTIME_DAILY_MB` (docs/configuration.md, "What live sync may send
+`REALTIME_ADDRESS_DAILY_MB` and `REALTIME_DAILY_MB` (docs/limits.md, "What live sync may send
 in a day"). Update the app first: an older page shows live sync off, without the reason.

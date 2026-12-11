@@ -97,7 +97,8 @@ the suite against the image `apps/realtime-node` builds.
 | Vercel      | Vercel Cron (`vercel.json`)   | Vercel                              | Vercel Firewall | Many processes: a pooler              |
 | Node server | A scheduler calling the route | A proxy: Caddy, a Cloudflare Tunnel | The proxy       | Few processes, each with its own pool |
 
-[Operations](../operations.md#cleanup) has the cleanup's schedule on each deployment.
+[Operations](../operations.md#cleanup) has the cleanup's schedule on each deployment, and
+[Limits and abuse](../limits.md#rate-limit) each rate limit.
 
 Our realtime server can't run on Vercel, whose functions hold no websocket. With the `copypaste`
 driver it runs as a program of its own, beside the app or elsewhere.

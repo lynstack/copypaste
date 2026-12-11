@@ -44,7 +44,7 @@ A file never passes through the server:
   and one it would have written over as it was.
 
 `FILE_STORAGE_LIMIT_MB`, where you set it, caps what every clip's files hold together:
-[The file storage ceiling](configuration.md#the-file-storage-ceiling) says what counts and what
+[The files](limits.md#the-files) says what counts and what
 to set.
 
 ## A site without files

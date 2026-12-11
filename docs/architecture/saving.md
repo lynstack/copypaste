@@ -42,10 +42,10 @@ still bounds it.
 A save the site has no room for is refused for good (`OUT_OF_ROOM` in `@copypaste/core`): a new
 clip in a database as large as it may get (`siteFull`); a save from an address past its day's
 worth of text added to clips, or of whole texts written (`addressBudgetSpent`,
-[Configuration](../configuration.md#what-one-address-may-store-in-a-day)); or one that others'
+[Limits and abuse](../limits.md#what-one-address-may-store-in-a-day)); or one that others'
 changes came before, once the address or the site was sent its day's worth of clips' text
 (`addressReadsSpent`, `siteReadsSpent`,
-[Configuration](../configuration.md#what-the-site-may-send-in-a-day)), as the response brings those
+[Limits and abuse](../limits.md#what-the-site-may-send-in-a-day)), as the response brings those
 changes. The editor says which,
 and holds the text unsaved, as it holds text too large: nothing is retried on its own, the text's
 footer says it isn't saved and offers Retry, which sends it again as the next edit does, closing the tab asks first, and a closed editor offers the text to copy.

@@ -67,6 +67,12 @@ describe("readme", () => {
     );
   });
 
+  it("says what to set before the site is public", () => {
+    const file = readme("x", standaloneHost(ONE_EACH));
+    expect(file).toContain("## Open it to the public\n");
+    expect(file).toContain("/docs/limits.md#before-you-open-a-site) lists\nwhat to set.\n");
+  });
+
   it("puts each runtime's way to deploy a paragraph apart", () => {
     const file = readme("x", standaloneHost({ ...ONE_EACH, runtimes: ["vercel", "node"] }));
     expect(file).toContain("walks\nthrough it.\n\n### A Node server\n");
@@ -104,7 +110,7 @@ describe("readme", () => {
   it("migrates a Supabase project with the URL the host's settings name", () => {
     const file = readme("x", standaloneHost({ ...ONE_EACH, runtimes: ["node"] }));
     expect(file).toContain("Fill in `.env` as `.env.example` says, then:\n");
-    expect(file).toContain("node-server.md) walks through it.\n\n## Upgrade");
+    expect(file).toContain("node-server.md) walks through it.\n\n## Open it to the public");
     expect(file).toContain("\ndocker compose run --rm migrate   # once, and after each upgrade\n");
     expect(file).not.toContain("superuser");
   });

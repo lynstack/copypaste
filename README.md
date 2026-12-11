@@ -84,7 +84,7 @@ tests, the other local stack, and how the code is organized.
 ## Documentation
 
 Everything is in [docs/](docs/README.md): [configuration](docs/configuration.md),
-[database](docs/database.md), [file storage](docs/file-storage.md),
+[database](docs/database.md), [file storage](docs/file-storage.md), [limits and abuse](docs/limits.md),
 [operations](docs/operations.md), [embedding in another Next.js app](docs/embedding.md), and
 [how it works](docs/architecture/overview.md), [security](docs/architecture/security.md)
 included.

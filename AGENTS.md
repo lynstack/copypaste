@@ -44,6 +44,7 @@ Where each fact lives, so it is stated once:
 | The schema, a SQL function, a migration      | [docs/database.md](docs/database.md#working-on-the-schema)                       |
 | The generator or the reference host          | [docs/development.md](docs/development.md#the-generated-host)                    |
 | Local setup, commands, where code goes       | [docs/development.md](docs/development.md)                                       |
+| A limit on an address or the site, abuse     | [docs/limits.md](docs/limits.md)                                                 |
 | Commit messages, pull requests               | [CONTRIBUTING.md](CONTRIBUTING.md#commit-messages)                               |
 | Changesets, versions, publishing             | [docs/releasing.md](docs/releasing.md)                                           |
 | Anything else                                | The [docs index](docs/README.md), and each package's `README.md` for its exports |

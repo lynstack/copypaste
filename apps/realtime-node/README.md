@@ -54,11 +54,12 @@ Every setting and the variable it comes from is in `realtime.config.ts`.
   reading ([What our server holds](../../docs/architecture/live-sync.md#what-our-server-holds)).
   With its address and day limits set, it also bounds what each client address, and all of them,
   hold and send ([What live sync may send in a
-  day](../../docs/configuration.md#what-live-sync-may-send-in-a-day)). It doesn't limit how fast a
+  day](../../docs/limits.md#what-live-sync-may-send-in-a-day)). It doesn't limit how fast a
   client opens connections: put it behind a reverse proxy that does, as the app's
-  ([Operations](../../docs/operations.md#rate-limiting)).
+  ([Limits and abuse](../../docs/limits.md#rate-limit)).
 
 ## See also
 
 - [Live sync](../../docs/architecture/live-sync.md)
+- [Run the realtime server](../../docs/deploy/realtime-server.md)
 - [Self-hosting](../../docs/deploy/self-hosting.md)

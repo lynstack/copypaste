@@ -18,7 +18,7 @@ The app still needs services beside it. Choose each when you generate the projec
 | Files      | An S3-compatible store, set up as [step 2 of Deploy to Vercel](vercel.md#2-file-storage) describes | `--storage s3`         |
 |            | None: the site runs [without files](../file-storage.md#a-site-without-files)                       | `--storage none`       |
 | Live sync  | The Supabase project's Realtime                                                                    | `--realtime supabase`  |
-|            | Our realtime server                                                                                | `--realtime copypaste` |
+|            | [Our realtime server](realtime-server.md)                                                          | `--realtime copypaste` |
 |            | None: the site runs [without live sync](../architecture/live-sync.md#without-live-sync)            | `--realtime none`      |
 
 ## Run it
@@ -66,11 +66,13 @@ The app still needs services beside it. Choose each when you generate the projec
    Naming the build after the commit makes open tabs offer a reload after the next deploy.
 
 5. Put a reverse proxy on the same host in front for HTTPS, `Strict-Transport-Security` and a
-   rate limit, such as Caddy (`reverse_proxy localhost:27100`) or a Cloudflare Tunnel. The app's
-   port isn't reachable from other machines, so nothing can go around the proxy. Then set
-   `CLIENT_ADDRESS_HEADER` to the header the proxy writes each client's address in, so one
-   visitor can't fill the database or the store with a few large clips or uploads
-   ([What one address may store in a day](../configuration.md#what-one-address-may-store-in-a-day)).
+   rate limit, such as Caddy, nginx or a Cloudflare Tunnel: [Rate limit](../limits.md#rate-limit) has
+   a configuration of each. The app's port isn't reachable from other machines, so nothing can go
+   around the proxy. Our realtime server goes behind it too
+   ([Run the realtime server](realtime-server.md#behind-your-proxy)).
+6. Set `CLIENT_ADDRESS_HEADER` to the header the proxy writes each client's address in, in `.env` and,
+   on our realtime server, in `realtime/.env`, and the rest of
+   [Before you open a site](../limits.md#before-you-open-a-site).
 
 ## Good to know
 

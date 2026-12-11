@@ -86,7 +86,7 @@ in `realtime/.env`, and its `.env.example` says what each holds. In this reposit
 | No       | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME`                                                                | The log settings, as the app's ([Logs](#logs)).                                                                                                          |
 | No       | `REALTIME_MAX_CONNECTIONS` (default 2000)                                                                     | The connections it holds at once, each about 10 KB of memory while idle. One more is refused as it connects.                                             |
 | No       | `REALTIME_MAX_CHANNEL_MEMBERS` (default 200)                                                                  | The connections it lets on one channel. Keep it well over `LIVE_SYNC_MAX_DEVICES`: those following a clip by a read-only link count too.                 |
-| No       | `CLIENT_ADDRESS_HEADER`, `REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB`, `REALTIME_DAILY_MB` | [What live sync may send in a day](#what-live-sync-may-send-in-a-day).                                                                                   |
+| No       | `CLIENT_ADDRESS_HEADER`, `REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB`, `REALTIME_DAILY_MB` | [What live sync may send in a day](limits.md#what-live-sync-may-send-in-a-day).                                                                          |
 | No       | `PORT` (default 27101)                                                                                        | In this repository only: the port it listens on.                                                                                                         |
 
 [What our server holds](architecture/live-sync.md#what-our-server-holds) says what these limits
@@ -94,31 +94,6 @@ bound, and what the server bounds without a setting.
 
 When you rotate the signing key, update `REALTIME_PUBLIC_KEY` too. Until then, the server refuses
 every token and pages save without live sync.
-
-### What live sync may send in a day
-
-What one device types goes to every other on its clip, so a script with a few connections can make
-the server send gigabytes a minute. Where the host charges for bandwidth, set all four; unset, as by
-default, the server holds no one to any.
-
-- **`CLIENT_ADDRESS_HEADER`**: the request header the proxy before the realtime server writes each
-  client's address in, which no client can write itself: `fly-client-ip` on Fly.io (whose
-  `x-forwarded-for` ends in the app's own address), else as for the app
-  ([Which header](#what-one-address-may-store-in-a-day)). The two limits on an address need it. An
-  IPv6 address counts by its /64, and requests without the header count as one address.
-- **`REALTIME_ADDRESS_MAX_CONNECTIONS`**: the connections one address may hold at once. Each page
-  open on a clip is one, so an office or a mobile carrier behind one address shares them.
-- **`REALTIME_ADDRESS_DAILY_MB`**: the MB (1,000,000 bytes) sent in a UTC day on one address's
-  account. It must be below the next.
-- **`REALTIME_DAILY_MB`**: the MB the server sends in a UTC day in all, which bounds the bill. Past
-  it, **no one has live sync** until the next day. Addresses that each spend their own amount reach
-  it together.
-
-A public site on a small plan may start at 30, 300 and 2000. Past a limit, a page says live sync is
-paused and why, still saves, and offers Check for changes. The counts include about 100 bytes a
-message for what the network adds, and leave out handshakes, refusals and answers over HTTP, which
-the proxy's rate limit bounds. They are kept in memory, so a server started again starts the
-day anew.
 
 ## File storage
 
@@ -151,7 +126,9 @@ Each is optional.
 
 ## Limits
 
-What clips may hold and how long they last. Each is optional and read at run time: a change
+What clips may hold, how long they last, and what one address and the whole site may spend.
+[Limits and abuse](limits.md) says what each holds and what to set before opening a site. Each is
+optional and read at run time: a change
 applies on the next request, with no rebuild, and pages and the CLI learn it from the server
 (`GET /api/settings`).
 
@@ -193,162 +170,16 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 - `CLIP_MAX_READ_LINKS` is how many read-only links a clip's creator may give at once, and
   `CLIP_MAX_WRITE_LINKS` how many write-only links. A clip holding more of a kind since its
   setting was lowered keeps them working and gives no new one of that kind until it holds fewer.
-- `DATABASE_SIZE_LIMIT_MB`: see [The database's size limit](#the-databases-size-limit).
-- `FILE_STORAGE_LIMIT_MB`: see [The file storage ceiling](#the-file-storage-ceiling).
-- `CLIENT_ADDRESS_HEADER` and the `ADDRESS_DAILY_…` amounts: see
-  [What one address may store in a day](#what-one-address-may-store-in-a-day).
+- `DATABASE_SIZE_LIMIT_MB` and `FILE_STORAGE_LIMIT_MB`: see
+  [How much the site holds](limits.md#how-much-the-site-holds).
+- `CLIENT_ADDRESS_HEADER`: see [The client's address](limits.md#the-clients-address).
+- `ADDRESS_DAILY_FILES_MB`, `ADDRESS_DAILY_CLIPS_MB` and `ADDRESS_DAILY_REWRITES_MB`: see
+  [What one address may store in a day](limits.md#what-one-address-may-store-in-a-day).
 - `ADDRESS_DAILY_READS_MB` and `SITE_DAILY_READS_MB`: see
-  [What the site may send in a day](#what-the-site-may-send-in-a-day).
+  [What the site may send in a day](limits.md#what-the-site-may-send-in-a-day).
 
 The ceilings match the database's own checks (`SITE_LIMIT_BOUNDS` in `@copypaste/core`), so no
 value in range ever needs a migration.
-
-### The database's size limit
-
-`DATABASE_SIZE_LIMIT_MB` is the size your database may reach. Unset, the site holds it to none:
-the cleanup never warns, and clips are made until the database itself has no room, when every save
-fails.
-
-- Once the database holds 80% of it, the daily cleanup logs a warning (`database_near_limit`).
-- Once it holds 90%, no new clip is made (`siteFull`): the page says the site has no room, and
-  keeps the text unsaved in the editor. Clips that exist still save, into the room left.
-
-**What counts.** The database's own size on disk (`pg_database_size`), with everything in it.
-Postgres reuses the room of what expired, but seldom gives it back to the disk, so a database that
-reached the mark can stay there after its clips are gone, until it is vacuumed in full:
-
-- **With `pg_cron`, as on Supabase**, that happens [every night](operations.md#nightly-vacuum).
-  Clips are made again the next day at the latest, if what is left is under the mark.
-- **On any other Postgres**, run the same statement yourself, or give the database more room.
-
-**What to set.** The size your plan allows, or the disk you give a database of your own.
-On Supabase Free, set 500: an organization that stays past it may have its projects' API refused.
-
-### What one address may store in a day
-
-A ceiling says how much the site holds, not who fills it: without more, one visitor can take all
-of it with a few large clips or uploads. `CLIENT_ADDRESS_HEADER` names the request header your
-reverse proxy writes each client's address in. With it set, each address has three amounts a day
-(UTC), and a write past one is refused (`addressBudgetSpent`) until the next day:
-
-- **`ADDRESS_DAILY_FILES_MB`**: its uploads, each by the size it registers, uploaded or not. An
-  upload withdrawn or failed is not given back.
-- **`ADDRESS_DAILY_CLIPS_MB`**: what its writes add to what clips store in the database. A new
-  clip spends its text and state, and 1 KB for its row; an update appended, or an entry sent by a
-  write-only link, its own size; a save of the whole text or an encryption change, what it makes
-  the clip larger by; a file registered, its name and type, and 1 KB. The page saves what is
-  typed as updates, so an address past its day saves no more typing, deletions included, until
-  the next day.
-- **`ADDRESS_DAILY_REWRITES_MB`**: all its saves of a clip's whole text write, whether or not the
-  clip grows. The database keeps each version a save replaced until it is vacuumed, so one clip
-  saved again and again at one size would fill it. A save that deletes text, a fold of the updates
-  and an encryption change each write the whole text and its history. The default takes about 40
-  such saves of the largest clip of the default site, and over 300 of a short text with the
-  longest history. Past it, text added is still saved until the clip holds as many updates as it
-  may, and text deleted isn't, nor what is typed after it on that page, until the next day.
-
-The page says so, and keeps text it couldn't save in the editor.
-
-**Which header.** One no client can write itself:
-
-| In front of the app           | Header                                                            |
-| ----------------------------- | ----------------------------------------------------------------- |
-| Vercel                        | `x-forwarded-for`                                                 |
-| Caddy (the self-hosted stack) | `x-forwarded-for`: Caddy drops the one a client sends             |
-| nginx                         | `x-real-ip`, set by `proxy_set_header X-Real-IP $remote_addr`     |
-| Cloudflare before any of them | `cf-connecting-ip`, with the server reachable by Cloudflare alone |
-
-The server reads the header's last entry, which is the proxy's own. With another proxy or a CDN
-in front of that one, the last entry is the CDN's address, and every visitor shares a few
-budgets: name the header the first proxy writes instead. A request without the header, or with a
-value that is no address, spends from one budget every such request shares: when everyone is
-refused early in the day, the header is the wrong one.
-
-**What it leaves open.**
-
-- Devices behind one address (an office, a mobile carrier) share its budget.
-- An IPv6 address counts by its /64. Someone who holds many addresses has as many budgets, so the
-  ceilings above still decide how much the site holds.
-- Each amount counts the bytes a write stores, not the write: an update of a few bytes, a setting changed
-  or a link given each make a row for next to nothing spent. How many writes an address makes is
-  still the [rate limit](operations.md#rate-limiting)'s, which is the host's.
-- An amount below the site's largest file, or its largest clip, refuses that file or clip from
-  everyone.
-
-**What is stored.** For each address and day, a hash of the two and the bytes spent of each
-amount, those it was sent among them, deleted by the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
-table, but whoever reads the database can find an address by hashing each in turn.
-
-### What the site may send in a day
-
-A database host counts what the database sends, and a clip opened again and again spends it: the
-largest clip of the default site is 3.3 MB a load, so some 1,500 loads send the 5 GB a Supabase
-Free organization may send in a month. Past it, Supabase may refuse the API of every project of
-the organization until its next billing cycle. With `CLIENT_ADDRESS_HEADER` set
-([which header](#what-one-address-may-store-in-a-day)), clips are counted as they are sent, by day
-(UTC):
-
-- **`ADDRESS_DAILY_READS_MB`**: what one address may be sent. Past it, it opens no clip until the
-  next day (`addressReadsSpent`). Unset, 150, which keeps one address within Supabase Free's month;
-  or a tenth of the site's amount below, where that is less.
-- **`SITE_DAILY_READS_MB`**: what every address together may be sent. Past it, **no one opens a
-  clip** until the next day (`siteReadsSpent`): a day lost, rather than the rest of the month. Unset,
-  the site has no cap. On Supabase Free, set 120, which leaves a quarter of the month for what isn't
-  counted.
-
-The site's amount needs `CLIENT_ADDRESS_HEADER`, and an address's must be below it, or one visitor
-would close the site to everyone: a request that stores or reads a clip fails while either is not so.
-An address counts toward the site's up to its own, whatever more it is sent, so with the default
-share it takes ten that each spend their day to close the site until the next.
-
-**What counts.** All of a clip the database sends for a request: its text and history, its files'
-names, its row. A load, by its name or a read-only link; a reveal, which reads the clip twice; what a
-save brings back of the changes others made; and the entries a write-only link sent. A save, a
-deletion, or a load of a clip unchanged since the page last loaded it (304) reads the clip without
-its text, a kilobyte or a few, which counts too but is refused differently, below.
-
-**What a person meets.** A clip that doesn't open says why. One already open stays on screen, and is
-still saved and deleted: the site's day never refuses that, and an address's only past four times
-its amount. A save that others' changes came before is refused, as it would bring them back: its
-text is held unsaved, as any the site has no room for
-([Saving](architecture/saving.md#no-room-for-now)). A burn-after-read clip isn't burned by a reveal
-that is refused; a reader whose response was lost may ask three times for what they burned, whatever
-was spent. `copypaste watch` ends.
-
-**What it leaves open.**
-
-- Someone with many addresses: each may be sent four times its amount in clips without their text,
-  the site's day spent or not. The [rate limit](operations.md#rate-limiting) slows them.
-- A new clip, which its creator is sent back as they sent it: `ADDRESS_DAILY_CLIPS_MB` bounds it.
-- Files, which the store sends on its own links, and live sync, which the realtime server relays.
-- Loads at the same moment from several addresses may pass the site's amount by what they send.
-
-### The file storage ceiling
-
-`FILE_STORAGE_LIMIT_MB` caps what the store holds of every clip's files together, so it bounds
-the store's bill. Past the cap, a new upload is refused (`storageFull`) until files go. Unset, there
-is no cap.
-
-**What it covers.** Each file kept, and each stored object the cleanup hasn't deleted yet.
-
-**A deleted or unconfirmed file still counts for about a day.**
-
-- An upload counts by the size it declared, confirmed or not, until the cleanup that runs a day
-  past its 30-minute deadline. Its link may write the object again until then.
-- A confirmed file is a copy of its upload, so it counts twice until that cleanup. On a daily
-  cleanup, that is up to a day more.
-- A file that expired, or a burned clip's file, counts until the cleanup deletes its object.
-- Removing a file or a clip deletes its stored objects at once and gives their room back. The
-  upload's own room is the exception: it is kept as long as above.
-
-The store may hold more than the cap for a while: the copies made while confirming are counted,
-but not checked against the cap.
-
-**What to set.** Below what your store's plan holds, with room for the above: 8000 leaves it
-within R2's free 10 GB. On Supabase Storage's free plan (1 GB), set 800.
-
-[Files and the cleanup](architecture/concurrency.md#files-and-the-cleanup) describes the
-mechanism.
 
 ## Logs
 

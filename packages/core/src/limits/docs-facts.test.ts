@@ -36,6 +36,7 @@ const LIVE_SYNC = "docs/architecture/live-sync.md";
 const SAVING = "docs/architecture/saving.md";
 const FILE_STORAGE = "docs/file-storage.md";
 const CONFIGURATION = "docs/configuration.md";
+const LIMITS = "docs/limits.md";
 /**
  * How many saves of a whole plain text of `textBytes`, its history as long as a site of that limit
  * keeps, an address's default day takes.
@@ -59,8 +60,8 @@ describe("the docs' limits", () => {
     [CONCURRENCY, `a state (${maxCrdtStateBytes(SITE) / MB} MB on the`],
     [SAVING, `once the state passes ${maxCrdtStateBytes(SITE) / MB} MB on the default site`],
     [SAVING, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],
-    [CONFIGURATION, `about ${Math.floor(rewritesADay(SITE.maxTextBytes) / 10) * 10} such saves`],
-    [CONFIGURATION, `over ${Math.floor(rewritesADay(10 * 1024) / 100) * 100} of a short text`],
+    [LIMITS, `about ${Math.floor(rewritesADay(SITE.maxTextBytes) / 10) * 10} such saves`],
+    [LIMITS, `over ${Math.floor(rewritesADay(10 * 1024) / 100) * 100} of a short text`],
     [CONFIGURATION, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],
     [OVERVIEW, `${SITE.maxFiles} files × ${SITE.maxFileBytes / 1024 / 1024} MB`],
     [README, `Each file is deleted ${SITE.fileLifetimeDays * 24} hours after it is attached`],

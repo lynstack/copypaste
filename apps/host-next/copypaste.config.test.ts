@@ -33,6 +33,7 @@ const VERCEL_ONLY = [
 
 const CONFIGURATION = "docs/configuration.md";
 const FILE_STORAGE = "docs/file-storage.md";
+const LIMITS_PAGE = "docs/limits.md";
 
 /** The cells of the table row in `markdown` that starts with `` `name` ``, trimmed. */
 function tableRow(markdown: string, name: string): string[] {
@@ -165,12 +166,10 @@ describe("this app's settings", () => {
   );
 
   it("states the shares of the database's size limit as the code has them", () => {
-    const configuration = doc(CONFIGURATION);
+    const limits = doc(LIMITS_PAGE);
     const full = DATABASE_FULL_SHARE * 100;
-    expect(configuration).toContain(`Once it holds ${full}%, no new clip is made (\`siteFull\`)`);
-    expect(configuration).toContain(
-      `On Supabase Free, set ${SUPABASE_FREE_DATABASE_BYTES / 1_000_000}`,
-    );
+    expect(limits).toContain(`Once it holds ${full}%, no new clip is made (\`siteFull\`)`);
+    expect(limits).toContain(`On Supabase Free, set ${SUPABASE_FREE_DATABASE_BYTES / 1_000_000}`);
     expect(exampleComment("DATABASE_SIZE_LIMIT_MB")).toContain(`once it holds ${full}%`);
   });
 

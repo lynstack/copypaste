@@ -219,7 +219,7 @@ that origin left out, instead of failing every page.
   has the clip.
 - Rate limiting is the host's, as the app has none of its own: the Vercel rule the docs give
   counts per IP, so devices behind one address share it, and the self-hosted stack has none until
-  its operator adds one ([Operations](../operations.md#rate-limiting)).
+  its operator adds one ([Limits and abuse](../limits.md#rate-limit)).
 - The app bounds what one address stores in a day only on a host that names the header its proxy
   writes the address in (`CLIENT_ADDRESS_HEADER`, read by `clientAddress`). Each SQL function that
   stores bytes spends them from that address's budgets before it writes (`spend_address_budget`): a
@@ -228,7 +228,7 @@ that origin left out, instead of failing every page.
   same way, from the address's day of reads and the site's (`spend_read_budget`). Devices behind one
   address share its budgets, and someone with many addresses has many. The table holds a hash of
   each address and day, for that day
-  ([Configuration](../configuration.md#what-one-address-may-store-in-a-day)).
+  ([Limits and abuse](../limits.md#what-one-address-may-store-in-a-day)).
 - What a server can still do with a write-only link's entries, and with a read-only link it was
   told to turn off, is listed with the links
   ([Links](links.md#what-a-server-can-still-do)).

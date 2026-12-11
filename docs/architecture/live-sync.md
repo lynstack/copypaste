@@ -235,7 +235,7 @@ others are settings of ours ([Configuration](../configuration.md#our-realtime-se
   signed in or not. One more is refused as it connects, with a 503.
 - **Each address, and all of them together.** With a limit set, the server counts the connections
   each client address holds, and the bytes sent in a UTC day on each one's account and in all
-  ([Configuration](../configuration.md#what-live-sync-may-send-in-a-day)). What a device sends to
+  ([Limits and abuse](../limits.md#what-live-sync-may-send-in-a-day)). What a device sends to
   the others on a channel, and what its coming and going tells them, is on its own account; what
   the app's server announces, on that of each device it reaches. The server ends the connections
   of an address, or every one, as its day runs out, and may pass the amount by that last message.
@@ -259,7 +259,7 @@ connections, as closing another page makes room.
 The server counts what it refused in its `realtime_stats`
 line ([Operations](../operations.md#logs)).
 
-The server doesn't limit how fast an address opens connections: that is the reverse proxy's job ([Operations](../operations.md#rate-limiting)). Supabase's Realtime holds
+The server doesn't limit how fast an address opens connections: that is the reverse proxy's job ([Limits and abuse](../limits.md#rate-limit)). Supabase's Realtime holds
 quotas of its own, per project.
 
 ## Where the code is

@@ -58,29 +58,29 @@ the realtime server's: `REALTIME_MAX_CONNECTIONS`, `REALTIME_MAX_CHANNEL_MEMBERS
 a value that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `pnpm selfhost:up`
 again to apply a change.
 
-Set `DATABASE_SIZE_LIMIT_MB` to the disk you give Postgres, and `FILE_STORAGE_LIMIT_MB` to well
-under the disk you give the store
-([The file storage ceiling](../configuration.md#the-file-storage-ceiling)): neither has a default,
-and a full disk stops every save.
+## Limits
 
-Set `CLIENT_ADDRESS_HEADER=x-forwarded-for` in `.local/selfhost.env`, so one visitor can't fill
-the database or the store with a few large clips or uploads: Caddy writes each client's address there
-([What one address may store in a day](../configuration.md#what-one-address-may-store-in-a-day)).
-With a CDN in front of Caddy, name the CDN's own header instead.
+Before you open the site to the public
+([Before you open a site](../limits.md#before-you-open-a-site)):
 
-## Rate limit
-
-The stack has none: Caddy passes every request on. Without one, anyone can guess clip names and
-`SITE_PASSWORD` as fast as the server responds (a wrong password waits a second, but per
-request, not per client), and make clips and upload files with no bound. Put one in front
-before opening the site to the public, at least as loose as
-[Operations](../operations.md#rate-limiting) says:
-
-- a CDN or proxy in front of the server, such as a Cloudflare rate-limiting rule on `/api/`;
-- or Caddy built with the
-  [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) module (by `xcaddy`), its image
-  set in a Compose override file, and a `rate_limit` block in `infra/docker/selfhost/Caddyfile`
-  keyed by `{remote_host}`.
+- **Set a rate limit.** The stack has none: Caddy passes every request on, so anyone can guess clip
+  names and `SITE_PASSWORD` as fast as the server responds (a wrong password waits a second, but per
+  request, not per client). Put a CDN or proxy with one in front of the server, or build Caddy with a
+  rate-limit module, its image set in a Compose override file and its block in
+  `infra/docker/selfhost/Caddyfile`. [Rate limit](../limits.md#rate-limit) has both.
+- **Set how much the site holds**: `DATABASE_SIZE_LIMIT_MB` to the disk you give Postgres, and
+  `FILE_STORAGE_LIMIT_MB` to well under the disk you give the store
+  ([How much the site holds](../limits.md#how-much-the-site-holds)). Neither has a default, and a full
+  disk stops every save.
+- **Keep `CLIENT_ADDRESS_HEADER=x-forwarded-for`**, which `pnpm selfhost:init` writes: Caddy writes
+  each client's address there, so one visitor can't fill the disk. Add it to a file made before it
+  did. With a CDN in front of Caddy, name the CDN's own header instead
+  ([The client's address](../limits.md#the-clients-address)).
+- **Check that Caddy sees each visitor's address.** The stack's network is IPv4 alone, so Docker may
+  hand Caddy every IPv6 visitor under one address of its own, and all of them then share one day's
+  amounts; Docker Desktop may do so to everyone. Open the site from two networks and compare
+  `remote_ip` in Caddy's log (`docker compose -p copypaste logs caddy`). Where IPv6 visitors share
+  one, leave the AAAA record out, or give the network IPv6 as Docker's guide says.
 
 ## Update
 

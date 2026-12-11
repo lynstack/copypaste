@@ -38,5 +38,5 @@ Update your host:
   siteDailyReadsMb: env("SITE_DAILY_READS_MB"),
   ```
 
-  [Configuration](https://github.com/lynstack/copypaste/blob/main/docs/configuration.md#what-one-address-may-store-in-a-day)
+  [Limits and abuse](https://github.com/lynstack/copypaste/blob/main/docs/limits.md#what-one-address-may-store-in-a-day)
   says which header to name and what each amount counts.
