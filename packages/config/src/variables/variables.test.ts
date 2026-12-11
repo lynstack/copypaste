@@ -19,6 +19,7 @@ const ALL: HostChoices = {
   realtime: REALTIME_DRIVERS,
   workspace: true,
   packageManager: "pnpm",
+  onVercelAlone: false,
 };
 
 const EVERY_VARIABLE = ENV_SECTIONS.flatMap((section) => section.blocks.flat());
@@ -60,6 +61,12 @@ describe.each(EVERY_CHOICE)("the .env.example of a host of %o", (choices) => {
 
   it("names the storage driver the host runs, as none is the default, or says it runs none", () => {
     expect(valueIn(file, "STORAGE_DRIVER")).toBe(choices.storage[0] ?? NO_FILE_STORE);
+  });
+
+  it("names the header Vercel writes addresses in for a host on it alone, and none for another", () => {
+    expect(valueIn(file, "CLIENT_ADDRESS_HEADER")).toBe(
+      choices.onVercelAlone ? "x-forwarded-for" : "",
+    );
   });
 
   it("asks for a store's settings and the files' limits exactly when the host takes files", () => {

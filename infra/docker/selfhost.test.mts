@@ -3,7 +3,7 @@ import { BROADCAST_PATH, DEFAULT_REALTIME_PORT, HEALTH_PATH } from "@copypaste/p
 import { repoFile } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
 import { FILES_BUCKET, S3_REGION } from "./local-stack.mts";
-import { selfhostHosts } from "./selfhost-hosts.mts";
+import { selfhostHosts, selfhostSettings } from "./selfhost-hosts.mts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const compose = read("./selfhost.yml");
@@ -56,6 +56,17 @@ describe("selfhost.yml", () => {
     expect(repoFile("apps/realtime-node/Dockerfile")).toContain(
       `EXPOSE ${DEFAULT_REALTIME_PORT}\n`,
     );
+  });
+
+  it("hands the app and our realtime server the address header selfhost:init writes", () => {
+    const { CLIENT_ADDRESS_HEADER, ...hosts } = selfhostSettings("example.com");
+    expect(CLIENT_ADDRESS_HEADER).toBe("x-forwarded-for");
+    expect(hosts).toEqual(selfhostHosts("example.com"));
+    const options = compose.slice(compose.indexOf("x-options:"), compose.indexOf("\nservices:"));
+    const handed = "CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}\n";
+    expect(service("app")).toContain("<<: [*files, *options]\n");
+    expect(options).toContain(handed);
+    expect(service("realtime")).toContain(handed);
   });
 
   it("schedules the cleanup as written, its schedule quoted from the shell's globbing", () => {

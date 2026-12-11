@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { readEnvFile } from "./local-stack.mts";
 import { newSecrets, writeSecretsFile } from "./secrets.mts";
 import { derivedSettings } from "./selfhost-derived.mts";
-import { selfhostHosts } from "./selfhost-hosts.mts";
+import { selfhostHosts, selfhostSettings } from "./selfhost-hosts.mts";
 
 const SELFHOST_ENV = new URL("./.local/selfhost.env", import.meta.url);
 const COMPOSE_FILE = new URL("./selfhost.yml", import.meta.url);
@@ -29,7 +29,10 @@ const [command, argument = "", ...flags] = process.argv.slice(2);
 try {
   if (command === "init") {
     if (!HOST_NAME.test(argument)) throw new Error("Usage: pnpm selfhost:init <host name>");
-    writeSecretsFile(SELFHOST_ENV, { ...selfhostHosts(argument), ...newSecrets("standalone") });
+    writeSecretsFile(SELFHOST_ENV, {
+      ...selfhostSettings(argument),
+      ...newSecrets("standalone"),
+    });
     process.stdout.write(
       `Wrote ${SELFHOST_ENV.pathname}. Point ${Object.values(selfhostHosts(argument)).join(", ")} ` +
         "at this host, then run `pnpm selfhost:up`.\n",

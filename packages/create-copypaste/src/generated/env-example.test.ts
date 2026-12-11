@@ -18,7 +18,16 @@ describe("choicesOf", () => {
         realtime: ONE_EACH.realtime,
         workspace,
         packageManager,
+        onVercelAlone: true,
       });
     },
   );
+
+  it.each([
+    [["vercel"], true],
+    [["node"], false],
+    [["vercel", "node"], false],
+  ] as const)("says of a host on %j whether Vercel is all it runs on: %s", (runtimes, alone) => {
+    expect(choicesOf(standaloneHost({ ...ONE_EACH, runtimes })).onVercelAlone).toBe(alone);
+  });
 });

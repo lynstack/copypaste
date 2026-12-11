@@ -1,4 +1,4 @@
-import { inWorkspace, outsideWorkspace, withFiles } from "./choices.ts";
+import { inWorkspace, knownAddressHeader, outsideWorkspace, withFiles } from "./choices.ts";
 import type { EnvSection } from "./env-variable.ts";
 
 /** The limits, logs, traces and deployment settings, each optional. */
@@ -103,6 +103,7 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
             "only the amounts below in a day. Empty, no address is held to any: set it only to a",
             "header no client can write itself.",
           ],
+          value: knownAddressHeader,
         },
         {
           name: "ADDRESS_DAILY_FILES_MB",

@@ -9,7 +9,8 @@ export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 /**
  * What decides which variables a host reads: the drivers it installs (no storage driver: it
  * takes no files; no realtime driver: it runs without live sync), whether it sits in this
- * repository's workspace (whose scripts read a few of their own), and how it runs its scripts.
+ * repository's workspace (whose scripts read a few of their own), how it runs its scripts, and
+ * whether it runs on Vercel and nowhere else, whose proxy's headers are known.
  */
 export type HostChoices = {
   db: readonly DbDriverName[];
@@ -17,6 +18,7 @@ export type HostChoices = {
   realtime: readonly RealtimeDriverName[];
   workspace: boolean;
   packageManager: PackageManager;
+  onVercelAlone: boolean;
 };
 
 /** The axes one of whose drivers is the default: a host installing it leaves its setting unset. */
@@ -90,3 +92,10 @@ export const chosenRealtime = (choices: HostChoices): string => choices.realtime
  * host that installs none.
  */
 export const chosenStorage = (choices: HostChoices): string => choices.storage[0] ?? NO_FILE_STORE;
+
+/**
+ * The header the host's proxy writes each client's address in: Vercel's, where the host runs
+ * nowhere else; empty, for its operator to name, behind a proxy of their own.
+ */
+export const knownAddressHeader = (choices: HostChoices): string =>
+  choices.onVercelAlone ? "x-forwarded-for" : "";

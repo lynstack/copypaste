@@ -12,11 +12,14 @@ function subsets<N>(names: readonly N[]): N[][] {
   return all.filter((set) => set.length > 0);
 }
 
-/** Where a host sits and how it runs its scripts: a host in the workspace takes pnpm. */
+/**
+ * Where a host sits, how it runs its scripts (a host in the workspace takes pnpm), and whether it
+ * runs on Vercel alone.
+ */
 const PLACES = [
-  { workspace: true, packageManager: "pnpm" },
-  { workspace: false, packageManager: "npm" },
-  { workspace: false, packageManager: "pnpm" },
+  { workspace: true, packageManager: "pnpm", onVercelAlone: false },
+  { workspace: false, packageManager: "npm", onVercelAlone: true },
+  { workspace: false, packageManager: "pnpm", onVercelAlone: false },
 ] as const;
 
 /**

@@ -5,3 +5,13 @@
 export function selfhostHosts(site: string): Record<string, string> {
   return { SITE_HOST: site, REALTIME_HOST: `realtime.${site}`, FILES_HOST: `files.${site}` };
 }
+
+/**
+ * The settings `pnpm selfhost:init` writes for the site `site`, beside its secrets: its hosts, and
+ * `x-forwarded-for` as the header its Caddy writes each client's address in, over any a client
+ * sends, so each address is held to its day's amounts.
+ */
+export const selfhostSettings = (site: string): Record<string, string> => ({
+  ...selfhostHosts(site),
+  CLIENT_ADDRESS_HEADER: "x-forwarded-for",
+});

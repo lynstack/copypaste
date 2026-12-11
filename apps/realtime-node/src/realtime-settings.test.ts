@@ -29,6 +29,7 @@ describe("this server's settings", () => {
       realtime: ["copypaste"],
       workspace: true,
       packageManager: "pnpm",
+      onVercelAlone: false,
     };
     expect(readFileSync(".env.example", "utf8")).toBe(realtimeEnvExample(choices));
   });
