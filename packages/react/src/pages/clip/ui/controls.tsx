@@ -138,20 +138,23 @@ export function SaveIndicator({
       {words}
     </span>
   );
+  // Retry sends it again now, and a text refused again says why again.
+  const notSaved = {
+    announced: t.notSaved,
+    drawn: (
+      <Button variant="destructive-ghost" size="xs" onClick={onRetry}>
+        <AlertIcon />
+        {t.notSavedRetry}
+      </Button>
+    ),
+  };
   const indicators: Record<SaveShown, { announced: string; drawn: ReactNode }> = {
     idle: { announced: "", drawn: notCreated ? muted(null, m.clip.editor.notSavedYet) : null },
     pending: { announced: "", drawn: muted(null, t.editing) },
     saving: { announced: "", drawn: muted(<Spinner />, t.saving) },
     saved: { announced: t.saved, drawn: muted(<CheckIcon />, t.saved) },
-    error: {
-      announced: t.notSaved,
-      drawn: (
-        <Button variant="destructive-ghost" size="xs" onClick={onRetry}>
-          <AlertIcon />
-          {t.notSavedRetry}
-        </Button>
-      ),
-    },
+    error: notSaved,
+    held: notSaved,
     tooLarge: {
       announced: t.notSavedTooLarge,
       drawn: (

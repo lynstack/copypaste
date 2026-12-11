@@ -146,7 +146,7 @@ describe("Autosave", () => {
     autosave.markDirty();
     await advance(SAVE_DEBOUNCE_MS);
     expect(save).toHaveBeenCalledTimes(1);
-    expect(autosave.state).toBe("idle");
+    expect(autosave.state).toBe("held");
     expect(autosave.hasPendingSaves()).toBe(true);
 
     await pastLongestSaveRetry();

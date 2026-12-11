@@ -56,6 +56,29 @@ describe("handleSaveFailure on text too large", () => {
   });
 });
 
+describe("handleSaveFailure on a site with no room for now", () => {
+  const NO_ROOM = ["siteFull", "addressBudgetSpent"] as const;
+
+  it.each(NO_ROOM)("says why and holds the text while the editor is open: %s", (code) => {
+    const notices: Message[] = [];
+    const { session: open, rescued } = session(false);
+    Object.assign(open.state, { notify: (notice: Message) => void notices.push(notice) });
+    expect(handleSaveFailure(open, new ApiError(409, "refused", { code }))).toBe("hold");
+    expect(notices.map((notice) => say(notice, "en"))).toEqual([
+      say((m) => m.api.refusals[code], "en"),
+    ]);
+    expect(rescued).toEqual([]);
+  });
+
+  it.each(NO_ROOM)("offers the text once the editor closed: %s", (code) => {
+    const { session: closed, rescued } = session(true);
+    expect(handleSaveFailure(closed, new ApiError(409, "refused", { code }))).toBe("stop");
+    expect(rescued.map((reason) => say(reason, "en"))).toEqual([
+      `${say((m) => m.api.refusals[code], "en")} Your last changes weren't saved.`,
+    ]);
+  });
+});
+
 describe("handleSaveFailure on a conflict", () => {
   /** An open editor on a clip that exists, recording its loads and notices. */
   function onClip() {

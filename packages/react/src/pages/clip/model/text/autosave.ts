@@ -1,18 +1,19 @@
 import { backoffDelay, guardLeaving } from "#/shared/lib";
 
 /**
- * Autosave progress. "idle": nothing to save, saving stopped, or edits held unsaved ("hold").
+ * Autosave progress. "idle": nothing to save, or saving stopped. "held": edits kept unsaved, with
+ * no retry of their own ("hold").
  * "pending": edits wait for the debounce, for an `after` to settle, or for the save after one
  * that committed while more were typed. "saving": a save runs. "saved": the last one held every
  * edit. "error": a failed save waits to retry.
  */
-export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+export type SaveState = "idle" | "held" | "pending" | "saving" | "saved" | "error";
 
 /**
  * What to do after a failed save: keep the changes and try again later (no sooner than
  * `retryAfterMs`, when the server asked); keep them unsaved without retrying ("hold": the next
- * edit, or the editor closing, tries again); save them once `after` settles, nothing having gone
- * wrong; or give up.
+ * edit, `retryNow` or the editor closing tries again); save them once `after` settles, nothing
+ * having gone wrong; or give up.
  */
 export type SaveFailure =
   "retry" | { retryAfterMs: number } | "hold" | { after: Promise<unknown> } | "stop";
@@ -154,7 +155,7 @@ export class Autosave {
     return this.flush();
   }
 
-  /** Retries failed edits now, as the user asked, even if the server asked to wait. */
+  /** Retries failed or held edits now, as the user asked, even if the server asked to wait. */
   retryNow() {
     this.notBefore = 0;
     return this.flush();
@@ -215,7 +216,7 @@ export class Autosave {
       if (failure === "hold") {
         this.dirty = true;
         this.failed = false;
-        this.setState("idle");
+        this.setState("held");
         return;
       }
       this.dirty = true;

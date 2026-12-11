@@ -193,3 +193,13 @@ export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalC
   "linkTaken",
   "entriesFull",
 ]);
+
+/**
+ * The refusals of a write the site has no room for now: its database is as large as it may get,
+ * or the requester's address stored its day's worth. What was sent stays unsaved, and the same
+ * write may pass later, so a client keeps it without sending it again on its own.
+ */
+export const OUT_OF_ROOM: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
+  "siteFull",
+  "addressBudgetSpent",
+]);

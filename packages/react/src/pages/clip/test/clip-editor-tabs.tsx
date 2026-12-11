@@ -237,6 +237,9 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     /** Copy link and Share, in the link's card and in the bottom bar (CSS shows one set). */
     shareButtons: () => tab.queryAllByRole("button", { name: /^(Copy link|Share)$/ }),
     openDevices: () => openRow("Devices"),
+    /** Whether the text's footer says the text isn't saved, and offers to save it again. */
+    offersSaveRetry: () => tab.queryByRole("button", { name: "Not saved · Retry" }) !== null,
+    retrySave: () => user.click(tab.getByRole("button", { name: "Not saved · Retry" })),
     /** Whether the header offers to join live sync again. */
     offersLiveSyncRetry: () => tab.queryByRole("button", { name: "Try again" }) !== null,
     retryLiveSync: () => user.click(tab.getByRole("button", { name: "Try again" })),

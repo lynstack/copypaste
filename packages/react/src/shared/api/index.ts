@@ -58,4 +58,4 @@ export {
 } from "@copypaste/protocol/api";
 export { prefetchClip, primeClip, takeClip } from "./clip-prefetch";
 export { OPAQUE_MIME } from "@copypaste/core/files";
-export { REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
+export { OUT_OF_ROOM, REFUSALS, type RefusalCode } from "@copypaste/core/refusals";

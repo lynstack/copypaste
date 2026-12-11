@@ -100,11 +100,11 @@ describe("SaveIndicator", () => {
     expect(screen.getByText("Saved", { selector: "span" })).toBeInstanceOf(HTMLSpanElement);
   });
 
-  it("offers a retry when saving failed", async () => {
+  it.each(["error", "held"] as const)("offers a retry once saving is %s", async (state) => {
     const user = userEvent.setup();
     const onRetry = vi.fn();
     const { rerender } = render(indicator("saving", false, onRetry));
-    rerender(indicator("error", false, onRetry));
+    rerender(indicator(state, false, onRetry));
     expect(announcedLines("polite")).toEqual(["Not saved"]);
     await user.click(screen.getByRole("button", { name: /retry/i }));
     expect(onRetry).toHaveBeenCalledOnce();

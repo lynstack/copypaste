@@ -2,6 +2,7 @@ import { NAME_CASE } from "@copypaste/vitest-config";
 import { expect, it } from "vitest";
 import {
   CONFLICTS_NOT_MOVED_ON,
+  OUT_OF_ROOM,
   isRefusalCode,
   LIMIT_REFUSALS,
   MOVED_ON,
@@ -53,4 +54,13 @@ it("counts as moved on what a load shows anew, and no clip gone", () => {
     ].sort(),
   );
   expect(MOVED_ON.has("notFound")).toBe(false);
+});
+
+it("counts as out of room the two refusals a later day or a smaller site mends, final for now", () => {
+  expect([...OUT_OF_ROOM]).toEqual(["siteFull", "addressBudgetSpent"]);
+  // A 409 a load mends nothing of: a client neither retries it nor loads the clip for it.
+  for (const code of OUT_OF_ROOM) {
+    expect(REFUSALS[code].status).toBe(409);
+    expect(CONFLICTS_NOT_MOVED_ON.has(code)).toBe(true);
+  }
 });
