@@ -81,6 +81,21 @@ const pathsFrom = (folders: readonly string[]) =>
 /** A Markdown link's target, its fragment left out. */
 const LINK_TARGET = /\]\(([^)\s#]*)(?:#[^)\s]*)?\)/g;
 
+/** A link to a section: its target, empty for the guide's own, and the section's fragment. */
+const LINK_TO_SECTION = /\]\(([^)\s#]*#[^)\s]+)\)/g;
+
+/** The fragment GitHub gives each heading of `guide`, which is all a link to a section names. */
+const sectionsOf = (guide: string): Set<string> =>
+  new Set(
+    [...repoFile(guide).matchAll(/^#{1,6} (.+)$/gm)].map(([, heading = ""]) =>
+      heading
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}_\- ]/gu, "")
+        .replaceAll(" ", "-"),
+    ),
+  );
+
 /**
  * A path as prose ends it: without a link's target after its text, the punctuation after it, a
  * closing parenthesis it doesn't open, or a trailing slash.
@@ -224,6 +239,24 @@ describe("the Markdown guides", () => {
     );
     expect(named.map(({ name }) => name)).toContain("AGENTS.md");
     expect(missing(named, existsFromRoot)).toEqual([]);
+  });
+
+  it("link only to sections that exist", () => {
+    const named = GUIDES.flatMap((guide) =>
+      namedIn(guide, LINK_TO_SECTION)
+        .filter(({ name }) => !/^[a-z]+:/.test(name))
+        .map(({ at, name }) => {
+          const [target = "", section = ""] = name.split("#");
+          const file = target === "" ? guide : path.join(path.dirname(guide), target);
+          return { at, name: `${file}#${section}` };
+        }),
+    ).filter(({ name }) => /\.md#/.test(name));
+    expect(named.map(({ name }) => name)).toContain("docs/limits.md#rate-limit");
+    const exists = (name: string) => {
+      const [file = "", section = ""] = name.split("#");
+      return sectionsOf(file).has(section);
+    };
+    expect(missing(named, exists)).toEqual([]);
   });
 
   it("run only the root's scripts and pnpm's own commands", () => {
