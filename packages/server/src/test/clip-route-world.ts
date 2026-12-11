@@ -1,15 +1,7 @@
 import { channelLinks } from "@copypaste/core/access";
 import { isExpired } from "@copypaste/core/expiry";
 import type { DbDriver } from "@copypaste/db/driver";
-import type * as DbModule from "@copypaste/db/queries";
-import type {
-  AppendResult,
-  AppliedRequest,
-  RevealResult,
-  RenewedBy,
-  TakenEntries,
-} from "@copypaste/db/queries";
-import { clipRow, slotRows } from "./clip-fixtures.ts";
+import type { AppliedRequest, RevealResult, RenewedBy } from "@copypaste/db/queries";
 import { refused } from "../http.ts";
 import type { ChannelSubject } from "../live-sync/channel-topics.ts";
 import type { ServerDeps } from "../server-deps.ts";
@@ -17,24 +9,15 @@ import {
   catchUpOf,
   channelSubjectOf,
   foundClip,
-  metaOf,
   withLoadedFiles,
   withoutText,
 } from "./clip-read-shapes.ts";
-import {
-  deleteClip,
-  keepWhileUsed,
-  locked,
-  lockedUnderKey,
-  moveOn,
-  runBeforeWrite,
-  world,
-  type ClipChanged,
-} from "./clip-route-state.ts";
-import { entryDoubles, takeEntries } from "./entry-doubles.ts";
+import { deleteClip, lockedUnderKey, runBeforeWrite, world } from "./clip-route-state.ts";
+import { entryDoubles } from "./entry-doubles.ts";
 import { fileDoubles } from "./file-doubles.ts";
 import { keyDoubles } from "./key-doubles.ts";
 import { linkDoubles } from "./link-doubles.ts";
+import { saveDoubles } from "./save-doubles.ts";
 import { storageQueueDoubles } from "./storage-queue-doubles.ts";
 
 // The doubles below read and record `world` (./clip-route-state.ts), so a clip route's own rules
@@ -42,6 +25,7 @@ import { storageQueueDoubles } from "./storage-queue-doubles.ts";
 export {
   queueAsRegistered,
   resetWorld,
+  spentKey,
   uploadObjectDue,
   world,
   writeConcurrently,
@@ -89,25 +73,7 @@ export const ownerTokenDoubles = {
 };
 
 export const dbDoubles = {
-  appendClipUpdateAsAuthorized: async (
-    _db: DbDriver,
-    clip: { id: string; burn_after_read: boolean },
-    append: { entries: TakenEntries | null },
-  ): Promise<AppendResult> => {
-    runBeforeWrite();
-    world.appends.push({ clip, append });
-    const row = locked(clip);
-    if (typeof row === "string") return { status: row };
-    const scripted = world.appendResults.shift();
-    if (scripted) return scripted;
-    // Like `append_clip_update_as_authorized`: the entries its update merges taken as it is
-    // stored, or nothing stored; then the clip without its text, with its files.
-    if (append.entries && !takeEntries(append.entries)) return { status: "entriesChanged" };
-    // As the take left it: the clip holds fewer entries.
-    const moved = moveOn(world.current ?? row);
-    const answered = { ...metaOf(moved), clip_files: withLoadedFiles(moved).clip_files };
-    return { status: "ok", clip: answered, missed: [], log: { updates: 1, bytes: 4 } };
-  },
+  ...saveDoubles,
   // Like `burn_on_reveal`: returns the clip as it was, but what its reader isn't shown (its write
   // proof's hash), deleting it
   // only while burn-after-read is on, refusing as "notFound" one expired under its lock, and as
@@ -169,45 +135,6 @@ export const dbDoubles = {
       ? (world.appliedLookups.shift() ?? null)
       : (world.applied.get(key) ?? null);
   },
-  // Like `create_clip`: refused while the name holds a clip (its unique slug), and otherwise the
-  // row as the table's defaults complete it, its slots stored under its key id
-  // (`insert_key_slots`), returned alone, without the file, slot and update rows a clip read
-  // joins, its key kept with it.
-  createClip: async (...[, values, key]: Parameters<typeof DbModule.createClip>) => {
-    runBeforeWrite();
-    world.inserts.push(values);
-    if (world.current) return null;
-    const now = new Date().toISOString();
-    const { key_slots: slots, entry_key: entryKey, ...columns } = values;
-    const sent = Object.fromEntries(Object.entries(columns).filter(([, v]) => v !== undefined));
-    const keyId = values.key_id ?? "";
-    world.current = keepWhileUsed({
-      ...clipRow(),
-      ...INSERT_DEFAULTS,
-      ...sent,
-      entry_public_key: entryKey?.public_key ?? null,
-      version: 1,
-      created_at: now,
-      updated_at: now,
-      clip_files: [],
-      clip_key_slots: slotRows(slots ?? [], keyId, now),
-      clip_updates: [],
-    });
-    if (key !== null)
-      world.applied.set(key, {
-        clipId: world.current.id,
-        kind: "create",
-        version: 1,
-        answer: null,
-      });
-    const {
-      clip_files: _files,
-      clip_key_slots: _slots,
-      clip_updates: _updates,
-      ...row
-    } = world.current;
-    return row;
-  },
   // Like `reclaim_expired` for the one clip: deletes it once expired, queuing its files'
   // objects. Its stale pending uploads and expired request records are the SQL tests'.
   reclaimExpired: async (_db: DbDriver) => {
@@ -246,53 +173,7 @@ export const dbDoubles = {
     return true;
   },
   ...storageQueueDoubles,
-
-  // Like `update_clip_at_version`: commits only on the clip it read, at the version it read, still
-  // live (`lock_live_clip`), its request kept with the version it moved the clip to.
-  updateClipAtVersion: async (
-    _db: DbDriver,
-    clip: { id: string; version: number },
-    change: object,
-    request: DbModule.UpdateRequest | null,
-  ) => {
-    runBeforeWrite();
-    world.updates.push({ ...change, version: clip.version + 1 });
-    world.updateFilters.push({ id: clip.id, version: clip.version });
-    const { current } = world;
-    if (
-      current?.id !== clip.id ||
-      current.version !== clip.version ||
-      isExpired(current.expires_at)
-    ) {
-      return { status: "notAtVersion" as const };
-    }
-    const moved = moveOn(current, change);
-    if (request !== null)
-      world.applied.set(request.key, {
-        clipId: clip.id,
-        kind: request.kind,
-        version: moved.version,
-        answer: null,
-      });
-    return { status: "ok" as const, clip: metaOf(moved) };
-  },
 };
-
-/** What the `clips` table fills in on an insert that leaves a column out. */
-const INSERT_DEFAULTS = {
-  content: "",
-  crdt_state: null,
-  crdt_snapshot: null,
-  last_save_id: null,
-  encrypted: false,
-  key_id: null,
-  burn_after_read: false,
-  expires_at: null,
-  kept_while_used: false,
-  snapshot_version: 0,
-  burn_version: 0,
-  expiry_version: 0,
-} satisfies Partial<ClipChanged>;
 
 export const announceDoubles = {
   announce: (_deps: ServerDeps, slug: string, clip: ChannelSubject["clip"], message: unknown) => {

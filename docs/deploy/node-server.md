@@ -67,7 +67,10 @@ The app still needs services beside it. Choose each when you generate the projec
 
 5. Put a reverse proxy on the same host in front for HTTPS, `Strict-Transport-Security` and a
    rate limit, such as Caddy (`reverse_proxy localhost:27100`) or a Cloudflare Tunnel. The app's
-   port isn't reachable from other machines, so nothing can go around the proxy.
+   port isn't reachable from other machines, so nothing can go around the proxy. Then set
+   `CLIENT_ADDRESS_HEADER` to the header the proxy writes each client's address in, so one
+   visitor can't fill the database or the store with a few large clips or uploads
+   ([What one address may store in a day](../configuration.md#what-one-address-may-store-in-a-day)).
 
 ## Good to know
 

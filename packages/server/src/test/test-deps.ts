@@ -36,8 +36,9 @@ export function testLiveSync(): LiveSync {
  * The API's dependencies in a route test: the file store recording in `world` (none while
  * `world.hasFileStore` is false), no live sync, no cron secret, `TEST_SITE_LIMITS` (without files
  * while it has no store), a database
- * of `TEST_DATABASE_SIZE_LIMIT_BYTES` and files of `TEST_FILE_STORAGE_LIMIT_BYTES`, the API's
- * own log, and work after the response run at once.
+ * of `TEST_DATABASE_SIZE_LIMIT_BYTES` and files of `TEST_FILE_STORAGE_LIMIT_BYTES`, the budgets
+ * `world.addressBudgets` holds each address to (none unless a test sets them), the API's own
+ * log, and work after the response run at once.
  * The database is reached only through @copypaste/db's doubles (`dbDoubles`), which take the
  * driver and ignore it.
  */
@@ -52,6 +53,7 @@ export function testDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     siteLimits: () => (world.hasFileStore ? TEST_SITE_LIMITS : withoutFiles(TEST_SITE_LIMITS)),
     databaseSizeLimitBytes: () => TEST_DATABASE_SIZE_LIMIT_BYTES,
     fileStorageLimitBytes: () => TEST_FILE_STORAGE_LIMIT_BYTES,
+    addressBudgets: () => world.addressBudgets,
     log: testLog,
     after: (task) => void task(),
     ...overrides,

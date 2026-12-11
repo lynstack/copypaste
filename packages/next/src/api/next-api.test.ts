@@ -26,6 +26,7 @@ describe("the API's dependencies on the app's config", () => {
       pendingObjects: 0,
       durationMs: 3,
       databaseBytes: 4,
+      fileStorageBytes: 5,
     };
     apiDeps(config).log("cleanup", done);
     expect(JSON.parse(String(info.mock.calls[0]?.[0]))).toMatchObject({

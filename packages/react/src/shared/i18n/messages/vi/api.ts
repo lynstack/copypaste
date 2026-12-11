@@ -36,6 +36,9 @@ export const api: Messages["api"] = {
     entriesPending: "Có nội dung gửi vào clip này đang chờ. Hãy nhận hoặc bỏ nó trước.",
     slotsChanged: "Mật khẩu hoặc link bí mật của clip này vừa đổi trên thiết bị khác. Hãy thử lại.",
     storageFull: "Trang này hiện không còn chỗ cho tệp mới. Hãy thử lại khi các tệp cũ đã hết hạn.",
+    siteFull: "Trang này hiện không còn chỗ cho clip mới. Hãy thử lại sau.",
+    addressBudgetSpent:
+      "Mạng của bạn đã lưu hết mức trang này nhận từ một mạng trong một ngày. Hãy thử lại vào ngày mai.",
     filesOff: "Trang này không nhận tệp.",
     tooLarge: "Văn bản dài hơn mức trang này cho phép. Hãy rút gọn.",
     fileTooLarge: "Tệp lớn hơn mức trang này cho phép",

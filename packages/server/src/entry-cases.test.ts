@@ -66,6 +66,7 @@ describe("the entry writes' doubles by the send-entry cases", () => {
           maxBytes: ENTRY_LIMITS.bytes,
         },
         KEY,
+        null,
       );
     // The first copy of a request sent again, which committed: sealed to the clip's key.
     if (send.replayed) await sending("clip's");
@@ -125,7 +126,12 @@ describe("the entry writes' doubles by the take-entries cases", () => {
   it.each(TAKE_ENTRIES_CASES)("an append that merges them takes $when: $taken", async (c) => {
     const { taken, left, entries } = holding(c);
     const before = world.current;
-    const answer = await dbDoubles.appendClipUpdateAsAuthorized(db, authorized, { entries: taken });
+    const answer = await dbDoubles.appendClipUpdateAsAuthorized(
+      db,
+      authorized,
+      { update: "dQ==", entries: taken },
+      null,
+    );
     if (c.taken)
       expect(answer).toMatchObject({ status: "ok", clip: { pending_entries: left.length } });
     else expect(answer).toEqual({ status: "entriesChanged" });

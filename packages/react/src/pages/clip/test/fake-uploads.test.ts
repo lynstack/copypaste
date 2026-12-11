@@ -36,12 +36,13 @@ function clipOf(clip: UploadCaseClip) {
 describe("the fake server by the upload cases", () => {
   it.each(UPLOAD_CASES)(
     "answers $when: $outcome",
-    async ({ clip, key, names, noFileStore, outcome, wrappedKey }) => {
+    async ({ clip, key, names, noFileStore, addressSpent, outcome, wrappedKey }) => {
       world.clip = clip && clipOf(clip);
       if (noFileStore) world.siteLimits = { ...world.siteLimits, maxFiles: NO_FILES };
       holdCaseProof(clip);
       world.filesCap = UPLOAD_LIMITS.files;
-      world.siteStorageFull = clip?.siteFull ?? false;
+      world.siteStorageFull = clip?.storageFull ?? false;
+      world.addressSpent = addressSpent ?? false;
       world.storageAnswers = true;
       const { api } = fakeApi(SharedApi);
       const createdAt = names === "replaced" ? SAVE_CASE.otherCreatedAt : SAVE_CASE.createdAt;

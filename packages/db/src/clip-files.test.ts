@@ -33,7 +33,7 @@ describe("registerClipFileAsAuthorized", () => {
 
   it("registers the file over the clip as authorized, keeping the request's key", async () => {
     fake.answer = { data: "ok", error: null };
-    expect(await registerClipFileAsAuthorized(fakeDb, clip, file)).toBe("ok");
+    expect(await registerClipFileAsAuthorized(fakeDb, clip, file, null)).toBe("ok");
     expect(fake.rpcCalls).toEqual([
       [
         "register_clip_file_as_authorized",
@@ -61,7 +61,7 @@ describe("registerClipFileAsAuthorized", () => {
 
   it("names no key for a request that named none", async () => {
     fake.answer = { data: "ok", error: null };
-    await registerClipFileAsAuthorized(fakeDb, clip, { ...file, idempotencyKey: null });
+    await registerClipFileAsAuthorized(fakeDb, clip, { ...file, idempotencyKey: null }, null);
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
@@ -69,20 +69,20 @@ describe("registerClipFileAsAuthorized", () => {
     "passes on the outcome %s",
     async (outcome) => {
       fake.answer = { data: outcome, error: null };
-      expect(await registerClipFileAsAuthorized(fakeDb, clip, file)).toBe(outcome);
+      expect(await registerClipFileAsAuthorized(fakeDb, clip, file, null)).toBe(outcome);
     },
   );
 
   it("throws on an outcome it doesn't know, instead of acting on it", async () => {
     fake.answer = { data: "deleted", error: null };
-    await expect(registerClipFileAsAuthorized(fakeDb, clip, file)).rejects.toMatchObject({
+    await expect(registerClipFileAsAuthorized(fakeDb, clip, file, null)).rejects.toMatchObject({
       name: "ValiError",
     });
   });
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(registerClipFileAsAuthorized(fakeDb, clip, file)).rejects.toMatchObject({
+    await expect(registerClipFileAsAuthorized(fakeDb, clip, file, null)).rejects.toMatchObject({
       message: "boom",
     });
   });

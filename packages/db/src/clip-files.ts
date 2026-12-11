@@ -1,10 +1,12 @@
 import { uploadPathOf } from "@copypaste/core/files";
 import { COPY_LANDS_WITHIN_SECONDS, UPLOAD_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
 import * as v from "valibot";
+import type { UploadBudget } from "./address-budget.ts";
 import { AuthorizedResult, type AuthorizedClip } from "./authorized-clip.ts";
 import { ChannelSubjectRow } from "./channel-subject.ts";
 import type { UploadedFileRow } from "./clip-rows.ts";
 import type { DbDriver } from "./db-driver.ts";
+import { refusable, type Refused } from "./refusable.ts";
 
 const RemoveFileResult = v.variant("status", [
   v.object({ status: v.literal("ok"), version: v.number(), announce_on: ChannelSubjectRow }),
@@ -29,7 +31,9 @@ export type RegisterFileResult = v.InferOutput<typeof RegisterFileResult>;
 
 /**
  * Registers an upload (`register_clip_file_as_authorized`), its link's object at
- * `uploadPathOf(storagePath)`, queued `UPLOAD_LANDS_WITHIN_SECONDS` past `confirmBy`.
+ * `uploadPathOf(storagePath)`, queued `UPLOAD_LANDS_WITHIN_SECONDS` past `confirmBy`, and spends
+ * its size and its rows from `budget`: past either, the function's refusal
+ * ("addressBudgetSpent") as `Refused`.
  */
 export async function registerClipFileAsAuthorized(
   db: DbDriver,
@@ -52,26 +56,37 @@ export async function registerClipFileAsAuthorized(
     /** Kept with the file's id, so a retry of the request gets that id. */
     idempotencyKey: string | null;
   },
-): Promise<RegisterFileResult> {
-  const data = await db.call("register_clip_file_as_authorized", {
-    p_clip_id: clip.id,
-    p_burn_after_read: clip.burn_after_read,
-    p_file_id: file.fileId,
-    p_storage_path: file.storagePath,
-    p_upload_path: uploadPathOf(file.storagePath),
-    p_name: file.name,
-    p_mime: file.mime,
-    p_size: file.size,
-    p_max_files: file.maxFiles,
-    p_link_window: `${file.linkWindowSeconds} seconds`,
-    p_confirm_by: file.confirmBy.toISOString(),
-    p_upload_window: `${UPLOAD_LANDS_WITHIN_SECONDS} seconds`,
-    p_key_id: file.keyId,
-    p_wrapped_key: file.wrappedKey,
-    p_max_stored_bytes: file.maxStoredBytes,
-    ...(file.idempotencyKey ? { p_idempotency_key: file.idempotencyKey } : {}),
-  });
-  return v.parse(RegisterFileResult, data);
+  budget: UploadBudget,
+): Promise<RegisterFileResult | Refused> {
+  const answer = await refusable(
+    db.call("register_clip_file_as_authorized", {
+      p_clip_id: clip.id,
+      p_burn_after_read: clip.burn_after_read,
+      p_file_id: file.fileId,
+      p_storage_path: file.storagePath,
+      p_upload_path: uploadPathOf(file.storagePath),
+      p_name: file.name,
+      p_mime: file.mime,
+      p_size: file.size,
+      p_max_files: file.maxFiles,
+      p_link_window: `${file.linkWindowSeconds} seconds`,
+      p_confirm_by: file.confirmBy.toISOString(),
+      p_upload_window: `${UPLOAD_LANDS_WITHIN_SECONDS} seconds`,
+      p_key_id: file.keyId,
+      p_wrapped_key: file.wrappedKey,
+      p_max_stored_bytes: file.maxStoredBytes,
+      ...(file.idempotencyKey ? { p_idempotency_key: file.idempotencyKey } : {}),
+      ...(budget
+        ? {
+            p_address: budget.address,
+            p_address_bytes: budget.dailyFileBytes,
+            p_address_row_bytes: budget.dailyClipBytes,
+          }
+        : {}),
+    }),
+  );
+  if (answer.status === "refused") return answer;
+  return v.parse(RegisterFileResult, answer.data);
 }
 
 /** Removes one of the clip's files (`remove_clip_file_as_authorized`). */

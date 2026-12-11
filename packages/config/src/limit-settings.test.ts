@@ -1,4 +1,6 @@
 import {
+  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+  DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
   type SiteLimits,
@@ -130,5 +132,78 @@ describe("the site's limits", () => {
         /^DATABASE_SIZE_LIMIT_MB must be a whole number of MB, 1 or more$/,
       );
     }
+  });
+});
+
+describe("what each address may store in a day", () => {
+  it("holds no address to a budget on a host that names no header, whatever amounts it sets", () => {
+    expect(appConfig.addressBudgets()).toBeNull();
+    vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
+    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    expect(appConfig.addressBudgets()).toBeNull();
+  });
+
+  it("reads the header's name in lower case, and takes the default amounts", () => {
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "X-Forwarded-For");
+    expect(appConfig.addressBudgets()).toEqual({
+      header: "x-forwarded-for",
+      dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+      dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+    });
+  });
+
+  it("reads each amount in MB as hosts count them", () => {
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "cf-connecting-ip");
+    vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
+    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    expect(appConfig.addressBudgets()).toEqual({
+      header: "cf-connecting-ip",
+      dailyFileBytes: 100_000_000,
+      dailyClipBytes: 10_000_000,
+    });
+  });
+
+  it.each(["x forwarded for", "x-forwarded-for:", "địa-chỉ"])(
+    "refuses %j as a header's name",
+    (malformed) => {
+      vi.stubEnv("CLIENT_ADDRESS_HEADER", malformed);
+      expect(() => appConfig.addressBudgets()).toThrow(
+        /^CLIENT_ADDRESS_HEADER must be a request header's name, such as x-forwarded-for$/,
+      );
+    },
+  );
+
+  it.each(["ADDRESS_DAILY_FILES_MB", "ADDRESS_DAILY_CLIPS_MB"])(
+    "refuses a malformed %s, with a header named or not",
+    (name) => {
+      for (const malformed of ["0", "1.5", "1GB"]) {
+        vi.stubEnv(name, malformed);
+        expect(() => appConfig.addressBudgets()).toThrow(
+          new RegExp(`^${name} must be a whole number of MB, 1 or more$`),
+        );
+      }
+    },
+  );
+
+  it("holds no address to a budget on a host whose config names no header for it", () => {
+    const { clientAddressHeader: _header, ...limits } = HOST_SOURCES.limits;
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
+    expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toBeNull();
+  });
+
+  it("takes the default amounts on a host whose config names the header alone", () => {
+    const {
+      addressDailyFilesMb: _files,
+      addressDailyClipsMb: _clips,
+      ...limits
+    } = HOST_SOURCES.limits;
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
+    vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
+    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toEqual({
+      header: "x-forwarded-for",
+      dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+      dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+    });
   });
 });

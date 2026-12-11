@@ -4,6 +4,7 @@ import {
   reclaimExpired,
   countDueStorageObjects,
   databaseSizeBytes,
+  fileStorageBytes,
   forgetStorageObjects,
   postponeStorageObjects,
 } from "./cleanup.ts";
@@ -34,6 +35,19 @@ describe("claimDueStorageObjects", () => {
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
     await expect(claimDueStorageObjects(fakeDb, 2)).rejects.toMatchObject({ message: "boom" });
+  });
+});
+
+describe("fileStorageBytes", () => {
+  it("asks the database how many bytes the site's files take", async () => {
+    fake.answer = { data: 4321, error: null };
+    expect(await fileStorageBytes(fakeDb)).toBe(4321);
+    expect(fake.rpcCalls).toEqual([["file_storage_bytes", {}]]);
+  });
+
+  it("throws the database's error", async () => {
+    fake.answer = conflict("XX000", "boom");
+    await expect(fileStorageBytes(fakeDb)).rejects.toMatchObject({ message: "boom" });
   });
 });
 

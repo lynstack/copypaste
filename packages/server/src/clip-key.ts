@@ -7,6 +7,7 @@ import {
 import { type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
 import type { ClipRef, RekeyClipRequest } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
+import { budgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { assertCanWithKey, requesterOf } from "./clip-access.ts";
 import { linkRowOf } from "./clip-links.ts";
@@ -183,6 +184,7 @@ async function carryOutRekey(
         newKey,
         links,
         idempotencyKey,
+        budgetOf(deps, req),
       );
       switch (result.status) {
         case "ok":

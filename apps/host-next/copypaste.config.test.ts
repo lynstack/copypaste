@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import {
+  DATABASE_FULL_SHARE,
   DATABASE_SIZE_WARN_SHARE,
+  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+  DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
@@ -119,6 +122,14 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     table: [`${DEFAULT_FILE_STORAGE_LIMIT_BYTES / 1_000_000}`, "1 or more"],
     example: `until files expire [${DEFAULT_FILE_STORAGE_LIMIT_BYTES / 1_000_000},`,
   },
+  ADDRESS_DAILY_FILES_MB: {
+    table: [`${DEFAULT_ADDRESS_DAILY_FILE_BYTES / 1_000_000}`, "1 or more"],
+    example: `1 or more [${DEFAULT_ADDRESS_DAILY_FILE_BYTES / 1_000_000}]`,
+  },
+  ADDRESS_DAILY_CLIPS_MB: {
+    table: [`${DEFAULT_ADDRESS_DAILY_CLIP_BYTES / 1_000_000}`, "1 or more"],
+    example: `1 or more [${DEFAULT_ADDRESS_DAILY_CLIP_BYTES / 1_000_000}]`,
+  },
 };
 
 describe("this app's settings", () => {
@@ -145,6 +156,16 @@ describe("this app's settings", () => {
       expect(exampleComment(name)).toContain(example);
     },
   );
+
+  it("states the shares of the database's size limit as the code has them", () => {
+    const configuration = doc(CONFIGURATION);
+    const full = DATABASE_FULL_SHARE * 100;
+    expect(configuration).toContain(`Once it holds ${full}%, no new clip is made (\`siteFull\`)`);
+    expect(configuration).toContain(
+      `takes no new clip past ${(DEFAULT_DATABASE_SIZE_LIMIT_BYTES * DATABASE_FULL_SHARE) / 1_000_000} MB`,
+    );
+    expect(exampleComment("DATABASE_SIZE_LIMIT_MB")).toContain(`once it holds ${full}%`);
+  });
 
   it("puts the site at SITE_URL, else at the production domain Vercel names, else at localhost", () => {
     vi.stubEnv("SITE_URL", "");

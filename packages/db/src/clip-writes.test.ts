@@ -6,6 +6,7 @@ import {
   deleteExpiredClip,
   createClip,
   updateClipAtVersion,
+  updateClipWithinBudget,
   type NewKeySlot,
 } from "./clip-writes.ts";
 import { conflict, fake, fakeDb, resetFake } from "./test/fake-db.ts";
@@ -30,18 +31,22 @@ describe("createClip", () => {
     kept_days: 3,
   } as const;
   const KEY = "66666666-6666-4666-8666-666666666666";
+  const ROOM = { maxDatabaseBytes: 9_000, budget: null };
 
   it("sends days to keep it only with no expiry, a fixed one keeping none", async () => {
     fake.answer = { data: { id: "c1", ...clip }, error: null };
     const fixed = { ...clip, expires_at: "2026-01-01T00:15:00.000Z", kept_days: undefined };
-    await createClip(fakeDb, fixed, null);
+    await createClip(fakeDb, fixed, null, ROOM);
     expect(fake.rpcCalls[0]?.[1]).not.toHaveProperty("p_kept_days");
     expect(fake.rpcCalls[0]?.[1]).toMatchObject({ p_expires_at: fixed.expires_at });
   });
 
   it("returns the clip it created, keeping the request's key with it", async () => {
     fake.answer = { data: { id: "c1", ...clip }, error: null };
-    expect(await createClip(fakeDb, clip, KEY)).toMatchObject({ id: "c1" });
+    expect(await createClip(fakeDb, clip, KEY, ROOM)).toMatchObject({
+      status: "ok",
+      clip: { id: "c1" },
+    });
     expect(fake.rpcCalls[0]).toEqual([
       "create_clip",
       {
@@ -59,6 +64,7 @@ describe("createClip", () => {
         p_expires_at: null,
         p_kept_days: 3,
         p_idempotency_key: KEY,
+        p_max_database_bytes: 9_000,
       },
     ]);
   });
@@ -75,7 +81,7 @@ describe("createClip", () => {
     const inSlots = { ...clip, encrypted: true, key_id: "keyid", write_proof_hash: "proof" };
     fake.answer = { data: { id: "c1" }, error: null };
     const entryKey = { public_key: "public", private_key: "wrapped-private" };
-    await createClip(fakeDb, { ...inSlots, key_slots: [slot], entry_key: entryKey }, null);
+    await createClip(fakeDb, { ...inSlots, key_slots: [slot], entry_key: entryKey }, null, ROOM);
     expect(fake.rpcCalls[0]?.[1]).toMatchObject({
       p_encrypted: true,
       p_key_id: "keyid",
@@ -86,17 +92,17 @@ describe("createClip", () => {
   });
 
   it("names no key for a request that named none", async () => {
-    await createClip(fakeDb, clip, null);
+    await createClip(fakeDb, clip, null, ROOM);
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
-  it("returns null when another request took the name first", async () => {
-    expect(await createClip(fakeDb, clip, null)).toBeNull();
+  it("says the name is taken when another request took it first", async () => {
+    expect(await createClip(fakeDb, clip, null, ROOM)).toEqual({ status: "taken" });
   });
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(createClip(fakeDb, clip, null)).rejects.toMatchObject({ message: "boom" });
+    await expect(createClip(fakeDb, clip, null, ROOM)).rejects.toMatchObject({ message: "boom" });
   });
 });
 
@@ -107,8 +113,62 @@ describe("updateClipAtVersion", () => {
     const result = await updateClipAtVersion(
       fakeDb,
       { id: "c1", version: 4 },
+      { expiry_version: 1 },
+      { key: KEY, kind: "change_expiry" },
+    );
+    expect(result).toEqual({ status: "ok", clip: { id: "c1", version: 5 } });
+    expect(fake.rpcCalls[0]).toEqual([
+      "update_clip_at_version",
+      {
+        p_clip_id: "c1",
+        p_version: 4,
+        p_change: { expiry_version: 1 },
+        p_idempotency_key: KEY,
+        p_kind: "change_expiry",
+      },
+    ]);
+  });
+
+  it("says the clip moved on when no row matched", async () => {
+    expect(await updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null)).toEqual({
+      status: "notAtVersion",
+    });
+    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
+  });
+
+  it("names no address: what it changes stores no text", async () => {
+    await updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null);
+    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_address");
+  });
+
+  it("throws the database's error", async () => {
+    fake.answer = conflict("XX000", "boom");
+    await expect(
+      updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null),
+    ).rejects.toMatchObject({
+      message: "boom",
+    });
+  });
+
+  it("throws the database's refusal too, as none is its own", async () => {
+    fake.answer = conflict("PT409", "refused", "addressBudgetSpent");
+    await expect(
+      updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null),
+    ).rejects.toMatchObject({ hint: "addressBudgetSpent" });
+  });
+});
+
+describe("updateClipWithinBudget", () => {
+  const KEY = "66666666-6666-4666-8666-666666666666";
+
+  it("writes text only over the version it was given, keeping the request's key", async () => {
+    fake.answer = { data: { id: "c1", version: 5 }, error: null };
+    const result = await updateClipWithinBudget(
+      fakeDb,
+      { id: "c1", version: 4 },
       { content: "new" },
       { key: KEY, kind: "save" },
+      null,
     );
     expect(result).toEqual({ status: "ok", clip: { id: "c1", version: 5 } });
     expect(fake.rpcCalls[0]).toEqual([
@@ -124,19 +184,17 @@ describe("updateClipAtVersion", () => {
   });
 
   it("says the clip moved on when no row matched", async () => {
-    expect(await updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null)).toEqual({
+    const clip = { id: "c1", version: 4 };
+    expect(await updateClipWithinBudget(fakeDb, clip, { content: "new" }, null, null)).toEqual({
       status: "notAtVersion",
     });
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
-  it("throws the database's error", async () => {
+  it("throws any error but a refusal", async () => {
     fake.answer = conflict("XX000", "boom");
     await expect(
-      updateClipAtVersion(fakeDb, { id: "c1", version: 4 }, {}, null),
-    ).rejects.toMatchObject({
-      message: "boom",
-    });
+      updateClipWithinBudget(fakeDb, { id: "c1", version: 4 }, {}, null, null),
+    ).rejects.toMatchObject({ message: "boom" });
   });
 });
 

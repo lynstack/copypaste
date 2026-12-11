@@ -50,11 +50,18 @@ async function outcomeOf(saving: Promise<unknown>): Promise<SaveCaseOutcome> {
 }
 
 describe("the fake server by the save cases", () => {
-  it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, outcome }) => {
+  it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, site, outcome }) => {
     world.clip = clip && clipOf(clip);
+    world.siteDatabaseFull = site?.databaseFull ?? false;
+    world.addressSpent = site?.addressSpent ?? false;
     holdCaseProof(clip);
-    const { saveText } = fakeSaves(SharedApi);
-    expect(await outcomeOf(saveText("my-clip", body))).toBe(outcome);
+    const { saveText, append } = fakeSaves(SharedApi);
+    // As the client sends each: an update through `append`, any other save as it is.
+    const sending =
+      body.update === undefined
+        ? saveText("my-clip", body)
+        : append("my-clip", { ...body, update: body.update });
+    expect(await outcomeOf(sending)).toBe(outcome);
   });
 });
 

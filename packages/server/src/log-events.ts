@@ -48,9 +48,13 @@ export interface ServerLogInputs {
     pendingObjects: number;
     durationMs: number;
     databaseBytes: number;
+    /** What the site's files take in the store as its limit counts them; 0 with no file store. */
+    fileStorageBytes: number;
   };
   /** The database nears `databaseSizeLimitBytes`: on a plan capped there, saves fail past it. */
   database_near_limit: { databaseBytes: number; limitBytes: number };
+  /** The site's files near `fileStorageLimitBytes`: past it every upload is refused. */
+  file_storage_near_limit: { fileStorageBytes: number; limitBytes: number };
 }
 
 /** How the API writes a line: a logger made on a registry holding `SERVER_LOG_EVENTS`. */
@@ -103,6 +107,7 @@ export const SERVER_LOG_EVENTS: EventRegistry<ServerLogInputs> = {
       pendingObjects,
       durationMs,
       databaseBytes,
+      fileStorageBytes,
     }) => ({
       message: "Cleaned up expired clips and their files",
       attributes: {
@@ -112,6 +117,7 @@ export const SERVER_LOG_EVENTS: EventRegistry<ServerLogInputs> = {
         "cleanup.pending_objects": pendingObjects,
         "cleanup.duration_ms": durationMs,
         "cleanup.database_bytes": databaseBytes,
+        "cleanup.file_storage_bytes": fileStorageBytes,
       },
     }),
   },
@@ -122,6 +128,16 @@ export const SERVER_LOG_EVENTS: EventRegistry<ServerLogInputs> = {
       attributes: {
         "cleanup.database_bytes": databaseBytes,
         "cleanup.database_limit_bytes": limitBytes,
+      },
+    }),
+  },
+  file_storage_near_limit: {
+    level: "warn",
+    describe: ({ fileStorageBytes, limitBytes }) => ({
+      message: "The site's files near their storage limit; past it every upload is refused",
+      attributes: {
+        "cleanup.file_storage_bytes": fileStorageBytes,
+        "cleanup.file_storage_limit_bytes": limitBytes,
       },
     }),
   },

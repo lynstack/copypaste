@@ -165,6 +165,7 @@ export function serverDeps(
   | "siteLimits"
   | "databaseSizeLimitBytes"
   | "fileStorageLimitBytes"
+  | "addressBudgets"
 > {
   const liveSync = {
     signingKey: drivers.signingKey,
@@ -179,5 +180,6 @@ export function serverDeps(
     siteLimits: config.siteLimits,
     databaseSizeLimitBytes: config.databaseSizeLimitBytes,
     fileStorageLimitBytes: config.fileStorageLimitBytes,
+    addressBudgets: config.addressBudgets,
   };
 }

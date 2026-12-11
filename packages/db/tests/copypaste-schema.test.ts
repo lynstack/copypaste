@@ -6,8 +6,8 @@ import { DB_SCHEMA } from "../src/database.ts";
 setupMigratedDb();
 
 /** What the migrations make: a count that moves when one adds or drops a table or function. */
-const TABLES = 8;
-const FUNCTIONS = 56;
+const TABLES = 9;
+const FUNCTIONS = 59;
 
 describe("the app's schema", () => {
   it("holds everything the migrations make, leaving public to a host", async () => {

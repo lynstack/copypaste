@@ -77,6 +77,7 @@ describe("rekeyClipAsAuthorized", () => {
       key,
       [LINK],
       KEY,
+      null,
     );
     expect(answer).toEqual({ status: "ok", clip: { id: "c1", version: 5 } });
     expect(fake.rpcCalls).toEqual([
@@ -111,6 +112,7 @@ describe("rekeyClipAsAuthorized", () => {
       null,
       [],
       null,
+      null,
     );
     expect(answer).toEqual({ status: "stale" });
     expect(defined(fake.rpcCalls[0])[1]).toMatchObject({
@@ -126,14 +128,23 @@ describe("rekeyClipAsAuthorized", () => {
   it("answers the trigger's refusal with its code", async () => {
     fake.answer = conflict("PT409", "Remove files first", "filesBlockEncryption");
     expect(
-      await rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], null),
+      await rekeyClipAsAuthorized(
+        fakeDb,
+        { ...clip, version: 4 },
+        PLAIN,
+        text,
+        key,
+        [],
+        null,
+        null,
+      ),
     ).toEqual({ status: "refused", reason: "Remove files first", code: "filesBlockEncryption" });
   });
 
   it("throws any other error", async () => {
     fake.answer = conflict("XX000", "boom");
     await expect(
-      rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], null),
+      rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], null, null),
     ).rejects.toMatchObject({ message: "boom" });
   });
 });

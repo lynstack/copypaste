@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { SiteLimits } from "@copypaste/core/limits";
+import { CLIP_ROW_BYTES, DATABASE_FULL_SHARE, type SiteLimits } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { IDEMPOTENCY_KEY_HEADER, isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
 import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
+  callRoute,
   clipRow,
   expectRefusal,
   IN_SLOTS,
@@ -14,8 +15,9 @@ import {
   SLOT_ROWS,
   TO_CLIP_ROW,
 } from "./test/clip-fixtures.ts";
-import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
+import { resetWorld, spentKey, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
+import { TEST_DATABASE_SIZE_LIMIT_BYTES, testDeps } from "./test/test-deps.ts";
 
 vi.mock("./active-clip.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof ActiveClipModule>()),
@@ -275,6 +277,82 @@ describe("PUT /api/clip creating a clip", () => {
   it("won't create when the editor expects the clip to exist", async () => {
     world.current = null;
     await expectRefusal(putClip({ content: "x", ...TO_CLIP_ROW }), 404, "notFound");
+  });
+
+  describe("in a database near its size limit", () => {
+    const FULL_AT = Math.floor(TEST_DATABASE_SIZE_LIMIT_BYTES * DATABASE_FULL_SHARE);
+
+    it("makes no clip once the database holds its share of the limit", async () => {
+      world.current = null;
+      world.databaseBytes = FULL_AT;
+      await expectRefusal(putClip({ content: "hi", createOnly: true }), 409, "siteFull");
+      expect(world.current).toBeNull();
+      expect(world.announced).toEqual([]);
+    });
+
+    it("makes one a byte below it", async () => {
+      world.current = null;
+      world.databaseBytes = FULL_AT - 1;
+      expect((await putClip({ content: "hi", createOnly: true })).status).toBe(201);
+    });
+
+    it("counts its share of a limit in whole bytes, as the database takes it", async () => {
+      world.current = null;
+      const { saveClip } = await import("./clip-save.ts");
+      // Nine tenths of 11 bytes is 9.9: full at 9.
+      world.databaseBytes = 9;
+      const deps = testDeps({ databaseSizeLimitBytes: () => 11 });
+      const body = { content: "hi", createOnly: true };
+      const res = await callRoute(saveClip(deps), { slug: "my-clip" }, { method: "PUT", body });
+      await expectRefusal(Promise.resolve(res), 409, "siteFull");
+    });
+
+    it("still saves a clip that exists", async () => {
+      world.databaseBytes = TEST_DATABASE_SIZE_LIMIT_BYTES;
+      const res = await putClip({ content: "more", baseVersion: 1, ...TO_CLIP_ROW });
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe("on a host that holds each address to a day's budget", () => {
+    const from = { "x-forwarded-for": "198.51.100.1, 203.0.113.7" };
+    const holdTo = (dailyClipBytes: number) => {
+      world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes };
+    };
+
+    it("spends a new clip's text and row from the address its proxy wrote", async () => {
+      world.current = null;
+      holdTo(CLIP_ROW_BYTES + 2);
+      const res = await putClip({ content: "hi", createOnly: true }, { headers: from });
+      expect(res.status).toBe(201);
+      expect([...world.spent]).toEqual([[spentKey("clips", "203.0.113.7"), CLIP_ROW_BYTES + 2]]);
+    });
+
+    it("makes no clip past the budget, telling no one", async () => {
+      world.current = null;
+      holdTo(CLIP_ROW_BYTES + 1);
+      const refusal = putClip({ content: "hi", createOnly: true }, { headers: from });
+      await expectRefusal(refusal, 409, "addressBudgetSpent");
+      expect(world.current).toBeNull();
+      expect(world.announced).toEqual([]);
+    });
+
+    it("refuses text that makes a clip larger past it, and takes text that doesn't", async () => {
+      holdTo(0);
+      const longer = { content: "hello!", baseVersion: 1, ...TO_CLIP_ROW };
+      await expectRefusal(putClip(longer, { headers: from }), 409, "addressBudgetSpent");
+      expect(world.current).toMatchObject({ content: "hello", version: 1 });
+      const same = { content: "HELLO", baseVersion: 1, ...TO_CLIP_ROW };
+      expect((await putClip(same, { headers: from })).status).toBe(200);
+    });
+
+    it("refuses an appended update past it, storing nothing", async () => {
+      holdTo(3);
+      const append = { update: "dXBk", baseVersion: 1, expectKeyId: null, ...TO_CLIP_ROW };
+      await expectRefusal(putClip(append, { headers: from }), 409, "addressBudgetSpent");
+      expect(world.current).toMatchObject({ version: 1 });
+      expect(world.announced).toEqual([]);
+    });
   });
 });
 

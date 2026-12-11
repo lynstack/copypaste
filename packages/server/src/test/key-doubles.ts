@@ -4,7 +4,7 @@ import type * as DbModule from "@copypaste/db/queries";
 import type { AddKeySlotResult, AppliedRequestKind, RekeyResult } from "@copypaste/db/queries";
 import { slotRows } from "./clip-fixtures.ts";
 import { metaOf } from "./clip-read-shapes.ts";
-import { locked, moveOn, runBeforeWrite, world } from "./clip-route-state.ts";
+import { changeGrowth, locked, moveOn, runBeforeWrite, spend, world } from "./clip-route-state.ts";
 
 /** Keeps `key` with the change that moved the clip `clipId` to `version`, as the writes do. */
 function keep(key: string | null, clipId: string, kind: AppliedRequestKind, version: number) {
@@ -51,7 +51,7 @@ export const keyDoubles = {
   // text, replaces the slots and the links (each given an id, its read slot kept), wraps each live
   // file's key again and moves the version on once, its key kept with it.
   rekeyClipAsAuthorized: async (
-    ...[, clip, expected, text, newKey, links, key]: Parameters<
+    ...[, clip, expected, text, newKey, links, key, budget]: Parameters<
       typeof DbModule.rekeyClipAsAuthorized
     >
   ): Promise<RekeyResult> => {
@@ -74,7 +74,17 @@ export const keyDoubles = {
     const liveIds = live.map((f) => f.id).sort();
     if (newKey && named.join() !== liveIds.join()) return { status: "filesChanged" };
     if (row.pending_entries > 0) return { status: "entriesPending" };
+    // As its text is written through `update_clip_at_version`, which spends what it adds, before
+    // the clip's key changes: the trigger that refuses the change then undoes the spend too.
+    const spentBefore = new Map(world.spent);
+    const refusal = spend(
+      budget,
+      "clips",
+      changeGrowth(row, { ...text, snapshot_version: row.version + 1 }),
+    );
+    if (refusal) return refusal;
     if (row.encrypted !== (newKey !== null) && live.length > 0) {
+      world.spent = spentBefore;
       const reason = "Remove attached files before changing encryption";
       return { status: "refused", reason, code: "filesBlockEncryption" };
     }

@@ -6,10 +6,17 @@ import type {
   TakenEntries,
 } from "@copypaste/db/queries";
 import { channelSubjectOf } from "./clip-read-shapes.ts";
-import { locked, lockedUnderKey, runBeforeWrite, world } from "./clip-route-state.ts";
+import {
+  locked,
+  lockedUnderKey,
+  runBeforeWrite,
+  spend,
+  storedBytes,
+  world,
+} from "./clip-route-state.ts";
 
 /** Has the clip hold `entries`, as its table would: its row counts them (`pending_entries`). */
-function holdEntries(entries: typeof world.entries) {
+export function holdEntries(entries: typeof world.entries) {
   world.entries = entries;
   if (world.current) world.current = { ...world.current, pending_entries: entries.length };
 }
@@ -33,7 +40,7 @@ export const entryDoubles = {
   // `maxBytes` as stored; "ok" keeps the entry under the clip's key, moving no version, its key
   // kept with the entry's seq, with the clip's name and the clip as it is (`announce_on`).
   sendClipEntryAsAuthorized: async (
-    ...[, clip, sent, key]: Parameters<typeof DbModule.sendClipEntryAsAuthorized>
+    ...[, clip, sent, key, budget]: Parameters<typeof DbModule.sendClipEntryAsAuthorized>
   ): Promise<SendClipEntryResult> => {
     runBeforeWrite();
     world.authorized.push({ write: "sendEntry", burn: clip.burn_after_read, key });
@@ -51,6 +58,9 @@ export const entryDoubles = {
       world.entries.length + 1 > sent.maxEntries ||
       bytes + Buffer.byteLength(sent.entry) > sent.maxBytes;
     if (full) return { status: "full" };
+    // As the function spends the entry's bytes before it stores it.
+    const refusal = spend(budget, "clips", storedBytes(sent.entry));
+    if (refusal) return refusal;
     const seq = ++world.entrySeq;
     holdEntries([...world.entries, { seq, key_id: row.key_id, entry: sent.entry }]);
     if (key !== null) {

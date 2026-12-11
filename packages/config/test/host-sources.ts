@@ -38,6 +38,9 @@ export const HOST_SOURCES: CopypasteSources = {
     maxWriteLinks: env("CLIP_MAX_WRITE_LINKS"),
     databaseSizeMb: env("DATABASE_SIZE_LIMIT_MB"),
     fileStorageMb: env("FILE_STORAGE_LIMIT_MB"),
+    clientAddressHeader: env("CLIENT_ADDRESS_HEADER"),
+    addressDailyFilesMb: env("ADDRESS_DAILY_FILES_MB"),
+    addressDailyClipsMb: env("ADDRESS_DAILY_CLIPS_MB"),
   },
   supabase: {
     url: env("NEXT_PUBLIC_SUPABASE_URL"),

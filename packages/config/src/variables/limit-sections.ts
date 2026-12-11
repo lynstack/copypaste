@@ -80,7 +80,8 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           name: "DATABASE_SIZE_LIMIT_MB",
           comment: [
             "The database's size limit in MB (1,000,000 bytes, as hosts count): the daily cleanup logs a",
-            "warning once the database holds 80% of it [500, Supabase Free's].",
+            "warning once the database holds 80% of it [500, Supabase Free's], and no new clip is made",
+            "once it holds 90%.",
           ],
         },
         {
@@ -90,6 +91,31 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
             "uploads are refused until files expire [8000, within R2's free 10 GB].",
           ],
           when: withFiles,
+        },
+      ],
+      [
+        {
+          name: "CLIENT_ADDRESS_HEADER",
+          comment: [
+            "The request header your reverse proxy writes each client's address in: x-forwarded-for on",
+            "Vercel and behind Caddy, cf-connecting-ip behind Cloudflare. Set, each address may store",
+            "only the two amounts below in a day. Empty, no address is held to any: set it only to a",
+            "header no client can write itself.",
+          ],
+        },
+        {
+          name: "ADDRESS_DAILY_FILES_MB",
+          comment: [
+            "What one address may upload in a day, in MB (1,000,000 bytes), by the sizes it registers:",
+            "1 or more [500].",
+          ],
+          when: withFiles,
+        },
+        {
+          name: "ADDRESS_DAILY_CLIPS_MB",
+          comment: [
+            "What one address's writes may add to clips in a day, in MB (1,000,000 bytes): 1 or more [50].",
+          ],
         },
       ],
     ],

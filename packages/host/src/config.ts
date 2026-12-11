@@ -44,5 +44,6 @@ export type AppConfig = ShellConfig & {
     | "siteLimits"
     | "databaseSizeLimitBytes"
     | "fileStorageLimitBytes"
+    | "addressBudgets"
   >;
 };

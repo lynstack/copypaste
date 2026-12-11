@@ -6,6 +6,7 @@ import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE, TEST_SITE_LIMITS } from "@copypa
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
+import { UNKNOWN_ADDRESS } from "./address-budget.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import { hashSecret } from "./hashed-secret.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
@@ -18,7 +19,7 @@ import {
   SHOWN_FILE,
   SLOT_ROWS,
 } from "./test/clip-fixtures.ts";
-import { resetWorld, world } from "./test/clip-route-world.ts";
+import { resetWorld, spentKey, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
 vi.mock("./active-clip.ts", async (importOriginal) => ({
@@ -576,5 +577,31 @@ describe("POST /api/clip/key", () => {
     world.current = clipRow(IN_SLOTS);
     expect((await send(rekeyClip, { ...rekeying, ...change })).status).toBe(400);
     expect(world.authorized).toEqual([]);
+  });
+
+  describe("on a host that holds each address to a day's budget", () => {
+    // Its sealed text, state and snapshot, over the five bytes of text the clip stored.
+    const GROWTH = 8 + 8 + 4 - 5;
+    const holdTo = (dailyClipBytes: number) => {
+      world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes };
+    };
+
+    it("spends what the sealed text adds to the clip, from the address every unnamed one shares", async () => {
+      world.current = clipRow(IN_SLOTS);
+      holdTo(GROWTH);
+      expect(await outcomeOf(await send(rekeyClip, { ...rekeying, ...noFiles }))).toBe("ok");
+      expect([...world.spent]).toEqual([[spentKey("clips", UNKNOWN_ADDRESS), GROWTH]]);
+    });
+
+    it("changes nothing past the budget", async () => {
+      world.current = clipRow(IN_SLOTS);
+      const found = world.current;
+      holdTo(GROWTH - 1);
+      const res = await send(rekeyClip, { ...rekeying, ...noFiles });
+      expect(res.status).toBe(409);
+      expect(await outcomeOf(res)).toBe("addressBudgetSpent");
+      expect(world.current).toEqual(found);
+      expect(world.announced).toEqual([]);
+    });
   });
 });

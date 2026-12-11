@@ -352,6 +352,8 @@ an object the cleanup deletes once the tombstone falls due.
    site's file storage (`FILE_STORAGE_LIMIT_MB`, `file_storage_bytes`). The storage counted is
    every confirmed file's row, and every object queued and not yet deleted, by the most it may
    hold (`storage_gc.size`). So a file removed counts until its object is deleted and forgotten.
+   It spends the upload's size, and its rows, from its address's budgets for the day
+   (`spend_address_budget`), refused past either with nothing registered.
    The clip's row lock orders registrations to one clip. A lock every registration takes after it
    (`pg_advisory_xact_lock`) orders those to different clips. So two registrations can't both take
    the last of the room. The registration gives the upload a deadline (`confirm_by`, 30 minutes).

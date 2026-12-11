@@ -17,7 +17,7 @@ import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import { hashSecret } from "./hashed-secret.ts";
 import { callRoute, clipRow, IN_SLOTS, proofHeaders } from "./test/clip-fixtures.ts";
-import { resetWorld, world } from "./test/clip-route-world.ts";
+import { resetWorld, spentKey, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
 vi.mock("./active-clip.ts", async (importOriginal) => ({
@@ -38,6 +38,7 @@ const WRITE_TOKEN = "1hgZ4sPyTiOwuZUvy422mY_EBDAzh6d5-XalB_eq2r8";
 const READ_LINK = "66666666-6666-4666-8666-000000000001";
 const WRITE_LINK = "66666666-6666-4666-8666-000000000002";
 const KEY = "99999999-9999-4999-8999-999999999999";
+const OTHER_KEY = "99999999-9999-4999-8999-999999999998";
 const SEALED = "QUJD";
 const ENTRIES_CHANGED = { event: "entries-changed", payload: {} };
 
@@ -287,6 +288,19 @@ describe("POST /api/clip/by-link/entries", () => {
     linkedClip();
     expect(await outcomeOf(await send(body))).toBe("invalid 400");
     expect(world.entries).toEqual([]);
+  });
+
+  it("spends an entry's bytes from its sender's address, and stores none past its day", async () => {
+    linkedClip();
+    world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes: 7 };
+    const headers = { ...asLink(), "x-forwarded-for": "203.0.113.7" };
+    expect(await outcomeOf(await send({ keyId: null, entry: "sent in" }, { headers }))).toBe("ok");
+    expect([...world.spent]).toEqual([[spentKey("clips", "203.0.113.7"), 7]]);
+    const again = await send({ keyId: null, entry: "!" }, { headers, key: OTHER_KEY });
+    expect(again.status).toBe(409);
+    expect(await outcomeOf(again)).toBe("addressBudgetSpent");
+    expect(world.entries.map((e) => e.entry)).toEqual(["sent in"]);
+    expect(world.announced).toEqual([ENTRIES_CHANGED]);
   });
 });
 

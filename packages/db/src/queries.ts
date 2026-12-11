@@ -1,4 +1,6 @@
 // @copypaste/db/queries: one group of what the package offers, imported alone.
+export type { AddressBudget, UploadBudget } from "./address-budget.ts";
+export type { Refused } from "./refusable.ts";
 export { appendClipUpdateAsAuthorized, type AppendResult } from "./clip-appends.ts";
 export {
   beginClipFileCopyAsAuthorized,
@@ -62,6 +64,8 @@ export {
   deleteExpiredClip,
   createClip,
   updateClipAtVersion,
+  updateClipWithinBudget,
+  type CreateResult,
   type RevealResult,
   type ExpiryChange,
   type NewEntryKey,
@@ -70,6 +74,7 @@ export {
 export {
   reclaimExpired,
   databaseSizeBytes,
+  fileStorageBytes,
   claimDueStorageObjects,
   countDueStorageObjects,
   forgetStorageObjects,

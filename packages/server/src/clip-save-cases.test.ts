@@ -14,6 +14,7 @@ import type * as OwnerTokenModule from "./owner-token.ts";
 import { clipRow, IN_SLOTS, pendingFileRow, proofHeaders } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
+import { TEST_DATABASE_SIZE_LIMIT_BYTES } from "./test/test-deps.ts";
 
 vi.mock("./active-clip.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof ActiveClipModule>()),
@@ -89,17 +90,25 @@ function expectAppended(row: ReturnType<typeof rowOf>) {
 }
 
 describe("PUT /api/clip by the save cases", () => {
-  it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, outcome }) => {
+  it.each(SAVE_CASES)("answers $when: $outcome", async ({ clip, body, site, outcome }) => {
     const found = clip && rowOf(clip);
     world.current = found;
     world.owner = clip?.owner ?? false;
+    if (site?.databaseFull) world.databaseBytes = TEST_DATABASE_SIZE_LIMIT_BYTES;
+    // An address with nothing left of its day: any byte more is refused.
+    if (site?.addressSpent)
+      world.addressBudgets = { header: "x", dailyFileBytes: 0, dailyClipBytes: 0 };
     const res = await putClip(body, { headers: proofHeaders(clip?.provesKey) });
     expect(await outcomeOf(res)).toBe(outcome);
     if (outcome === "saved" && clip) return expectSaved(clip, body);
-    // Refused before any write: the clip is as it was, and no device hears of it.
-    expect(world.updates).toEqual([]);
-    expect(world.appends).toEqual([]);
-    expect(world.inserts).toEqual([]);
+    // Refused before any write: the clip is as it was, and no device hears of it. A write its
+    // address's budget refused reached the database, which stored nothing of it.
+    const spentOn = (write: "update" | "append") =>
+      outcome === "addressBudgetSpent" && clip && (write === "append") === "update" in body ? 1 : 0;
+    expect(world.updates.length).toBe(spentOn("update"));
+    expect(world.appends.length).toBe(spentOn("append"));
+    // A create the database itself refused was tried, and made nothing.
+    expect(world.inserts.length).toBe(site && !clip ? 1 : 0);
     expect(world.current).toEqual(found);
     expect(world.announced).toEqual([]);
   });

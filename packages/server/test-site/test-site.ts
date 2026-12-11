@@ -18,6 +18,10 @@ import { testLog } from "../src/test/test-log.ts";
 
 /** Where the test site serves the device under test, whose requests it records and stages. */
 export const SITE_ORIGIN = "https://site.test";
+/** The request header the test site's proxy writes each device's address in. */
+export const ADDRESS_HEADER = "x-forwarded-for";
+/** A database size limit no test's database nears: larger than PGlite's own files. */
+const ROOMY_DATABASE_BYTES = 1_000_000_000_000;
 
 /**
  * Where the same site serves every other device: their requests change what the device under
@@ -181,6 +185,15 @@ export function setupTestSite() {
     fileStore: true,
     /** Whether the site has live sync: it grants channels and announces each change on them. */
     liveSync: true,
+    /** The database's size limit, in bytes: no clip is made at `DATABASE_FULL_SHARE` of it. */
+    databaseSizeLimitBytes: ROOMY_DATABASE_BYTES,
+    /**
+     * What the site holds each address to in a day, in bytes; null: it reads no address. Set, its
+     * proxy writes `address` in `ADDRESS_HEADER` on every request, whatever the device sent there.
+     */
+    addressBudgets: null as { dailyFileBytes: number; dailyClipBytes: number } | null,
+    /** The address the site's proxy sees every device at. */
+    address: "203.0.113.7",
     /** Every announcement the server broadcast, in order. */
     broadcasts: [] as Broadcast[],
   };
@@ -207,8 +220,9 @@ export function setupTestSite() {
     liveSync: () => (site.liveSync ? { ...liveSync, driver: () => realtime } : null),
     cronSecret: () => null,
     siteLimits: () => (site.fileStore ? site.limits : withoutFiles(site.limits)),
-    databaseSizeLimitBytes: () => 1_000_000,
+    databaseSizeLimitBytes: () => site.databaseSizeLimitBytes,
     fileStorageLimitBytes: () => TEST_FILE_STORAGE_LIMIT_BYTES,
+    addressBudgets: () => site.addressBudgets && { header: ADDRESS_HEADER, ...site.addressBudgets },
     log: testLog,
     after: (task) => {
       const tasks = leftToRun.getStore();
@@ -222,8 +236,11 @@ export function setupTestSite() {
    * Responds to `req` once the work its route left to run after responding is done too, so what it
    * announces is heard before the client goes on; that work failing fails the request.
    */
-  async function answer(req: Request): Promise<Response> {
+  async function answer(sent: Request): Promise<Response> {
     await nextMillisecond();
+    // As a reverse proxy does: the address it saw, in place of whatever the device wrote there.
+    const req = new Request(sent);
+    req.headers.set(ADDRESS_HEADER, site.address);
     const tasks: Promise<void>[] = [];
     const res = await leftToRun.run(tasks, () => handler(req));
     await Promise.all(tasks);
@@ -271,6 +288,9 @@ export function setupTestSite() {
     site.limits = TEST_SITE_LIMITS;
     site.fileStore = true;
     site.liveSync = true;
+    site.databaseSizeLimitBytes = ROOMY_DATABASE_BYTES;
+    site.addressBudgets = null;
+    site.address = "203.0.113.7";
     site.broadcasts = [];
     listeners = [];
     staged = [];

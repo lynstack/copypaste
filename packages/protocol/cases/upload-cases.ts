@@ -12,7 +12,7 @@ export type UploadCaseClip = {
   provesKey?: boolean;
   files: number;
   /** The site's files, this clip's and others', already take `UPLOAD_LIMITS.storageBytes`. */
-  siteFull?: boolean;
+  storageFull?: boolean;
 };
 
 export type UploadCase = {
@@ -28,6 +28,8 @@ export type UploadCase = {
   wrappedKey?: boolean;
   /** The site has no file store (`takesFiles`): it refuses before it reads the clip. */
   noFileStore?: boolean;
+  /** The requester's address is past its day of uploads (`spend_address_budget`). */
+  addressSpent?: boolean;
   /** The clip the upload names, by its `createdAt`: the one under the name unless "replaced". */
   names?: "replaced";
   /**
@@ -147,7 +149,7 @@ export const UPLOAD_CASES: readonly UploadCase[] = [
   },
   {
     when: "a file the site has no room for",
-    clip: { ...plain, siteFull: true },
+    clip: { ...plain, storageFull: true },
     key: "clip's",
     checkedBy: "database",
     outcome: "storageFull",
@@ -155,10 +157,27 @@ export const UPLOAD_CASES: readonly UploadCase[] = [
   {
     // The clip's own limit is checked first: removing one of its files makes room.
     when: "a file past the limit, the site full too",
-    clip: { ...plain, files: UPLOAD_LIMITS.files, siteFull: true },
+    clip: { ...plain, files: UPLOAD_LIMITS.files, storageFull: true },
     key: "clip's",
     checkedBy: "database",
     outcome: "filesFull",
+  },
+  {
+    when: "a file by an address past its day of uploads",
+    clip: plain,
+    key: "clip's",
+    addressSpent: true,
+    checkedBy: "database",
+    outcome: "addressBudgetSpent",
+  },
+  {
+    // The site's room is checked first: nothing is spent on a file it can't take.
+    when: "a file by such an address, the site full too",
+    clip: { ...plain, storageFull: true },
+    key: "clip's",
+    addressSpent: true,
+    checkedBy: "database",
+    outcome: "storageFull",
   },
   {
     when: "a file sealed under a key a plain clip doesn't have",

@@ -666,25 +666,32 @@ describe("register_clip_file_as_authorized by the upload cases", () => {
     encryption: "fileEncryptionChanged",
   };
 
-  it.each(cases)("answers $when: $outcome", async ({ clip, key, wrappedKey, outcome }) => {
+  it.each(cases)("answers $when: $outcome", async (c) => {
+    const { clip, key, wrappedKey, outcome } = c;
     if (!clip) throw new Error("A case the database answers finds a clip");
     const clipId = clip.encrypted
       ? await createClipInSlots(undefined, SAVE_CASE.keyId)
       : await createClip();
     for (let i = 0; i < clip.files; i++) await addFile(clipId);
-    if (clip.siteFull) {
+    if (clip.storageFull) {
       const held = await one<{ bytes: number }>(
         "select coalesce(sum(size), 0)::int as bytes from clip_files",
       );
       await addFile(await createClip(), { size: UPLOAD_LIMITS.storageBytes - held.bytes });
     }
-    const result = await registerFile(clipId, {
+    const registering = registerFile(clipId, {
       maxFiles: UPLOAD_LIMITS.files,
       maxStoredBytes: UPLOAD_LIMITS.storageBytes,
       keyId: keyIdOf({ key }, clip),
       wrappedKey: wrappedKey ? WRAPPED_KEY : null,
+      // An address with nothing left of its day of uploads: any file is past it.
+      ...(c.addressSpent ? { address: "203.0.113.7", addressBytes: 0 } : {}),
     });
-    expect(OUTCOME[result]).toBe(outcome);
+    const answered = await registering.then(
+      (result) => OUTCOME[result],
+      (err: { hint?: string }) => err.hint,
+    );
+    expect(answered).toBe(outcome);
   });
 });
 

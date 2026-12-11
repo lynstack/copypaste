@@ -67,16 +67,17 @@ site takes no files ([A site without files](../file-storage.md#a-site-without-fi
 2. Add the environment variables below. [Configuration](../configuration.md) describes each, and
    lists the optional ones.
 
-   | Variable                               | Where its value comes from                                           |
-   | -------------------------------------- | -------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_SUPABASE_URL`             | The Supabase project's URL                                           |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The publishable key of step 1.5. For live sync only                  |
-   | `SUPABASE_SECRET_KEY`                  | The secret key of step 1.5                                           |
-   | `NEXT_PUBLIC_REALTIME_DRIVER`          | `supabase`, for live sync. Unset or `none`, the site runs without it |
-   | `REALTIME_SIGNING_KEY`                 | The signing key of step 1.4, the whole JSON. For live sync only      |
-   | `REALTIME_TOPIC_SECRET`                | Generate it: `openssl rand -base64 32`. For live sync only           |
-   | `CRON_SECRET`                          | Generate it: `openssl rand -base64 32`                               |
-   | `STORAGE_DRIVER` and the `S3_*`        | The store of [step 2](#2-file-storage). Not on a site without files  |
+   | Variable                               | Where its value comes from                                                                                                           |
+   | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+   | `NEXT_PUBLIC_SUPABASE_URL`             | The Supabase project's URL                                                                                                           |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The publishable key of step 1.5. For live sync only                                                                                  |
+   | `SUPABASE_SECRET_KEY`                  | The secret key of step 1.5                                                                                                           |
+   | `NEXT_PUBLIC_REALTIME_DRIVER`          | `supabase`, for live sync. Unset or `none`, the site runs without it                                                                 |
+   | `REALTIME_SIGNING_KEY`                 | The signing key of step 1.4, the whole JSON. For live sync only                                                                      |
+   | `REALTIME_TOPIC_SECRET`                | Generate it: `openssl rand -base64 32`. For live sync only                                                                           |
+   | `CRON_SECRET`                          | Generate it: `openssl rand -base64 32`                                                                                               |
+   | `STORAGE_DRIVER` and the `S3_*`        | The store of [step 2](#2-file-storage). Not on a site without files                                                                  |
+   | `CLIENT_ADDRESS_HEADER`                | `x-forwarded-for`, to hold each address to a daily budget ([Configuration](../configuration.md#what-one-address-may-store-in-a-day)) |
 
    Leave `SITE_URL` and `NEXT_DEPLOYMENT_ID` empty: the app reads Vercel's own.
 

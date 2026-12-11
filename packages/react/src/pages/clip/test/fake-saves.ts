@@ -4,7 +4,7 @@ import * as v from "valibot";
 import type * as SharedApi from "#/shared/api";
 import type { ClipPayload, SaveClipBody } from "#/shared/api";
 import { fitsBroadcast, MAX_LOG_UPDATES, MAX_STORED_CRDT_STATE_BYTES } from "#/shared/config";
-import { takeEntries } from "./fake-entries";
+import { holdsEntries, takeEntries } from "./fake-entries";
 import { serverAnnounce } from "./fake-realtime";
 import { fakeServer, tabCan } from "./fake-server";
 import {
@@ -74,8 +74,12 @@ export function fakeSaves(actual: typeof SharedApi) {
     ) {
       throw refuse("logFull");
     }
-    // Like the server: the entries its update merges taken as it is stored, or nothing stored.
-    if (sent.entries && !takeEntries(sent.entries)) throw refuse("entriesChanged");
+    // Like the server: the entries its update merges taken as it is stored, or nothing stored;
+    // nor past its address's day (`append_clip_update_as_authorized` spends the update's bytes
+    // last), the entries then left as they were.
+    if (sent.entries && !holdsEntries(sent.entries)) throw refuse("entriesChanged");
+    if (world.addressSpent) throw refuse("addressBudgetSpent");
+    if (sent.entries) takeEntries(sent.entries);
     const seq = appendToClip(sent.update);
     if (sent.saveId) world.lastSave = { id: sent.saveId, version: seq };
     world.saves++;
@@ -207,6 +211,17 @@ export function fakeSaves(actual: typeof SharedApi) {
       throw new actual.ApiError(413, "refused", { code: "tooLarge" });
     }
     const created = !world.clip && !body.mustExist;
+    // Like `create_clip`: no clip in a database as large as it may get, nor past its address's
+    // day, which any new clip is.
+    if (created && world.siteDatabaseFull) throw refuse("siteFull");
+    if (created && world.addressSpent) throw refuse("addressBudgetSpent");
+    // Like `update_clip_at_version`, whose `clip_change_growth` counts the text and state a
+    // save writes over the stored ones: here by their characters, the folded updates left out.
+    const stored = (text: { content?: string; state?: string | null }) =>
+      (text.content ?? "").length + (text.state ?? "").length;
+    const grows =
+      world.clip !== null && body.content !== undefined && stored(body) > stored(world.clip);
+    if (grows && world.addressSpent) throw refuse("addressBudgetSpent");
     if (created) {
       // Like the server: an encrypted clip keeps them, and its key's proof by its hash.
       const keySlots = body.keySlots ?? [];

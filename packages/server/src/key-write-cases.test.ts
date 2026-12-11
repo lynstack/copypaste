@@ -166,6 +166,7 @@ describe("the key writes' doubles by the rekey cases", () => {
       newKey,
       links,
       KEY,
+      null,
     );
     expect(answer.status === "refused" ? answer.code : answer.status).toBe(c.outcome);
     if (c.outcome !== "ok") expect(world.current).toEqual(before);

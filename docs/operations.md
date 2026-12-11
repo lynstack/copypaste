@@ -39,20 +39,23 @@ How a run works:
 
 Each run writes one log line, `cleanup`, with its counts:
 
-| Field                       | Counts                                                                                                                        |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `cleanup.forgotten_objects` | The files deleted and dropped from the queue. One that another write holds is deleted again next run, and isn't counted here. |
-| `cleanup.failed_objects`    | The files the store failed to delete this run.                                                                                |
-| `cleanup.pending_objects`   | The files still due when the run stopped: the backlog.                                                                        |
+| Field                        | Counts                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `cleanup.forgotten_objects`  | The files deleted and dropped from the queue. One that another write holds is deleted again next run, and isn't counted here. |
+| `cleanup.failed_objects`     | The files the store failed to delete this run.                                                                                |
+| `cleanup.pending_objects`    | The files still due when the run stopped: the backlog.                                                                        |
+| `cleanup.database_bytes`     | The database's size on disk.                                                                                                  |
+| `cleanup.file_storage_bytes` | What the site's files take in the store, as [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling) counts them. |
 
 What to watch:
 
-| Sign                                                     | What to do                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No `cleanup` line at the time scheduled                  | Check the scheduler, and that it sends `CRON_SECRET` as the endpoint above shows. Unset or wrong, the call is refused.                                                                                                                                                       |
-| `cleanup.pending_objects` grows from one run to the next | The runs don't keep up with what is queued. Schedule the cleanup more often. Until the backlog goes, its files count against [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling).                                                                           |
-| `cleanup.failed_objects` above zero                      | The store refused or failed a delete. A failed file is tried again an hour later. If the count stays above zero run after run, check the store with the [health check](#health-check), and that its key may delete objects ([File storage](file-storage.md#set-up-a-store)). |
-| A `database_near_limit` warning                          | The database holds 80% of `DATABASE_SIZE_LIMIT_MB`. On a plan capped there, saves fail past the cap: give the database more room, or set the limit to what it really has.                                                                                                    |
+| Sign                                                     | What to do                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `cleanup` line at the time scheduled                  | Check the scheduler, and that it sends `CRON_SECRET` as the endpoint above shows. Unset or wrong, the call is refused.                                                                                                                                                                    |
+| `cleanup.pending_objects` grows from one run to the next | The runs don't keep up with what is queued. Schedule the cleanup more often. Until the backlog goes, its files count against [`FILE_STORAGE_LIMIT_MB`](configuration.md#the-file-storage-ceiling).                                                                                        |
+| `cleanup.failed_objects` above zero                      | The store refused or failed a delete. A failed file is tried again an hour later. If the count stays above zero run after run, check the store with the [health check](#health-check), and that its key may delete objects ([File storage](file-storage.md#set-up-a-store)).              |
+| A `database_near_limit` warning                          | The database holds 80% of `DATABASE_SIZE_LIMIT_MB`. At 90% the site makes no new clip, and on a plan capped there, saves fail past the cap: give the database more room, or set the limit to what it really has ([The database's size limit](configuration.md#the-databases-size-limit)). |
+| A `file_storage_near_limit` warning                      | The site's files hold 80% of `FILE_STORAGE_LIMIT_MB`. Past it every upload is refused until files expire: raise the limit if the store has the room, and see who fills it ([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day)).                  |
 
 ## Logs
 
@@ -67,19 +70,20 @@ where one exists (`http.request.method`, `http.route`, `error.type`, …), plus
 `trace_flags`, as OpenTelemetry names them in logs outside OTLP, which lead to its trace
 ([Traces](#traces)).
 
-| Event                    | Level | When                                                                                                                        | What to do                                                               |
-| ------------------------ | ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `api_error`              | error | An API route failed unexpectedly.                                                                                           | Read its `error.type` and `exception.stacktrace`.                        |
-| `request_failed`         | warn  | An API route responded 500 or more on purpose, e.g. 503 `busy`.                                                             |                                                                          |
-| `request_error`          | error | Any other server error the framework caught.                                                                                |                                                                          |
-| `announce_error`         | error | A live-sync announcement failed.                                                                                            | Check the realtime server and its settings. The change itself was saved. |
-| `burn_link_failed`       | error | A burn-after-read clip's file links couldn't be signed.                                                                     | Check the file store's settings ([Health check](#health-check)).         |
-| `csp_config_error`       | error | A host in the settings is malformed; it is left out of the CSP.                                                             | Fix the variable `exception.message` names.                              |
-| `log_config_error`       | warn  | `LOG_LEVEL` or `LOG_FORMAT` is malformed; defaults apply.                                                                   | Fix the variable `exception.message` names.                              |
-| `live_sync_config_error` | warn  | A live-sync setting is missing or malformed; `/api/live-sync` names none. Written by the build, which prerenders the route. | Fix the variable `exception.message` names, then build again.            |
-| `tracing_config_error`   | error | A tracing setting is malformed; the server makes no spans.                                                                  | Fix the variable `exception.message` names.                              |
-| `cleanup`                | info  | The cleanup ran, with counts.                                                                                               | Watch its counts ([Cleanup](#cleanup)).                                  |
-| `database_near_limit`    | warn  | The database passed 80% of its size limit.                                                                                  | Give the database more room ([Cleanup](#cleanup)).                       |
+| Event                     | Level | When                                                                                                                        | What to do                                                               |
+| ------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `api_error`               | error | An API route failed unexpectedly.                                                                                           | Read its `error.type` and `exception.stacktrace`.                        |
+| `request_failed`          | warn  | An API route responded 500 or more on purpose, e.g. 503 `busy`.                                                             |                                                                          |
+| `request_error`           | error | Any other server error the framework caught.                                                                                |                                                                          |
+| `announce_error`          | error | A live-sync announcement failed.                                                                                            | Check the realtime server and its settings. The change itself was saved. |
+| `burn_link_failed`        | error | A burn-after-read clip's file links couldn't be signed.                                                                     | Check the file store's settings ([Health check](#health-check)).         |
+| `csp_config_error`        | error | A host in the settings is malformed; it is left out of the CSP.                                                             | Fix the variable `exception.message` names.                              |
+| `log_config_error`        | warn  | `LOG_LEVEL` or `LOG_FORMAT` is malformed; defaults apply.                                                                   | Fix the variable `exception.message` names.                              |
+| `live_sync_config_error`  | warn  | A live-sync setting is missing or malformed; `/api/live-sync` names none. Written by the build, which prerenders the route. | Fix the variable `exception.message` names, then build again.            |
+| `tracing_config_error`    | error | A tracing setting is malformed; the server makes no spans.                                                                  | Fix the variable `exception.message` names.                              |
+| `cleanup`                 | info  | The cleanup ran, with counts.                                                                                               | Watch its counts ([Cleanup](#cleanup)).                                  |
+| `database_near_limit`     | warn  | The database passed 80% of its size limit.                                                                                  | Give the database more room ([Cleanup](#cleanup)).                       |
+| `file_storage_near_limit` | warn  | The site's files passed 80% of their storage limit.                                                                         | Give the files more room ([Cleanup](#cleanup)).                          |
 
 The realtime server logs `realtime_server_started` and `realtime_server_error`, and every five
 minutes `realtime_stats`, counts only: its open connections, channels in use and the largest
@@ -175,7 +179,9 @@ self-hosted stack's container checks it. Our realtime server responds to `GET /h
 
 ## Rate limiting
 
-Rate limiting is the host's job.
+Rate limiting is the host's job. The app counts no requests: it only holds each address to the
+bytes it may store in a day, on a host that names the header its proxy writes the address in
+([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day)).
 
 - **Vercel**: one Vercel Firewall rule, 1,000 requests a minute per IP to anything under `/api/`.
   An office of devices behind one IP stays well under it. Over the limit, Vercel responds 429

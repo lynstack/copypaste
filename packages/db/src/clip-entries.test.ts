@@ -34,7 +34,9 @@ describe("sendClipEntryAsAuthorized", () => {
 
   it("sends the entry by its link, under the key it was sealed to, with its request", async () => {
     fake.answer = { data: { status: "full" }, error: null };
-    expect(await sendClipEntryAsAuthorized(fakeDb, clip, sent, KEY)).toEqual({ status: "full" });
+    expect(await sendClipEntryAsAuthorized(fakeDb, clip, sent, KEY, null)).toEqual({
+      status: "full",
+    });
     expect(fake.rpcCalls).toEqual([
       [
         "send_clip_entry_as_authorized",
@@ -53,7 +55,7 @@ describe("sendClipEntryAsAuthorized", () => {
   });
 
   it("sends an entry as written under no key, whatever key the clip was read under", async () => {
-    await sendClipEntryAsAuthorized(fakeDb, clip, { ...sent, keyId: null }, null);
+    await sendClipEntryAsAuthorized(fakeDb, clip, { ...sent, keyId: null }, null, null);
     const args = defined(fake.rpcCalls[0])[1];
     expect(args).toMatchObject({ p_key_id: null });
     expect(args).not.toHaveProperty("p_idempotency_key");
@@ -61,7 +63,7 @@ describe("sendClipEntryAsAuthorized", () => {
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(sendClipEntryAsAuthorized(fakeDb, clip, sent, KEY)).rejects.toMatchObject({
+    await expect(sendClipEntryAsAuthorized(fakeDb, clip, sent, KEY, null)).rejects.toMatchObject({
       message: "boom",
     });
   });

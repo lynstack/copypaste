@@ -30,7 +30,7 @@ Typing in a clip saves it. That one write passes through most of the packages, i
 | `packages/next/src/api/next-api.ts`           | Next.js hands the request to the API's handler                                                                   |
 | `packages/server/src/api-route-template.ts`   | `ROUTE_TABLE` names the route of each path and method: `saveClip`                                                |
 | `packages/server/src/clip-save.ts`            | `saveClip` parses the request, checks who may make the change, and creates the clip, updates it or appends to it |
-| `packages/db/src/clip-writes.ts`              | `createClip` and `updateClipAtVersion` call the SQL functions `create_clip` and `update_clip_at_version`         |
+| `packages/db/src/clip-writes.ts`              | `createClip` and `updateClipWithinBudget` call the SQL functions `create_clip` and `update_clip_at_version`      |
 | `packages/db/migrations`                      | The SQL functions, which lock the clip's row and write it; `packages/db/schema.sql` holds each as it is today    |
 | `packages/server/src/announce.ts`             | `announce` tells the clip's other devices, over live sync, as the write commits                                  |
 | `packages/react/src/pages/clip/model/session` | The other window's page hears it on its channel (`use-clip-channel.ts`) and shows the text                       |

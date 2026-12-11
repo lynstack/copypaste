@@ -1,4 +1,6 @@
 import {
+  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+  DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
@@ -8,13 +10,14 @@ import {
   parseLifetime,
   SITE_LIMIT_BOUNDS,
   withinBounds,
+  type AddressBudgets,
   type Lifetime,
   type SiteLimits,
 } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import * as v from "valibot";
 import { optional, readSettings, type Rule } from "./read-settings.ts";
-import type { Source } from "./source.ts";
+import { UNSET, type Source } from "./source.ts";
 
 /** Where the limits an operator sets come from: each unset takes `DEFAULT_SITE_LIMITS`'. */
 export type LimitSources = {
@@ -36,6 +39,15 @@ export type LimitSources = {
   databaseSizeMb: Source;
   /** What the site's files may hold together, in MB as stores count them (1,000,000 bytes). */
   fileStorageMb: Source;
+  /**
+   * The request header the host's reverse proxy writes each client's address in, such as
+   * `x-forwarded-for`; unset or left out, the site holds no address to a daily budget.
+   */
+  clientAddressHeader?: Source;
+  /** What one address may register in uploads in a day, in MB (1,000,000 bytes). */
+  addressDailyFilesMb?: Source;
+  /** What the writes of one address may add to clips in a day, in MB (1,000,000 bytes). */
+  addressDailyClipsMb?: Source;
 };
 
 const KB = 1024;
@@ -141,10 +153,38 @@ export function readSiteLimits(sources: LimitSources): SiteLimits {
   };
 }
 
-/** The database's size limit the daily cleanup warns near, in bytes; unset, Supabase Free's. */
+/**
+ * The database's size limit, in bytes, which the daily cleanup warns near and no clip is made
+ * close to; unset, Supabase Free's.
+ */
 export const readDatabaseSizeLimit = (source: Source): number =>
   readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_DATABASE_SIZE_LIMIT_BYTES;
 
 /** What the site's files may hold together, in bytes; unset, `DEFAULT_FILE_STORAGE_LIMIT_BYTES`. */
 export const readFileStorageLimit = (source: Source): number =>
   readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_FILE_STORAGE_LIMIT_BYTES;
+
+/** A request header's name, read in lower case as `Headers` gives it. */
+const HeaderName: Rule<string> = v.pipe(
+  v.string(),
+  v.regex(/^[A-Za-z0-9-]+$/, "must be a request header's name, such as x-forwarded-for"),
+  v.toLowerCase(),
+);
+
+/**
+ * What each client address may store in a day, each amount unset taking its default; null for a
+ * host that names no header to read the address from, whatever amounts it sets.
+ */
+export function readAddressBudgets(sources: LimitSources): AddressBudgets | null {
+  const set = readSettings({
+    header: optional(sources.clientAddressHeader ?? UNSET, HeaderName),
+    files: optional(sources.addressDailyFilesMb ?? UNSET, WholeMb),
+    clips: optional(sources.addressDailyClipsMb ?? UNSET, WholeMb),
+  });
+  if (set.header === null) return null;
+  return {
+    header: set.header,
+    dailyFileBytes: set.files ?? DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+    dailyClipBytes: set.clips ?? DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+  };
+}

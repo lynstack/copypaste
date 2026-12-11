@@ -35,6 +35,9 @@ export const REFUSAL_WORDS: Record<RefusalCode, string> = {
   entriesPending: "Text sent into this clip is waiting. Open the clip to take it in first.",
   slotsChanged: "This clip's passphrase or secret link changed on another device. Try again.",
   storageFull: "This site has no room for more files. Try again once older ones expire.",
+  siteFull: "This site has no room for new clips for now. Try again later.",
+  addressBudgetSpent:
+    "Your network has stored as much as this site takes from one in a day. Try again tomorrow.",
   filesOff: "This site doesn't take files.",
   tooLarge: "The text is longer than this site allows.",
   fileTooLarge: "The file is larger than this site allows.",

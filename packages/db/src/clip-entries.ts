@@ -1,7 +1,9 @@
+import { budgetArgs, type AddressBudget } from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { ChannelSubjectRow } from "./channel-subject.ts";
 import type { ClipLinkRow } from "./clip-links.ts";
 import type { DbDriver } from "./db-driver.ts";
+import { refusable, type Refused } from "./refusable.ts";
 
 /**
  * An entry a clip holds unmerged, as `find_clip_entries` lists it: its place in the order sent
@@ -37,17 +39,19 @@ export type TakenEntries = { through: number; count: number };
  * (the clip is under another key than the entry was sealed to, or none), "replayed" (the clip
  * holds the record of an entry sent under this request's `idempotencyKey`: another copy of it
  * committed first) or
- * "full" (it holds `maxEntries`, or the entry would take them past `maxBytes` as stored).
+ * "full" (it holds `maxEntries`, or the entry would take them past `maxBytes` as stored); and
+ * its refusal ("addressBudgetSpent") as `Refused`.
  */
 export type SendClipEntryResult =
   | { status: "ok"; seq: number; slug: string; announce_on: ChannelSubjectRow }
-  | { status: "gone" | "changed" | "encryption" | "replayed" | "full" };
+  | { status: "gone" | "changed" | "encryption" | "replayed" | "full" }
+  | Refused;
 
 /**
  * Sends `entry` into the clip by its write-only link `linkId`, as authorized against its
  * burn-after-read setting and that link (`send_clip_entry_as_authorized`), under the clip key
  * `keyId` it was sealed to (null: sent as written), moving no version and renewing nothing; keeps
- * the request `idempotencyKey` with the clip.
+ * the request `idempotencyKey` with the clip, and spends the entry's bytes from `budget`.
  */
 export async function sendClipEntryAsAuthorized(
   db: DbDriver,
@@ -60,18 +64,23 @@ export async function sendClipEntryAsAuthorized(
     maxBytes: number;
   },
   idempotencyKey: string | null,
+  budget: AddressBudget,
 ): Promise<SendClipEntryResult> {
-  const data = await db.call("send_clip_entry_as_authorized", {
-    p_clip_id: clip.id,
-    p_burn_after_read: clip.burn_after_read,
-    p_key_id: sent.keyId,
-    p_link_id: sent.linkId,
-    p_entry: sent.entry,
-    p_max_entries: sent.maxEntries,
-    p_max_bytes: sent.maxBytes,
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
-  });
-  return data as SendClipEntryResult;
+  const answer = await refusable(
+    db.call("send_clip_entry_as_authorized", {
+      p_clip_id: clip.id,
+      p_burn_after_read: clip.burn_after_read,
+      p_key_id: sent.keyId,
+      p_link_id: sent.linkId,
+      p_entry: sent.entry,
+      p_max_entries: sent.maxEntries,
+      p_max_bytes: sent.maxBytes,
+      ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      ...budgetArgs(budget),
+    }),
+  );
+  if (answer.status === "refused") return answer;
+  return answer.data as SendClipEntryResult;
 }
 
 /**

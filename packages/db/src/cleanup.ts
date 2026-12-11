@@ -1,8 +1,8 @@
 import type { DbDriver } from "./db-driver.ts";
 
 /**
- * Deletes expired clips, file rows and kept requests (`reclaim_expired`, its batch as pg_cron runs
- * it); returns how many clips it deleted.
+ * Deletes expired clips, file rows, kept requests and the address budgets of days gone by
+ * (`reclaim_expired`, its batch as pg_cron runs it); returns how many clips it deleted.
  */
 export async function reclaimExpired(db: DbDriver): Promise<number> {
   const data = await db.call("reclaim_expired", {});
@@ -12,6 +12,12 @@ export async function reclaimExpired(db: DbDriver): Promise<number> {
 /** How many bytes the database takes (`database_size_bytes`). */
 export async function databaseSizeBytes(db: DbDriver): Promise<number> {
   const data = await db.call("database_size_bytes", {});
+  return data;
+}
+
+/** The bytes the site's files take in the store as its limit counts them (`file_storage_bytes`). */
+export async function fileStorageBytes(db: DbDriver): Promise<number> {
+  const data = await db.call("file_storage_bytes", {});
   return data;
 }
 

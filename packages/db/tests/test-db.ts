@@ -400,6 +400,9 @@ export async function registerFile(
     key?: string | null;
     linkWindow?: string;
     confirmBy?: string;
+    /** The address whose budget it spends from, held to `addressBytes` of uploads a day. */
+    address?: string;
+    addressBytes?: number;
   } = {},
 ) {
   const { fileId = crypto.randomUUID(), maxFiles = 2, keyId = null, key = null } = opts;
@@ -408,7 +411,7 @@ export async function registerFile(
        $1::text || '/' || $3::text, $1::text || '/' || $3::text || '.upload', 'n', 'text/plain', 5,
        $4, $5::interval,
        ${opts.confirmBy ?? "now() + interval '30 minutes'"}, $9::interval, $6, $10, $8,
-       $7::uuid) as result`,
+       $7::uuid, $11, $12) as result`,
     [
       clipId,
       opts.burnAfterRead ?? false,
@@ -420,6 +423,8 @@ export async function registerFile(
       opts.maxStoredBytes ?? 1_000_000_000_000,
       UPLOAD_WINDOW,
       opts.wrappedKey ?? null,
+      opts.address ?? null,
+      opts.addressBytes ?? null,
     ],
   );
   return result;

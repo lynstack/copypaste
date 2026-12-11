@@ -1,6 +1,7 @@
 import type { Requester } from "@copypaste/core/access";
 import { initialExpiry } from "@copypaste/core/expiry";
 import {
+  DATABASE_FULL_SHARE,
   fitsBroadcast,
   MAX_LOG_UPDATES,
   MAX_STORED_CRDT_STATE_BYTES,
@@ -9,7 +10,7 @@ import {
 import {
   appendClipUpdateAsAuthorized,
   createClip,
-  updateClipAtVersion,
+  updateClipWithinBudget,
   findClipCatchUp,
   type AppliedRequest,
 } from "@copypaste/db/queries";
@@ -20,6 +21,7 @@ import {
   findActiveClipWithoutText,
   requireActiveClipWithoutText,
 } from "./active-clip.ts";
+import { budgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { canReadText, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { ENTRIES_CHANGED } from "./clip-entries.ts";
@@ -28,7 +30,7 @@ import { toFile, toMeta, toPayload } from "./clip-payloads.ts";
 import { assertTextFits, checkUpdate, refusedAsBehind } from "./clip-save-checks.ts";
 import { CHANGED, changeUntilSettled } from "./fresh-clip.ts";
 import { hashSecret } from "./hashed-secret.ts";
-import { handle, json, refused } from "./http.ts";
+import { handle, json, refused, refusedByDatabase } from "./http.ts";
 import { once } from "./idempotency.ts";
 import { newKeySlot } from "./key-slots.ts";
 import type { ChannelSubject } from "./live-sync/channel-topics.ts";
@@ -127,12 +129,22 @@ async function carryOutSave(
         ...lifetimeChange(initialExpiry(lifetime), limits),
       },
       idempotencyKey,
+      {
+        maxDatabaseBytes: Math.floor(deps.databaseSizeLimitBytes() * DATABASE_FULL_SHARE),
+        budget: budgetOf(deps, req),
+      },
     );
-    if (created) {
+    if (created.status === "refused") throw refusedByDatabase(created);
+    if (created.status === "ok") {
       // Tabs already open on the unused name load the new clip, and join its own channel.
       announce(deps, slug, null, { event: "changed", payload: {} });
       // A clip just made holds no link, and no entry.
-      const made = { ...created, clip_key_slots: slots ?? [], clip_links: [], pending_entries: 0 };
+      const made = {
+        ...created.clip,
+        clip_key_slots: slots ?? [],
+        clip_links: [],
+        pending_entries: 0,
+      };
       const clip = toPayload(made, [], true);
       return json({ created: true, clip, ownerToken: token }, 201);
     }
@@ -153,7 +165,7 @@ async function carryOutSave(
       throw refusedAsBehind(await findClipCatchUp(deps.db(), clip.id), update, requester);
     }
     assertTextFits(update.content, clip.encrypted, limits);
-    const result = await updateClipAtVersion(
+    const result = await updateClipWithinBudget(
       deps.db(),
       clip,
       {
@@ -176,7 +188,9 @@ async function carryOutSave(
           : {}),
       },
       idempotencyKey === null ? null : { key: idempotencyKey, kind: "save" },
+      budgetOf(deps, req),
     );
+    if (result.status === "refused") throw refusedByDatabase(result);
     if (result.status !== "ok") return CHANGED;
     announceSave(deps, slug, clip, update, result.clip);
     // The update doesn't touch files, so the rows loaded with the clip are still current.
@@ -202,16 +216,21 @@ async function appendToText(
     const requester = requesterOf(clip, req);
     // An append merges with whatever was saved since: it is never refused here as behind.
     checkUpdate(clip, body, requester);
-    const result = await appendClipUpdateAsAuthorized(deps.db(), clip, {
-      keyId: body.expectKeyId ?? null,
-      after: body.baseVersion ?? clip.version,
-      update: body.update,
-      maxUpdates: MAX_LOG_UPDATES,
-      maxBytes: MAX_STORED_CRDT_STATE_BYTES,
-      saveId: body.saveId ?? null,
-      beside: body.besideSaveId ?? null,
-      entries: body.entries ?? null,
-    });
+    const result = await appendClipUpdateAsAuthorized(
+      deps.db(),
+      clip,
+      {
+        keyId: body.expectKeyId ?? null,
+        after: body.baseVersion ?? clip.version,
+        update: body.update,
+        maxUpdates: MAX_LOG_UPDATES,
+        maxBytes: MAX_STORED_CRDT_STATE_BYTES,
+        saveId: body.saveId ?? null,
+        beside: body.besideSaveId ?? null,
+        entries: body.entries ?? null,
+      },
+      budgetOf(deps, req),
+    );
     switch (result.status) {
       case "ok": {
         // On the channels of the clip it committed to: its read links may have moved them since
@@ -241,6 +260,8 @@ async function appendToText(
         throw refused("logFull");
       case "entriesChanged":
         throw refused("entriesChanged");
+      case "refused":
+        throw refusedByDatabase(result);
     }
   });
   return appended.outcome;

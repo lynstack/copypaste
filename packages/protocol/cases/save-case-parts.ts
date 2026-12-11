@@ -77,6 +77,11 @@ export type SaveCase = {
   clip: SaveCaseClip | null;
   /** As the route reads it, before its checks between fields: some cases send one they refuse. */
   body: v.InferInput<typeof SaveClipRequest>;
+  /**
+   * The site as the save finds it: its database as large as it may get (`databaseFull`), or the
+   * requester's address past its day of what clips store (`addressSpent`). Neither by default.
+   */
+  site?: { databaseFull?: boolean; addressSpent?: boolean };
   outcome: SaveCaseOutcome;
 };
 

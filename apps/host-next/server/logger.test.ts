@@ -70,6 +70,7 @@ describe("log", () => {
       pendingObjects: 9,
       durationMs: 120,
       databaseBytes: 7,
+      fileStorageBytes: 8,
     });
     expect(spies.error).not.toHaveBeenCalled();
     expect(JSON.parse(expectOneLine(spies.info))).toMatchObject({

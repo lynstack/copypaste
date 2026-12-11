@@ -75,6 +75,18 @@ export const REFUSALS = {
     status: 409,
     error: "This site's files take all the room it has. Try again once some have expired.",
   },
+  // The database is as large as it may get: no new clip until its operator gives it room. A
+  // 409, as `storageFull`.
+  siteFull: {
+    status: 409,
+    error: "This site has no room for new clips for now. Try again later.",
+  },
+  // The requester's address stored its day's worth, of files or in clips: a 409, as `storageFull`,
+  // never a 429, which a client retries.
+  addressBudgetSpent: {
+    status: 409,
+    error: "This network has stored as much as this site takes from one in a day. Try tomorrow.",
+  },
   // A site with no file store (`takesFiles`): a 409, as `storageFull`, which no retry mends.
   filesOff: { status: 409, error: "This site doesn't take files" },
   tooLarge: { status: 413, error: CONTENT_TOO_LARGE },
@@ -163,14 +175,17 @@ export const MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
 /**
  * The 409s a load mends nothing of: a log to fold (`logFull`, a whole save instead), a lifetime
  * the site stopped offering (`LIMIT_REFUSALS`), an upload storage never received, a site whose
- * files take all its room or that takes none, a clip with no room for another key slot or link
- * of that kind, or for another entry, or with a slot of the id sent already.
+ * files take all its room or that takes none, or whose clips do, an address that spent its day's
+ * budget, a clip with no room for another key slot or link of that kind, or for another entry,
+ * or with a slot of the id sent already.
  */
 export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "logFull",
   "lifetimeNotOffered",
   "uploadMissing",
   "storageFull",
+  "siteFull",
+  "addressBudgetSpent",
   "filesOff",
   "keySlotsFull",
   "linksFull",

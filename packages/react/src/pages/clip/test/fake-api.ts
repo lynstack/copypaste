@@ -198,6 +198,8 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
         const filesCap = world.filesCap ?? world.siteLimits.maxFiles;
         if (held.files.length >= filesCap) throw refusal("filesFull");
         if (world.siteStorageFull) throw refusal("storageFull");
+        // Like `register_clip_file_as_authorized`, which spends the file's size and rows last.
+        if (world.addressSpent) throw refusal("addressBudgetSpent");
         const failUpload = world.failUpload;
         if (typeof failUpload === "string") throw refusal(failUpload);
         if (failUpload !== null) throw new actual.ApiError(failUpload, "refused");

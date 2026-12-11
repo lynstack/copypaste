@@ -11,12 +11,13 @@ import {
   type ServerClipMessage,
 } from "@copypaste/protocol/api";
 import { requireActiveClipWithoutText } from "./active-clip.ts";
+import { budgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { requireLinkedClip } from "./by-link.ts";
 import { assertCan, requesterOf } from "./clip-access.ts";
 import { toLinks } from "./clip-links.ts";
 import { CHANGED, changeFreshClip, changeUntilSettled } from "./fresh-clip.ts";
-import { handle, HttpError, json, refused } from "./http.ts";
+import { handle, HttpError, json, refused, refusedByDatabase } from "./http.ts";
 import { once } from "./idempotency.ts";
 import {
   parseClipRef,
@@ -74,7 +75,13 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
           maxEntries: MAX_PENDING_ENTRIES,
           maxBytes: MAX_PENDING_ENTRY_BYTES,
         };
-        const result = await sendClipEntryAsAuthorized(deps.db(), clip, sent, idempotencyKey);
+        const result = await sendClipEntryAsAuthorized(
+          deps.db(),
+          clip,
+          sent,
+          idempotencyKey,
+          budgetOf(deps, req),
+        );
         switch (result.status) {
           case "ok":
           // A copy of this request sent the entry first.
@@ -89,6 +96,8 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
             throw refused("encryption");
           case "full":
             throw refused("entriesFull");
+          case "refused":
+            throw refusedByDatabase(result);
         }
       });
       if (outcome.status === "ok") {

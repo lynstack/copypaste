@@ -16,11 +16,13 @@ type EveryFunction<
 type CalledByServer = EveryFunction<{
   add_clip_link_as_authorized: true;
   add_key_slot_as_authorized: true;
+  address_budget_subject: false;
   append_clip_update_as_authorized: true;
   begin_clip_file_copy_as_authorized: true;
   burn_on_reveal: true;
   channel_subject_of: false;
   claim_due_storage_objects: true;
+  clip_change_growth: false;
   clip_change_columns: false;
   clip_file_is_live: false;
   clip_files_of: false;
@@ -38,7 +40,7 @@ type CalledByServer = EveryFunction<{
   delete_clip_as_authorized: true;
   delete_expired_clip: true;
   drop_clip_entries_as_authorized: true;
-  file_storage_bytes: false;
+  file_storage_bytes: true;
   find_and_renew_clip: true;
   find_and_renew_clip_by_link: true;
   find_applied_request: true;
@@ -57,6 +59,7 @@ type CalledByServer = EveryFunction<{
   register_clip_file_as_authorized: true;
   rekey_clip_as_authorized: true;
   send_clip_entry_as_authorized: true;
+  spend_address_budget: false;
   take_clip_entries: false;
   remove_clip_file_as_authorized: true;
   remove_clip_link_as_authorized: true;

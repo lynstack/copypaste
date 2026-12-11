@@ -3,6 +3,28 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   copypaste: {
     Tables: {
+      address_budgets: {
+        Row: {
+          day: string;
+          kind: string;
+          spent: number;
+          subject: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          day: string;
+          kind: string;
+          spent: number;
+          subject: string;
+        };
+        Update: {
+          day?: string;
+          kind?: string;
+          spent?: number;
+          subject?: string;
+        };
+        Relationships: [];
+      };
       clip_entries: {
         Row: {
           clip_id: string;
@@ -373,8 +395,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      address_budget_subject: {
+        Args: { p_address: string; p_day: string };
+        Returns: string;
+      };
       append_clip_update_as_authorized: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
           p_after: number;
           p_beside?: string;
           p_burn_after_read: boolean;
@@ -418,6 +446,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: string[];
       };
+      clip_change_growth: {
+        Args: { p_change: Json; p_clip_id: string; p_version: number };
+        Returns: number;
+      };
       clip_file_is_live: {
         Args: {
           p_confirm_by: string;
@@ -451,6 +483,8 @@ export type Database = {
       };
       create_clip: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
           p_burn_after_read: boolean;
           p_content: string;
           p_crdt_snapshot: string;
@@ -463,6 +497,7 @@ export type Database = {
           p_key_id: string;
           p_key_slots: Json;
           p_last_save_id: string;
+          p_max_database_bytes?: number;
           p_owner_token_hash: string;
           p_slug: string;
           p_write_proof_hash: string;
@@ -549,6 +584,9 @@ export type Database = {
       };
       register_clip_file_as_authorized: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
+          p_address_row_bytes?: number;
           p_burn_after_read: boolean;
           p_clip_id: string;
           p_confirm_by: string;
@@ -570,6 +608,8 @@ export type Database = {
       };
       rekey_clip_as_authorized: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
           p_burn_after_read: boolean;
           p_change: Json;
           p_clip_id: string;
@@ -616,6 +656,8 @@ export type Database = {
       renew_kept_while_used: { Args: { p_clip_id: string }; Returns: undefined };
       send_clip_entry_as_authorized: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
           p_burn_after_read: boolean;
           p_clip_id: string;
           p_entry: string;
@@ -627,12 +669,23 @@ export type Database = {
         };
         Returns: Json;
       };
+      spend_address_budget: {
+        Args: {
+          p_address: string;
+          p_amount: number;
+          p_kind: string;
+          p_limit: number;
+        };
+        Returns: undefined;
+      };
       take_clip_entries: {
         Args: { p_clip_id: string; p_count: number; p_through: number };
         Returns: boolean;
       };
       update_clip_at_version: {
         Args: {
+          p_address?: string;
+          p_address_bytes?: number;
           p_change: Json;
           p_clip_id: string;
           p_idempotency_key?: string;

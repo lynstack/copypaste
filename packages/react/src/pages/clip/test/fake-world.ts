@@ -386,6 +386,13 @@ function freshWorld() {
     filesCap: null as number | null,
     /** While true, the site's files take all its room: an upload is refused as "storageFull". */
     siteStorageFull: false,
+    /** While true, the site's database is as large as it may get: no clip is made ("siteFull"). */
+    siteDatabaseFull: false,
+    /**
+     * While true, the device's address stored its day's worth: a write that would store more (a
+     * new clip, an update, longer text, an upload) is refused as "addressBudgetSpent".
+     */
+    addressSpent: false,
     /** The limits the site holds clips to, and tells (`siteTells`). */
     siteLimits: TEST_SITE_LIMITS as SiteLimits,
     /** While set, an append past this many bytes of updates is refused, not the server's cap. */

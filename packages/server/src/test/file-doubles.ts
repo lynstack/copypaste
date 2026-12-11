@@ -1,9 +1,10 @@
 import { isLiveFile, uploadPathOf } from "@copypaste/core/files";
-import { COPY_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
+import { CLIP_ROW_BYTES, COPY_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
 import type { DbDriver } from "@copypaste/db/driver";
 import type * as DbModule from "@copypaste/db/queries";
 import type {
   BeginCopyResult,
+  Refused,
   RegisterFileResult,
   RemovePendingFileResult,
 } from "@copypaste/db/queries";
@@ -13,6 +14,8 @@ import {
   lockedUnderKey,
   moveOn,
   runBeforeWrite,
+  spend,
+  storedBytes,
   uploadObjectDue,
   world,
 } from "./clip-route-state.ts";
@@ -27,11 +30,13 @@ export const fileDoubles = {
   // live files, "storageFull" once its file rows and this one hold more than `maxStoredBytes`. That
   // is `file_storage_bytes` but for the queued objects no row of the world's one clip names (a
   // removed file's, a copy's, an upload's beside its confirmed file), which the SQL tests count.
-  // "ok" adds the pending row, queues its upload's object (`uploadPathOf`, `uploadObjectDue`), and
-  // keeps the key with the file's id in place of any record of the key before.
+  // Then its size and its rows are spent from the address's budgets (`spend`), refused past either
+  // with nothing spent. "ok" adds the pending row, queues its upload's object (`uploadPathOf`,
+  // `uploadObjectDue`), and keeps the key with the file's id in place of any record of the key
+  // before.
   registerClipFileAsAuthorized: async (
-    ...[, clip, file]: Parameters<typeof DbModule.registerClipFileAsAuthorized>
-  ): Promise<RegisterFileResult> => {
+    ...[, clip, file, budget]: Parameters<typeof DbModule.registerClipFileAsAuthorized>
+  ): Promise<RegisterFileResult | Refused> => {
     runBeforeWrite();
     const { keyId, idempotencyKey: key } = file;
     world.authorized.push({ write: "registerFile", burn: clip.burn_after_read, key, keyId });
@@ -51,6 +56,15 @@ export const fileDoubles = {
     // Expired or past its deadline, a row's object is still stored until the cleanup deletes it.
     const held = row.clip_files.reduce((bytes, f) => bytes + Number(f.size), 0);
     if (held + file.size > file.maxStoredBytes) return "storageFull";
+    const files = budget && { address: budget.address, dailyBytes: budget.dailyFileBytes };
+    const rows = budget && { address: budget.address, dailyBytes: budget.dailyClipBytes };
+    const rowBytes = CLIP_ROW_BYTES + storedBytes(file.name) + storedBytes(file.mime);
+    const spentBefore = new Map(world.spent);
+    const refusal = spend(files, "files", file.size) ?? spend(rows, "clips", rowBytes);
+    if (refusal) {
+      world.spent = spentBefore;
+      return refusal;
+    }
     const { fileId: id, storagePath: storage_path, name, mime, size } = file;
     const pending = {
       id,

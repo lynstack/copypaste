@@ -1,4 +1,4 @@
-import type { SiteLimits } from "@copypaste/core/limits";
+import type { AddressBudgets, SiteLimits } from "@copypaste/core/limits";
 import type { DbDriver } from "@copypaste/db/driver";
 import type { StorageDriver } from "@copypaste/storage/driver";
 import type { LiveSync } from "./live-sync/live-sync.ts";
@@ -23,10 +23,19 @@ export type ServerDeps = {
   cronSecret: () => string | null;
   /** The limits this site holds clips to, read on each request. */
   siteLimits: () => SiteLimits;
-  /** The database size, in bytes, the daily cleanup warns near. */
+  /**
+   * The database's size limit, in bytes: the daily cleanup warns near it, and no clip is created
+   * once the database holds `DATABASE_FULL_SHARE` of it (`siteFull`).
+   */
   databaseSizeLimitBytes: () => number;
   /** What the site's files may hold together, in bytes: an upload past it is `storageFull`. */
   fileStorageLimitBytes: () => number;
+  /**
+   * What each client address may store in a day (`budgetOf`), past which its uploads and the
+   * writes that grow a clip are refused (`addressBudgetSpent`). Left out or null on a host that
+   * reads no address: nothing is held to one.
+   */
+  addressBudgets?: () => AddressBudgets | null;
   log: ServerLog;
   /** Runs `task` once the response is sent, keeping the request alive till it settles. */
   after: (task: () => Promise<void>) => void;

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { budgetArgs, type AddressBudget } from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import { ChannelSubjectRow } from "./channel-subject.ts";
 import type { UpdateRequest } from "./clip-requests.ts";
@@ -42,32 +43,45 @@ type NewClip = Pick<
 } & ExpiryChange;
 
 /**
+ * `create_clip`'s result: "ok" with the clip as made; "taken" for its null (another request took
+ * the name first); and its refusals ("siteFull", "addressBudgetSpent") as `Refused`.
+ */
+export type CreateResult = { status: "ok"; clip: ClipRow } | { status: "taken" } | Refused;
+
+/**
  * Creates a clip (`create_clip`), with its key slots, keeping the request `idempotencyKey` with
- * it; null when another request took the name first.
+ * it and spending what it stores from `budget`; refused in a database of `maxDatabaseBytes` or
+ * more.
  */
 export async function createClip(
   db: DbDriver,
   clip: NewClip,
   idempotencyKey: string | null,
-): Promise<ClipRow | null> {
-  const data = await db.call("create_clip", {
-    p_slug: clip.slug,
-    p_content: clip.content,
-    p_crdt_state: clip.crdt_state,
-    p_crdt_snapshot: clip.crdt_snapshot,
-    p_last_save_id: clip.last_save_id,
-    p_encrypted: clip.encrypted,
-    p_key_id: clip.key_id,
-    p_write_proof_hash: clip.write_proof_hash,
-    p_key_slots: clip.key_slots,
-    p_burn_after_read: clip.burn_after_read,
-    p_owner_token_hash: clip.owner_token_hash,
-    p_expires_at: clip.expires_at,
-    ...(clip.expires_at === null ? { p_kept_days: clip.kept_days } : {}),
-    ...(clip.entry_key ? { p_entry_key: clip.entry_key } : {}),
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
-  });
-  return (data as ClipRow | null) ?? null;
+  room: { maxDatabaseBytes: number; budget: AddressBudget },
+): Promise<CreateResult> {
+  const answer = await refusable(
+    db.call("create_clip", {
+      p_slug: clip.slug,
+      p_content: clip.content,
+      p_crdt_state: clip.crdt_state,
+      p_crdt_snapshot: clip.crdt_snapshot,
+      p_last_save_id: clip.last_save_id,
+      p_encrypted: clip.encrypted,
+      p_key_id: clip.key_id,
+      p_write_proof_hash: clip.write_proof_hash,
+      p_key_slots: clip.key_slots,
+      p_burn_after_read: clip.burn_after_read,
+      p_owner_token_hash: clip.owner_token_hash,
+      p_expires_at: clip.expires_at,
+      ...(clip.expires_at === null ? { p_kept_days: clip.kept_days } : {}),
+      ...(clip.entry_key ? { p_entry_key: clip.entry_key } : {}),
+      ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      p_max_database_bytes: room.maxDatabaseBytes,
+      ...budgetArgs(room.budget),
+    }),
+  );
+  if (answer.status === "refused") return answer;
+  return answer.data ? { status: "ok", clip: answer.data as ClipRow } : { status: "taken" };
 }
 
 /**
@@ -92,29 +106,62 @@ type ClipChange = Partial<
 > &
   (ExpiryChange | { expires_at?: never; kept_days?: never });
 
+/** A change that stores no text: of the clip's settings, its expiry among them. */
+type SettingsChange = ClipChange & { content?: never; crdt_state?: never; crdt_snapshot?: never };
+
 /**
  * `update_clip_at_version`'s result: "notAtVersion" for its null (the clip is gone, expired, or at
  * another version).
  */
 type UpdateResult = { status: "ok"; clip: ClipMetaRow } | { status: "notAtVersion" };
 
-/**
- * Applies `change` only if the clip is still at `clip.version`, moving it to the next
- * (`update_clip_at_version`), and keeps `request` (null: none named) with it.
- */
-export async function updateClipAtVersion(
+/** `update_clip_at_version` called with `change` over `clip.version`, spending from `budget`. */
+const callUpdate = (
   db: DbDriver,
   clip: Pick<ClipRow, "id" | "version">,
   change: ClipChange,
   request: UpdateRequest | null,
-): Promise<UpdateResult> {
-  const data = await db.call("update_clip_at_version", {
+  budget: AddressBudget,
+) =>
+  db.call("update_clip_at_version", {
     p_clip_id: clip.id,
     p_version: clip.version,
     p_change: change,
     ...(request ? { p_idempotency_key: request.key, p_kind: request.kind } : {}),
+    ...budgetArgs(budget),
   });
-  return data ? { status: "ok", clip: data as ClipMetaRow } : { status: "notAtVersion" };
+
+const updated = (data: unknown): UpdateResult =>
+  data ? { status: "ok", clip: data as ClipMetaRow } : { status: "notAtVersion" };
+
+/**
+ * Applies `change`, which stores no text, only if the clip is still at `clip.version`, moving it
+ * to the next (`update_clip_at_version`), and keeps `request` (null: none named) with it. A
+ * change of the text goes through `updateClipWithinBudget`.
+ */
+export async function updateClipAtVersion(
+  db: DbDriver,
+  clip: Pick<ClipRow, "id" | "version">,
+  change: SettingsChange,
+  request: UpdateRequest | null,
+): Promise<UpdateResult> {
+  return updated(await callUpdate(db, clip, change, request, null));
+}
+
+/**
+ * Applies `change` as `updateClipAtVersion` does, spending what it adds to what the clip stores
+ * from `budget`: past it, the function's refusal ("addressBudgetSpent") as `Refused`, with
+ * nothing changed.
+ */
+export async function updateClipWithinBudget(
+  db: DbDriver,
+  clip: Pick<ClipRow, "id" | "version">,
+  change: ClipChange,
+  request: UpdateRequest | null,
+  budget: AddressBudget,
+): Promise<UpdateResult | Refused> {
+  const answer = await refusable(callUpdate(db, clip, change, request, budget));
+  return answer.status === "refused" ? answer : updated(answer.data);
 }
 
 /** Deletes a clip only if it is still expired (`delete_expired_clip`); resolves whether it did. */

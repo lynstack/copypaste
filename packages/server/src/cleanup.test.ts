@@ -1,4 +1,4 @@
-import { DATABASE_SIZE_WARN_SHARE } from "@copypaste/core/limits";
+import { DATABASE_SIZE_WARN_SHARE, FILE_STORAGE_WARN_SHARE } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
 import { DELETE_BATCH } from "@copypaste/storage/s3";
 import { defined, docOneLine } from "@copypaste/vitest-config";
@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest"
 import { createApiRoutes } from "./api-routes.ts";
 import { clipRow, fileRow } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
-import { TEST_DATABASE_SIZE_LIMIT_BYTES, testDeps } from "./test/test-deps.ts";
+import {
+  TEST_DATABASE_SIZE_LIMIT_BYTES,
+  TEST_FILE_STORAGE_LIMIT_BYTES,
+  testDeps,
+} from "./test/test-deps.ts";
 
 vi.mock("@copypaste/db/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof DbModule>()),
@@ -69,7 +73,8 @@ describe("GET /api/cron/cleanup", () => {
       failedObjects: 0,
       pendingObjects: 0,
       durationMs: 0,
-      databaseBytes: 1_000_000,
+      databaseBytes: 100_000,
+      fileStorageBytes: 4_000,
     });
     expect(world.current).toBeNull();
     expect(world.deletedObjects.map((d) => d.keys.length)).toEqual([
@@ -88,7 +93,8 @@ describe("GET /api/cron/cleanup", () => {
       "cleanup.failed_objects": 0,
       "cleanup.pending_objects": 0,
       "cleanup.duration_ms": 0,
-      "cleanup.database_bytes": 1_000_000,
+      "cleanup.database_bytes": 100_000,
+      "cleanup.file_storage_bytes": 4_000,
     });
   });
 
@@ -156,7 +162,8 @@ describe("GET /api/cron/cleanup", () => {
       failedObjects: 0,
       pendingObjects: 0,
       durationMs: 0,
-      databaseBytes: 1_000_000,
+      databaseBytes: 100_000,
+      fileStorageBytes: 4_000,
     });
     expect(world.current).toEqual(live);
     expect(world.deletedObjects).toEqual([]);
@@ -204,6 +211,44 @@ describe("GET /api/cron/cleanup", () => {
     it("says nothing a byte below it", async () => {
       world.databaseBytes = WARN_AT - 1;
       await run("Bearer s3cret");
+      expect(warned).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the files' size", () => {
+    const WARN_AT = TEST_FILE_STORAGE_LIMIT_BYTES * FILE_STORAGE_WARN_SHARE;
+    let warned: MockInstance<Console["warn"]>;
+    beforeEach(() => {
+      warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("warns once the site's files hold their share of the limit", async () => {
+      world.fileStorageBytes = WARN_AT;
+      expect(await (await run("Bearer s3cret")).json()).toMatchObject({
+        fileStorageBytes: WARN_AT,
+      });
+      expect(warned).toHaveBeenCalledTimes(1);
+      const line = JSON.parse(defined(warned.mock.calls[0])[0] as string);
+      expect(line).toMatchObject({
+        "event.name": "file_storage_near_limit",
+        level: "warn",
+        message: "The site's files near their storage limit; past it every upload is refused",
+        "cleanup.file_storage_bytes": WARN_AT,
+        "cleanup.file_storage_limit_bytes": TEST_FILE_STORAGE_LIMIT_BYTES,
+      });
+    });
+
+    it("says nothing a byte below it", async () => {
+      world.fileStorageBytes = WARN_AT - 1;
+      await run("Bearer s3cret");
+      expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("asks for no size, and reports none, on a site with no file store", async () => {
+      world.hasFileStore = false;
+      world.fileStorageBytes = WARN_AT;
+      expect(await (await run("Bearer s3cret")).json()).toMatchObject({ fileStorageBytes: 0 });
+      expect(world.fileStorageAsked).toBe(0);
       expect(warned).not.toHaveBeenCalled();
     });
   });

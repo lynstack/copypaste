@@ -1,3 +1,4 @@
+import { budgetArgs, type AddressBudget } from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { NewClipLink } from "./clip-links.ts";
 import type { ClipMetaRow } from "./clip-rows.ts";
@@ -64,7 +65,8 @@ export type NewClipKey = {
  * "slotsChanged" (other slots than those named), "linksChanged" (the links sent replace other
  * kinds than the clip holds), "filesChanged" (the file keys name other files than its live
  * ones) or "entriesPending" (it holds entries, which a device merges or drops first); and a
- * trigger's refusal ("filesBlockEncryption": encryption turned on or off with live files). A
+ * refusal ("filesBlockEncryption", a trigger's: encryption turned on or off with live files;
+ * "addressBudgetSpent"). A
  * malformed request raises the database's error: a new key under the clip's key id among them.
  */
 export type RekeyResult =
@@ -88,7 +90,8 @@ export type RekeyResult =
  * text `text` sealed under it (`rekey_clip_as_authorized`): replaces its slots, and its links by
  * `links` (a new one in place of each it holds, of its kind, made under the new key), wraps its
  * live files' keys again, deletes its file rows no longer live, folds its updates, moves its
- * version on once, and keeps the request `idempotencyKey` with it.
+ * version on once, keeps the request `idempotencyKey` with it, and spends what its new text
+ * adds to what the clip stores from `budget`.
  */
 export async function rekeyClipAsAuthorized(
   db: DbDriver,
@@ -98,6 +101,7 @@ export async function rekeyClipAsAuthorized(
   key: NewClipKey | null,
   links: readonly NewClipLink[],
   idempotencyKey: string | null,
+  budget: AddressBudget,
 ): Promise<RekeyResult> {
   const answer = await refusable(
     db.call("rekey_clip_as_authorized", {
@@ -114,6 +118,7 @@ export async function rekeyClipAsAuthorized(
       p_links: [...links],
       ...(key ? { p_entry_key: key.entryKey } : {}),
       ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      ...budgetArgs(budget),
     }),
   );
   if (answer.status === "refused") return answer;

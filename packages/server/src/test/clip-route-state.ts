@@ -1,7 +1,12 @@
 import { isExpired } from "@copypaste/core/expiry";
 import { uploadPathOf } from "@copypaste/core/files";
-import { UPLOAD_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
-import type { AppendResult, AppliedRequest, RegisterFileResult } from "@copypaste/db/queries";
+import { UPLOAD_LANDS_WITHIN_SECONDS, type AddressBudgets } from "@copypaste/core/limits";
+import type {
+  AddressBudget,
+  AppendResult,
+  AppliedRequest,
+  RegisterFileResult,
+} from "@copypaste/db/queries";
 import type { ClipFileRow, WholeClip } from "@copypaste/db/rows";
 import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { clipRow } from "./clip-fixtures.ts";
@@ -74,8 +79,16 @@ export const world = {
   registerResults: [] as RegisterFileResult[],
   /** Objects queued for deletion (`storage_gc`), when each is due: by a registration or cleanup. */
   queuedObjects: new Map<string, Date>(),
-  /** What the database reports it takes, in bytes. */
-  databaseBytes: 1_000_000,
+  /** What the database reports it takes, in bytes: a tenth of the test site's limit. */
+  databaseBytes: 100_000,
+  /** What the database counts the site's files as taking in the store (`file_storage_bytes`). */
+  fileStorageBytes: 4_000,
+  /** How many times the files' size was asked of the database. */
+  fileStorageAsked: 0,
+  /** What the host holds each address to (`ServerDeps.addressBudgets`); null: it reads none. */
+  addressBudgets: null as AddressBudgets | null,
+  /** What each address spent today of each kind, in bytes, by `spentKey` (`address_budgets`). */
+  spent: new Map<string, number>(),
   /** Queued objects another write holds, which claiming and forgetting pass over. */
   heldObjects: new Set<string>(),
   /** Queued objects a write holds after the cleanup claimed them, before it forgets them. */
@@ -147,7 +160,11 @@ export function resetWorld() {
   world.claimedObjects.clear();
   world.heldAtForget.clear();
   world.beforeCatchUp = null;
-  world.databaseBytes = 1_000_000;
+  world.databaseBytes = 100_000;
+  world.fileStorageBytes = 4_000;
+  world.fileStorageAsked = 0;
+  world.addressBudgets = null;
+  world.spent.clear();
   world.current = clipRow();
   world.owner = false;
   world.beforeWrite = null;
@@ -185,6 +202,58 @@ export function resetWorld() {
   world.appliedLookups = [];
   world.appendResults = [];
   world.appends.length = 0;
+}
+
+/** The key of what `address` spent of `kind` in `world.spent`. */
+export const spentKey = (kind: "files" | "clips", address: string) => `${kind} ${address}`;
+
+/** The refusal `spend_address_budget` raises, as `refusable` returns it. */
+const BUDGET_SPENT = {
+  status: "refused",
+  reason: "This address has stored as much as it may today",
+  code: "addressBudgetSpent",
+} as const;
+
+/**
+ * Like `spend_address_budget`: spends `amount` bytes of `kind` from `budget`'s address, nothing
+ * for no budget or an amount of zero or less; past the budget's day it spends nothing and returns
+ * the refusal, for its write to return before it changes anything. Addresses are kept as they
+ * are sent: which share a budget (`address_budget_subject`) is the SQL tests'.
+ */
+export function spend(budget: AddressBudget, kind: "files" | "clips", amount: number) {
+  if (budget === null || amount <= 0) return null;
+  const key = spentKey(kind, budget.address);
+  const total = (world.spent.get(key) ?? 0) + amount;
+  if (total > budget.dailyBytes) return BUDGET_SPENT;
+  world.spent.set(key, total);
+  return null;
+}
+
+/** A text's bytes as the database stores it (`octet_length`); none for null. */
+export const storedBytes = (text: string | null | undefined) => Buffer.byteLength(text ?? "");
+
+/**
+ * Like `clip_change_growth`: what `change` adds to what `row` stores, in bytes: each text column
+ * it names over the stored one, less the updates it folds (those up to its `snapshot_version`).
+ */
+export function changeGrowth(
+  row: WholeClip,
+  change: {
+    content?: string;
+    crdt_state?: string | null;
+    crdt_snapshot?: string | null;
+    snapshot_version?: number;
+  },
+): number {
+  const columns = ["content", "crdt_state", "crdt_snapshot"] as const;
+  const added = columns
+    .filter((column) => column in change)
+    .reduce((sum, column) => sum + storedBytes(change[column]) - storedBytes(row[column]), 0);
+  const through = change.snapshot_version;
+  const folded = row.clip_updates
+    .filter((u) => through !== undefined && u.seq <= through)
+    .reduce((sum, u) => sum + storedBytes(u.crdt_update), 0);
+  return added - folded;
 }
 
 /**

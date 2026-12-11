@@ -45,12 +45,20 @@ function holdEntries(entries: SharedApi.ClipEntry[]) {
 }
 
 /**
+ * Whether the clip still holds exactly the entries `taken` names: that many up to the one named,
+ * at least one, as `take_clip_entries` asks before it takes them.
+ */
+export function holdsEntries(taken: SharedApi.TakenEntries): boolean {
+  const upTo = world.entries.filter((e) => e.seq <= taken.through);
+  return taken.count >= 1 && upTo.length === taken.count;
+}
+
+/**
  * Takes the clip's entries `taken` names, as `take_clip_entries` does: only while it still holds
- * exactly that many up to the one named, at least one. False, taking none, otherwise.
+ * them (`holdsEntries`). False, taking none, otherwise.
  */
 export function takeEntries(taken: SharedApi.TakenEntries): boolean {
-  const upTo = world.entries.filter((e) => e.seq <= taken.through);
-  if (taken.count < 1 || upTo.length !== taken.count) return false;
+  if (!holdsEntries(taken)) return false;
   holdEntries(world.entries.filter((e) => e.seq > taken.through));
   return true;
 }

@@ -117,7 +117,8 @@ export const IDEMPOTENCY_KEY_TTL_HOURS = 24;
 
 /**
  * Supabase Free's database size, in bytes as it counts them: past it the project turns read-only,
- * and every save fails. The default of the size the daily cleanup warns near (`@copypaste/config`).
+ * and every save fails. The default of the size the daily cleanup warns near, and no clip is made
+ * close to (`DATABASE_FULL_SHARE`, `@copypaste/config`).
  */
 export const DEFAULT_DATABASE_SIZE_LIMIT_BYTES = 500_000_000;
 /**
@@ -128,3 +129,32 @@ export const DEFAULT_DATABASE_SIZE_LIMIT_BYTES = 500_000_000;
 export const DEFAULT_FILE_STORAGE_LIMIT_BYTES = 8_000_000_000;
 /** The share of the database's size limit the daily cleanup warns at. */
 export const DATABASE_SIZE_WARN_SHARE = 0.8;
+/** The share of the file storage's limit the daily cleanup warns at. */
+export const FILE_STORAGE_WARN_SHARE = 0.8;
+/**
+ * The share of the database's size limit past which no clip is created (`siteFull`): the rest is
+ * room for the clips that exist to keep saving.
+ */
+export const DATABASE_FULL_SHARE = 0.9;
+/**
+ * What a new clip, or a file registered, spends of its address's budget beside the bytes it
+ * sends, for the rows it makes. `create_clip` and `register_clip_file_as_authorized` in SQL hold
+ * the same number.
+ */
+export const CLIP_ROW_BYTES = 1024;
+/**
+ * What a host that reads its clients' addresses holds each to: the request header its reverse
+ * proxy writes the address in, and the bytes one address may register in uploads, and add to
+ * what clips store in the database, in a day.
+ */
+export type AddressBudgets = { header: string; dailyFileBytes: number; dailyClipBytes: number };
+/**
+ * What one client address may register in uploads in a day by default, in bytes: past it, its
+ * uploads are refused (`addressBudgetSpent`).
+ */
+export const DEFAULT_ADDRESS_DAILY_FILE_BYTES = 500_000_000;
+/**
+ * What the writes of one client address may add to what clips store in the database in a day by
+ * default, in bytes: past it, they are refused (`addressBudgetSpent`).
+ */
+export const DEFAULT_ADDRESS_DAILY_CLIP_BYTES = 50_000_000;

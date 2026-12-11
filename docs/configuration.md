@@ -143,6 +143,9 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `CLIP_MAX_WRITE_LINKS`      | 1                                | 1–8                              |
 | `DATABASE_SIZE_LIMIT_MB`    | 500                              | 1 or more; a warning logs at 80% |
 | `FILE_STORAGE_LIMIT_MB`     | 8000                             | 1 or more                        |
+| `CLIENT_ADDRESS_HEADER`     | none                             | a request header's name          |
+| `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
+| `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
 
 - `CLIP_LIFETIMES` lists what a new clip may take, and what its creator may give it later, in the
   order offered: minutes (`m`), hours (`h`) or days (`d`), and `in-use`, which keeps a clip until it
@@ -158,11 +161,78 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 - `CLIP_MAX_READ_LINKS` is how many read-only links a clip's creator may give at once, and
   `CLIP_MAX_WRITE_LINKS` how many write-only links. A clip holding more of a kind since its
   setting was lowered keeps them working and gives no new one of that kind until it holds fewer.
-- `DATABASE_SIZE_LIMIT_MB` only sets when the cleanup warns. 500 is Supabase Free's limit.
+- `DATABASE_SIZE_LIMIT_MB`: see [The database's size limit](#the-databases-size-limit).
 - `FILE_STORAGE_LIMIT_MB`: see [The file storage ceiling](#the-file-storage-ceiling).
+- `CLIENT_ADDRESS_HEADER`, `ADDRESS_DAILY_FILES_MB` and `ADDRESS_DAILY_CLIPS_MB`: see
+  [What one address may store in a day](#what-one-address-may-store-in-a-day).
 
 The ceilings match the database's own checks (`SITE_LIMIT_BOUNDS` in `@copypaste/core`), so no
 value in range ever needs a migration.
+
+### The database's size limit
+
+`DATABASE_SIZE_LIMIT_MB` is the size your database may reach. The default, 500, is Supabase
+Free's: past it a project turns read-only, and every save fails.
+
+- Once the database holds 80% of it, the daily cleanup logs a warning (`database_near_limit`).
+- Once it holds 90%, no new clip is made (`siteFull`): the page says the site has no room, and
+  keeps the text unsaved in the editor. Clips that exist still save, into the room left.
+
+**What counts.** The database's own size on disk (`pg_database_size`), with everything in it.
+Postgres reuses the room of what expired, but seldom gives it back to the disk: a database that
+reached the mark can stay there after its clips are gone. Give it more room, or reclaim it
+(`VACUUM FULL`).
+
+**What to set.** The size your plan allows, or the disk you give a database of your own. A site
+with more room that leaves it at 500 takes no new clip past 450 MB.
+
+### What one address may store in a day
+
+A ceiling says how much the site holds, not who fills it: without more, one visitor can take all
+of it with a few large clips or uploads. `CLIENT_ADDRESS_HEADER` names the request header your reverse proxy writes each client's
+address in. With it set, each address may store two amounts a day (UTC), and a write past one is
+refused (`addressBudgetSpent`) until the next day:
+
+- **`ADDRESS_DAILY_FILES_MB`**: its uploads, each by the size it registers, uploaded or not. An
+  upload withdrawn or failed is not given back.
+- **`ADDRESS_DAILY_CLIPS_MB`**: what its writes add to what clips store in the database. A new
+  clip spends its text and state, and 1 KB for its row; an update appended, or an entry sent by a
+  write-only link, its own size; a save of the whole text or an encryption change, what it makes
+  the clip larger by; a file registered, its name and type, and 1 KB. The page saves what is
+  typed as updates, so an address past its day saves no more typing, deletions included, until
+  the next day.
+
+The page says which it was, and keeps text it couldn't save in the editor.
+
+**Which header.** One no client can write itself:
+
+| In front of the app           | Header                                                            |
+| ----------------------------- | ----------------------------------------------------------------- |
+| Vercel                        | `x-forwarded-for`                                                 |
+| Caddy (the self-hosted stack) | `x-forwarded-for`: Caddy drops the one a client sends             |
+| nginx                         | `x-real-ip`, set by `proxy_set_header X-Real-IP $remote_addr`     |
+| Cloudflare before any of them | `cf-connecting-ip`, with the server reachable by Cloudflare alone |
+
+The server reads the header's last entry, which is the proxy's own. With another proxy or a CDN
+in front of that one, the last entry is the CDN's address, and every visitor shares a few
+budgets: name the header the first proxy writes instead. A request without the header, or with a
+value that is no address, spends from one budget every such request shares: when everyone is
+refused early in the day, the header is the wrong one.
+
+**What it leaves open.**
+
+- Devices behind one address (an office, a mobile carrier) share its budget.
+- An IPv6 address counts by its /64. Someone who holds many addresses has as many budgets, so the
+  ceilings above still decide how much the site holds.
+- It counts the bytes a write stores, not the write: an update of a few bytes, a setting changed
+  or a link given each make a row for next to nothing spent. How many writes an address makes is
+  still the [rate limit](operations.md#rate-limiting)'s, which is the host's.
+- An amount below the site's largest file, or its largest clip, refuses that file or clip from
+  everyone.
+
+**What is stored.** For each address and day, a hash of the two and the bytes spent, deleted by
+the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
+table, but whoever reads the database can find an address by hashing each in turn.
 
 ### The file storage ceiling
 

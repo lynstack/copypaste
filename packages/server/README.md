@@ -19,8 +19,9 @@ const deps: ServerDeps = {
   liveSync: () => null, // or { signingKey, topicSecret, driver }
   cronSecret: config.cronSecret, // null for none
   siteLimits: config.siteLimits, // the limits clips are held to, served at GET /api/settings
-  databaseSizeLimitBytes: config.databaseSizeLimitBytes, // the cleanup warns near it
+  databaseSizeLimitBytes: config.databaseSizeLimitBytes, // near it: a warning, then no new clip
   fileStorageLimitBytes: config.fileStorageLimitBytes, // what the site's files may hold together
+  addressBudgets: config.addressBudgets, // what one address may store in a day; null for none
   log, // a logger made on SERVER_LOG_EVENTS
   after: (task) => void task(), // or your host's waitUntil
 };

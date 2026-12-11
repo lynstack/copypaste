@@ -1,5 +1,5 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
-import { type SiteLimits, withoutFiles } from "@copypaste/core/limits";
+import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/core/limits";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { CronSecret } from "@copypaste/protocol/settings";
@@ -13,6 +13,7 @@ import {
   readPostgresUrl,
 } from "./db-settings.ts";
 import {
+  readAddressBudgets,
   readDatabaseSizeLimit,
   readFileStorageLimit,
   readSiteLimits,
@@ -110,10 +111,15 @@ export type CopypasteConfig = {
    * (`NO_FILES`) on a host that runs without a file store.
    */
   siteLimits: () => SiteLimits;
-  /** The database's size, in bytes, the daily cleanup warns near. */
+  /**
+   * The database's size limit, in bytes: the daily cleanup warns near it, and no clip is made
+   * once the database holds most of it.
+   */
   databaseSizeLimitBytes: () => number;
   /** What the site's files may hold together, in bytes: past it, uploads are refused. */
   fileStorageLimitBytes: () => number;
+  /** What each client address may store in a day; null when the host reads no address. */
+  addressBudgets: () => AddressBudgets | null;
   db: () => DbSettings;
   /** The plain Postgres's URL, whichever driver the app runs on: what its migrations go to. */
   postgresUrl: () => string;
@@ -198,6 +204,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     },
     databaseSizeLimitBytes: () => readDatabaseSizeLimit(sources.limits.databaseSizeMb),
     fileStorageLimitBytes: () => readFileStorageLimit(sources.limits.fileStorageMb),
+    addressBudgets: () => readAddressBudgets(sources.limits),
     db: () => readDb(sources.db, { project: supabase, url: at("supabase.url") }),
     postgresUrl: () => readPostgresUrl(sources.db),
     storage: () => readStorage(sources.storage),

@@ -20,6 +20,10 @@ export const storageQueueDoubles = {
     return claimed;
   },
   databaseSizeBytes: async (_db: DbDriver) => world.databaseBytes,
+  fileStorageBytes: async (_db: DbDriver) => {
+    world.fileStorageAsked++;
+    return world.fileStorageBytes;
+  },
   // Like `forget_storage_objects`: passes over a row another write holds (`heldObjects`, or
   // `heldAtForget`, taken after the claim).
   forgetStorageObjects: async (_db: DbDriver, paths: string[]) => {

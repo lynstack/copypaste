@@ -12,10 +12,11 @@ import {
 } from "@copypaste/db/queries";
 import type { ClipRef, NewFileRequest } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
+import { uploadBudgetOf } from "./address-budget.ts";
 import { requireRequesterWhoCan } from "./clip-access.ts";
 import { requireFileStore } from "./file-store.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
-import { handle, json, refused } from "./http.ts";
+import { handle, json, refused, refusedByDatabase } from "./http.ts";
 import { once } from "./idempotency.ts";
 import { parseNewFileBody, readJson, parseClipRef } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
@@ -84,23 +85,29 @@ async function registerUpload(
     outcome: { result, storagePath },
   } = await changeFreshClip(deps, req, ref, "attachFiles", async (clip) => {
     const storagePath = `${clip.id}/${id}`;
-    const result = await registerClipFileAsAuthorized(deps.db(), clip, {
-      fileId: id,
-      storagePath,
-      name,
-      mime,
-      size,
-      maxFiles: limits.maxFiles,
-      maxStoredBytes: deps.fileStorageLimitBytes(),
-      linkWindowSeconds: UPLOAD_URL_TTL_SECONDS,
-      confirmBy: new Date(Date.now() + UPLOAD_CONFIRM_SECONDS * 1000),
-      // A device that missed an encryption change would store plaintext in an encrypted clip,
-      // or ciphertext no device can read.
-      keyId,
-      // For an encrypted clip and only for one, as the database checks under the clip's lock.
-      wrappedKey: file.wrappedKey,
-      idempotencyKey: idempotencyKey,
-    });
+    const result = await registerClipFileAsAuthorized(
+      deps.db(),
+      clip,
+      {
+        fileId: id,
+        storagePath,
+        name,
+        mime,
+        size,
+        maxFiles: limits.maxFiles,
+        maxStoredBytes: deps.fileStorageLimitBytes(),
+        linkWindowSeconds: UPLOAD_URL_TTL_SECONDS,
+        confirmBy: new Date(Date.now() + UPLOAD_CONFIRM_SECONDS * 1000),
+        // A device that missed an encryption change would store plaintext in an encrypted clip,
+        // or ciphertext no device can read.
+        keyId,
+        // For an encrypted clip and only for one, as the database checks under the clip's lock.
+        wrappedKey: file.wrappedKey,
+        idempotencyKey: idempotencyKey,
+      },
+      uploadBudgetOf(deps, req),
+    );
+    if (typeof result !== "string") throw refusedByDatabase(result);
     return result === "changed" ? "changed" : { result, storagePath };
   });
   // Another copy of this request registered its file while this one waited for the lock.
