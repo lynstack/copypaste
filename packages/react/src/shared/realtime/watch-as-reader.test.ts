@@ -123,6 +123,25 @@ describe("watchAsReader", () => {
     expect(statuses).toEqual(["connecting", "offline"]);
   });
 
+  it("says its events joined only as that channel does, each time", async () => {
+    const { eventsJoined } = await watch();
+    fake.joined["clip-abc"]?.("joined");
+    fake.joined["clip-events-abc"]?.("ended");
+    expect(eventsJoined).not.toHaveBeenCalled();
+    fake.joined["clip-events-abc"]?.("joined");
+    fake.joined["clip-events-abc"]?.("joined");
+    expect(eventsJoined).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells nothing once closed", async () => {
+    const { watching, statuses, eventsJoined } = await watch();
+    watching.close();
+    fake.joined["clip-events-abc"]?.("joined");
+    fake.joined["clip-abc"]?.("ended");
+    expect(statuses).toEqual(["connecting"]);
+    expect(eventsJoined).not.toHaveBeenCalled();
+  });
+
   it("tells the server's limit that ended it, over the drop before", async () => {
     const { statuses } = await watch();
     fake.joined["clip-abc"]?.("ended");
