@@ -65,6 +65,12 @@ describe("registerClipFileAsAuthorized", () => {
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
+  it("names no room for a site that sets no limit on its files", async () => {
+    fake.answer = { data: "ok", error: null };
+    await registerClipFileAsAuthorized(fakeDb, clip, { ...file, maxStoredBytes: null }, null);
+    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_max_stored_bytes");
+  });
+
   it.each(["ok", "gone", "changed", "full", "storageFull", "encryption", "replayed"] as const)(
     "passes on the outcome %s",
     async (outcome) => {

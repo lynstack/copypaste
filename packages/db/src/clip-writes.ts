@@ -58,13 +58,13 @@ export type CreateResult = { status: "ok"; clip: ClipRow } | { status: "taken" }
 /**
  * Creates a clip (`create_clip`), with its key slots, keeping the request `idempotencyKey` with
  * it and spending what it stores from `budget`; refused in a database of `maxDatabaseBytes` or
- * more.
+ * more (null: at no size).
  */
 export async function createClip(
   db: DbDriver,
   clip: NewClip,
   idempotencyKey: string | null,
-  room: { maxDatabaseBytes: number; budget: AddressBudget },
+  room: { maxDatabaseBytes: number | null; budget: AddressBudget },
 ): Promise<CreateResult> {
   const answer = await refusable(
     db.call("create_clip", {
@@ -83,7 +83,7 @@ export async function createClip(
       ...(clip.expires_at === null ? { p_kept_days: clip.kept_days } : {}),
       ...(clip.entry_key ? { p_entry_key: clip.entry_key } : {}),
       ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
-      p_max_database_bytes: room.maxDatabaseBytes,
+      ...(room.maxDatabaseBytes === null ? {} : { p_max_database_bytes: room.maxDatabaseBytes }),
       ...budgetArgs(room.budget),
     }),
   );

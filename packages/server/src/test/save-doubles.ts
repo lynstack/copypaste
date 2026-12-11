@@ -79,7 +79,7 @@ export const saveDoubles = {
     runBeforeWrite();
     world.inserts.push(values);
     if (world.current) return { status: "taken" };
-    if (world.databaseBytes >= room.maxDatabaseBytes) {
+    if (room.maxDatabaseBytes !== null && world.databaseBytes >= room.maxDatabaseBytes) {
       const reason = "The database is as large as it may get";
       return { status: "refused", reason, code: "siteFull" };
     }

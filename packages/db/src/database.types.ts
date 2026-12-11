@@ -615,7 +615,7 @@ export type Database = {
           p_key_id: string;
           p_link_window: string;
           p_max_files: number;
-          p_max_stored_bytes: number;
+          p_max_stored_bytes?: number;
           p_mime: string;
           p_name: string;
           p_size: number;

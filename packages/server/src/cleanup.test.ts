@@ -170,6 +170,28 @@ describe("GET /api/cron/cleanup", () => {
     expect(world.queuedObjects.size).toBe(1);
   });
 
+  it("warns of no size on a site that sets no limit", async () => {
+    world.databaseBytes = Number.MAX_SAFE_INTEGER;
+    world.fileStorageBytes = Number.MAX_SAFE_INTEGER;
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unlimited = createApiRoutes(
+      testDeps({
+        cronSecret: () => "s3cret",
+        databaseSizeLimitBytes: () => null,
+        fileStorageLimitBytes: () => null,
+      }),
+    );
+    const res = await unlimited.runCleanup(
+      new Request("http://test/api/cron/cleanup", { headers: { authorization: "Bearer s3cret" } }),
+      { params: Promise.resolve({}), route: "/api/cron/cleanup" },
+    );
+    expect(await res.json()).toMatchObject({
+      databaseBytes: Number.MAX_SAFE_INTEGER,
+      fileStorageBytes: Number.MAX_SAFE_INTEGER,
+    });
+    expect(warned).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["starts a batch one millisecond before its time is spent", TIME_BUDGET_MS - 1, 1],
     ["starts no batch once its time is spent", TIME_BUDGET_MS, 0],

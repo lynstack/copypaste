@@ -55,7 +55,8 @@ export const fileDoubles = {
     if (row.clip_files.filter((f) => isLiveFile(f)).length >= file.maxFiles) return "full";
     // Expired or past its deadline, a row's object is still stored until the cleanup deletes it.
     const held = row.clip_files.reduce((bytes, f) => bytes + Number(f.size), 0);
-    if (held + file.size > file.maxStoredBytes) return "storageFull";
+    if (file.maxStoredBytes !== null && held + file.size > file.maxStoredBytes)
+      return "storageFull";
     const files = budget && { address: budget.address, dailyBytes: budget.dailyFileBytes };
     const rows = budget && { address: budget.address, dailyBytes: budget.dailyClipBytes };
     const rowBytes = CLIP_ROW_BYTES + storedBytes(file.name) + storedBytes(file.mime);

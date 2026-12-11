@@ -3,8 +3,6 @@ import {
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-  DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
-  DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
   fixedDefaultLifetime,
   lifetimesProblems,
@@ -37,9 +35,12 @@ export type LimitSources = {
   maxLiveDevices: Source;
   maxReadLinks: Source;
   maxWriteLinks: Source;
-  /** The database's size limit, in MB as hosts count them (1,000,000 bytes). */
+  /** The database's size limit, in MB as hosts count them (1,000,000 bytes); unset, none. */
   databaseSizeMb: Source;
-  /** What the site's files may hold together, in MB as stores count them (1,000,000 bytes). */
+  /**
+   * What the site's files may hold together, in MB as stores count them (1,000,000 bytes); unset,
+   * no limit.
+   */
   fileStorageMb: Source;
   /**
    * The request header the host's reverse proxy writes each client's address in, such as
@@ -154,14 +155,14 @@ export function readSiteLimits(sources: LimitSources): SiteLimits {
 
 /**
  * The database's size limit, in bytes, which the daily cleanup warns near and no clip is made
- * close to; unset, Supabase Free's.
+ * close to; null when unset: no limit.
  */
-export const readDatabaseSizeLimit = (source: Source): number =>
-  readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_DATABASE_SIZE_LIMIT_BYTES;
+export const readDatabaseSizeLimit = (source: Source): number | null =>
+  readSettings({ bytes: optional(source, WholeMb) }).bytes;
 
-/** What the site's files may hold together, in bytes; unset, `DEFAULT_FILE_STORAGE_LIMIT_BYTES`. */
-export const readFileStorageLimit = (source: Source): number =>
-  readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_FILE_STORAGE_LIMIT_BYTES;
+/** What the site's files may hold together, in bytes; null when unset: no limit. */
+export const readFileStorageLimit = (source: Source): number | null =>
+  readSettings({ bytes: optional(source, WholeMb) }).bytes;
 
 /**
  * The share of the site's cap on reads one address may take of it, unless the operator sets more.

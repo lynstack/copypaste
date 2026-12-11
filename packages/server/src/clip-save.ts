@@ -38,6 +38,10 @@ import { creatorToken, isOwner } from "./owner-token.ts";
 import { parseSaveBody, parseSlug, readJson, sentKeyProofHashes } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
+/** The size at which a database of `limitBytes` takes no new clip; null for one with no limit. */
+const fullAtBytes = (limitBytes: number | null): number | null =>
+  limitBytes === null ? null : Math.floor(limitBytes * DATABASE_FULL_SHARE);
+
 /**
  * Saves the clip, as `SaveClipRequest` describes: creates it (201, with the owner token), updates
  * it, or appends a CRDT update to its text (returning `missed` and `log`). A create that finds the
@@ -131,7 +135,7 @@ async function carryOutSave(
       },
       idempotencyKey,
       {
-        maxDatabaseBytes: Math.floor(deps.databaseSizeLimitBytes() * DATABASE_FULL_SHARE),
+        maxDatabaseBytes: fullAtBytes(deps.databaseSizeLimitBytes()),
         budget: budgetOf(deps, req),
       },
     );

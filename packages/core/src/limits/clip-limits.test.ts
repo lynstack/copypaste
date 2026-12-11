@@ -7,12 +7,12 @@ import {
   DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
   DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-  DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   ENCRYPTION_OVERHEAD_BYTES as OVERHEAD,
   FILE_CHUNK_BYTES as CHUNK,
   fitsBroadcast,
   plainFileBytes,
   sealedFileBytes,
+  SUPABASE_FREE_DATABASE_BYTES,
   SUPABASE_FREE_MONTHLY_EGRESS_BYTES,
 } from "./clip-limits.ts";
 
@@ -24,9 +24,9 @@ describe("fitsBroadcast", () => {
 });
 
 describe("the default amounts of an address's day", () => {
-  it("stop new clips from one address alone in no two days of a default database", () => {
+  it("stop new clips from one address alone in no two days of a database of Supabase Free's size", () => {
     const day = DEFAULT_ADDRESS_DAILY_CLIP_BYTES + DEFAULT_ADDRESS_DAILY_REWRITE_BYTES;
-    expect(2 * day).toBeLessThan(DEFAULT_DATABASE_SIZE_LIMIT_BYTES * DATABASE_FULL_SHARE);
+    expect(2 * day).toBeLessThan(SUPABASE_FREE_DATABASE_BYTES * DATABASE_FULL_SHARE);
   });
 });
 

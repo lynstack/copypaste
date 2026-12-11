@@ -307,6 +307,16 @@ describe("PUT /api/clip creating a clip", () => {
       await expectRefusal(Promise.resolve(res), 409, "siteFull");
     });
 
+    it("makes one at any size on a site that sets no limit", async () => {
+      world.current = null;
+      world.databaseBytes = Number.MAX_SAFE_INTEGER;
+      const { saveClip } = await import("./clip-save.ts");
+      const deps = testDeps({ databaseSizeLimitBytes: () => null });
+      const body = { content: "hi", createOnly: true };
+      const res = await callRoute(saveClip(deps), { slug: "my-clip" }, { method: "PUT", body });
+      expect(res.status).toBe(201);
+    });
+
     it("still saves a clip that exists", async () => {
       world.databaseBytes = TEST_DATABASE_SIZE_LIMIT_BYTES;
       const res = await putClip({ content: "more", baseVersion: 1, ...TO_CLIP_ROW });

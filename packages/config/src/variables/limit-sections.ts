@@ -79,16 +79,17 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
         {
           name: "DATABASE_SIZE_LIMIT_MB",
           comment: [
-            "The database's size limit in MB (1,000,000 bytes, as hosts count): the daily cleanup logs a",
-            "warning once the database holds 80% of it [500, Supabase Free's], and no new clip is made",
-            "once it holds 90%.",
+            "The size your database may reach, in MB (1,000,000 bytes, as hosts count): 1 or more [no",
+            "limit]; 500 on Supabase Free. The daily cleanup logs a warning once the database holds 80% of",
+            "it, and no new clip is made once it holds 90%.",
           ],
         },
         {
           name: "FILE_STORAGE_LIMIT_MB",
           comment: [
             "What the site's files may hold together in MB (1,000,000 bytes, as stores count): past it, new",
-            "uploads are refused until files expire [8000, within R2's free 10 GB].",
+            "uploads are refused until files expire. 1 or more [no limit]; 8000 leaves room within R2's",
+            "free 10 GB.",
           ],
           when: withFiles,
         },

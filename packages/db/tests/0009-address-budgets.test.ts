@@ -481,7 +481,12 @@ describe("register_clip_file_as_authorized", () => {
   const NAME = "a-name.txt";
   const MIME = "text/plain";
   const ROWS = CLIP_ROW_BYTES + NAME.length + MIME.length;
-  type Budget = { files?: number; rows?: number; maxStoredBytes?: number; key?: string | null };
+  type Budget = {
+    files?: number;
+    rows?: number;
+    maxStoredBytes?: number | null;
+    key?: string | null;
+  };
   const register = (clipId: string, budget: Budget = {}, address: string | null = ADDRESS) => {
     const fileId = crypto.randomUUID();
     return one<{ result: string }>(
@@ -495,7 +500,7 @@ describe("register_clip_file_as_authorized", () => {
         NAME,
         MIME,
         UPLOAD_WINDOW,
-        budget.maxStoredBytes ?? 1_000_000,
+        budget.maxStoredBytes === undefined ? 1_000_000 : budget.maxStoredBytes,
         budget.key ?? null,
         address,
         budget.files ?? 1_000_000,
@@ -533,6 +538,16 @@ describe("register_clip_file_as_authorized", () => {
     expect(await register(clipId, { maxStoredBytes: 49 })).toBe("storageFull");
     expect(await spentOf("files")).toBe(0);
     expect(await spentOf("clips")).toBe(0);
+  });
+
+  it("registers a file whatever the site holds, with no limit on it", async () => {
+    const clipId = await createClip();
+    await db.query(
+      `insert into storage_gc (storage_path, delete_after, size) values ('held', now(), $1)`,
+      [Number.MAX_SAFE_INTEGER],
+    );
+    expect(await register(clipId, { maxStoredBytes: 1_000_000 })).toBe("storageFull");
+    expect(await register(clipId, { maxStoredBytes: null })).toBe("ok");
   });
 
   it("spends once for a request sent again", async () => {

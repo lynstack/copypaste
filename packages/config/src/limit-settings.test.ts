@@ -3,7 +3,6 @@ import {
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-  DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
   type SiteLimits,
 } from "@copypaste/core/limits";
@@ -20,10 +19,10 @@ const DAY = 24 * 60;
 beforeEach(() => vi.stubEnv("STORAGE_DRIVER", "s3"));
 
 describe("the site's limits", () => {
-  it("takes the defaults with none set", () => {
+  it("takes the defaults with none set, and no limit on what the site holds", () => {
     expect(appConfig.siteLimits()).toEqual(DEFAULT_SITE_LIMITS);
-    expect(appConfig.databaseSizeLimitBytes()).toBe(500_000_000);
-    expect(appConfig.fileStorageLimitBytes()).toBe(DEFAULT_FILE_STORAGE_LIMIT_BYTES);
+    expect(appConfig.databaseSizeLimitBytes()).toBeNull();
+    expect(appConfig.fileStorageLimitBytes()).toBeNull();
   });
 
   it.each<[string, Record<string, string>, Partial<SiteLimits>]>([

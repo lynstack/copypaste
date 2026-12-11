@@ -351,7 +351,7 @@ An upload goes through these steps, in time order. A tombstone is a row in `stor
 an object the cleanup deletes once the tombstone falls due.
 
 1. **Register.** Registering an upload is atomic. It counts toward the file limit, and toward the
-   site's file storage (`FILE_STORAGE_LIMIT_MB`, `file_storage_bytes`). The storage counted is
+   site's file storage where it has a limit (`FILE_STORAGE_LIMIT_MB`, `file_storage_bytes`). The storage counted is
    every confirmed file's row, and every object queued and not yet deleted, by the most it may
    hold (`storage_gc.size`). So a file removed counts until its object is deleted and forgotten.
    It spends the upload's size, and its rows, from its address's budgets for the day

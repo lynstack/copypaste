@@ -20,8 +20,8 @@ export const OBJECT_BATCH = 1_000;
  * Daily cron: reruns the pg_cron clip cleanup in case pg_cron is off, then, on a host that runs a
  * file store, deletes queued file objects from storage until the queue is empty or time runs low,
  * putting off any storage couldn't delete (`FAILED_DELETE_DELAY_S`), and logs what it did, the
- * objects still due, the database's size and the files', warning as one nears its limit
- * (`databaseSizeLimitBytes`, `fileStorageLimitBytes`).
+ * objects still due, the database's size and the files', warning as one nears its limit, if it
+ * has one (`databaseSizeLimitBytes`, `fileStorageLimitBytes`).
  * Requires `cronSecret` as the bearer token.
  */
 export const runCleanup = handle(async (deps: ServerDeps, req: Request) => {
@@ -57,11 +57,11 @@ export const runCleanup = handle(async (deps: ServerDeps, req: Request) => {
   };
   deps.log("cleanup", result);
   const limitBytes = deps.databaseSizeLimitBytes();
-  if (databaseBytes >= limitBytes * DATABASE_SIZE_WARN_SHARE) {
+  if (limitBytes !== null && databaseBytes >= limitBytes * DATABASE_SIZE_WARN_SHARE) {
     deps.log("database_near_limit", { databaseBytes, limitBytes });
   }
   const fileLimitBytes = deps.fileStorageLimitBytes();
-  if (storedBytes >= fileLimitBytes * FILE_STORAGE_WARN_SHARE) {
+  if (fileLimitBytes !== null && storedBytes >= fileLimitBytes * FILE_STORAGE_WARN_SHARE) {
     deps.log("file_storage_near_limit", {
       fileStorageBytes: storedBytes,
       limitBytes: fileLimitBytes,

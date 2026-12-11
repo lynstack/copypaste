@@ -96,6 +96,11 @@ describe("createClip", () => {
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
+  it("names no size for a site that sets no limit on its database", async () => {
+    await createClip(fakeDb, clip, null, { maxDatabaseBytes: null, budget: null });
+    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_max_database_bytes");
+  });
+
   it("says the name is taken when another request took it first", async () => {
     expect(await createClip(fakeDb, clip, null, ROOM)).toEqual({ status: "taken" });
   });

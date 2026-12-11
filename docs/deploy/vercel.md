@@ -96,6 +96,10 @@ against your plan's invocations. [Embedding](../embedding.md#mount-it) says why 
 
 ## 4. Limits on a free plan
 
+No limit on what the site holds is set by default. On Supabase Free, set `DATABASE_SIZE_LIMIT_MB` to
+500, and with files on R2's free 10 GB, `FILE_STORAGE_LIMIT_MB` to 8000
+([Configuration](../configuration.md#the-databases-size-limit)).
+
 On Supabase Free, set `SITE_DAILY_READS_MB` to 120 beside `CLIENT_ADDRESS_HEADER`, so that a few
 visitors can't spend the month's 5 GB of egress in an afternoon
 ([Configuration](../configuration.md#what-the-site-may-send-in-a-day)).

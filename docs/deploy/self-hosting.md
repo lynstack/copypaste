@@ -58,11 +58,10 @@ the realtime server's: `REALTIME_MAX_CONNECTIONS`, `REALTIME_MAX_CHANNEL_MEMBERS
 a value that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `pnpm selfhost:up`
 again to apply a change.
 
-Set `DATABASE_SIZE_LIMIT_MB` to the disk you give Postgres. Its default, 500, is Supabase Free's
-limit: past 400 MB the cleanup would warn (`database_near_limit`) on every run, and past 450 MB
-the site would make no new clip. Set
-`FILE_STORAGE_LIMIT_MB` to well under the disk you give the store
-([The file storage ceiling](../configuration.md#the-file-storage-ceiling)).
+Set `DATABASE_SIZE_LIMIT_MB` to the disk you give Postgres, and `FILE_STORAGE_LIMIT_MB` to well
+under the disk you give the store
+([The file storage ceiling](../configuration.md#the-file-storage-ceiling)): neither has a default,
+and a full disk stops every save.
 
 Set `CLIENT_ADDRESS_HEADER=x-forwarded-for` in `.local/selfhost.env`, so one visitor can't fill
 the database or the store with a few large clips or uploads: Caddy writes each client's address there

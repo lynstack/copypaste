@@ -1378,7 +1378,7 @@ $$;
 -- Name: register_clip_file_as_authorized(uuid, boolean, uuid, text, text, text, text, bigint, integer, interval, timestamp with time zone, interval, text, text, bigint, uuid, text, bigint, bigint); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint, p_idempotency_key uuid DEFAULT NULL::uuid, p_address text DEFAULT NULL::text, p_address_bytes bigint DEFAULT NULL::bigint, p_address_row_bytes bigint DEFAULT NULL::bigint) RETURNS text
+CREATE FUNCTION copypaste.register_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_file_id uuid, p_storage_path text, p_upload_path text, p_name text, p_mime text, p_size bigint, p_max_files integer, p_link_window interval, p_confirm_by timestamp with time zone, p_upload_window interval, p_key_id text, p_wrapped_key text, p_max_stored_bytes bigint DEFAULT NULL::bigint, p_idempotency_key uuid DEFAULT NULL::uuid, p_address text DEFAULT NULL::text, p_address_bytes bigint DEFAULT NULL::bigint, p_address_row_bytes bigint DEFAULT NULL::bigint) RETURNS text
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
@@ -1413,10 +1413,12 @@ begin
   ) >= p_max_files then
     return 'full';
   end if;
-  -- Taken after the clip's lock, as nothing takes them the other way round; held to commit.
-  perform pg_advisory_xact_lock(hashtext('copypaste.file_storage'));
-  if copypaste.file_storage_bytes() + p_size > p_max_stored_bytes then
-    return 'storageFull';
+  if p_max_stored_bytes is not null then
+    -- Taken after the clip's lock, as nothing takes them the other way round; held to commit.
+    perform pg_advisory_xact_lock(hashtext('copypaste.file_storage'));
+    if copypaste.file_storage_bytes() + p_size > p_max_stored_bytes then
+      return 'storageFull';
+    end if;
   end if;
   perform copypaste.spend_address_budget(p_address, 'files', p_size, p_address_bytes);
   perform copypaste.spend_address_budget(

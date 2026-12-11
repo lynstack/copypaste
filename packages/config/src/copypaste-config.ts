@@ -114,11 +114,14 @@ export type CopypasteConfig = {
   siteLimits: () => SiteLimits;
   /**
    * The database's size limit, in bytes: the daily cleanup warns near it, and no clip is made
-   * once the database holds most of it.
+   * once the database holds most of it. Null: no limit.
    */
-  databaseSizeLimitBytes: () => number;
-  /** What the site's files may hold together, in bytes: past it, uploads are refused. */
-  fileStorageLimitBytes: () => number;
+  databaseSizeLimitBytes: () => number | null;
+  /**
+   * What the site's files may hold together, in bytes: past it, uploads are refused. Null: no
+   * limit.
+   */
+  fileStorageLimitBytes: () => number | null;
   /** What each client address may store in a day; null when the host reads no address. */
   addressBudgets: () => AddressBudgets | null;
   db: () => DbSettings;

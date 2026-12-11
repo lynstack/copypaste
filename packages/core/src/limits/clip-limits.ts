@@ -117,16 +117,10 @@ export const IDEMPOTENCY_KEY_TTL_HOURS = 24;
 
 /**
  * Supabase Free's database size, in bytes as it counts them: an organization that stays past it
- * may have its projects' API refused, every save with it. The default of the size the daily
- * cleanup warns near, and no clip is made close to (`DATABASE_FULL_SHARE`, `@copypaste/config`).
+ * may have its projects' API refused, every save with it. A site holds its database to no size
+ * unless its operator sets one.
  */
-export const DEFAULT_DATABASE_SIZE_LIMIT_BYTES = 500_000_000;
-/**
- * What the store may hold of a site's files by default, in bytes as stores count them (what
- * counts: docs/configuration.md), with room within R2's free 10 GB for what goes past it for a
- * while. Past it, new uploads are refused (`storageFull`).
- */
-export const DEFAULT_FILE_STORAGE_LIMIT_BYTES = 8_000_000_000;
+export const SUPABASE_FREE_DATABASE_BYTES = 500_000_000;
 /** The share of the database's size limit the daily cleanup warns at. */
 export const DATABASE_SIZE_WARN_SHARE = 0.8;
 /** The share of the file storage's limit the daily cleanup warns at. */
@@ -169,9 +163,9 @@ export const DEFAULT_ADDRESS_DAILY_CLIP_BYTES = 50_000_000;
 /**
  * What the saves of one client address may write of clips' whole texts in a day by default, in
  * bytes, whatever they replace: past it, they are refused (`addressBudgetSpent`). With what its
- * writes may add, two days of it stay below what stops new clips in a database of the default
- * limit (`DATABASE_FULL_SHARE`): one address can spend two between two nightly vacuums, a day's
- * before midnight and the next one's after.
+ * writes may add, two days of it stay below what stops new clips in a database held to Supabase
+ * Free's size (`DATABASE_FULL_SHARE`): one address can spend two between two nightly vacuums, a
+ * day's before midnight and the next one's after.
  */
 export const DEFAULT_ADDRESS_DAILY_REWRITE_BYTES = 150_000_000;
 /**

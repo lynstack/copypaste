@@ -8,7 +8,7 @@ import { world } from "./clip-route-state.ts";
 import { storageDouble } from "./storage-double.ts";
 import { testLog } from "./test-log.ts";
 
-/** The database size a route test's cleanup warns near: unlike Supabase Free's. */
+/** The database's size limit in a route test, which its cleanup warns near. */
 export const TEST_DATABASE_SIZE_LIMIT_BYTES = 1_000_000;
 /** What the test site's files may hold together: room for many of its largest files. */
 export const TEST_FILE_STORAGE_LIMIT_BYTES = 1_000_000_000;

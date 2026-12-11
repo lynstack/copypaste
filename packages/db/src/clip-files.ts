@@ -45,8 +45,11 @@ export async function registerClipFileAsAuthorized(
     mime: string;
     size: number;
     maxFiles: number;
-    /** The most the site's file storage may hold as `file_storage_bytes` counts it, in bytes. */
-    maxStoredBytes: number;
+    /**
+     * The most the site's file storage may hold as `file_storage_bytes` counts it, in bytes; null:
+     * whatever it holds.
+     */
+    maxStoredBytes: number | null;
     /** How long its upload link lasts: a retry of the request gets it until then. */
     linkWindowSeconds: number;
     confirmBy: Date;
@@ -74,7 +77,7 @@ export async function registerClipFileAsAuthorized(
       p_upload_window: `${UPLOAD_LANDS_WITHIN_SECONDS} seconds`,
       p_key_id: file.keyId,
       p_wrapped_key: file.wrappedKey,
-      p_max_stored_bytes: file.maxStoredBytes,
+      ...(file.maxStoredBytes === null ? {} : { p_max_stored_bytes: file.maxStoredBytes }),
       ...(file.idempotencyKey ? { p_idempotency_key: file.idempotencyKey } : {}),
       ...(budget
         ? {

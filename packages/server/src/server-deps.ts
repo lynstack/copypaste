@@ -25,11 +25,14 @@ export type ServerDeps = {
   siteLimits: () => SiteLimits;
   /**
    * The database's size limit, in bytes: the daily cleanup warns near it, and no clip is created
-   * once the database holds `DATABASE_FULL_SHARE` of it (`siteFull`).
+   * once the database holds `DATABASE_FULL_SHARE` of it (`siteFull`). Null: neither, at any size.
    */
-  databaseSizeLimitBytes: () => number;
-  /** What the site's files may hold together, in bytes: an upload past it is `storageFull`. */
-  fileStorageLimitBytes: () => number;
+  databaseSizeLimitBytes: () => number | null;
+  /**
+   * What the site's files may hold together, in bytes: an upload past it is `storageFull`, and the
+   * daily cleanup warns near it. Null: neither, whatever they hold.
+   */
+  fileStorageLimitBytes: () => number | null;
   /**
    * What each client address may store in a day (`budgetOf`), past which its uploads, the writes
    * that grow a clip and the saves of a whole text are refused (`addressBudgetSpent`), and what

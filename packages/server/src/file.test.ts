@@ -118,6 +118,20 @@ describe("POST /api/clip/files", () => {
     expect(world.uploadLinks).toHaveLength(2);
   });
 
+  it("takes a file whatever the site holds, on one that sets no limit", async () => {
+    const held = fileRow({ size: Number.MAX_SAFE_INTEGER - 5 });
+    world.current = clipRow({ clip_files: [held] });
+    const { startFileUpload: startOnSite } = createApiRoutes(
+      testDeps({ fileStorageLimitBytes: () => null }),
+    );
+    const res = await callRoute(
+      startOnSite,
+      { slug: "my-clip" },
+      { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
+    );
+    expect(res.status).toBe(201);
+  });
+
   it("counts toward the site's room a file past its expiry, stored until the cleanup", async () => {
     world.current = clipRow({
       clip_files: [fileRow({ size: 5, expires_at: "2000-01-01T00:00:00.000Z" })],

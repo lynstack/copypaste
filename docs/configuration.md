@@ -167,8 +167,8 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `LIVE_SYNC_MAX_DEVICES`     | 10                               | 1–100                            |
 | `CLIP_MAX_READ_LINKS`       | 1                                | 1–8                              |
 | `CLIP_MAX_WRITE_LINKS`      | 1                                | 1–8                              |
-| `DATABASE_SIZE_LIMIT_MB`    | 500                              | 1 or more; a warning logs at 80% |
-| `FILE_STORAGE_LIMIT_MB`     | 8000                             | 1 or more                        |
+| `DATABASE_SIZE_LIMIT_MB`    | no limit                         | 1 or more; a warning logs at 80% |
+| `FILE_STORAGE_LIMIT_MB`     | no limit                         | 1 or more                        |
 | `CLIENT_ADDRESS_HEADER`     | none                             | a request header's name          |
 | `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
 | `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
@@ -205,8 +205,9 @@ value in range ever needs a migration.
 
 ### The database's size limit
 
-`DATABASE_SIZE_LIMIT_MB` is the size your database may reach. The default, 500, is Supabase
-Free's: an organization that stays past it may have its projects' API refused, every save with it.
+`DATABASE_SIZE_LIMIT_MB` is the size your database may reach. Unset, the site holds it to none:
+the cleanup never warns, and clips are made until the database itself has no room, when every save
+fails.
 
 - Once the database holds 80% of it, the daily cleanup logs a warning (`database_near_limit`).
 - Once it holds 90%, no new clip is made (`siteFull`): the page says the site has no room, and
@@ -220,8 +221,8 @@ reached the mark can stay there after its clips are gone, until it is vacuumed i
   Clips are made again the next day at the latest, if what is left is under the mark.
 - **On any other Postgres**, run the same statement yourself, or give the database more room.
 
-**What to set.** The size your plan allows, or the disk you give a database of your own. A site
-with more room that leaves it at 500 takes no new clip past 450 MB.
+**What to set.** The size your plan allows, or the disk you give a database of your own.
+On Supabase Free, set 500: an organization that stays past it may have its projects' API refused.
 
 ### What one address may store in a day
 
@@ -325,7 +326,8 @@ was spent. `copypaste watch` ends.
 ### The file storage ceiling
 
 `FILE_STORAGE_LIMIT_MB` caps what the store holds of every clip's files together, so it bounds
-the store's bill. Past the cap, a new upload is refused (`storageFull`) until files go.
+the store's bill. Past the cap, a new upload is refused (`storageFull`) until files go. Unset, there
+is no cap.
 
 **What it covers.** Each file kept, and each stored object the cleanup hasn't deleted yet.
 
@@ -342,8 +344,8 @@ the store's bill. Past the cap, a new upload is refused (`storageFull`) until fi
 The store may hold more than the cap for a while: the copies made while confirming are counted,
 but not checked against the cap.
 
-**What to set.** Below what your store's plan holds, with room for the above. The default, 8000,
-leaves that room within R2's free 10 GB. On Supabase Storage's free plan (1 GB), set 800.
+**What to set.** Below what your store's plan holds, with room for the above: 8000 leaves it
+within R2's free 10 GB. On Supabase Storage's free plan (1 GB), set 800.
 
 [Files and the cleanup](architecture/concurrency.md#files-and-the-cleanup) describes the
 mechanism.

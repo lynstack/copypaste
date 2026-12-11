@@ -43,7 +43,7 @@ A file never passes through the server:
   as it arrives, under its name only once it is complete: a download that fails leaves no file,
   and one it would have written over as it was.
 
-What every clip's files hold together is capped by `FILE_STORAGE_LIMIT_MB`:
+`FILE_STORAGE_LIMIT_MB`, where you set it, caps what every clip's files hold together:
 [The file storage ceiling](configuration.md#the-file-storage-ceiling) says what counts and what
 to set.
 

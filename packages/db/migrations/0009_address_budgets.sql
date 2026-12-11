@@ -1023,7 +1023,8 @@ $$;
 
 -- Registers an upload, to be confirmed by `p_confirm_by`, if the clip is still as the API
 -- authorized it (`p_burn_after_read`), has room for it (`p_max_files` live files), the site has
--- room for it (`file_storage_bytes`, and this one, within `p_max_stored_bytes`), `p_key_id` is
+-- room for it (`file_storage_bytes`, and this one, within `p_max_stored_bytes`; null: whatever
+-- it holds), `p_key_id` is
 -- the clip's key id (null for an unencrypted clip) and `p_wrapped_key` is the file's key wrapped
 -- under it for an encrypted clip, null for an unencrypted one; queues the object its upload link
 -- writes (`p_upload_path`, which a confirmation copies from) for deletion `p_upload_window` past
@@ -1035,7 +1036,7 @@ $$;
 -- `p_link_window` ago (the route's `replayUpload` responds to it until its link runs out), or
 -- 'storageFull' when the site has no room. All under the clip's lock, so concurrent requests
 -- can't all pass the count, nor two copies of one request both register a file; the site's room
--- under a lock every registration takes, so registrations to two clips can't both pass it. A
+-- under a lock every registration held to one takes, so two clips' can't both pass it. A
 -- file it registers spends, from the budgets of `p_address` (spend_address_budget), its size of
 -- the 'files' one (`p_address_bytes`), and of the 'clips' one (`p_address_row_bytes`) its name
 -- and type with 1024 bytes for its rows, which the database stores whether or not a byte is
@@ -1055,7 +1056,7 @@ create function copypaste.register_clip_file_as_authorized(
   p_upload_window interval,
   p_key_id text,
   p_wrapped_key text,
-  p_max_stored_bytes bigint,
+  p_max_stored_bytes bigint default null,
   p_idempotency_key uuid default null,
   p_address text default null,
   p_address_bytes bigint default null,
@@ -1095,10 +1096,12 @@ begin
   ) >= p_max_files then
     return 'full';
   end if;
-  -- Taken after the clip's lock, as nothing takes them the other way round; held to commit.
-  perform pg_advisory_xact_lock(hashtext('copypaste.file_storage'));
-  if copypaste.file_storage_bytes() + p_size > p_max_stored_bytes then
-    return 'storageFull';
+  if p_max_stored_bytes is not null then
+    -- Taken after the clip's lock, as nothing takes them the other way round; held to commit.
+    perform pg_advisory_xact_lock(hashtext('copypaste.file_storage'));
+    if copypaste.file_storage_bytes() + p_size > p_max_stored_bytes then
+      return 'storageFull';
+    end if;
   end if;
   perform copypaste.spend_address_budget(p_address, 'files', p_size, p_address_bytes);
   perform copypaste.spend_address_budget(

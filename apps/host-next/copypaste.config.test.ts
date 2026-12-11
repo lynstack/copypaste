@@ -6,11 +6,10 @@ import {
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
   DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-  DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
-  DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
   lifetimeName,
   SITE_LIMIT_BOUNDS,
+  SUPABASE_FREE_DATABASE_BYTES,
 } from "@copypaste/core/limits";
 import { doc } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
@@ -114,15 +113,12 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     example: `${range(BOUNDS.maxWriteLinks).join(" to ")} [${SITE.maxWriteLinks}]`,
   },
   DATABASE_SIZE_LIMIT_MB: {
-    table: [
-      `${DEFAULT_DATABASE_SIZE_LIMIT_BYTES / 1_000_000}`,
-      `1 or more; a warning logs at ${DATABASE_SIZE_WARN_SHARE * 100}%`,
-    ],
-    example: `holds ${DATABASE_SIZE_WARN_SHARE * 100}% of it [${DEFAULT_DATABASE_SIZE_LIMIT_BYTES / 1_000_000},`,
+    table: ["no limit", `1 or more; a warning logs at ${DATABASE_SIZE_WARN_SHARE * 100}%`],
+    example: `1 or more [no limit]; ${SUPABASE_FREE_DATABASE_BYTES / 1_000_000} on Supabase Free. The daily cleanup logs a warning once the database holds ${DATABASE_SIZE_WARN_SHARE * 100}%`,
   },
   FILE_STORAGE_LIMIT_MB: {
-    table: [`${DEFAULT_FILE_STORAGE_LIMIT_BYTES / 1_000_000}`, "1 or more"],
-    example: `until files expire [${DEFAULT_FILE_STORAGE_LIMIT_BYTES / 1_000_000},`,
+    table: ["no limit", "1 or more"],
+    example: "until files expire. 1 or more [no limit]",
   },
   ADDRESS_DAILY_FILES_MB: {
     table: [`${DEFAULT_ADDRESS_DAILY_FILE_BYTES / 1_000_000}`, "1 or more"],
@@ -173,7 +169,7 @@ describe("this app's settings", () => {
     const full = DATABASE_FULL_SHARE * 100;
     expect(configuration).toContain(`Once it holds ${full}%, no new clip is made (\`siteFull\`)`);
     expect(configuration).toContain(
-      `takes no new clip past ${(DEFAULT_DATABASE_SIZE_LIMIT_BYTES * DATABASE_FULL_SHARE) / 1_000_000} MB`,
+      `On Supabase Free, set ${SUPABASE_FREE_DATABASE_BYTES / 1_000_000}`,
     );
     expect(exampleComment("DATABASE_SIZE_LIMIT_MB")).toContain(`once it holds ${full}%`);
   });
