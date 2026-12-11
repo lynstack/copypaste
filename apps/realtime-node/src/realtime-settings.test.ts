@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { DEFAULT_REALTIME_LOG_SETTINGS } from "@copypaste/config/define";
 import { realtimeEnvExample, type HostChoices } from "@copypaste/config/variables";
-import { DEFAULT_REALTIME_PORT } from "@copypaste/protocol/wire";
+import {
+  DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+  DEFAULT_REALTIME_MAX_CONNECTIONS,
+  DEFAULT_REALTIME_PORT,
+  FRAME_BUDGET,
+  MAX_PRESENCE_BYTES,
+} from "@copypaste/protocol/wire";
 import { docOneLine } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
 
@@ -40,6 +46,38 @@ describe("this server's settings", () => {
     );
     expect(docOneLine("docs/configuration.md")).toContain(
       `\`PORT\` (default ${DEFAULT_REALTIME_PORT})`,
+    );
+    const limits = [
+      ["REALTIME_MAX_CONNECTIONS", DEFAULT_REALTIME_MAX_CONNECTIONS, "The connections it holds"],
+      [
+        "REALTIME_MAX_CHANNEL_MEMBERS",
+        DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+        "The connections it lets on one channel",
+      ],
+    ] as const;
+    for (const [name, byDefault, what] of limits) {
+      expect(example()).toMatch(new RegExp(`${what}[^.(]* \\(default ${byDefault}\\)`));
+      expect(docOneLine("docs/configuration.md")).toContain(`\`${name}\` (default ${byDefault})`);
+      expect(readFileSync("README.md", "utf8")).toMatch(
+        new RegExp(`\`${name}\` .*Default ${byDefault}\\.`),
+      );
+    }
+  });
+
+  it("holds what the live sync page says it does", () => {
+    const page = docOneLine("docs/architecture/live-sync.md");
+    const { frames, bytes } = FRAME_BUDGET;
+    const kb = (count: number) => count / 1024;
+    expect(page).toContain(
+      `may send ${frames.burst} frames at once and ${frames.perSecond} a second after that, and ` +
+        `${kb(bytes.burst) / 1024} MB of them at once and ${kb(bytes.perSecond)} KB a second`,
+    );
+    expect(page).toContain(`at most ${kb(MAX_PRESENCE_BYTES)} KB (\`MAX_PRESENCE_BYTES\`)`);
+    expect(page).toContain(
+      `\`REALTIME_MAX_CHANNEL_MEMBERS\` connections (${DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS} by`,
+    );
+    expect(page).toContain(
+      `\`REALTIME_MAX_CONNECTIONS\` at once (${DEFAULT_REALTIME_MAX_CONNECTIONS.toLocaleString("en-US")} by`,
     );
   });
 });

@@ -209,6 +209,38 @@ connections.
   row, up to 5–10 s, at a random point of each range, so tabs a restart dropped come back spread
   out rather than in the same second.
 
+## What our server holds
+
+Our realtime server bounds what one connection can cost it and the devices beside it. The first
+two are the protocol's, which every server speaking it keeps (`@copypaste/protocol/wire`); the
+others are settings of ours ([Configuration](../configuration.md#our-realtime-server)).
+
+- **Frames.** A connection may send 100 frames at once and 20 a second after that, and 1 MB of
+  them at once and 512 KB a second after that (`FRAME_BUDGET`). One that sends more is closed for
+  good (`CLOSE_CODES.rateExceeded`), before the frame is read as a message. A page sends a few
+  frames a second, and of text at most 200 KB twice a second ([Rates](#rates)), so it stays
+  within both.
+- **Presence.** A connection's presence is at most 2 KB (`MAX_PRESENCE_BYTES`); a page's is a
+  few hundred bytes. A larger one is refused, and what the connection tracked before stays.
+- **Channels.** A connection joins only the channels its token names, three at most. One
+  channel holds `REALTIME_MAX_CHANNEL_MEMBERS` connections (200 by default): one more is refused
+  the channel until a member leaves.
+- **Connections.** The server holds `REALTIME_MAX_CONNECTIONS` at once (2,000 by default),
+  signed in or not. One more is refused as it connects, with a 503.
+- **Slow and closed connections.** One that reads slower than it is sent to is dropped rather
+  than queued for without end. One the server closed is dropped a second later unless it closed
+  its end, and nothing it sends meanwhile is handled.
+
+A page closed or refused this way shows live sync off and still saves. It joins again as one
+whose channel dropped does, after 15–30 s and then longer, or at once when its tab is looked at
+([Device limit](#device-limit)); one refused as it connects tries again within seconds
+([Rates](#rates)). The server counts what it refused in its `realtime_stats`
+line ([Operations](../operations.md#logs)).
+
+The server doesn't limit how many connections one address opens, or how fast: that is the
+reverse proxy's job ([Operations](../operations.md#rate-limiting)). Supabase's Realtime holds
+quotas of its own, per project.
+
 ## Where the code is
 
 - The client: `packages/react/src/shared/realtime` and

@@ -51,7 +51,9 @@ the other options, which deploy a project of their own on the published package.
 ## Settings
 
 Optional settings go in the same `selfhost.env`: `SITE_PASSWORD`, `COPYPASTE_BASE_PATH`,
-`ABUSE_CONTACT_EMAIL`, `LOG_LEVEL`, `LOG_FORMAT`, and the [limits](../configuration.md#limits). Wrap
+`ABUSE_CONTACT_EMAIL`, `LOG_LEVEL`, `LOG_FORMAT`, the [limits](../configuration.md#limits), and
+the realtime server's `REALTIME_MAX_CONNECTIONS` and `REALTIME_MAX_CHANNEL_MEMBERS`
+([Our realtime server](../configuration.md#our-realtime-server)). Wrap
 a value that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `pnpm selfhost:up`
 again to apply a change.
 

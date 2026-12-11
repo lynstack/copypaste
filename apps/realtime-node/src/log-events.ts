@@ -14,12 +14,22 @@ export const REALTIME_LOG_EVENTS = {
   realtime_server_error: failure("error", "The realtime server failed to handle a request"),
   realtime_stats: {
     level: "info" as const,
-    describe: ({ connections, channels, largestChannel }: HubStats) => ({
-      message: "Realtime server's connections and channels",
+    describe: ({
+      connections,
+      channels,
+      largestChannel,
+      closedOverBudget,
+      refusedJoins,
+      refusedConnections,
+    }: HubStats & { refusedConnections: number }) => ({
+      message: "Realtime server's connections and channels, and what it refused since it started",
       attributes: {
         "realtime.connections": connections,
         "realtime.channels": channels,
         "realtime.largest_channel_members": largestChannel,
+        "realtime.connections_closed_over_budget": closedOverBudget,
+        "realtime.joins_refused": refusedJoins,
+        "realtime.connections_refused": refusedConnections,
       },
     }),
   },

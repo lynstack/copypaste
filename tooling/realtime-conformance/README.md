@@ -3,8 +3,9 @@
 What every realtime server speaking the `copypaste` protocol must do, as a Vitest suite that
 reaches the server from outside, over its websocket and HTTP alone: which channels a token
 admits (`TOPIC_CASES`, which Supabase's policies run too), what a channel's members hear,
-presence, heartbeats, tokens and their expiry, frames that aren't the protocol's, and the
-announcement and health endpoints. A server in any language passes it or isn't one.
+presence, heartbeats, tokens and their expiry, frames that aren't the protocol's, what one
+connection may send (`FRAME_BUDGET`, `MAX_PRESENCE_BYTES`), and the announcement and health
+endpoints. A server in any language passes it or isn't one.
 
 > Internal to the CopyPaste monorepo: `private`, not published to npm.
 
@@ -40,4 +41,5 @@ beside `CLOSE_CODES`:
 - an announcement reaches each member after what was sent to it before.
 
 What a server does beyond the protocol is for its own tests to check: its logs, its ping
-interval, how much it queues for a slow reader.
+interval, how much it queues for a slow reader, how many connections it holds and how many of
+them on one channel.

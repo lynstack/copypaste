@@ -3,14 +3,27 @@ import {
   AUTH_WAIT_MS,
   ClientFrame,
   CLOSE_CODES,
+  DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+  MAX_PRESENCE_BYTES,
   parseFrame,
   type PresenceDiff,
   type PresenceState,
   type ServerFrame,
 } from "@copypaste/protocol/wire";
+import { createFrameBudget } from "./frame-budget.ts";
 
-/** What a hub holds at one moment (`stats`), for its log. */
-export type HubStats = { connections: number; channels: number; largestChannel: number };
+/**
+ * What a hub holds at one moment (`stats`), for its log, and what it refused since it started:
+ * the connections it closed for sending past `FRAME_BUDGET` (`closedOverBudget`), and the joins
+ * it refused on a channel already full (`refusedJoins`).
+ */
+export type HubStats = {
+  connections: number;
+  channels: number;
+  largestChannel: number;
+  closedOverBudget: number;
+  refusedJoins: number;
+};
 
 /** What a verified token grants: the channels it admits, until `expiresAt` (Unix seconds). */
 export type Grant = { topics: TokenTopics; expiresAt: number };
@@ -56,10 +69,16 @@ type Member = {
  */
 export function createHub({
   verify,
+  maxChannelMembers = DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
   newRef = () => crypto.randomUUID(),
 }: {
   /** The grant a token carries; null when it is invalid or expired. */
   verify: (token: string) => Promise<Grant | null>;
+  /**
+   * The connections one channel holds: a join past it is refused (`ended`), so no message fans
+   * out, and no presence state grows, past it.
+   */
+  maxChannelMembers?: number;
   /** A new `presence_ref`, each time a connection tracks. */
   newRef?: () => string;
 }) {
@@ -67,6 +86,8 @@ export function createHub({
   /** The connections not yet closed, signed in or not. */
   const open = new Set<Connection>();
   let tracks = 0;
+  let closedOverBudget = 0;
+  let refusedJoins = 0;
 
   const sendTo = (connection: Connection, message: ServerFrame) =>
     connection.peer.send(JSON.stringify(message));
@@ -156,6 +177,11 @@ export function createHub({
     let member = connection.joined.get(topic);
     if (!member) {
       let members = channels.get(topic);
+      if (members && members.size >= maxChannelMembers) {
+        refusedJoins += 1;
+        sendTo(connection, { type: "ended", topic });
+        return;
+      }
       if (!members) channels.set(topic, (members = new Set()));
       member = { connection, members, presenceKey, presence: null, hearsPresence };
       connection.joined.set(topic, member);
@@ -185,8 +211,10 @@ export function createHub({
       case "track": {
         const member = sender(connection, message.topic);
         const key = member?.presenceKey ?? null;
-        sendTo(connection, { type: "tracked", ref: message.ref, ok: key !== null });
-        if (member === null || key === null) return;
+        const fits = Buffer.byteLength(JSON.stringify(message.payload)) <= MAX_PRESENCE_BYTES;
+        const ok = key !== null && fits;
+        sendTo(connection, { type: "tracked", ref: message.ref, ok });
+        if (member === null || key === null || !fits) return;
         const left = entry(member.presence);
         const meta = { ...message.payload, presence_ref: newRef() };
         member.presence = { key, meta, order: ++tracks };
@@ -223,10 +251,18 @@ export function createHub({
       connection.expiry = setTimeout(() => {
         if (connection.grant === null) refuse(connection, CLOSE_CODES.tokenRefused);
       }, AUTH_WAIT_MS);
+      const budget = createFrameBudget();
       // Frames are handled one at a time, in order: a join waits for the token before it.
       let queue = Promise.resolve();
       return {
         receive(frame) {
+          // Checked as the frame comes, before it queues: what a flood queues is bounded too.
+          if (!connection.open) return queue;
+          if (!budget.take(Buffer.byteLength(frame))) {
+            closedOverBudget += 1;
+            refuse(connection, CLOSE_CODES.rateExceeded);
+            return queue;
+          }
           queue = queue.then(async () => {
             if (!connection.open) return;
             const message = parseFrame(ClientFrame, frame);
@@ -246,14 +282,16 @@ export function createHub({
       fanOut(channels.get(topic) ?? [], { type: "broadcast", topic, event, payload });
     },
     /**
-     * What the hub holds now: its open connections, the channels with a connection on them, and
-     * the members of the largest of those.
+     * What the hub holds now (its open connections, the channels with a connection on them, and
+     * the members of the largest of those) and what it refused since it started.
      */
     stats: (): HubStats => ({
       connections: open.size,
       channels: channels.size,
       // A reduce, not a spread: a spread of every channel would pass past the arguments' limit.
       largestChannel: [...channels.values()].reduce((most, { size }) => Math.max(most, size), 0),
+      closedOverBudget,
+      refusedJoins,
     }),
   };
 }

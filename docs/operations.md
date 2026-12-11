@@ -82,8 +82,12 @@ where one exists (`http.request.method`, `http.route`, `error.type`, …), plus
 | `database_near_limit`    | warn  | The database passed 80% of its size limit.                                                                                  | Give the database more room ([Cleanup](#cleanup)).                       |
 
 The realtime server logs `realtime_server_started` and `realtime_server_error`, and every five
-minutes `realtime_stats` (its open connections, channels in use and the largest channel's
-members, counts only), with `service.name` `copypaste-realtime-node` by default.
+minutes `realtime_stats`, counts only: its open connections, channels in use and the largest
+channel's members, and, since it started, the connections it closed for sending too much, the
+joins it refused on a full channel and the connections it refused while full
+([What our server holds](architecture/live-sync.md#what-our-server-holds)). Its `service.name` is
+`copypaste-realtime-node` by default. Counts that rise from one line to the next mean a flood,
+or limits set too low for the site.
 
 Each app's registry lists its events and the fields each may carry:
 `packages/server/src/log-events.ts` and `packages/host/src/log/log-events.ts` for the app,
@@ -181,7 +185,10 @@ Rate limiting is the host's job.
   rate-limit plugin, or a Cloudflare rule), at least as loose as above.
 
 With `NEXT_PUBLIC_REALTIME_DRIVER=copypaste`, put the realtime server behind the same proxy,
-limiting the connections each client holds and opens a minute.
+limiting the connections each client holds and opens a minute. The server itself bounds what
+each connection sends, how many share a channel and how many it holds in all
+([What our server holds](architecture/live-sync.md#what-our-server-holds)), but not how many one
+client opens.
 
 ## Analytics
 

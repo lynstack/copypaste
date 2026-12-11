@@ -228,6 +228,8 @@ describe("realtimeEnvExample", () => {
       expect([...file.matchAll(/^([A-Z0-9_]+)=/gm)].map((match) => match[1])).toEqual([
         "REALTIME_PUBLIC_KEY",
         "REALTIME_SERVER_SECRET",
+        "REALTIME_MAX_CONNECTIONS",
+        "REALTIME_MAX_CHANNEL_MEMBERS",
         ...(workspace ? ["PORT"] : []),
         "LOG_LEVEL",
         "LOG_FORMAT",

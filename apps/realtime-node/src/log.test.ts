@@ -43,13 +43,23 @@ describe("the realtime server's log", () => {
 
   it("writes what the hub holds as counts, never a topic", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    log("realtime_stats", { connections: 12, channels: 5, largestChannel: 4 });
+    log("realtime_stats", {
+      connections: 12,
+      channels: 5,
+      largestChannel: 4,
+      closedOverBudget: 3,
+      refusedJoins: 2,
+      refusedConnections: 1,
+    });
     expect(JSON.parse(String(info.mock.calls[0]?.[0]))).toMatchObject({
       level: "info",
       "event.name": "realtime_stats",
       "realtime.connections": 12,
       "realtime.channels": 5,
       "realtime.largest_channel_members": 4,
+      "realtime.connections_closed_over_budget": 3,
+      "realtime.joins_refused": 2,
+      "realtime.connections_refused": 1,
     });
   });
 

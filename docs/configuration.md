@@ -84,7 +84,12 @@ in `realtime/.env`, and its `.env.example` says what each holds. In this reposit
 | Yes      | `REALTIME_PUBLIC_KEY`                          | The public half of the app's `REALTIME_SIGNING_KEY`: the same JSON without `"d"`. A private key is refused, so the server never holds what signs tokens. |
 | Yes      | `REALTIME_SERVER_SECRET`                       | The same value as the app's.                                                                                                                             |
 | No       | `LOG_LEVEL`, `LOG_FORMAT`, `OTEL_SERVICE_NAME` | The log settings, as the app's ([Logs](#logs)).                                                                                                          |
+| No       | `REALTIME_MAX_CONNECTIONS` (default 2000)      | The connections it holds at once, each about 10 KB of memory while idle. One more is refused as it connects.                                             |
+| No       | `REALTIME_MAX_CHANNEL_MEMBERS` (default 200)   | The connections it lets on one channel. Keep it well over `LIVE_SYNC_MAX_DEVICES`: those following a clip by a read-only link count too.                 |
 | No       | `PORT` (default 27101)                         | In this repository only: the port it listens on.                                                                                                         |
+
+[What our server holds](architecture/live-sync.md#what-our-server-holds) says what the two limits
+bound, and what the server bounds without a setting.
 
 When you rotate the signing key, update `REALTIME_PUBLIC_KEY` too. Until then, the server refuses
 every token and pages save without live sync.

@@ -1,6 +1,10 @@
 import type { LogSettings } from "@copypaste/logger/settings";
 import { PublicJwk, ServerSecret } from "@copypaste/protocol/settings";
-import { DEFAULT_REALTIME_PORT } from "@copypaste/protocol/wire";
+import {
+  DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+  DEFAULT_REALTIME_MAX_CONNECTIONS,
+  DEFAULT_REALTIME_PORT,
+} from "@copypaste/protocol/wire";
 import * as v from "valibot";
 import { logDefaults, type LogSources, readLog } from "./log-settings.ts";
 import { optional, readSettings, required } from "./read-settings.ts";
@@ -16,6 +20,13 @@ const Port = v.pipe(
   v.maxValue(65_535, "must be a port number, e.g. 27101"),
 );
 
+/** How many connections: a whole number, 1 or more. */
+const Count = v.pipe(
+  v.string(),
+  v.regex(/^[1-9]\d{0,8}$/, "must be a whole number, 1 or more"),
+  v.transform(Number),
+);
+
 /** Where each setting of our realtime server comes from. */
 export type RealtimeSources = {
   /** The port it listens on; unset, `DEFAULT_REALTIME_PORT`. */
@@ -24,6 +35,10 @@ export type RealtimeSources = {
   publicKey: Source;
   /** The Bearer token the app's server posts announcements with. */
   serverSecret: Source;
+  /** The connections it holds at once; unset, `DEFAULT_REALTIME_MAX_CONNECTIONS`. */
+  maxConnections: Source;
+  /** The connections it lets on one channel; unset, `DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS`. */
+  maxChannelMembers: Source;
   log: LogSources;
 };
 
@@ -32,6 +47,8 @@ export type RealtimeConfig = {
   port: () => number;
   publicJwk: () => PublicJwk;
   serverSecret: () => string;
+  maxConnections: () => number;
+  maxChannelMembers: () => number;
   log: () => LogSettings;
 };
 
@@ -42,6 +59,12 @@ export function defineRealtimeConfig(sources: RealtimeSources): RealtimeConfig {
     publicJwk: () => readSettings({ key: required(sources.publicKey, PublicJwk) }).key,
     serverSecret: () =>
       readSettings({ secret: required(sources.serverSecret, ServerSecret) }).secret,
+    maxConnections: () =>
+      readSettings({ max: optional(sources.maxConnections, Count) }).max ??
+      DEFAULT_REALTIME_MAX_CONNECTIONS,
+    maxChannelMembers: () =>
+      readSettings({ max: optional(sources.maxChannelMembers, Count) }).max ??
+      DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
     log: () => readLog(sources.log, DEFAULT_REALTIME_LOG_SETTINGS.serviceName),
   };
 }

@@ -9,7 +9,13 @@ import {
 } from "@copypaste/client/realtime";
 import { signRealtimeToken } from "@copypaste/protocol/server";
 import { publicJwkOf } from "@copypaste/protocol/settings";
-import { BROADCAST_PATH, HEALTH_PATH, MAX_FRAME_BYTES } from "@copypaste/protocol/wire";
+import {
+  BROADCAST_PATH,
+  CLOSE_CODES,
+  FRAME_BUDGET,
+  HEALTH_PATH,
+  MAX_FRAME_BYTES,
+} from "@copypaste/protocol/wire";
 import { copypasteRealtimeClient } from "@copypaste/realtime/copypaste/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { WebSocket } from "ws";
@@ -24,6 +30,10 @@ const LOOPBACK = "127.0.0.1";
 const SECRET = "s".repeat(32);
 /** Half-frames sent in a burst: fewer than what may wait for a connection by default holds. */
 const BURST_FRAMES = 24;
+/** The devices that send them, each fewer than its budget of bytes takes at once. */
+const BURST_SENDERS = 4;
+/** How long a test's server gives a connection it closed: not the server's own second. */
+const TEST_CLOSE_GRACE_MS = 250;
 /** How often a test's server logs its stats: often, so a test sees a line soon after it joins. */
 const TEST_STATS_MS = 50;
 const A = { topic: "clip-a", eventsTopic: "clip-events-a", watchTopic: null };
@@ -33,7 +43,15 @@ async function setup({
   pingMs,
   maxBufferedBytes,
   statsMs,
-}: { pingMs?: number; maxBufferedBytes?: number; statsMs?: number } = {}) {
+  maxConnections,
+  closeGraceMs,
+}: {
+  pingMs?: number;
+  maxBufferedBytes?: number;
+  statsMs?: number;
+  maxConnections?: number;
+  closeGraceMs?: number;
+} = {}) {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const jwk = { ...privateKey.export({ format: "jwk" }), kid: randomUUID() };
   const signingKey = { jwk, key: createPrivateKey({ key: jwk, format: "jwk" }) };
@@ -45,6 +63,8 @@ async function setup({
     ...(pingMs === undefined ? {} : { pingMs }),
     ...(maxBufferedBytes === undefined ? {} : { maxBufferedBytes }),
     ...(statsMs === undefined ? {} : { statsMs }),
+    ...(maxConnections === undefined ? {} : { maxConnections }),
+    ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
   });
   onTestFinished(() => server.close());
   const origin = `http://${LOOPBACK}:${server.port}`;
@@ -95,6 +115,22 @@ async function setupPort() {
   });
   onTestFinished(() => server.close());
   return server;
+}
+
+/**
+ * How a raw connection to `wsUrl` starts: "open", or the status the server refuses it with. An
+ * open one is dropped after the test.
+ */
+function opening(wsUrl: string) {
+  const raw = new WebSocket(wsUrl);
+  onTestFinished(() => raw.terminate());
+  const outcome = new Promise<"open" | number>((resolve) => {
+    raw.once("open", () => resolve("open"));
+    raw.once("unexpected-response", (_, response) => resolve(response.statusCode ?? 0));
+    // ws reports a refusal as an error too, once no one takes the response.
+    raw.once("error", () => {});
+  });
+  return { raw, outcome };
 }
 
 /** The close code a socket gets when the other end drops it without a close frame. */
@@ -225,6 +261,150 @@ describe("the realtime server, through the copypaste transport", () => {
     expect(raw.readyState).toBe(WebSocket.CLOSED);
   });
 
+  it("refuses a connection past the most it holds, until one goes, and logs how many", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { wsUrl, origin } = await setup({ maxConnections: 2, statsMs: TEST_STATS_MS });
+    const first = opening(wsUrl);
+    const second = opening(wsUrl);
+    expect(await Promise.all([first.outcome, second.outcome])).toEqual(["open", "open"]);
+    expect(await opening(wsUrl).outcome).toBe(503);
+    // Refusing takes none of what it holds, and it still answers over HTTP.
+    expect((await fetch(`${origin}${HEALTH_PATH}`)).status).toBe(200);
+
+    const gone = new Promise((resolve) => first.raw.once("close", resolve));
+    first.raw.close();
+    await gone;
+    // The server's side of that close ends in its own time.
+    let outcome: "open" | number = 503;
+    let refused = 1;
+    while (outcome !== "open") {
+      outcome = await opening(wsUrl).outcome;
+      if (outcome !== "open") refused += 1;
+    }
+    expect(await opening(wsUrl).outcome).toBe(503);
+    refused += 1;
+    await vi.waitFor(() => {
+      const lines = info.mock.calls.map(([line]) => JSON.parse(String(line)) as object);
+      expect(lines).toContainEqual(
+        expect.objectContaining({
+          "event.name": "realtime_stats",
+          "realtime.connections": 2,
+          "realtime.connections_refused": refused,
+        }),
+      );
+    });
+  });
+
+  it("stays up when a connection it refuses is reset as it answers", async () => {
+    const { wsUrl, origin } = await setup({ maxConnections: 1 });
+    await opening(wsUrl).outcome;
+    const { port } = new URL(origin);
+    const upgrade =
+      `GET / HTTP/1.1\r\nHost: ${LOOPBACK}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+      "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    // Each asks to upgrade and resets at once: the server's answer finds some already gone. An
+    // error no one hears would fail this test as an uncaught one.
+    await Promise.all(
+      Array.from({ length: 50 }, async () => {
+        const socket = connect(Number(port), LOOPBACK);
+        await new Promise((resolve) => socket.once("connect", resolve));
+        socket.write(upgrade);
+        socket.resetAndDestroy();
+      }),
+    );
+    // Its answers to them are behind it once it answers a request made after.
+    expect((await fetch(`${origin}${HEALTH_PATH}`)).status).toBe(200);
+    expect(await opening(wsUrl).outcome).toBe(503);
+  });
+
+  it("holds nothing of a connection it refused, though that one never closes its end", async () => {
+    const server = await startRealtimeServer({
+      port: 0,
+      host: LOOPBACK,
+      verify: async () => null,
+      serverSecret: SECRET,
+      maxConnections: 1,
+    });
+    let closed = false;
+    onTestFinished(async () => {
+      if (!closed) await server.close();
+    });
+    const wsUrl = `ws://${LOOPBACK}:${server.port}`;
+    await opening(wsUrl).outcome;
+    // Half-open: it reads the refusal and its end, and never ends its own side.
+    const refused = connect({ port: server.port, host: LOOPBACK, allowHalfOpen: true });
+    onTestFinished(() => void refused.destroy());
+    const answered = new Promise<string>((resolve) => {
+      let answer = "";
+      refused.on("data", (chunk) => (answer += String(chunk)));
+      refused.once("end", () => resolve(answer));
+    });
+    refused.write(
+      `GET / HTTP/1.1\r\nHost: ${LOOPBACK}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
+        "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+    );
+    expect(await answered).toMatch(/^HTTP\/1\.1 503 /);
+    // A server closes only once every socket it holds is gone.
+    await server.close();
+    closed = true;
+    expect(refused.writable).toBe(true);
+  });
+
+  it("drops a connection that never closes its end, closeGraceMs after closing it", async () => {
+    // Only the server's wait on a fake clock: the sockets respond in their own time.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { device, join, wsUrl, signed } = await setup({
+      maxConnections: 2,
+      closeGraceMs: TEST_CLOSE_GRACE_MS,
+    });
+    const watcher = join(await device(A), "clip-a");
+    await watcher.status;
+    const { raw, outcome } = opening(wsUrl);
+    await outcome;
+    raw.send(JSON.stringify({ type: "auth", token: await signed(A) }));
+    raw.send(JSON.stringify({ type: "join", topic: "clip-a", presenceKey: "raw" }));
+    raw.send(JSON.stringify({ type: "track", topic: "clip-a", ref: 1, payload: {} }));
+    await until(() => "raw" in (watcher.states.at(-1) ?? {}));
+
+    // It stops reading, so it never reads the server's close, then sends what closes it.
+    (raw as unknown as { _socket: { pause: () => void } })._socket.pause();
+    raw.send("not a message");
+    // Its presence gone: the server closed it, and still holds its socket.
+    await until(() => !("raw" in (watcher.states.at(-1) ?? {})));
+    expect(await opening(wsUrl).outcome).toBe(503);
+    vi.advanceTimersByTime(TEST_CLOSE_GRACE_MS - 1);
+    expect(await opening(wsUrl).outcome).toBe(503);
+
+    vi.advanceTimersByTime(1);
+    let admitted: "open" | number = 503;
+    while (admitted !== "open") admitted = await opening(wsUrl).outcome;
+    expect(admitted).toBe("open");
+  });
+
+  it("closes a connection that floods it, for good, and keeps the others", async () => {
+    const { device, join, wsUrl, signed } = await setup();
+    const listener = join(await device(A), "clip-a");
+    await listener.status;
+    const { raw, outcome } = opening(wsUrl);
+    await outcome;
+    const closed = new Promise<number>((resolve) => raw.once("close", resolve));
+    raw.send(JSON.stringify({ type: "auth", token: await signed(A) }));
+    raw.send(JSON.stringify({ type: "join", topic: "clip-a" }));
+    const update = JSON.stringify({
+      type: "broadcast",
+      topic: "clip-a",
+      event: "update",
+      payload: {},
+    });
+    // A second's worth past the burst, should the sends themselves take a while.
+    const flood = FRAME_BUDGET.frames.burst + FRAME_BUDGET.frames.perSecond;
+    for (let i = 0; i < flood; i++) raw.send(update);
+    expect(await closed).toBe(CLOSE_CODES.rateExceeded);
+    // Each one it took before the budget ran out reached the channel, and no more.
+    expect(listener.heard.length).toBeLessThan(flood);
+    expect(await join(await device(A), "clip-a").status).toBe("joined");
+  });
+
   it("ends every channel for good when the token is refused", async () => {
     const { device, join } = await setup();
     const connection = await device(A, "forged");
@@ -320,8 +500,12 @@ describe("the realtime server, through the copypaste transport", () => {
 
   it("keeps a connection that reads late, while what waits for it stays within the default", async () => {
     const { device, join, wsUrl, signed } = await setup();
-    const sender = join(await device(A), "clip-a");
-    await sender.status;
+    const senders = [];
+    for (let i = 0; i < BURST_SENDERS; i++) {
+      const sender = join(await device(A), "clip-a");
+      await sender.status;
+      senders.push(sender);
+    }
     const reader = new WebSocket(wsUrl);
     onTestFinished(() => reader.terminate());
     await new Promise((resolve) => reader.once("open", resolve));
@@ -339,8 +523,9 @@ describe("the realtime server, through the copypaste transport", () => {
       ._socket;
     socket.pause();
     const text = "x".repeat(MAX_FRAME_BYTES / 2);
+    expect((BURST_FRAMES / BURST_SENDERS + 1) * text.length).toBeLessThan(FRAME_BUDGET.bytes.burst);
     for (let i = 0; i < BURST_FRAMES; i++) {
-      sender.channel.send("update", { text });
+      senders[i % BURST_SENDERS]?.channel.send("update", { text });
       await nextTurn();
     }
     socket.resume();
@@ -350,9 +535,7 @@ describe("the realtime server, through the copypaste transport", () => {
   });
 
   it("drops a connection that stops reading, rather than queueing for it without end", async () => {
-    const { device, join, wsUrl, signed } = await setup({ maxBufferedBytes: 64 * 1024 });
-    const sender = join(await device(A), "clip-a");
-    await sender.status;
+    const { announce, wsUrl, signed } = await setup({ maxBufferedBytes: 64 * 1024 });
     const reader = new WebSocket(wsUrl);
     onTestFinished(() => reader.terminate());
     await new Promise((resolve) => reader.once("open", resolve));
@@ -367,10 +550,10 @@ describe("the realtime server, through the copypaste transport", () => {
     });
     // Its socket stops reading: what the server sends piles up on the server's side.
     (reader as unknown as { _socket: { pause: () => void } })._socket.pause();
+    // Announced by the app's server, which no budget holds back as it does a device.
     const text = "x".repeat(100 * 1024);
     for (let i = 0; i < 200 && !closed; i++) {
-      sender.channel.send("update", { text });
-      await nextTurn();
+      await announce({ topic: "clip-a", event: "update", payload: { text } });
     }
     (reader as unknown as { _socket: { resume: () => void } })._socket.resume();
     await until(() => closed);

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe } from "vitest";
 import { describeAdmission } from "./admission.ts";
+import { describeBudget } from "./budget.ts";
 import { describeChannels } from "./channels.ts";
 import { describeEdges } from "./edges.ts";
 import type { RealtimeServerUnderTest, RunningServer } from "./harness.ts";
@@ -11,7 +12,8 @@ export type { RealtimeServerUnderTest, RunningServer };
 /**
  * What every realtime server speaking the `copypaste` protocol must do, whatever it is written
  * in, run on `subject` from outside, over its websocket and HTTP alone: which channels a token
- * admits, what members hear, presence, heartbeats, tokens, bad frames and the announcement API.
+ * admits, what members hear, presence, heartbeats, tokens, bad frames, what one connection may
+ * send and the announcement API.
  * `subject.start` runs once for the whole suite, whose tests share the server on clips of their
  * own.
  */
@@ -30,5 +32,6 @@ export function describeRealtimeServer(subject: RealtimeServerUnderTest): void {
     describeChannels(server);
     describePresence(server);
     describeEdges(server);
+    describeBudget(server);
   });
 }

@@ -85,6 +85,8 @@ services:
       REALTIME_PUBLIC_KEY: ${REALTIME_PUBLIC_KEY:?derived by pnpm selfhost:up}
       <<: *logs
       REALTIME_SERVER_SECRET: ${REALTIME_SERVER_SECRET:?run pnpm selfhost:init}
+      REALTIME_MAX_CONNECTIONS: ${REALTIME_MAX_CONNECTIONS:-}
+      REALTIME_MAX_CHANNEL_MEMBERS: ${REALTIME_MAX_CHANNEL_MEMBERS:-}
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:27101/health"]
       interval: 5s

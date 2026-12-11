@@ -40,6 +40,20 @@ export const REALTIME_VARIABLES: readonly EnvVariable[] = [
     ],
     value: "replace-with-openssl-rand-base64-32",
   },
+  {
+    name: "REALTIME_MAX_CONNECTIONS",
+    comment: [
+      "Optional. The connections it holds at once (default 2000), each about 10 KB of memory while",
+      "idle; one more is refused, and its page saves without live sync until it gets in.",
+    ],
+  },
+  {
+    name: "REALTIME_MAX_CHANNEL_MEMBERS",
+    comment: [
+      "Optional. The connections it lets on one channel (default 200): well over the app's",
+      "LIVE_SYNC_MAX_DEVICES, with room for those following a clip by a read-only link.",
+    ],
+  },
   // Compose fixes the port a host outside the workspace publishes the server on.
   {
     name: "PORT",

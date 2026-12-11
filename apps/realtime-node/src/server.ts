@@ -3,7 +3,8 @@ import type { AddressInfo } from "node:net";
 import { sameSecret } from "@copypaste/protocol/secret";
 import {
   BROADCAST_PATH,
-  CLOSE_CODES,
+  DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+  DEFAULT_REALTIME_MAX_CONNECTIONS,
   HEALTH_PATH,
   MAX_FRAME_BYTES,
   parseFrame,
@@ -20,6 +21,12 @@ const STATS_MS = 5 * 60_000;
 
 /** What may wait to be sent to one connection: one that reads slower is dropped, not buffered. */
 const MAX_BUFFERED_BYTES = 16 * MAX_FRAME_BYTES;
+
+/**
+ * How long a connection the server closed has to close its end before it is dropped; the hub
+ * handles nothing it sends meanwhile.
+ */
+const CLOSE_GRACE_MS = 1000;
 
 export type RealtimeServer = { port: number; close: () => Promise<void> };
 
@@ -39,14 +46,19 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
  * Starts the realtime server on `port` (0: any free one) of `host` (every address when
  * undefined): websockets at any path, speaking
  * `@copypaste/protocol`, and over HTTP `POST /broadcast` for the app's server, with
- * `serverSecret` as its Bearer token, and `GET /health`.
+ * `serverSecret` as its Bearer token, and `GET /health`. A connection past `maxConnections` is
+ * refused as it asks to upgrade (503), and one the server closed is dropped `closeGraceMs` later
+ * unless it closed its end.
  */
 export async function startRealtimeServer({
   port,
   host,
   verify,
   serverSecret,
+  maxConnections = DEFAULT_REALTIME_MAX_CONNECTIONS,
+  maxChannelMembers = DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
   pingMs = PING_MS,
+  closeGraceMs = CLOSE_GRACE_MS,
   maxBufferedBytes = MAX_BUFFERED_BYTES,
   statsMs = STATS_MS,
 }: {
@@ -55,6 +67,12 @@ export async function startRealtimeServer({
   host?: string;
   verify: (token: string) => Promise<Grant | null>;
   serverSecret: string;
+  /** The connections it holds at once, signed in or not: one more is refused. */
+  maxConnections?: number;
+  /** The connections one channel holds: a join past it is refused (`createHub`). */
+  maxChannelMembers?: number;
+  /** `CLOSE_GRACE_MS` but in tests. */
+  closeGraceMs?: number;
   /** How often to ping each connection: `PING_MS` but in tests. */
   pingMs?: number;
   /** `MAX_BUFFERED_BYTES` but in tests. */
@@ -62,7 +80,8 @@ export async function startRealtimeServer({
   /** How often to log the hub's stats: `STATS_MS` but in tests. */
   statsMs?: number;
 }): Promise<RealtimeServer> {
-  const hub = createHub({ verify });
+  const hub = createHub({ verify, maxChannelMembers });
+  let refusedConnections = 0;
 
   const answer = (res: ServerResponse, status: number) => {
     res.writeHead(status).end();
@@ -95,6 +114,15 @@ export async function startRealtimeServer({
   // Upgrades are handed over here, so a failed listen rejects below rather than going to ws.
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
   http.on("upgrade", (req, socket, head) => {
+    if (sockets.clients.size >= maxConnections) {
+      refusedConnections += 1;
+      // No one else hears this socket's errors, nor ends it: one reset as it is answered would
+      // throw, and one that never closed its end would be held for good.
+      socket.on("error", () => {});
+      socket.once("finish", () => socket.destroy());
+      socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      return;
+    }
     sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit("connection", ws, req));
   });
   const alive = new WeakSet<WebSocket>();
@@ -102,17 +130,23 @@ export async function startRealtimeServer({
   sockets.on("connection", (socket) => {
     alive.add(socket);
     socket.on("pong", () => alive.add(socket));
+    // ws waits 30 s for the other end's close, taking its frames meanwhile. Dropping a socket
+    // that closed by then does nothing.
+    const close = (code: number) => {
+      socket.close(code);
+      setTimeout(() => socket.terminate(), closeGraceMs);
+    };
     const connection = hub.connect({
       // ws drops what is sent once the socket closes.
       send: (frame) => {
         if (socket.bufferedAmount > maxBufferedBytes) return socket.terminate();
         socket.send(frame);
       },
-      close: (code) => socket.close(code),
+      close,
     });
     socket.on("message", (data, isBinary) => {
-      if (isBinary) return socket.close(CLOSE_CODES.badMessage);
-      connection.receive(String(data)).catch((error: unknown) => {
+      // A binary frame is no message of the protocol, whatever it holds: the hub refuses it so.
+      connection.receive(isBinary ? "" : String(data)).catch((error: unknown) => {
         log("realtime_server_error", { error });
         socket.terminate();
       });
@@ -135,7 +169,10 @@ export async function startRealtimeServer({
   }, pingMs);
 
   // What one instance holds, for sizing it and seeing a flood: counts only, never a topic.
-  const logging = setInterval(() => log("realtime_stats", hub.stats()), statsMs);
+  const logging = setInterval(
+    () => log("realtime_stats", { ...hub.stats(), refusedConnections }),
+    statsMs,
+  );
 
   await new Promise<void>((resolve, reject) => {
     http.once("error", reject);

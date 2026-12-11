@@ -29,7 +29,7 @@ if (result.success) {
 | -------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
 | `@copypaste/protocol/api`              | Anywhere | The API's requests, responses and headers, as Valibot schemas                          |
 | `@copypaste/protocol/claims`           | Anywhere | The live-sync token's claims, and which channels a token may use                       |
-| `@copypaste/protocol/wire`             | Anywhere | The realtime server's wire messages, port and paths                                    |
+| `@copypaste/protocol/wire`             | Anywhere | The realtime server's wire messages, limits and paths                                  |
 | `@copypaste/protocol/realtime-drivers` | Anywhere | The realtime servers live sync can use, the default, and the schema of a driver's name |
 | `@copypaste/protocol/server`           | Node     | Signing the live-sync token                                                            |
 | `@copypaste/protocol/secret`           | Node     | `sameSecret`: a constant-time comparison                                               |

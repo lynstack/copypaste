@@ -49,6 +49,24 @@ export function applyPresenceDiff(state: PresenceState, { joins, leaves }: Prese
 /** The largest frame either side takes, as Supabase Free caps a Realtime message. */
 export const MAX_FRAME_BYTES = 256 * 1024;
 
+/**
+ * What one connection may send: a token bucket of frames and one of their bytes (UTF-8), each
+ * full (`burst`) as the connection opens and filled again at `perSecond`. A server closes a
+ * connection whose frame finds either without room for it (`CLOSE_CODES.rateExceeded`). A page
+ * sends a few frames a second, and of text at most `BROADCAST_MAX_BYTES` (`@copypaste/core`)
+ * twice a second, which fits.
+ */
+export const FRAME_BUDGET = {
+  frames: { burst: 100, perSecond: 20 },
+  bytes: { burst: 4 * MAX_FRAME_BYTES, perSecond: 2 * MAX_FRAME_BYTES },
+} as const;
+
+/**
+ * The largest presence a connection may track: its payload's bytes as JSON (UTF-8). A server
+ * refuses a larger one (`tracked`, `ok: false`), as every member is sent each one.
+ */
+export const MAX_PRESENCE_BYTES = 2 * 1024;
+
 /** How often the browser sends a heartbeat, and asks for the token again, as realtime-js does. */
 export const HEARTBEAT_MS = 25_000;
 
@@ -57,6 +75,12 @@ export const AUTH_WAIT_MS = 10_000;
 
 /** The port our realtime server listens on when none is set. */
 export const DEFAULT_REALTIME_PORT = 27101;
+
+/** The connections our realtime server holds at once when no other number is set. */
+export const DEFAULT_REALTIME_MAX_CONNECTIONS = 2000;
+
+/** The connections our realtime server lets on one channel when no other number is set. */
+export const DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS = 200;
 
 /** The path the app's server posts its announcements to, with `REALTIME_SERVER_SECRET`. */
 export const BROADCAST_PATH = "/broadcast";
@@ -78,6 +102,8 @@ export const CLOSE_CODES = {
   tokenRefused: 4001,
   /** A frame that isn't a message of this protocol: a binary one, whatever it holds, included. */
   badMessage: 4002,
+  /** The connection sent more frames, or more bytes, than `FRAME_BUDGET` allows. */
+  rateExceeded: 4003,
 } as const;
 
 // What a server owes the order of what it sends, which clients and the conformance suite rely on:

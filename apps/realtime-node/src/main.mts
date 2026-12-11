@@ -10,6 +10,8 @@ try {
     port: config.port(),
     verify: await createTokenVerifier(config.publicJwk()),
     serverSecret: config.serverSecret(),
+    maxConnections: config.maxConnections(),
+    maxChannelMembers: config.maxChannelMembers(),
   });
   log("realtime_server_started", { port: server.port });
   const stop = () => void server.close().then(() => process.exit(0));

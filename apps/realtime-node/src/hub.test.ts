@@ -3,6 +3,10 @@ import {
   AUTH_WAIT_MS,
   CLOSE_CODES,
   type ClientFrame,
+  DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS,
+  FRAME_BUDGET,
+  MAX_FRAME_BYTES,
+  MAX_PRESENCE_BYTES,
   type PresenceState,
   type ServerFrame,
 } from "@copypaste/protocol/wire";
@@ -25,12 +29,13 @@ const GRANTS: Record<string, Grant> = {
   },
 };
 
-function setup() {
+function setup({ maxChannelMembers }: { maxChannelMembers?: number } = {}) {
   vi.useFakeTimers({ now: NOW_S * 1000 });
   let refs = 0;
   const hub = createHub({
     verify: async (token) => GRANTS[token] ?? null,
     newRef: () => `ref-${++refs}`,
+    ...(maxChannelMembers === undefined ? {} : { maxChannelMembers }),
   });
   /** A connection: what it was sent, how it was closed, and a way to send it a message. */
   const connect = () => {
@@ -94,6 +99,90 @@ describe("presence", () => {
     expect(peer.of("tracked")).toEqual([{ type: "tracked", ref: 7, ok: false }]);
     expect(peer.of("presence").map(({ state }) => state)).toEqual([{}]);
     expect(peer.of("presence-diff")).toEqual([]);
+  });
+});
+
+describe("a presence's size", () => {
+  /** A payload whose JSON is `bytes` long. */
+  const payloadOf = (bytes: number) => ({ device: "x".repeat(bytes - '{"device":""}'.length) });
+
+  it("is tracked at the largest, and refused one byte past it", async () => {
+    const { connect } = setup();
+    const watcher = await joinedOn(connect, "token-a", "clip-a");
+    const peer = await joinedOn(connect, "token-a", "clip-a", "k");
+    const largest = payloadOf(MAX_PRESENCE_BYTES);
+    expect(Buffer.byteLength(JSON.stringify(largest))).toBe(MAX_PRESENCE_BYTES);
+    await peer.say({ type: "track", topic: "clip-a", ref: 1, payload: largest });
+    await peer.say({
+      type: "track",
+      topic: "clip-a",
+      ref: 2,
+      payload: payloadOf(MAX_PRESENCE_BYTES + 1),
+    });
+    expect(peer.of("tracked")).toEqual([
+      { type: "tracked", ref: 1, ok: true },
+      { type: "tracked", ref: 2, ok: false },
+    ]);
+    // The others still hold what it tracked before, and heard of nothing since.
+    expect(watcher.presence("clip-a")).toEqual({ k: [{ ...largest, presence_ref: "ref-1" }] });
+    expect(watcher.of("presence-diff")).toHaveLength(1);
+  });
+
+  it("counts bytes, not characters", async () => {
+    const { connect } = setup();
+    const peer = await joinedOn(connect, "token-a", "clip-a", "k");
+    // Half the characters of the largest, each two bytes, and one more.
+    const device = "é".repeat((MAX_PRESENCE_BYTES - '{"device":""}'.length + 1) / 2 + 1);
+    await peer.say({ type: "track", topic: "clip-a", ref: 1, payload: { device } });
+    expect(peer.of("tracked")).toEqual([{ type: "tracked", ref: 1, ok: false }]);
+  });
+});
+
+describe("a full channel", () => {
+  it("refuses one more member, which hears nothing there, until one leaves", async () => {
+    const { hub, connect } = setup({ maxChannelMembers: 2 });
+    const first = await joinedOn(connect, "token-a", "clip-a", "k1");
+    const second = await joinedOn(connect, "token-a", "clip-a", "k2");
+    const third = await joinedOn(connect, "token-a", "clip-a", "k3");
+    expect(second.of("joined")).toEqual([{ type: "joined", topic: "clip-a" }]);
+    expect(third.sent).toEqual([{ type: "ended", topic: "clip-a" }]);
+    await first.say({ type: "broadcast", topic: "clip-a", event: "update", payload: {} });
+    await third.say({ type: "track", topic: "clip-a", ref: 1, payload: {} });
+    await third.say({ type: "broadcast", topic: "clip-a", event: "update", payload: {} });
+    expect(third.of("broadcast")).toEqual([]);
+    expect(third.of("tracked")).toEqual([{ type: "tracked", ref: 1, ok: false }]);
+    expect(second.of("broadcast")).toHaveLength(1);
+    expect(second.of("presence-diff")).toEqual([]);
+    expect(hub.stats()).toMatchObject({ largestChannel: 2, refusedJoins: 1 });
+
+    first.closed();
+    await third.say({ type: "join", topic: "clip-a", presenceKey: "k3" });
+    expect(third.of("joined")).toEqual([{ type: "joined", topic: "clip-a" }]);
+    expect(hub.stats()).toMatchObject({ largestChannel: 2, refusedJoins: 1 });
+  });
+
+  it("still answers a member that joins it again, and holds each channel on its own", async () => {
+    const { hub, connect } = setup({ maxChannelMembers: 1 });
+    const member = await joinedOn(connect, "token-a", "clip-a");
+    await member.say({ type: "join", topic: "clip-a" });
+    await member.say({ type: "join", topic: "clip-events-a" });
+    const other = await joinedOn(connect, "token-b", "clip-b");
+    expect(member.of("joined").map(({ topic }) => topic)).toEqual([
+      "clip-a",
+      "clip-a",
+      "clip-events-a",
+    ]);
+    expect(other.of("joined")).toHaveLength(1);
+    expect(hub.stats()).toMatchObject({ channels: 3, largestChannel: 1, refusedJoins: 0 });
+  });
+
+  it("holds the default number of members when told no other", async () => {
+    const { connect } = setup();
+    for (let i = 0; i < DEFAULT_REALTIME_MAX_CHANNEL_MEMBERS; i++) {
+      const peer = await joinedOn(connect, "token-a", "clip-a");
+      expect(peer.of("joined"), `member ${i}`).toHaveLength(1);
+    }
+    expect((await joinedOn(connect, "token-a", "clip-a")).of("joined")).toEqual([]);
   });
 });
 
@@ -181,6 +270,89 @@ describe("frames", () => {
     await auth;
     vi.advanceTimersByTime(7200 * 1000);
     expect(peer.closes).toEqual([]);
+  });
+
+  it("close a connection for good once it sends past its budget of frames", async () => {
+    const { hub, connect } = setup();
+    const listener = await joinedOn(connect, "token-a", "clip-a");
+    const flooder = await joinedOn(connect, "token-a", "clip-a");
+    const update: ClientFrame = {
+      type: "broadcast",
+      topic: "clip-a",
+      event: "update",
+      payload: {},
+    };
+    // Its token and its join came out of the same budget.
+    const left = FRAME_BUDGET.frames.burst - 2;
+    for (let i = 0; i < left; i++) await flooder.say(update);
+    expect(flooder.closes).toEqual([]);
+    expect(listener.of("broadcast")).toHaveLength(left);
+
+    await flooder.say(update);
+    expect(flooder.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(listener.of("broadcast")).toHaveLength(left);
+    expect(hub.stats()).toMatchObject({ channels: 1, largestChannel: 1, closedOverBudget: 1 });
+
+    // Nothing it sends after is handled, at once or whatever time passes, nor closes it again.
+    await flooder.say(update);
+    expect(flooder.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(hub.stats().closedOverBudget).toBe(1);
+    vi.advanceTimersByTime(60_000);
+    await flooder.say(update);
+    expect(listener.of("broadcast")).toHaveLength(left);
+    expect(flooder.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(hub.stats().closedOverBudget).toBe(1);
+  });
+
+  it("take a frame again once the budget fills one, on a connection of its own budget", async () => {
+    const { connect } = setup();
+    const peer = connect();
+    const other = connect();
+    for (let i = 0; i < FRAME_BUDGET.frames.burst; i++) {
+      await peer.say({ type: "heartbeat", ref: i });
+    }
+    vi.advanceTimersByTime(1000 / FRAME_BUDGET.frames.perSecond);
+    await peer.say({ type: "heartbeat", ref: -1 });
+    await other.say({ type: "heartbeat", ref: -2 });
+    expect(peer.closes).toEqual([]);
+    expect(peer.of("heartbeat")).toHaveLength(FRAME_BUDGET.frames.burst + 1);
+    expect(other.of("heartbeat")).toEqual([{ type: "heartbeat", ref: -2 }]);
+  });
+
+  it("close a connection once it sends past its budget of bytes, counted as UTF-8", async () => {
+    const { connect } = setup();
+    const listener = await joinedOn(connect, "token-a", "clip-a");
+    const flooder = await joinedOn(connect, "token-a", "clip-a");
+    // Two bytes a character: each frame weighs the largest a server takes, in half its length.
+    const text = "é".repeat(MAX_FRAME_BYTES / 2 - 100);
+    const largest: ClientFrame = {
+      type: "broadcast",
+      topic: "clip-a",
+      event: "update",
+      payload: { text },
+    };
+    expect(JSON.stringify(largest).length).toBeLessThan(MAX_FRAME_BYTES / 2);
+    expect(Buffer.byteLength(JSON.stringify(largest))).toBeLessThan(MAX_FRAME_BYTES);
+    // A burst holds this many of them, beside its token and its join, and not one more.
+    const fit = FRAME_BUDGET.bytes.burst / MAX_FRAME_BYTES;
+    for (let i = 0; i < fit; i++) await flooder.say(largest);
+    expect(flooder.closes).toEqual([]);
+    await flooder.say(largest);
+    expect(flooder.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(listener.of("broadcast")).toHaveLength(fit);
+  });
+
+  it("are refused past the budget before they queue behind a token still being checked", async () => {
+    const { connect } = setup();
+    const peer = connect();
+    void peer.say({ type: "auth", token: "token-a" });
+    for (let i = 0; i < FRAME_BUDGET.frames.burst; i++)
+      void peer.say({ type: "heartbeat", ref: i });
+    // Closed as the frame came, with every frame before it still waiting for the token's check.
+    expect(peer.closes).toEqual([CLOSE_CODES.rateExceeded]);
+    expect(peer.sent).toEqual([]);
+    await peer.say({ type: "heartbeat", ref: -1 });
+    expect(peer.sent).toEqual([]);
   });
 
   it("stops waiting for a token once the connection closed", () => {
@@ -288,8 +460,8 @@ describe("fanning out", () => {
       1,
       2,
     ],
-    // The `tracked` reply to the device, and the state each member gets.
-    ["a change of presence", { type: "track", topic: "clip-a", ref: 1, payload: {} }, 2, 4],
+    // Its payload, to measure it, the `tracked` reply to the device, and what each member gets.
+    ["a change of presence", { type: "track", topic: "clip-a", ref: 1, payload: {} }, 3, 4],
   ] satisfies [string, ClientFrame, number, number][])(
     "encodes %s once, however many members it reaches",
     async (_, message, encodes, framesSent) => {
@@ -318,14 +490,15 @@ describe("fanning out", () => {
 describe("stats", () => {
   it("counts the open connections, the channels in use and the largest one's members", async () => {
     const { hub, connect } = setup();
-    expect(hub.stats()).toEqual({ connections: 0, channels: 0, largestChannel: 0 });
+    const refused = { closedOverBudget: 0, refusedJoins: 0 };
+    expect(hub.stats()).toEqual({ connections: 0, channels: 0, largestChannel: 0, ...refused });
     const first = await joinedOn(connect, "token-a", "clip-a");
     await joinedOn(connect, "token-a", "clip-a");
     await joinedOn(connect, "token-b", "clip-b");
     const waiting = connect(); // not yet signed in, but open
-    expect(hub.stats()).toEqual({ connections: 4, channels: 2, largestChannel: 2 });
+    expect(hub.stats()).toEqual({ connections: 4, channels: 2, largestChannel: 2, ...refused });
     first.closed();
     waiting.closed();
-    expect(hub.stats()).toEqual({ connections: 2, channels: 2, largestChannel: 1 });
+    expect(hub.stats()).toEqual({ connections: 2, channels: 2, largestChannel: 1, ...refused });
   });
 });
