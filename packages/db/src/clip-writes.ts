@@ -2,6 +2,8 @@ import * as v from "valibot";
 import {
   budgetArgs,
   type AddressBudget,
+  type ReadBudget,
+  readBudgetArgs,
   wholeSaveBudgetArgs,
   type WholeSaveBudget,
 } from "./address-budget.ts";
@@ -184,7 +186,8 @@ export type RevealResult = { status: "ok"; clip: RevealedClip } | { status: "gon
 
 /**
  * Reveals the clip, deleting it when it burns after reading (`burn_on_reveal`): `expectKeyId` is
- * the key the reader checked its passphrase against, null for an unencrypted clip.
+ * the key the reader checked its passphrase against, null for an unencrypted clip. The clip is
+ * spent from `reads` first, and stays unread past it.
  */
 export async function burnOnReveal(
   db: DbDriver,
@@ -192,6 +195,7 @@ export async function burnOnReveal(
   expectKeyId: string | null,
   deleteAfter: Date,
   idempotencyKey: string | null,
+  reads: ReadBudget,
 ): Promise<RevealResult> {
   const answer = await refusable(
     db.call("burn_on_reveal", {
@@ -199,6 +203,7 @@ export async function burnOnReveal(
       p_expect_key_id: expectKeyId,
       p_delete_after: deleteAfter.toISOString(),
       ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      ...readBudgetArgs(reads),
     }),
   );
   if (answer.status === "refused") return answer;

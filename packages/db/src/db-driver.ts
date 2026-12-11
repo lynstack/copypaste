@@ -24,6 +24,7 @@ type CalledByServer = EveryFunction<{
   claim_due_storage_objects: true;
   clip_change_growth: false;
   clip_change_written: false;
+  spend_read_budget: false;
   clip_change_columns: false;
   clip_file_is_live: false;
   clip_files_of: false;

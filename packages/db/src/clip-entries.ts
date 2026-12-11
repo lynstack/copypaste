@@ -1,9 +1,14 @@
-import { budgetArgs, type AddressBudget } from "./address-budget.ts";
+import {
+  budgetArgs,
+  type AddressBudget,
+  type ReadBudget,
+  readBudgetArgs,
+} from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { ChannelSubjectRow } from "./channel-subject.ts";
 import type { ClipLinkRow } from "./clip-links.ts";
 import type { DbDriver } from "./db-driver.ts";
-import { refusable, type Refused } from "./refusable.ts";
+import { readOrRefused, refusable, type Refused } from "./refusable.ts";
 
 /**
  * An entry a clip holds unmerged, as `find_clip_entries` lists it: its place in the order sent
@@ -23,9 +28,18 @@ export type ClipEntries = {
   links: ClipLinkRow[];
 };
 
-/** The entries the clip `clipId` holds unmerged (`find_clip_entries`); null for no clip. */
-export async function findClipEntries(db: DbDriver, clipId: string): Promise<ClipEntries | null> {
-  const data = await db.call("find_clip_entries", { p_clip_id: clipId });
+/**
+ * The entries the clip `clipId` holds unmerged (`find_clip_entries`), spent from `reads` first;
+ * null for no clip. Throws `ReadRefused` past `reads`.
+ */
+export async function findClipEntries(
+  db: DbDriver,
+  clipId: string,
+  reads: ReadBudget,
+): Promise<ClipEntries | null> {
+  const data = await readOrRefused(
+    db.call("find_clip_entries", { p_clip_id: clipId, ...readBudgetArgs(reads) }),
+  );
   return (data as ClipEntries | null) ?? null;
 }
 

@@ -12,7 +12,7 @@ describe("findAppliedRequest", () => {
       data: { clip_id: "c1", kind: "register_file", version: null, answer: { file_id: "f" } },
       error: null,
     };
-    expect(await findAppliedRequest(fakeDb, KEY)).toEqual({
+    expect(await findAppliedRequest(fakeDb, KEY, null)).toEqual({
       clipId: "c1",
       kind: "register_file",
       version: null,
@@ -22,12 +22,12 @@ describe("findAppliedRequest", () => {
   });
 
   it("finds none when no request named the key, or its record expired", async () => {
-    expect(await findAppliedRequest(fakeDb, KEY)).toBeNull();
+    expect(await findAppliedRequest(fakeDb, KEY, null)).toBeNull();
   });
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(findAppliedRequest(fakeDb, KEY)).rejects.toMatchObject({
+    await expect(findAppliedRequest(fakeDb, KEY, null)).rejects.toMatchObject({
       code: "XX000",
       message: "boom",
     });

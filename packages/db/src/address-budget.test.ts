@@ -1,11 +1,20 @@
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { WholeSaveBudget } from "./address-budget.ts";
+import type { ReadBudget, WholeSaveBudget } from "./address-budget.ts";
 import { appendClipUpdateAsAuthorized } from "./clip-appends.ts";
-import { sendClipEntryAsAuthorized } from "./clip-entries.ts";
+import { findClipEntries, sendClipEntryAsAuthorized } from "./clip-entries.ts";
 import { registerClipFileAsAuthorized } from "./clip-files.ts";
 import { rekeyClipAsAuthorized } from "./clip-key-writes.ts";
-import { createClip, updateClipWithinBudget } from "./clip-writes.ts";
+import { findAndRenewClipByLink } from "./clip-links.ts";
+import {
+  findAndRenewClip,
+  findAndRenewWholeClip,
+  findClipCatchUp,
+  findClipWithoutText,
+} from "./clip-reads.ts";
+import { findAppliedRequest } from "./clip-requests.ts";
+import { burnOnReveal, createClip, updateClipWithinBudget } from "./clip-writes.ts";
+import { ReadRefused } from "./refusable.ts";
 import { conflict, fake, fakeDb, resetFake } from "./test/fake-db.ts";
 
 beforeEach(resetFake);
@@ -53,6 +62,7 @@ const SPENDING: Record<string, (budget: WholeSaveBudget) => Promise<unknown>> = 
         entries: null,
       },
       budget,
+      null,
     ),
   send_clip_entry_as_authorized: (budget) =>
     sendClipEntryAsAuthorized(
@@ -146,5 +156,87 @@ describe.each(Object.entries(SPENDING))("%s", (fn, call) => {
       reason: "This address has stored enough",
       code: "addressBudgetSpent",
     });
+  });
+});
+
+/** Every read that sends a clip's text, called with `reads`, by the function it calls. */
+const READING: [string, (reads: ReadBudget) => Promise<unknown>][] = [
+  ["find_and_renew_clip", (reads) => findAndRenewClip(fakeDb, "s", { proofHashes: [] }, reads)],
+  [
+    "find_and_renew_clip",
+    (reads) => findAndRenewWholeClip(fakeDb, "s", { proofHashes: [] }, reads),
+  ],
+  ["find_and_renew_clip_by_link", (reads) => findAndRenewClipByLink(fakeDb, "h", [], true, reads)],
+  ["find_clip_without_text", (reads) => findClipWithoutText(fakeDb, "s", reads)],
+  ["find_clip_catch_up", (reads) => findClipCatchUp(fakeDb, "c1", reads)],
+  ["find_clip_entries", (reads) => findClipEntries(fakeDb, "c1", reads)],
+  ["find_applied_request", (reads) => findAppliedRequest(fakeDb, "k", reads)],
+];
+/** The writes that send a clip's text back, likewise: each answers a refusal as its result. */
+const WRITING: [string, (reads: ReadBudget) => Promise<unknown>][] = [
+  [
+    "burn_on_reveal",
+    (reads) => burnOnReveal(fakeDb, "c1", null, new Date("2026-01-01T00:00:00Z"), null, reads),
+  ],
+  [
+    "append_clip_update_as_authorized",
+    (reads) =>
+      appendClipUpdateAsAuthorized(
+        fakeDb,
+        clip,
+        {
+          keyId: null,
+          after: 4,
+          update: "dQ==",
+          maxUpdates: 100,
+          maxBytes: 1_000,
+          saveId: null,
+          beside: null,
+          entries: null,
+        },
+        null,
+        reads,
+      ),
+  ],
+];
+const READS = { address: "203.0.113.7", dailyBytes: 500, siteDailyBytes: 900 };
+
+describe("a clip's text sent", () => {
+  it.each([...READING, ...WRITING])(
+    "by %s names its address's day and the site's",
+    async (fn, call) => {
+      await call(READS);
+      expect(defined(fake.rpcCalls[0])).toEqual([
+        fn,
+        expect.objectContaining({
+          p_reads: { address: "203.0.113.7", address_bytes: 500, site_bytes: 900 },
+        }),
+      ]);
+    },
+  );
+
+  it.each([...READING, ...WRITING])(
+    "by %s names none on a host that reads no address",
+    async (_fn, call) => {
+      await call(null);
+      expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_reads");
+    },
+  );
+
+  const spent = () => {
+    fake.answer = conflict("PT409", "The site sent enough", "siteReadsSpent");
+    return { status: "refused", reason: "The site sent enough", code: "siteReadsSpent" };
+  };
+
+  it.each(READING)("by %s throws the refusal past a day", async (_fn, call) => {
+    const refusal = spent();
+    const err: unknown = await call(READS).catch((thrown: unknown) => thrown);
+    expect(err).toBeInstanceOf(ReadRefused);
+    expect(err).toMatchObject({ name: "ReadRefused", message: refusal.reason, refusal });
+  });
+
+  it.each(WRITING)("by %s answers the refusal past a day", async (_fn, call) => {
+    const refusal = spent();
+    expect(await call(READS)).toEqual(refusal);
   });
 });

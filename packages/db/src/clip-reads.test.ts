@@ -14,7 +14,7 @@ describe("findAndRenewClip", () => {
     fake.answer = { data: { held: true, clip: { id: "c1" } }, error: null };
     const held = { createdAt: "2026-01-01T00:00:00Z", version: 3 };
     const proofHashes = ["a".repeat(64), "b".repeat(64)];
-    expect(await findAndRenewClip(fakeDb, "my-clip", { proofHashes }, held)).toEqual({
+    expect(await findAndRenewClip(fakeDb, "my-clip", { proofHashes }, null, held)).toEqual({
       held: true,
       clip: { id: "c1" },
     });
@@ -30,13 +30,13 @@ describe("findAndRenewClip", () => {
   });
 
   it("finds nothing under a free name", async () => {
-    expect(await findAndRenewClip(fakeDb, "my-clip", { proofHashes: [] })).toBeNull();
-    expect(await findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] })).toBeNull();
+    expect(await findAndRenewClip(fakeDb, "my-clip", { proofHashes: [] }, null)).toBeNull();
+    expect(await findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] }, null)).toBeNull();
   });
 
   it("loads the clip whole when it names none held", async () => {
     fake.answer = { data: { held: false, clip: { id: "c1", clip_files: [] } }, error: null };
-    expect(await findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] })).toEqual({
+    expect(await findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] }, null)).toEqual({
       id: "c1",
       clip_files: [],
     });
@@ -48,7 +48,9 @@ describe("findAndRenewClip", () => {
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(findAndRenewClip(fakeDb, "my-clip", { proofHashes: [] })).rejects.toMatchObject({
+    await expect(
+      findAndRenewClip(fakeDb, "my-clip", { proofHashes: [] }, null),
+    ).rejects.toMatchObject({
       message: "boom",
     });
   });
@@ -56,7 +58,7 @@ describe("findAndRenewClip", () => {
   it("refuses to pass on a row held by version when it named none, as if it were whole", async () => {
     fake.answer = { data: { held: true, clip: { id: "c1" } }, error: null };
     await expect(
-      findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] }),
+      findAndRenewWholeClip(fakeDb, "my-clip", { proofHashes: [] }, null),
     ).rejects.toMatchObject({
       message: "find_and_renew_clip held a clip no version was named for",
     });
@@ -66,7 +68,7 @@ describe("findAndRenewClip", () => {
 describe("findClipWithoutText", () => {
   it("asks the database for the clip without its text", async () => {
     fake.answer = { data: { id: "c1", has_crdt_state: true, clip_files: [] }, error: null };
-    expect(await findClipWithoutText(fakeDb, "my-clip")).toEqual({
+    expect(await findClipWithoutText(fakeDb, "my-clip", null)).toEqual({
       id: "c1",
       has_crdt_state: true,
       clip_files: [],
@@ -75,16 +77,18 @@ describe("findClipWithoutText", () => {
   });
 
   it("finds nothing under a free name, and throws the database's error", async () => {
-    expect(await findClipWithoutText(fakeDb, "my-clip")).toBeNull();
+    expect(await findClipWithoutText(fakeDb, "my-clip", null)).toBeNull();
     fake.answer = conflict("XX000", "boom");
-    await expect(findClipWithoutText(fakeDb, "my-clip")).rejects.toMatchObject({ message: "boom" });
+    await expect(findClipWithoutText(fakeDb, "my-clip", null)).rejects.toMatchObject({
+      message: "boom",
+    });
   });
 });
 
 describe("findClipCatchUp", () => {
   it("asks the database for what a device behind the clip lacks", async () => {
     fake.answer = { data: { id: "c1", crdt_snapshot: "s", clip_updates: [] }, error: null };
-    expect(await findClipCatchUp(fakeDb, "c1")).toEqual({
+    expect(await findClipCatchUp(fakeDb, "c1", null)).toEqual({
       id: "c1",
       crdt_snapshot: "s",
       clip_updates: [],
@@ -93,8 +97,8 @@ describe("findClipCatchUp", () => {
   });
 
   it("finds nothing once the clip is gone, and throws the database's error", async () => {
-    expect(await findClipCatchUp(fakeDb, "c1")).toBeNull();
+    expect(await findClipCatchUp(fakeDb, "c1", null)).toBeNull();
     fake.answer = conflict("XX000", "boom");
-    await expect(findClipCatchUp(fakeDb, "c1")).rejects.toMatchObject({ message: "boom" });
+    await expect(findClipCatchUp(fakeDb, "c1", null)).rejects.toMatchObject({ message: "boom" });
   });
 });

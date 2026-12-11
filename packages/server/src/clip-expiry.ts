@@ -33,7 +33,7 @@ export const changeClipExpiry = handle(async (deps: ServerDeps, req: Request) =>
     ["change_expiry"],
     (idempotencyKey) => carryOutExpiryChange(deps, req, ref, request, idempotencyKey),
     async (applied) => {
-      const clip = await findActiveClipWithoutText(deps, ref.slug);
+      const clip = await findActiveClipWithoutText(deps, req, ref.slug);
       if (!clip || clip.id !== applied.clipId) return null;
       const actions = "ttlMinutes" in request ? EXPIRY_AND_LIFETIME : EXPIRY;
       const { owner } = requireRequesterWhoCan(clip, req, ...actions);

@@ -1,4 +1,9 @@
-import { budgetArgs, type AddressBudget } from "./address-budget.ts";
+import {
+  budgetArgs,
+  type AddressBudget,
+  type ReadBudget,
+  readBudgetArgs,
+} from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { TakenEntries } from "./clip-entries.ts";
 import type { ClipFileRow, ClipMetaRow, ClipCatchUpRow, ClipUpdateRow } from "./clip-rows.ts";
@@ -44,6 +49,7 @@ export async function appendClipUpdateAsAuthorized(
     entries: TakenEntries | null;
   },
   budget: AddressBudget,
+  reads: ReadBudget,
 ): Promise<AppendResult> {
   const answer = await refusable(
     db.call("append_clip_update_as_authorized", {
@@ -60,6 +66,7 @@ export async function appendClipUpdateAsAuthorized(
         ? { p_entries_through: append.entries.through, p_entries_count: append.entries.count }
         : {}),
       ...budgetArgs(budget),
+      ...readBudgetArgs(reads),
     }),
   );
   if (answer.status === "refused") return answer;

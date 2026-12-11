@@ -21,7 +21,7 @@ import {
   findActiveClipWithoutText,
   requireActiveClipWithoutText,
 } from "./active-clip.ts";
-import { budgetOf, wholeSaveBudgetOf } from "./address-budget.ts";
+import { budgetOf, readBudgetOf, wholeSaveBudgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { canReadText, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { ENTRIES_CHANGED } from "./clip-entries.ts";
@@ -71,13 +71,14 @@ async function replaySave(
 ): Promise<Response | null> {
   // A create's response carries the clip whole, as it did the first time.
   if (body.createOnly) {
-    const clip = await findAndRenewActiveClip(deps, slug, { proofHashes: sentKeyProofHashes(req) });
+    const proofHashes = sentKeyProofHashes(req);
+    const clip = await findAndRenewActiveClip(deps, req, slug, { proofHashes });
     if (!clip || clip.id !== applied.clipId || !isOwner(clip, req)) return null;
     const files = uploadedFiles(clip).map((f) => toFile(f));
     const { token } = creatorToken(req);
     return json({ created: true, clip: toPayload(clip, files, true), ownerToken: token }, 201);
   }
-  const clip = await findActiveClipWithoutText(deps, slug);
+  const clip = await findActiveClipWithoutText(deps, req, slug);
   if (!clip || clip.id !== applied.clipId || !isOwner(clip, req)) return null;
   // As `checkUpdate` asked it first, so its creator still proves the key it saved under.
   requireRequesterWhoCan(clip, req, changesBurnAlone(body) ? "changeBurn" : "edit");
@@ -92,7 +93,7 @@ async function carryOutSave(
   body: SaveClipBody,
   idempotencyKey: string | null,
 ): Promise<Response> {
-  let existing = await findActiveClipWithoutText(deps, slug);
+  let existing = await findActiveClipWithoutText(deps, req, slug);
   if (!existing && body.mustExist) throw refused("notFound");
   if (existing && body.update !== undefined) {
     return appendToText(deps, req, slug, existing, { ...body, update: body.update });
@@ -149,7 +150,7 @@ async function carryOutSave(
       return json({ created: true, clip, ownerToken: token }, 201);
     }
     // Someone created the same name concurrently: this becomes an update.
-    existing = await requireActiveClipWithoutText(deps, slug);
+    existing = await requireActiveClipWithoutText(deps, req, slug);
   }
 
   // The create that made this clip, retried, is replayed by `once`.
@@ -158,11 +159,12 @@ async function carryOutSave(
 
   // Optimistic concurrency: if the clip changed since the checks ran, re-check the new state,
   // owner included: the name may hold a clip made again since.
-  const reread = () => requireActiveClipWithoutText(deps, slug);
+  const reread = () => requireActiveClipWithoutText(deps, req, slug);
   const saved = await changeUntilSettled(existing, reread, async (clip) => {
     const requester = requesterOf(clip, req);
     if (checkUpdate(clip, update, requester) === "behind") {
-      throw refusedAsBehind(await findClipCatchUp(deps.db(), clip.id), update, requester);
+      const catchUp = await findClipCatchUp(deps.db(), clip.id, readBudgetOf(deps, req));
+      throw refusedAsBehind(catchUp, update, requester);
     }
     assertTextFits(update, clip.encrypted, limits);
     const result = await updateClipWithinBudget(
@@ -211,7 +213,7 @@ async function appendToText(
   found: ClipWithoutText,
   body: SaveClipBody & { update: string },
 ) {
-  const reread = () => requireActiveClipWithoutText(deps, slug);
+  const reread = () => requireActiveClipWithoutText(deps, req, slug);
   const appended = await changeUntilSettled(found, reread, async (clip) => {
     const requester = requesterOf(clip, req);
     // An append merges with whatever was saved since: it is never refused here as behind.
@@ -230,6 +232,7 @@ async function appendToText(
         entries: body.entries ?? null,
       },
       budgetOf(deps, req),
+      readBudgetOf(deps, req),
     );
     switch (result.status) {
       case "ok": {

@@ -1,4 +1,4 @@
-import { ApiError, OUT_OF_ROOM, siteLimits } from "#/shared/api";
+import { ApiError, siteLimits } from "#/shared/api";
 import type { Message } from "#/shared/i18n";
 import { errorMessage } from "#/shared/lib";
 import type { SaveFailure } from "./autosave";
@@ -16,9 +16,9 @@ import type { ClipSession } from "../session/clip-session";
 
 /**
  * What a failed save means for the text, and what autosave does next: retry, at once, after
- * `retryAfterMs` or once `after` settles; hold it (text too large, or that the site has no room
- * for now, `OUT_OF_ROOM`); or stop. On the way it may say why, offer the text to copy, reload the
- * clip or end the session where the failure says the clip is gone.
+ * `retryAfterMs` or once `after` settles; hold it (text too large, or that the site has no room for
+ * now, `ApiError.outOfRoom`); or stop. On the way it may say why, offer the text to copy, reload
+ * the clip or end the session where the failure says the clip is gone.
  */
 export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailure {
   const { state, autosave, loader, words } = session;
@@ -29,7 +29,7 @@ export function handleSaveFailure(session: ClipSession, err: unknown): SaveFailu
     words.rescueUnsaved(tooLargeWords(err));
     return "stop";
   }
-  if (err instanceof ApiError && err.code !== null && OUT_OF_ROOM.has(err.code)) {
+  if (err instanceof ApiError && err.outOfRoom) {
     const refusal = errorMessage(err);
     // Held, as text too large is: unsaved until an edit, Retry or the editor closing sends it.
     if (!autosave.isClosed()) {

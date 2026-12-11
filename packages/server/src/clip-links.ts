@@ -49,7 +49,7 @@ async function replayAddedLink(
   ref: ClipRef,
   applied: AppliedRequest,
 ): Promise<Response | null> {
-  const clip = await findActiveClipWithoutText(deps, ref.slug);
+  const clip = await findActiveClipWithoutText(deps, req, ref.slug);
   if (clip?.id !== applied.clipId) return null;
   requireRequesterWhoCan(clip, req, "manageLinks");
   const { link_id: linkId } = applied.answer as { link_id: string };
@@ -149,7 +149,7 @@ export const removeClipLink = handle(async (deps: ServerDeps, req: Request, ctx:
  * opening the clip can give a link again.
  */
 export const listClipLinks = handle(async (deps: ServerDeps, req: Request) => {
-  const clip = await requireActiveClipWithoutText(deps, parseSlug(req));
+  const clip = await requireActiveClipWithoutText(deps, req, parseSlug(req));
   assertCan("readLinks", clip, requesterOf(clip, req));
   return json({ links: toLinks(clip.clip_links) });
 });

@@ -43,7 +43,7 @@ function requireFile(clip: Pick<ClipWithoutText, "clip_files">, fileId: string):
  */
 export const getFileUrl = handle(async (deps: ServerDeps, req: Request, ctx: Ctx) => {
   const { slug, fileId } = await parseParams(req, ctx);
-  const clip = await requireActiveClipWithoutText(deps, slug);
+  const clip = await requireActiveClipWithoutText(deps, req, slug);
   assertCan("readFiles", clip, requesterOf(clip, req));
   const file = requireFile(clip, fileId);
   if (!file.uploaded) throw refused("fileNotFound");

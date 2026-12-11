@@ -9,6 +9,7 @@ import { type ClipByLink, findAndRenewClipByLink } from "@copypaste/db/queries";
 import { type WholeClip, type ClipWithoutText, uploadedFiles } from "@copypaste/db/rows";
 import { CLIP_LINK_HEADER, ClipLinkHeader, type LinkedClip } from "@copypaste/protocol/api";
 import { signRealtimeToken } from "@copypaste/protocol/server";
+import { readBudgetOf } from "./address-budget.ts";
 import { signedFileUrl, toFile } from "./clip-payloads.ts";
 import { hashSecret } from "./hashed-secret.ts";
 import { type FileParams, handle, HttpError, json, refused } from "./http.ts";
@@ -61,8 +62,14 @@ export async function requireLinkedClip(
   const tokenHash = hashSecret(named.token);
   const found =
     read === "load"
-      ? await findAndRenewClipByLink(deps.db(), tokenHash, RENEWING_LINK_KINDS, true)
-      : await findAndRenewClipByLink(deps.db(), tokenHash, [], false);
+      ? await findAndRenewClipByLink(
+          deps.db(),
+          tokenHash,
+          RENEWING_LINK_KINDS,
+          true,
+          readBudgetOf(deps, req),
+        )
+      : await findAndRenewClipByLink(deps.db(), tokenHash, [], false, readBudgetOf(deps, req));
   if (found === null || found.link.kind !== named.kind) throw refused("linkGone");
   const requester: Requester = { owner: false, provesKey: false, link: found.link.kind };
   const kind = { burnAfterRead: found.clip.burn_after_read, encrypted: found.clip.encrypted };

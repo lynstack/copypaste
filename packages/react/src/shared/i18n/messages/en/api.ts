@@ -40,6 +40,9 @@ export const api = {
     siteFull: "This site has no room for new clips right now. Try again later.",
     addressBudgetSpent:
       "Your network has saved as much as this site takes from one in a day. Try again tomorrow.",
+    addressReadsSpent:
+      "Your network has read as much as this site sends one in a day. Try again tomorrow.",
+    siteReadsSpent: "This site has sent as much as it may today. Try again tomorrow.",
     filesOff: "This site doesn't take files.",
     tooLarge: "The text is longer than this site allows. Shorten it.",
     fileTooLarge: "The file is larger than this site allows",

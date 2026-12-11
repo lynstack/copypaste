@@ -100,6 +100,47 @@ describe("ClipEditor on a site with no room for now", () => {
     expect(leavingAsks()).toBe(true);
   });
 
+  it.each(["addressReadsSpent", "siteReadsSpent"] as const)(
+    "says why a clip doesn't open past a day of reads: %s",
+    async (code) => {
+      world.readsSpent = code;
+      const a = openTab();
+      await a.findText(REFUSALS[code]);
+      expect(a.hasRescueBanner()).toBe(false);
+    },
+  );
+
+  it("says why words typed on a name taken meanwhile aren't saved, and sends them no more", async () => {
+    world.clip = null;
+    const a = openTab();
+    await a.findText(/not saved yet/i);
+    world.clip = clipFixture({ content: "theirs", isOwner: false });
+    world.readsSpent = "siteReadsSpent";
+    a.type("mine");
+
+    await a.findText(REFUSALS.siteReadsSpent);
+    const { saveAttempts, gets } = world;
+    await pastLongestSaveRetry();
+    await pastLongestSaveRetry();
+    expect(world.saveAttempts).toBe(saveAttempts);
+    expect(world.gets).toBe(gets);
+    expect(a.text()).toBe("mine");
+    expect(serverContent()).toBe("theirs");
+  });
+
+  it("keeps an open clip's text, and the words typed since, past a day of reads", async () => {
+    const { a, b } = await openTwoTabs();
+    world.readsSpent = "siteReadsSpent";
+    // Saved over by another device first: the save is sent nothing to catch up from.
+    world.savedFirst = ["theirs"];
+    a.type("he");
+    await a.findText(REFUSALS.siteReadsSpent);
+    expect(a.text()).toBe("he");
+    expect(serverContent()).toBe("theirs");
+    expect(leavingAsks()).toBe(true);
+    expect(b.text()).not.toBe("");
+  });
+
   it("offers the text it couldn't save once the editor closes", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));

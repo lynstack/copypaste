@@ -2,6 +2,7 @@
 import "../test/mock-clip-modules";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { api, ApiError } from "#/shared/api";
 import type * as SharedConfig from "#/shared/config";
 import { encodeChangesSince, replaceText, seedClientId, seedDoc } from "#/shared/crdt";
 import {
@@ -94,6 +95,22 @@ describe("ClipEditor appends", () => {
     world.addressRewroteItsDay = false;
     await typeInTurn("hello 123456");
     expect(wholeSaves()).toBe(2);
+    expect(world.clip?.updates).toEqual([]);
+  });
+
+  it("folds at the next append once a fold failed for a reason that may pass", async () => {
+    world.clip = clipWithState();
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    vi.spyOn(api, "saveText").mockRejectedValueOnce(new ApiError(503, "refused"));
+    for (const text of ["hello 1", "hello 12", "hello 123"]) {
+      a.type(text);
+      await eventually(() => expect(serverText()).toBe(text));
+    }
+    await pastSaveDebounce();
+    expect(world.clip?.updates).toHaveLength(3);
+    a.type("hello 1234");
+    await eventually(() => expect(world.clip?.content).toBe("hello 1234"));
     expect(world.clip?.updates).toEqual([]);
   });
 

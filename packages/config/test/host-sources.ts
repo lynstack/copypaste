@@ -42,6 +42,8 @@ export const HOST_SOURCES: CopypasteSources = {
     addressDailyFilesMb: env("ADDRESS_DAILY_FILES_MB"),
     addressDailyClipsMb: env("ADDRESS_DAILY_CLIPS_MB"),
     addressDailyRewritesMb: env("ADDRESS_DAILY_REWRITES_MB"),
+    addressDailyReadsMb: env("ADDRESS_DAILY_READS_MB"),
+    siteDailyReadsMb: env("SITE_DAILY_READS_MB"),
   },
   supabase: {
     url: env("NEXT_PUBLIC_SUPABASE_URL"),

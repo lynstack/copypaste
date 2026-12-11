@@ -20,7 +20,7 @@ export const grantRealtimeAccess = handle(async (deps: ServerDeps, req: Request)
   // The body is optional: without it the grant just has no owner badge.
   const body = req.headers.get("content-type")?.includes("json") ? await readJson(req) : {};
   const { presenceKey, deviceKey } = parseRealtimeBody(body);
-  const clip = await findActiveClipWithoutText(deps, slug);
+  const clip = await findActiveClipWithoutText(deps, req, slug);
   const requester = requesterOf(clip, req);
   // Its events, to whoever may sync once proving the key; the clip's own channel, with the proof.
   assertCanWithKey("liveSync", clip, requester);

@@ -7,7 +7,7 @@ setupMigratedDb();
 
 /** What the migrations make: a count that moves when one adds or drops a table or function. */
 const TABLES = 9;
-const FUNCTIONS = 60;
+const FUNCTIONS = 61;
 
 describe("the app's schema", () => {
   it("holds everything the migrations make, leaving public to a host", async () => {

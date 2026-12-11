@@ -14,27 +14,28 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The real client the fakes were made over, whose `siteSettings` the test setup stubs. */
 let actualApi: typeof SharedApi.api | null = null;
+const realApi = () => {
+  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
+  return actualApi;
+};
 
 /**
  * Has the site hold clips to `limits` and tell them from now on (the test setup's tell
  * `TEST_SITE_LIMITS`) to a tab that asks after.
  */
 export function siteTells(limits: SiteLimits) {
-  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
-  vi.mocked(actualApi.siteSettings).mockResolvedValue({ limits });
+  vi.mocked(realApi().siteSettings).mockResolvedValue({ limits });
   world.siteLimits = limits;
 }
 
 /** Has the site never answer a tab that asks its limits, which the tab then never knows. */
 export function siteTellsNothing() {
-  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
-  vi.mocked(actualApi.siteSettings).mockReturnValue(new Promise(() => {}));
+  vi.mocked(realApi().siteSettings).mockReturnValue(new Promise(() => {}));
 }
 
 /** Has the site be out of reach of a tab that asks its limits, its other requests answered. */
 export function siteFailsToTell() {
-  if (!actualApi) throw new Error("The fake API isn't loaded: import mock-clip-modules first");
-  vi.mocked(actualApi.siteSettings).mockRejectedValue(new Error("offline"));
+  vi.mocked(realApi().siteSettings).mockRejectedValue(new Error("offline"));
 }
 
 /** What names a change, as the API's calls take it. */
@@ -76,6 +77,8 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
     if (world.getGate) await world.getGate;
     if (unchanged) return null;
     if (!clip) throw notFound();
+    // Like `find_and_renew_clip`, which reads the clip whole for any asker that holds it not as is.
+    if (world.readsSpent) throw refuse(world.readsSpent);
     if (!whole) {
       const told = {
         slug: clip.slug,

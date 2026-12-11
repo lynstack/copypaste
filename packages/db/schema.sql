@@ -177,10 +177,10 @@ CREATE FUNCTION copypaste.address_budget_subject(p_address text, p_day date) RET
 $$;
 
 --
--- Name: append_clip_update_as_authorized(uuid, boolean, text, integer, text, integer, integer, uuid, uuid, bigint, integer, text, bigint); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: append_clip_update_as_authorized(uuid, boolean, text, integer, text, integer, integer, uuid, uuid, bigint, integer, text, bigint, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid DEFAULT NULL::uuid, p_beside uuid DEFAULT NULL::uuid, p_entries_through bigint DEFAULT NULL::bigint, p_entries_count integer DEFAULT NULL::integer, p_address text DEFAULT NULL::text, p_address_bytes bigint DEFAULT NULL::bigint) RETURNS jsonb
+CREATE FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid DEFAULT NULL::uuid, p_beside uuid DEFAULT NULL::uuid, p_entries_through bigint DEFAULT NULL::bigint, p_entries_count integer DEFAULT NULL::integer, p_address text DEFAULT NULL::text, p_address_bytes bigint DEFAULT NULL::bigint, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
@@ -196,6 +196,7 @@ declare
   log_updates int;
   log_bytes bigint;
   missed jsonb;
+  answer jsonb;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return jsonb_build_object('status', 'gone');
@@ -213,7 +214,7 @@ begin
     after := at_version;
   end if;
   if after < folded_at or after > at_version then
-    return jsonb_build_object('status', 'behind', 'clip', copypaste.find_clip_catch_up(p_clip_id));
+    return jsonb_build_object('status', 'behind', 'clip', copypaste.find_clip_catch_up(p_clip_id, p_reads));
   end if;
 
   select count(*), coalesce(sum(octet_length(crdt_update)), 0) into log_updates, log_bytes
@@ -243,7 +244,7 @@ begin
     into missed
     from copypaste.clip_updates
     where clip_id = p_clip_id and seq > after and seq < at_version;
-  return jsonb_build_object(
+  answer := jsonb_build_object(
     'status', 'ok',
     -- Its files as of the version it returns: the append isn't conditional on one.
     'clip', copypaste.clip_meta(p_clip_id) || jsonb_build_object(
@@ -255,6 +256,10 @@ begin
       'bytes', log_bytes + octet_length(p_update)
     )
   );
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when missed = '[]'::jsonb then 'row' else 'text' end
+  );
+  return answer;
 end;
 $$;
 
@@ -303,10 +308,10 @@ end;
 $$;
 
 --
--- Name: burn_on_reveal(uuid, text, timestamp with time zone, uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: burn_on_reveal(uuid, text, timestamp with time zone, uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid) RETURNS jsonb
+CREATE FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid DEFAULT NULL::uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
@@ -332,6 +337,7 @@ begin
       'clip_updates', copypaste.clip_updates_of(p_clip_id),
       'pending_entries', (select count(*) from copypaste.clip_entries where clip_id = p_clip_id)
     );
+  perform copypaste.spend_read_budget(p_reads, burned, 'text');
   if not clip.burn_after_read then
     return burned;
   end if;
@@ -897,42 +903,51 @@ CREATE FUNCTION copypaste.file_storage_bytes() RETURNS bigint
 $$;
 
 --
--- Name: find_and_renew_clip(text, text[], timestamp with time zone, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_and_renew_clip(text, text[], timestamp with time zone, integer, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_version integer DEFAULT NULL::integer) RETURNS jsonb
+CREATE FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_version integer DEFAULT NULL::integer, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
+declare
+  answer jsonb;
 begin
   perform copypaste.renew_kept_while_used(c.id) from copypaste.clips c
     where c.slug = p_slug
       and (c.write_proof_hash is null or c.write_proof_hash = any(p_write_proof_hashes));
   -- One statement, on one snapshot (its helpers are stable, so read on it too): a clip deleted
   -- or made again meanwhile is read whole or not at all, never half from each.
-  return (
-    select case
-      when c.created_at = p_created_at and c.version = p_version
-        then jsonb_build_object('held', true, 'clip', copypaste.clip_meta(c.id))
-      else jsonb_build_object('held', false, 'clip', copypaste.whole_clip(c.id))
-    end
-    from copypaste.clips c where c.slug = p_slug
-  );
+  select case
+    when c.created_at = p_created_at and c.version = p_version
+      then jsonb_build_object('held', true, 'clip', copypaste.clip_meta(c.id))
+    else jsonb_build_object('held', false, 'clip', copypaste.whole_clip(c.id))
+  end
+    into answer
+    from copypaste.clips c where c.slug = p_slug;
+  -- An expired clip is gone to every request, which deletes it, its day spent or not.
+  if (answer #>> '{clip,expires_at}')::timestamptz > now() then
+    perform copypaste.spend_read_budget(
+      p_reads, answer, case when (answer ->> 'held')::boolean then 'row' else 'text' end
+    );
+  end if;
+  return answer;
 end;
 $$;
 
 --
--- Name: find_and_renew_clip_by_link(text, text[], boolean); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_and_renew_clip_by_link(text, text[], boolean, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) RETURNS jsonb
+CREATE FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
 declare
   found_link copypaste.clip_links;
+  answer jsonb;
 begin
   select l.* into found_link
     from copypaste.clip_links l
@@ -945,67 +960,95 @@ begin
     perform copypaste.renew_kept_while_used(found_link.clip_id);
   end if;
   -- One statement, on one snapshot: the clip read holds the link, or nothing is read.
-  return (
-    select jsonb_build_object(
-      'link', jsonb_build_object(
-        'link_id', found_link.link_id, 'kind', found_link.kind,
-        'read_slot', found_link.read_slot, 'entry_key_mac', found_link.entry_key_mac
-      ),
-      'clip', case when p_with_text then copypaste.whole_clip(c.id)
-        else copypaste.clip_without_text(c.id)
-      end
-    )
+  select jsonb_build_object(
+    'link', jsonb_build_object(
+      'link_id', found_link.link_id, 'kind', found_link.kind,
+      'read_slot', found_link.read_slot, 'entry_key_mac', found_link.entry_key_mac
+    ),
+    'clip', case when p_with_text then copypaste.whole_clip(c.id)
+      else copypaste.clip_without_text(c.id)
+    end
+  )
+    into answer
     from copypaste.clips c
     where c.id = found_link.clip_id
       and exists (
         select from copypaste.clip_links l
         where l.clip_id = found_link.clip_id and l.link_id = found_link.link_id
-      )
+      );
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when p_with_text then 'text' else 'row' end
+  );
+  return answer;
+end;
+$$;
+
+--
+-- Name: find_applied_request(uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+declare
+  kept copypaste.clip_requests;
+begin
+  select * into kept from copypaste.clip_requests
+    where idempotency_key = p_key and expires_at > now();
+  if not found then
+    return null;
+  end if;
+  if kept.kind = 'reveal' and p_reads is not null then
+    update copypaste.clip_requests set replays = replays + 1
+      where idempotency_key = p_key
+      returning replays into kept.replays;
+    perform copypaste.spend_read_budget(
+      p_reads, kept.answer, case when kept.replays > 3 then 'text' else 'replay' end
+    );
+  end if;
+  return jsonb_build_object(
+    'clip_id', kept.clip_id, 'kind', kept.kind, 'version', kept.version, 'answer', kept.answer
   );
 end;
 $$;
 
 --
--- Name: find_applied_request(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_clip_catch_up(uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_applied_request(p_key uuid) RETURNS jsonb
-    LANGUAGE sql STABLE
+CREATE FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
-  select jsonb_build_object(
-    'clip_id', r.clip_id, 'kind', r.kind, 'version', r.version, 'answer', r.answer
-  )
-  from copypaste.clip_requests r
-  where r.idempotency_key = p_key and r.expires_at > now()
-$$;
-
---
--- Name: find_clip_catch_up(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
---
-
-CREATE FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) RETURNS jsonb
-    LANGUAGE sql STABLE
-    SET search_path TO ''
-    SET "TimeZone" TO 'UTC'
-    AS $$
+declare
+  answer jsonb;
+begin
   select copypaste.clip_meta(c.id) || jsonb_build_object(
     'crdt_snapshot', c.crdt_snapshot,
     'clip_updates', copypaste.clip_updates_of(c.id)
   )
-  from copypaste.clips c where c.id = p_clip_id
+    into answer
+    from copypaste.clips c where c.id = p_clip_id;
+  perform copypaste.spend_read_budget(p_reads, answer, 'text');
+  return answer;
+end;
 $$;
 
 --
--- Name: find_clip_entries(uuid); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_clip_entries(uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_clip_entries(p_clip_id uuid) RETURNS jsonb
-    LANGUAGE sql STABLE
+CREATE FUNCTION copypaste.find_clip_entries(p_clip_id uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
+declare
+  answer jsonb;
+begin
   select jsonb_build_object(
     'entry_key', case when c.key_id is not null then jsonb_build_object(
       'key_id', c.key_id,
@@ -1023,19 +1066,34 @@ CREATE FUNCTION copypaste.find_clip_entries(p_clip_id uuid) RETURNS jsonb
     ),
     'links', copypaste.clip_links_of(c.id)
   )
-  from copypaste.clips c where c.id = p_clip_id
+    into answer
+    from copypaste.clips c where c.id = p_clip_id;
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when answer -> 'entries' = '[]'::jsonb then 'row' else 'text' end
+  );
+  return answer;
+end;
 $$;
 
 --
--- Name: find_clip_without_text(text); Type: FUNCTION; Schema: copypaste; Owner: -
+-- Name: find_clip_without_text(text, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.find_clip_without_text(p_slug text) RETURNS jsonb
-    LANGUAGE sql STABLE
+CREATE FUNCTION copypaste.find_clip_without_text(p_slug text, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
-  select copypaste.clip_without_text(c.id) from copypaste.clips c where c.slug = p_slug
+declare
+  answer jsonb;
+begin
+  select copypaste.clip_without_text(c.id) into answer from copypaste.clips c where c.slug = p_slug;
+  -- An expired clip is gone to every request, which deletes it, its day spent or not.
+  if (answer ->> 'expires_at')::timestamptz > now() then
+    perform copypaste.spend_read_budget(p_reads, answer, 'row');
+  end if;
+  return answer;
+end;
 $$;
 
 --
@@ -1709,8 +1767,38 @@ begin
   on conflict on constraint address_budgets_pkey do update set spent = b.spent + excluded.spent
   returning spent into total;
   if total > p_limit then
-    raise exception 'This address has stored as much as it may today'
-      using errcode = 'PT409', hint = 'addressBudgetSpent';
+    raise exception 'This address has spent its day of %', p_kind
+      using errcode = 'PT409',
+        hint = case p_kind when 'reads' then 'addressReadsSpent' else 'addressBudgetSpent' end;
+  end if;
+end;
+$$;
+
+--
+-- Name: spend_read_budget(jsonb, jsonb, text); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.spend_read_budget(p_reads jsonb, p_answer jsonb, p_sent text) RETURNS void
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+declare
+  day_bytes bigint := (p_reads ->> 'address_bytes')::bigint;
+begin
+  if p_reads is null or p_answer is null then
+    return;
+  end if;
+  perform copypaste.spend_address_budget(
+    p_reads ->> 'address', 'reads', octet_length(p_answer::text),
+    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes end
+  );
+  if p_sent = 'text' and (p_reads ->> 'site_bytes') is not null and (
+    select sum(least(spent, day_bytes)) from copypaste.address_budgets
+    where day = current_date and kind = 'reads'
+  ) > (p_reads ->> 'site_bytes')::bigint then
+    raise exception 'This site has sent as much of its clips as it may today'
+      using errcode = 'PT409', hint = 'siteReadsSpent';
   end if;
 end;
 $$;
@@ -1837,7 +1925,7 @@ CREATE TABLE copypaste.address_budgets (
     subject bytea NOT NULL,
     kind text NOT NULL,
     spent bigint NOT NULL,
-    CONSTRAINT address_budgets_kind_check CHECK ((kind = ANY (ARRAY['files'::text, 'clips'::text, 'rewrites'::text]))),
+    CONSTRAINT address_budgets_kind_check CHECK ((kind = ANY (ARRAY['files'::text, 'clips'::text, 'rewrites'::text, 'reads'::text]))),
     CONSTRAINT address_budgets_spent_check CHECK ((spent > 0))
 );
 
@@ -1994,6 +2082,7 @@ CREATE TABLE copypaste.clip_requests (
     version integer,
     answer jsonb,
     expires_at timestamp with time zone NOT NULL,
+    replays integer DEFAULT 0 NOT NULL,
     CONSTRAINT clip_requests_kind_check CHECK ((kind = ANY (ARRAY['create'::text, 'save'::text, 'change_expiry'::text, 'rekey'::text, 'add_key_slot'::text, 'delete'::text, 'reveal'::text, 'add_link'::text, 'send_entry'::text, 'register_file'::text]))),
     CONSTRAINT clip_requests_version_by_kind CHECK (((version IS NULL) = (kind = ANY (ARRAY['delete'::text, 'reveal'::text, 'register_file'::text]))))
 );
@@ -2374,11 +2463,11 @@ REVOKE ALL ON FUNCTION copypaste.address_budget_subject(p_address text, p_day da
 GRANT ALL ON FUNCTION copypaste.address_budget_subject(p_address text, p_day date) TO service_role;
 
 --
--- Name: FUNCTION append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.append_clip_update_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_after integer, p_update text, p_max_updates integer, p_max_bytes integer, p_save_id uuid, p_beside uuid, p_entries_through bigint, p_entries_count integer, p_address text, p_address_bytes bigint, p_reads jsonb) TO service_role;
 
 --
 -- Name: FUNCTION begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval); Type: ACL; Schema: copypaste; Owner: -
@@ -2388,11 +2477,11 @@ REVOKE ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uu
 GRANT ALL ON FUNCTION copypaste.begin_clip_file_copy_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_copy_path text, p_copy_window interval) TO service_role;
 
 --
--- Name: FUNCTION burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.burn_on_reveal(p_clip_id uuid, p_expect_key_id text, p_delete_after timestamp with time zone, p_idempotency_key uuid, p_reads jsonb) TO service_role;
 
 --
 -- Name: FUNCTION channel_subject_of(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
@@ -2563,46 +2652,46 @@ REVOKE ALL ON FUNCTION copypaste.file_storage_bytes() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.file_storage_bytes() TO service_role;
 
 --
--- Name: FUNCTION find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer, p_reads jsonb) TO service_role;
 
 --
--- Name: FUNCTION find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb) TO service_role;
 
 --
--- Name: FUNCTION find_applied_request(p_key uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_applied_request(p_key uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_applied_request(p_key uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_applied_request(p_key uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb) TO service_role;
 
 --
--- Name: FUNCTION find_clip_catch_up(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_clip_catch_up(p_clip_id uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_clip_catch_up(p_clip_id uuid, p_reads jsonb) TO service_role;
 
 --
--- Name: FUNCTION find_clip_entries(p_clip_id uuid); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_clip_entries(p_clip_id uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid, p_reads jsonb) TO service_role;
 
 --
--- Name: FUNCTION find_clip_without_text(p_slug text); Type: ACL; Schema: copypaste; Owner: -
+-- Name: FUNCTION find_clip_without_text(p_slug text, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
-REVOKE ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text) TO service_role;
+REVOKE ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text, p_reads jsonb) TO service_role;
 
 --
 -- Name: FUNCTION forget_last_save(); Type: ACL; Schema: copypaste; Owner: -
@@ -2750,6 +2839,13 @@ GRANT ALL ON FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p_
 
 REVOKE ALL ON FUNCTION copypaste.spend_address_budget(p_address text, p_kind text, p_amount bigint, p_limit bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.spend_address_budget(p_address text, p_kind text, p_amount bigint, p_limit bigint) TO service_role;
+
+--
+-- Name: FUNCTION spend_read_budget(p_reads jsonb, p_answer jsonb, p_sent text); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.spend_read_budget(p_reads jsonb, p_answer jsonb, p_sent text) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.spend_read_budget(p_reads jsonb, p_answer jsonb, p_sent text) TO service_role;
 
 --
 -- Name: FUNCTION take_clip_entries(p_clip_id uuid, p_through bigint, p_count integer); Type: ACL; Schema: copypaste; Owner: -

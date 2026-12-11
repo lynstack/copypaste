@@ -4,6 +4,7 @@ import {
   DATABASE_SIZE_WARN_SHARE,
   DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+  DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
   DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
@@ -135,6 +136,11 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     table: [`${DEFAULT_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}`, "1 or more"],
     example: `1 or more [${DEFAULT_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}]`,
   },
+  ADDRESS_DAILY_READS_MB: {
+    table: [`${DEFAULT_ADDRESS_DAILY_READ_BYTES / 1_000_000}, or a tenth of the next`, "1 or more"],
+    example: `1 or more [${DEFAULT_ADDRESS_DAILY_READ_BYTES / 1_000_000}], or a`,
+  },
+  SITE_DAILY_READS_MB: { table: ["no cap", "1 or more"], example: "1 or more [no cap]" },
 };
 
 describe("this app's settings", () => {

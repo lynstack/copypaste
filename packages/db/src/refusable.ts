@@ -18,3 +18,23 @@ export async function refusable<T>(
     },
   );
 }
+
+/**
+ * Thrown by a read the database refused ("addressReadsSpent", "siteReadsSpent"), which has no
+ * result to name a refusal by, as a write has: the API answers it as the refusal it names.
+ */
+export class ReadRefused extends Error {
+  override name = "ReadRefused";
+  readonly refusal: Refused;
+  constructor(refusal: Refused) {
+    super(refusal.reason);
+    this.refusal = refusal;
+  }
+}
+
+/** `call`'s result; a refusal it was raised with thrown as `ReadRefused`. */
+export async function readOrRefused<T>(call: Promise<T>): Promise<T> {
+  const answer = await refusable(call);
+  if (answer.status === "refused") throw new ReadRefused(answer);
+  return answer.data;
+}

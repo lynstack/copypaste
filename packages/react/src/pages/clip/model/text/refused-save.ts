@@ -54,7 +54,8 @@ function mergedAfterRefusal(
  * Takes `err`, which refused on round `attempt` a save of `sent` sealed under `from`: rethrows it
  * unless it is a stale refusal with rounds left (`MAX_MERGE_ATTEMPTS`). Else merges what the
  * refusal brought when it applies (`mergeCatchUp`), or what `reload` (a load holding the
- * session's queue) brings. Resolves whether what is left may be saved again (`mergedAfterRefusal`).
+ * session's queue) brings. Resolves whether what is left may be saved again (`mergedAfterRefusal`);
+ * throws the load's refusal when the site has no room to send the clip (`OUT_OF_ROOM`).
  */
 export async function mergeAfterStale(
   state: ClipState,
@@ -65,8 +66,11 @@ export async function mergeAfterStale(
   const stale = err instanceof ApiError && err.code === "stale";
   if (!stale || attempt >= MAX_MERGE_ATTEMPTS) throw err;
   if (err.catchUp && (await mergeCatchUp(state, err.catchUp, from, sent))) return true;
-  await reload();
-  return mergedAfterRefusal(state, from, sent);
+  const failure = await reload();
+  if (mergedAfterRefusal(state, from, sent)) return true;
+  // What there is to merge is refused for the day: said, and held, rather than asked for again.
+  if (failure instanceof ApiError && failure.outOfRoom) throw failure;
+  return false;
 }
 
 /** A round of a save refused as stale, for `mergeAfterStale`. */

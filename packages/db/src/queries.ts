@@ -1,5 +1,5 @@
 // @copypaste/db/queries: one group of what the package offers, imported alone.
-export type { AddressBudget, UploadBudget, WholeSaveBudget } from "./address-budget.ts";
+export type { AddressBudget, ReadBudget, UploadBudget, WholeSaveBudget } from "./address-budget.ts";
 export type { Refused } from "./refusable.ts";
 export { appendClipUpdateAsAuthorized, type AppendResult } from "./clip-appends.ts";
 export {

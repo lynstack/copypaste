@@ -1,5 +1,7 @@
+import { type ReadBudget, readBudgetArgs } from "./address-budget.ts";
 import type { Json } from "./database.ts";
 import type { DbDriver } from "./db-driver.ts";
+import { readOrRefused } from "./refusable.ts";
 
 /**
  * The kind of write a request the API carried out was, as `clip_requests.kind` keeps it: the SQL
@@ -55,12 +57,16 @@ export type AppliedRow = {
 /**
  * The request `key` named when the API carried it out, while its record lasts
  * (`find_applied_request`); null when none did, or its record expired. Read it after the clip: a
- * change and its record commit together.
+ * change and its record commit together. A reveal's record holds the clip it burned, spent from
+ * `reads`: throws `ReadRefused` past it from the fourth time it is read.
  */
 export async function findAppliedRequest(
   db: DbDriver,
   key: string,
+  reads: ReadBudget,
 ): Promise<AppliedRequest | null> {
-  const row = (await db.call("find_applied_request", { p_key: key })) as AppliedRow | null;
+  const row = (await readOrRefused(
+    db.call("find_applied_request", { p_key: key, ...readBudgetArgs(reads) }),
+  )) as AppliedRow | null;
   return row && { clipId: row.clip_id, kind: row.kind, version: row.version, answer: row.answer };
 }

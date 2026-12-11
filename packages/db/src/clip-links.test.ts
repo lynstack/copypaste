@@ -75,8 +75,8 @@ describe("removeClipLinkAsAuthorized", () => {
 describe("findAndRenewClipByLink", () => {
   it("finds the clip by the link's token hash, renewing for the kinds named, or none", async () => {
     fake.answer = { data: null, error: null };
-    expect(await findAndRenewClipByLink(fakeDb, "hash", ["read"], true)).toBeNull();
-    expect(await findAndRenewClipByLink(fakeDb, "hash", [], false)).toBeNull();
+    expect(await findAndRenewClipByLink(fakeDb, "hash", ["read"], true, null)).toBeNull();
+    expect(await findAndRenewClipByLink(fakeDb, "hash", [], false, null)).toBeNull();
     expect(fake.rpcCalls).toEqual([
       [
         "find_and_renew_clip_by_link",

@@ -35,3 +35,26 @@ export type UploadBudget = {
   dailyFileBytes: number;
   dailyClipBytes: number;
 } | null;
+
+/**
+ * Whose day of reads a clip's text sent in a response spends from (`spend_read_budget`), before it
+ * is sent: the client address's (`dailyBytes`), and every address's together, each counted up to
+ * its own day (`siteDailyBytes`; null: no cap). Null as `AddressBudget`'s.
+ */
+export type ReadBudget = {
+  address: string;
+  dailyBytes: number;
+  siteDailyBytes: number | null;
+} | null;
+
+/** `budget` as the argument every function that sends a clip's text takes; none for null. */
+export const readBudgetArgs = (budget: ReadBudget) =>
+  budget
+    ? {
+        p_reads: {
+          address: budget.address,
+          address_bytes: budget.dailyBytes,
+          site_bytes: budget.siteDailyBytes,
+        },
+      }
+    : {};

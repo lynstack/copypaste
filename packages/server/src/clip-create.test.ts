@@ -322,6 +322,8 @@ describe("PUT /api/clip creating a clip", () => {
         dailyFileBytes: 0,
         dailyClipBytes,
         dailyRewriteBytes: 1_000_000,
+        dailyReadBytes: 1_000_000,
+        siteDailyReadBytes: null,
       };
     };
 

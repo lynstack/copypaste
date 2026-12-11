@@ -17,6 +17,8 @@ vi.mock("@copypaste/db/queries", async (importOriginal) => ({
 }));
 
 const deps = testDeps();
+/** The request each read is for: its address is whose day it spends, where a host keeps one. */
+const REQ = new Request("http://test/api");
 const NOW = Date.parse("2026-01-01T00:20:00Z");
 /** A clip that expired five minutes ago, or one live for ten more. */
 const expired = () => clipRow({ expires_at: "2026-01-01T00:15:00Z", clip_files: [fileRow()] });
@@ -32,19 +34,19 @@ beforeEach(() => {
 describe("findAndRenewActiveClip", () => {
   it("answers a live clip, deleting nothing", async () => {
     world.current = live();
-    expect(await findAndRenewActiveClip(deps, "my-clip", { proofHashes: [] })).toEqual(live());
+    expect(await findAndRenewActiveClip(deps, REQ, "my-clip", { proofHashes: [] })).toEqual(live());
     expect(world.expiredDeletes).toEqual([]);
   });
 
   it("answers null for a free name", async () => {
     world.current = null;
-    expect(await findAndRenewActiveClip(deps, "my-clip", { proofHashes: [] })).toBeNull();
+    expect(await findAndRenewActiveClip(deps, REQ, "my-clip", { proofHashes: [] })).toBeNull();
     expect(world.expiredDeletes).toEqual([]);
   });
 
   it("deletes an expired clip before answering, so its name can be taken at once", async () => {
     world.current = expired();
-    expect(await findAndRenewActiveClip(deps, "my-clip", { proofHashes: [] })).toBeNull();
+    expect(await findAndRenewActiveClip(deps, REQ, "my-clip", { proofHashes: [] })).toBeNull();
     expect(world.expiredDeletes).toEqual([clipRow().id]);
     expect(world.current).toBeNull();
     expect(world.queuedObjects).toEqual(new Map([[fileRow().storage_path, new Date(NOW)]]));
@@ -53,7 +55,7 @@ describe("findAndRenewActiveClip", () => {
   it("returns a clip the database kept because it was extended meanwhile", async () => {
     world.current = expired();
     world.beforeWrite = extendMeanwhile;
-    expect(await findAndRenewActiveClip(deps, "my-clip", { proofHashes: [] })).toMatchObject({
+    expect(await findAndRenewActiveClip(deps, REQ, "my-clip", { proofHashes: [] })).toMatchObject({
       expires_at: "2026-01-01T01:00:00Z",
     });
   });
@@ -74,7 +76,7 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
       ...row
     } = live();
     expect(
-      await findAndRenewActiveClipOrHeldRow(deps, "my-clip", held, { proofHashes: [] }),
+      await findAndRenewActiveClipOrHeldRow(deps, REQ, "my-clip", held, { proofHashes: [] }),
     ).toEqual({
       held: true,
       clip: row,
@@ -82,6 +84,7 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
     expect(
       await findAndRenewActiveClipOrHeldRow(
         deps,
+        REQ,
         "my-clip",
         { ...held, version: 0 },
         { proofHashes: [] },
@@ -96,14 +99,14 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
   it("answers null for a free name", async () => {
     world.current = null;
     expect(
-      await findAndRenewActiveClipOrHeldRow(deps, "my-clip", held, { proofHashes: [] }),
+      await findAndRenewActiveClipOrHeldRow(deps, REQ, "my-clip", held, { proofHashes: [] }),
     ).toBeNull();
   });
 
   it("deletes a clip found expired though it was held, and finds nothing", async () => {
     world.current = expired();
     expect(
-      await findAndRenewActiveClipOrHeldRow(deps, "my-clip", held, { proofHashes: [] }),
+      await findAndRenewActiveClipOrHeldRow(deps, REQ, "my-clip", held, { proofHashes: [] }),
     ).toBeNull();
     expect(world.expiredDeletes).toEqual([clipRow().id]);
   });
@@ -112,7 +115,7 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
     world.current = expired();
     world.beforeWrite = extendMeanwhile;
     expect(
-      await findAndRenewActiveClipOrHeldRow(deps, "my-clip", held, { proofHashes: [] }),
+      await findAndRenewActiveClipOrHeldRow(deps, REQ, "my-clip", held, { proofHashes: [] }),
     ).toEqual({
       held: false,
       clip: world.current,
@@ -125,7 +128,7 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
       world.current = clipRow({ expires_at: "2026-01-01T01:00:00Z" });
     };
     expect(
-      await findAndRenewActiveClipOrHeldRow(deps, "my-clip", held, { proofHashes: [] }),
+      await findAndRenewActiveClipOrHeldRow(deps, REQ, "my-clip", held, { proofHashes: [] }),
     ).toMatchObject({
       held: true,
       clip: { expires_at: "2026-01-01T01:00:00Z" },
@@ -137,7 +140,7 @@ describe("findAndRenewActiveClipOrHeldRow", () => {
 describe("findActiveClipWithoutText", () => {
   it("answers a live clip without its text, deleting nothing", async () => {
     world.current = live();
-    const found = await findActiveClipWithoutText(deps, "my-clip");
+    const found = await findActiveClipWithoutText(deps, REQ, "my-clip");
     expect(found).toMatchObject({ id: clipRow().id, has_crdt_state: false, clip_files: [] });
     expect(found).not.toHaveProperty("content");
     expect(world.expiredDeletes).toEqual([]);
@@ -145,7 +148,7 @@ describe("findActiveClipWithoutText", () => {
 
   it("deletes an expired clip before answering, so its name can be taken at once", async () => {
     world.current = expired();
-    expect(await findActiveClipWithoutText(deps, "my-clip")).toBeNull();
+    expect(await findActiveClipWithoutText(deps, REQ, "my-clip")).toBeNull();
     expect(world.expiredDeletes).toEqual([clipRow().id]);
     expect(world.current).toBeNull();
   });
@@ -153,7 +156,7 @@ describe("findActiveClipWithoutText", () => {
   it("returns a clip the database kept because it was extended meanwhile", async () => {
     world.current = expired();
     world.beforeWrite = extendMeanwhile;
-    expect(await findActiveClipWithoutText(deps, "my-clip")).toMatchObject({
+    expect(await findActiveClipWithoutText(deps, REQ, "my-clip")).toMatchObject({
       expires_at: "2026-01-01T01:00:00Z",
     });
   });
@@ -162,7 +165,9 @@ describe("findActiveClipWithoutText", () => {
 describe("requireActiveClipWithoutText", () => {
   it("answers a live clip without its text", async () => {
     world.current = live();
-    expect(await requireActiveClipWithoutText(deps, "my-clip")).toMatchObject({ id: clipRow().id });
+    expect(await requireActiveClipWithoutText(deps, REQ, "my-clip")).toMatchObject({
+      id: clipRow().id,
+    });
   });
 
   it.each([
@@ -170,7 +175,7 @@ describe("requireActiveClipWithoutText", () => {
     ["an expired clip, deleting it", expired],
   ])("refuses %s as not found", async (_case, found) => {
     world.current = found();
-    const err = await requireActiveClipWithoutText(deps, "my-clip").catch((e: unknown) => e);
+    const err = await requireActiveClipWithoutText(deps, REQ, "my-clip").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(HttpError);
     expect(err).toMatchObject({ status: 404, code: "notFound" });
     expect(world.current).toBeNull();

@@ -609,6 +609,8 @@ describe("POST /api/clip/key", () => {
         dailyFileBytes: 0,
         dailyClipBytes,
         dailyRewriteBytes: 1_000_000,
+        dailyReadBytes: 1_000_000,
+        siteDailyReadBytes: null,
       };
     };
 

@@ -124,6 +124,20 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
             "whether or not the clip grows: 1 or more [150].",
           ],
         },
+        {
+          name: "ADDRESS_DAILY_READS_MB",
+          comment: [
+            "What one address may be sent of clips in a day, in MB (1,000,000 bytes): 1 or more [150], or a",
+            "tenth of the site's below where that is less.",
+          ],
+        },
+        {
+          name: "SITE_DAILY_READS_MB",
+          comment: [
+            "What every address together may be sent of it in a day, likewise: past it no one opens a clip",
+            "until the next. Needs CLIENT_ADDRESS_HEADER. 1 or more [no cap]; 120 on Supabase Free.",
+          ],
+        },
       ],
     ],
   },

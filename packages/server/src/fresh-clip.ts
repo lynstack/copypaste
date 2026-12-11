@@ -47,7 +47,7 @@ export async function changeFreshClip<R>(
   action: RefusableAction,
   change: (clip: ClipWithoutText, requester: Requester) => Promise<R | typeof CHANGED>,
 ): Promise<{ outcome: Exclude<R, typeof CHANGED>; clip: ClipWithoutText }> {
-  const read = () => requireClip(deps, ref);
+  const read = () => requireClip(deps, req, ref);
   return changeUntilSettled(await read(), read, (clip) => {
     const requester = requesterOf(clip, req);
     assertCan(action, clip, requester);

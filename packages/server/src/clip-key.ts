@@ -45,7 +45,7 @@ async function replayKeyChange(
   ref: ClipRef,
   applied: AppliedRequest,
 ): Promise<Response | null> {
-  const clip = await findActiveClipWithoutText(deps, ref.slug);
+  const clip = await findActiveClipWithoutText(deps, req, ref.slug);
   return clip?.id === applied.clipId ? keyChangeAnswer(req, clip) : null;
 }
 
@@ -103,7 +103,7 @@ export const addKeySlot = handle(async (deps: ServerDeps, req: Request) => {
         },
       );
       if (outcome !== "replayed") return outcome;
-      return keyChangeAnswer(req, await requireClip(deps, ref));
+      return keyChangeAnswer(req, await requireClip(deps, req, ref));
     },
     replay,
   );

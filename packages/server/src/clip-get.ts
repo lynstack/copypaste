@@ -19,8 +19,8 @@ export const getClip = handle(async (deps: ServerDeps, req: Request) => {
   const slug = parseSlug(req);
   const held = parseClipEtag(req.headers.get(HELD_CLIP_HEADER));
   const renewedBy = { proofHashes: sentKeyProofHashes(req) };
-  if (!held) return wholeClip(req, await findAndRenewActiveClip(deps, slug, renewedBy));
-  const found = await findAndRenewActiveClipOrHeldRow(deps, slug, held, renewedBy);
+  if (!held) return wholeClip(req, await findAndRenewActiveClip(deps, req, slug, renewedBy));
+  const found = await findAndRenewActiveClipOrHeldRow(deps, req, slug, held, renewedBy);
   if (!found?.held) return wholeClip(req, found?.clip ?? null);
 
   const requester = requesterOf(found.clip, req);
@@ -28,7 +28,7 @@ export const getClip = handle(async (deps: ServerDeps, req: Request) => {
   if (!answeredWhole(found.clip, requester)) return json({ clip: withheld(found.clip, requester) });
   if (held.isOwner === requester.owner) return notModified(clipEtag(held));
   // Held as another requester (the owner token came or went): loaded whole after all.
-  return wholeClip(req, await findAndRenewActiveClip(deps, slug, renewedBy));
+  return wholeClip(req, await findAndRenewActiveClip(deps, req, slug, renewedBy));
 });
 
 /** Whether a GET returns the clip whole, rather than sealed: whether `requester` may read it. */

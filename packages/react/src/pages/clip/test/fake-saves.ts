@@ -6,6 +6,7 @@ import type { ClipPayload, SaveClipBody } from "#/shared/api";
 import { fitsBroadcast, MAX_LOG_UPDATES, maxStoredCrdtStateBytes } from "#/shared/config";
 import { holdsEntries, takeEntries } from "./fake-entries";
 import { serverAnnounce } from "./fake-realtime";
+import { roomRefusal } from "./fake-room";
 import { fakeServer, tabCan } from "./fake-server";
 import {
   appendedElsewhere,
@@ -26,6 +27,8 @@ export function fakeSaves(actual: typeof SharedApi) {
    * text, of this clip, under the key it saves with.
    */
   const behind = (sent: SaveClipBody, clip: ClipPayload) => {
+    // Like `find_clip_catch_up`, which spends what it sends.
+    if (world.readsSpent) return refuse(world.readsSpent);
     const sameKey = sent.expectKeyId === (clip.encrypted ? clip.keyId : null);
     const readable = tabCan("readText", clip) && sameKey && sent.baseCreatedAt === clip.createdAt;
     const catchUp = readable ? catchUpOf(clip) : undefined;
@@ -211,20 +214,8 @@ export function fakeSaves(actual: typeof SharedApi) {
       throw new actual.ApiError(413, "refused", { code: "tooLarge" });
     }
     const created = !world.clip && !body.mustExist;
-    // Like `create_clip`: no clip in a database as large as it may get, nor past its address's
-    // day, which any new clip is.
-    if (created && world.siteDatabaseFull) throw refuse("siteFull");
-    if (created && world.addressSpent) throw refuse("addressBudgetSpent");
-    // Like `update_clip_at_version`, whose `clip_change_growth` counts the text and state a
-    // save writes over the stored ones: here by their characters, the folded updates left out.
-    const stored = (text: { content?: string; state?: string | null }) =>
-      (text.content ?? "").length + (text.state ?? "").length;
-    const grows =
-      world.clip !== null && body.content !== undefined && stored(body) > stored(world.clip);
-    if (grows && world.addressSpent) throw refuse("addressBudgetSpent");
-    // And its `clip_change_written`, which any text it writes over the clip's spends.
-    const writes = !created && stored(body) > 0;
-    if (writes && world.addressRewroteItsDay) throw refuse("addressBudgetSpent");
+    const spent = roomRefusal(body, created);
+    if (spent) throw refuse(spent);
     if (created) {
       // Like the server: an encrypted clip keeps them, and its key's proof by its hash.
       const keySlots = body.keySlots ?? [];

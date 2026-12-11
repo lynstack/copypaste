@@ -39,6 +39,9 @@ export const api: Messages["api"] = {
     siteFull: "Trang này hiện không còn chỗ cho clip mới. Hãy thử lại sau.",
     addressBudgetSpent:
       "Mạng của bạn đã lưu hết mức trang này nhận từ một mạng trong một ngày. Hãy thử lại vào ngày mai.",
+    addressReadsSpent:
+      "Mạng của bạn đã đọc hết mức trang này gửi cho một mạng trong một ngày. Hãy thử lại vào ngày mai.",
+    siteReadsSpent: "Trang này đã gửi hết mức của hôm nay. Hãy thử lại vào ngày mai.",
     filesOff: "Trang này không nhận tệp.",
     tooLarge: "Văn bản dài hơn mức trang này cho phép. Hãy rút gọn.",
     fileTooLarge: "Tệp lớn hơn mức trang này cho phép",

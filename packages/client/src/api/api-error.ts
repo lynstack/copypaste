@@ -1,4 +1,10 @@
-import { isRefusalCode, MOVED_ON, type REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
+import {
+  isRefusalCode,
+  MOVED_ON,
+  OUT_OF_ROOM,
+  type REFUSALS,
+  type RefusalCode,
+} from "@copypaste/core/refusals";
 import { type CatchUp, StaleRefusal } from "@copypaste/protocol/api";
 import * as v from "valibot";
 import { isTransientStatus, parseRetryAfter } from "../http/http-retry.ts";
@@ -100,6 +106,14 @@ export class ApiError extends Error {
   get clipMovedOn(): boolean {
     if (this.code !== null) return MOVED_ON.has(this.code);
     return this.failure === "refused" && this.status === 409 && !this.codeGiven;
+  }
+
+  /**
+   * Whether the site has no room for the request for now (`OUT_OF_ROOM`): what was sent is kept,
+   * and not sent again on its own.
+   */
+  get outOfRoom(): boolean {
+    return this.code !== null && OUT_OF_ROOM.has(this.code);
   }
 
   /**

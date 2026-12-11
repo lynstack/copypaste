@@ -218,8 +218,10 @@ self-hosted stack's container checks it. Our realtime server responds to `GET /h
 ## Rate limiting
 
 Rate limiting is the host's job. The app counts no requests: it only holds each address to the
-bytes it may store in a day, on a host that names the header its proxy writes the address in
-([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day)).
+bytes it may store in a day, and it and the site to those they may be sent, on a host that names the
+header its proxy writes the address in
+([What one address may store in a day](configuration.md#what-one-address-may-store-in-a-day),
+[What the site may send in a day](configuration.md#what-the-site-may-send-in-a-day)).
 
 - **Vercel**: one Vercel Firewall rule, 1,000 requests a minute per IP to anything under `/api/`.
   An office of devices behind one IP stays well under it. Over the limit, Vercel responds 429

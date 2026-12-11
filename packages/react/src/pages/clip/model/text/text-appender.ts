@@ -23,7 +23,7 @@ type Sealed = { body: SealedAppend; under: SealKey | null };
  * other devices saved since, and folds the updates into the stored state once they pile up.
  */
 export class TextAppender {
-  /** The day a fold was refused for its address's budget (`today`): none is due until the next. */
+  /** The day a fold was refused for a budget of its day (`today`): none is due until the next. */
   private foldRefusedOn: string | null = null;
 
   constructor(private readonly session: ClipSession) {}
@@ -140,8 +140,7 @@ export class TextAppender {
       await saver.sendWhole(state.doc.toSave(), { keepalive: false });
     } catch (err) {
       // Every append until then would send the whole text again, only to be refused.
-      if (err instanceof ApiError && err.code === "addressBudgetSpent")
-        this.foldRefusedOn = today();
+      if (err instanceof ApiError && err.outOfRoom) this.foldRefusedOn = today();
       this.session.saveIfUnsaved();
     }
   }

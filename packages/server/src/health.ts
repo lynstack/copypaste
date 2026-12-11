@@ -9,7 +9,7 @@ import type { ServerDeps } from "./server-deps.ts";
  */
 const PARTS: Record<"database" | "storage", (deps: ServerDeps) => Promise<unknown>> = {
   // One indexed read of a key no request holds: no clip is read, nothing written.
-  database: (deps) => findAppliedRequest(deps.db(), randomUUID()),
+  database: (deps) => findAppliedRequest(deps.db(), randomUUID(), null),
   // A HEAD of a key nothing stores: a 404 the store returned means it is reachable.
   storage: async (deps) => deps.storage()?.objectSize(`health/${randomUUID()}`),
 };

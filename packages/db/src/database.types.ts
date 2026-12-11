@@ -223,6 +223,7 @@ export type Database = {
           expires_at: string;
           idempotency_key: string;
           kind: string;
+          replays: number;
           version: number | null;
         };
         ComputedFields: never;
@@ -232,6 +233,7 @@ export type Database = {
           expires_at: string;
           idempotency_key: string;
           kind: string;
+          replays?: number;
           version?: number | null;
         };
         Update: {
@@ -240,6 +242,7 @@ export type Database = {
           expires_at?: string;
           idempotency_key?: string;
           kind?: string;
+          replays?: number;
           version?: number | null;
         };
         Relationships: [];
@@ -412,6 +415,7 @@ export type Database = {
           p_key_id: string;
           p_max_bytes: number;
           p_max_updates: number;
+          p_reads?: Json;
           p_save_id?: string;
           p_update: string;
         };
@@ -434,6 +438,7 @@ export type Database = {
           p_delete_after: string;
           p_expect_key_id: string;
           p_idempotency_key?: string;
+          p_reads?: Json;
         };
         Returns: Json;
       };
@@ -535,6 +540,7 @@ export type Database = {
       find_and_renew_clip: {
         Args: {
           p_created_at?: string;
+          p_reads?: Json;
           p_slug: string;
           p_version?: number;
           p_write_proof_hashes: string[];
@@ -543,16 +549,29 @@ export type Database = {
       };
       find_and_renew_clip_by_link: {
         Args: {
+          p_reads?: Json;
           p_renewing_kinds: string[];
           p_token_hash: string;
           p_with_text: boolean;
         };
         Returns: Json;
       };
-      find_applied_request: { Args: { p_key: string }; Returns: Json };
-      find_clip_catch_up: { Args: { p_clip_id: string }; Returns: Json };
-      find_clip_entries: { Args: { p_clip_id: string }; Returns: Json };
-      find_clip_without_text: { Args: { p_slug: string }; Returns: Json };
+      find_applied_request: {
+        Args: { p_key: string; p_reads?: Json };
+        Returns: Json;
+      };
+      find_clip_catch_up: {
+        Args: { p_clip_id: string; p_reads?: Json };
+        Returns: Json;
+      };
+      find_clip_entries: {
+        Args: { p_clip_id: string; p_reads?: Json };
+        Returns: Json;
+      };
+      find_clip_without_text: {
+        Args: { p_reads?: Json; p_slug: string };
+        Returns: Json;
+      };
       forget_storage_objects: { Args: { p_paths: string[] }; Returns: number };
       insert_key_slots: {
         Args: { p_clip_id: string; p_key_id: string; p_slots: Json };
@@ -678,6 +697,10 @@ export type Database = {
           p_kind: string;
           p_limit: number;
         };
+        Returns: undefined;
+      };
+      spend_read_budget: {
+        Args: { p_answer: Json; p_reads: Json; p_sent: string };
         Returns: undefined;
       };
       take_clip_entries: {

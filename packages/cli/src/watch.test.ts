@@ -26,7 +26,7 @@ vi.mock("@copypaste/crypto/clip-keys", async (importOriginal) => {
   return { ...real, passphraseSlotKeys: fastSlotKeys(real.passphraseSlotKeys) };
 });
 
-const { failNext, sent, settled, stored } = setupTestSite();
+const { failNext, refusal, sent, settled, stored } = setupTestSite();
 const advance = advanceSettled(settled);
 
 /** A watch without live sync of the clip `SLUG`, on `io`, until the returned `stop`. */
@@ -158,6 +158,20 @@ describe("watchClip, asking every POLL_MS", () => {
     expect(written.stdout).toBe("one\ntwo\n");
     watch.stop();
     await watch.done;
+  });
+
+  it("ends on a load refused for a day of reads, which no load mends before the next", async () => {
+    fakeTimers();
+    await seedClip("one");
+    const { io, written } = ioDouble();
+    const watch = watching(io);
+    const ended = expect(watch.done).rejects.toMatchObject({ code: "siteReadsSpent" });
+    await advance(0);
+    failNext("GET", CLIP_ROUTE, refusal("siteReadsSpent"));
+    await advance(POLL_MS);
+    await ended;
+    expect(written.stderr).toBe("");
+    expect(written.stdout).toBe("one\n");
   });
 
   it("opens an encrypted clip it holds no key of, and again once its creator re-keys it", async () => {

@@ -1,5 +1,10 @@
 import { isIP } from "node:net";
-import type { AddressBudget, UploadBudget, WholeSaveBudget } from "@copypaste/db/queries";
+import type {
+  AddressBudget,
+  ReadBudget,
+  UploadBudget,
+  WholeSaveBudget,
+} from "@copypaste/db/queries";
 import type { ServerDeps } from "./server-deps.ts";
 
 /**
@@ -58,5 +63,16 @@ export function uploadBudgetOf(deps: ServerDeps, req: Request): UploadBudget {
     address: clientAddress(req, budgets.header),
     dailyFileBytes: budgets.dailyFileBytes,
     dailyClipBytes: budgets.dailyClipBytes,
+  };
+}
+
+/** Whose day of reads a response's clip text spends from, and the site's; null as `budgetOf`. */
+export function readBudgetOf(deps: ServerDeps, req: Request): ReadBudget {
+  const budgets = deps.addressBudgets?.() ?? null;
+  if (!budgets) return null;
+  return {
+    address: clientAddress(req, budgets.header),
+    dailyBytes: budgets.dailyReadBytes,
+    siteDailyBytes: budgets.siteDailyReadBytes,
   };
 }

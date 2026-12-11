@@ -1,8 +1,10 @@
 import type { LinkKind } from "@copypaste/core/access";
+import { type ReadBudget, readBudgetArgs } from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import type { ChannelSubjectRow } from "./channel-subject.ts";
 import type { WholeClip, ClipWithoutText } from "./clip-rows.ts";
 import type { DbDriver } from "./db-driver.ts";
+import { readOrRefused } from "./refusable.ts";
 
 /** What a link lets its holder do: read the clip, or send into it. */
 export type ClipLinkKind = LinkKind;
@@ -120,30 +122,37 @@ export type ClipByLink<C> = { link: FoundLink; clip: C };
  * Loads the live clip of the link whose token has the hash `tokenHash`, by its id, and the link,
  * renewing a clip kept while in use when the link is of one of `renewingKinds`
  * (`find_and_renew_clip_by_link`): the clip whole, text included, with `withText`, else without
- * it. Null when no link has the hash, its clip expired, or the clip no longer holds the link.
+ * it. Null when no link has the hash, its clip expired, or the clip no longer holds the link. What
+ * it loads is spent from `reads` first: throws `ReadRefused` past it.
  */
 export function findAndRenewClipByLink(
   db: DbDriver,
   tokenHash: string,
   renewingKinds: readonly ClipLinkKind[],
   withText: true,
+  reads: ReadBudget,
 ): Promise<ClipByLink<WholeClip> | null>;
 export function findAndRenewClipByLink(
   db: DbDriver,
   tokenHash: string,
   renewingKinds: readonly ClipLinkKind[],
   withText: false,
+  reads: ReadBudget,
 ): Promise<ClipByLink<ClipWithoutText> | null>;
 export async function findAndRenewClipByLink(
   db: DbDriver,
   tokenHash: string,
   renewingKinds: readonly ClipLinkKind[],
   withText: boolean,
+  reads: ReadBudget,
 ): Promise<ClipByLink<WholeClip | ClipWithoutText> | null> {
-  const data = await db.call("find_and_renew_clip_by_link", {
-    p_token_hash: tokenHash,
-    p_renewing_kinds: [...renewingKinds],
-    p_with_text: withText,
-  });
+  const data = await readOrRefused(
+    db.call("find_and_renew_clip_by_link", {
+      p_token_hash: tokenHash,
+      p_renewing_kinds: [...renewingKinds],
+      p_with_text: withText,
+      ...readBudgetArgs(reads),
+    }),
+  );
   return (data as ClipByLink<WholeClip | ClipWithoutText> | null) ?? null;
 }

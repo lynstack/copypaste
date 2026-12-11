@@ -32,8 +32,9 @@ export type ServerDeps = {
   fileStorageLimitBytes: () => number;
   /**
    * What each client address may store in a day (`budgetOf`), past which its uploads, the writes
-   * that grow a clip and the saves of a whole text are refused (`addressBudgetSpent`). Left out or
-   * null on a host that reads no address: nothing is held to one.
+   * that grow a clip and the saves of a whole text are refused (`addressBudgetSpent`), and what
+   * it and the site may be sent of clips' text (`readBudgetOf`; `addressReadsSpent`,
+   * `siteReadsSpent`). Left out or null on a host that reads no address: nothing is held to one.
    */
   addressBudgets?: () => AddressBudgets | null;
   log: ServerLog;

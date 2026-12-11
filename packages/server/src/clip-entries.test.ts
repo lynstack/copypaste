@@ -297,6 +297,8 @@ describe("POST /api/clip/by-link/entries", () => {
       dailyFileBytes: 0,
       dailyClipBytes: 7,
       dailyRewriteBytes: 0,
+      dailyReadBytes: 1_000_000,
+      siteDailyReadBytes: null,
     };
     const headers = { ...asLink(), "x-forwarded-for": "203.0.113.7" };
     expect(await outcomeOf(await send({ keyId: null, entry: "sent in" }, { headers }))).toBe("ok");

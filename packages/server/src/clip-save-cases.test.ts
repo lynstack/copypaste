@@ -102,6 +102,8 @@ describe("PUT /api/clip by the save cases", () => {
         dailyFileBytes: 0,
         dailyClipBytes: site.addressSpent ? 0 : 1_000_000,
         dailyRewriteBytes: site.addressRewroteItsDay ? 0 : 1_000_000,
+        dailyReadBytes: 1_000_000,
+        siteDailyReadBytes: null,
       };
     const res = await putClip(body, { headers: proofHeaders(clip?.provesKey) });
     expect(await outcomeOf(res)).toBe(outcome);

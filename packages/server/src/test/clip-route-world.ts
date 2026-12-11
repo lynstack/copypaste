@@ -1,7 +1,7 @@
 import { channelLinks } from "@copypaste/core/access";
 import { isExpired } from "@copypaste/core/expiry";
 import type { DbDriver } from "@copypaste/db/driver";
-import type { AppliedRequest, RevealResult, RenewedBy } from "@copypaste/db/queries";
+import type { AppliedRequest, ReadBudget, RevealResult, RenewedBy } from "@copypaste/db/queries";
 import { refused } from "../http.ts";
 import type { ChannelSubject } from "../live-sync/channel-topics.ts";
 import type { ServerDeps } from "../server-deps.ts";
@@ -36,7 +36,12 @@ const liveClip = () =>
   world.current && !isExpired(world.current.expires_at) ? withLoadedFiles(world.current) : null;
 
 export const activeClipDoubles = {
-  findAndRenewActiveClip: async (_deps: ServerDeps, _slug: string, renewedBy: RenewedBy) => {
+  findAndRenewActiveClip: async (
+    _deps: ServerDeps,
+    _req: Request,
+    _slug: string,
+    renewedBy: RenewedBy,
+  ) => {
     world.wholeReads++;
     world.renewedFor.push(renewedBy.proofHashes);
     return liveClip();
@@ -48,6 +53,7 @@ export const activeClipDoubles = {
   // Like `find_and_renew_clip`: only the row while the clip is as the request holds it.
   findAndRenewActiveClipOrHeldRow: async (
     _deps: ServerDeps,
+    _req: Request,
     _slug: string,
     held: { createdAt: string; version: number },
     renewedBy: RenewedBy,
@@ -153,11 +159,13 @@ export const dbDoubles = {
     world.beforeCatchUp?.();
     return world.current?.id === clipId ? catchUpOf(world.current) : null;
   },
-  // Like `find_and_renew_clip`: the clip, expired or not, and whether it is still as `held`.
+  // Like `find_and_renew_clip`: the clip, expired or not, and whether it is still as `held`. No
+  // double spends a day of reads: what that refuses is tested on the test site.
   findAndRenewClip: async (
     _db: DbDriver,
     _slug: string,
     _renewedBy: RenewedBy,
+    _reads: ReadBudget,
     held?: { createdAt: string; version: number },
   ) => {
     const { current } = world;

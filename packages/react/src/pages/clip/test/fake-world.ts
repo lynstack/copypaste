@@ -398,6 +398,12 @@ function freshWorld() {
      * is refused as "addressBudgetSpent", however short; a create or an update appended isn't.
      */
     addressRewroteItsDay: false,
+    /**
+     * Why a read that sends the clip's text is refused: the device's address, or the site, sent its
+     * day's worth. Null: none is. A clip unchanged, locked or sealed says none of its text, but
+     * the server reads the last two whole, so they are refused too.
+     */
+    readsSpent: null as "addressReadsSpent" | "siteReadsSpent" | null,
     /** The limits the site holds clips to, and tells (`siteTells`). */
     siteLimits: TEST_SITE_LIMITS as SiteLimits,
     /** While set, an append past this many bytes of updates is refused, not the server's cap. */

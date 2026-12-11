@@ -57,7 +57,12 @@ it("counts as moved on what a load shows anew, and no clip gone", () => {
 });
 
 it("counts as out of room the two refusals a later day or a smaller site mends, final for now", () => {
-  expect([...OUT_OF_ROOM]).toEqual(["siteFull", "addressBudgetSpent"]);
+  expect([...OUT_OF_ROOM]).toEqual([
+    "siteFull",
+    "addressBudgetSpent",
+    "addressReadsSpent",
+    "siteReadsSpent",
+  ]);
   // A 409 a load mends nothing of: a client neither retries it nor loads the clip for it.
   for (const code of OUT_OF_ROOM) {
     expect(REFUSALS[code].status).toBe(409);

@@ -1,9 +1,11 @@
+import { ReadRefused } from "@copypaste/db/driver";
 import {
   findAppliedRequest,
   type AppliedRequest,
   type AppliedRequestKind,
 } from "@copypaste/db/queries";
 import { IDEMPOTENCY_KEY_HEADER, IdempotencyKeyHeader } from "@copypaste/protocol/api";
+import { readBudgetOf } from "./address-budget.ts";
 import { HttpError } from "./http.ts";
 import { parseHeader } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
@@ -27,13 +29,14 @@ export async function once(
 ): Promise<Response> {
   const key = parseHeader(req, IDEMPOTENCY_KEY_HEADER, IdempotencyKeyHeader);
   if (key === null) return carryOut(null);
-  const answered = await replayed(deps, key, kinds, replay);
+  const answered = await replayed(deps, req, key, kinds, replay);
   if (answered) return answered;
   try {
     return await carryOut(key);
   } catch (err) {
-    if (!(err instanceof HttpError) || err.status >= 500) throw err;
-    const raced = await replayed(deps, key, kinds, replay);
+    const isRefusal = err instanceof ReadRefused || (err instanceof HttpError && err.status < 500);
+    if (!isRefusal) throw err;
+    const raced = await replayed(deps, req, key, kinds, replay);
     if (raced) return raced;
     throw err;
   }
@@ -41,10 +44,11 @@ export async function once(
 
 async function replayed(
   deps: ServerDeps,
+  req: Request,
   key: string,
   kinds: readonly AppliedRequestKind[],
   replay: (applied: AppliedRequest) => Promise<Response | null>,
 ): Promise<Response | null> {
-  const applied = await findAppliedRequest(deps.db(), key);
+  const applied = await findAppliedRequest(deps.db(), key, readBudgetOf(deps, req));
   return applied && kinds.includes(applied.kind) ? replay(applied) : null;
 }

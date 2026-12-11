@@ -88,6 +88,16 @@ export const REFUSALS = {
     status: 409,
     error: "This network has saved as much as this site takes from one in a day. Try tomorrow.",
   },
+  // The requester's address, or every address together, was sent its day's worth of clips' text:
+  // 409s, as `storageFull`.
+  addressReadsSpent: {
+    status: 409,
+    error: "This network has read as much as this site sends one in a day. Try tomorrow.",
+  },
+  siteReadsSpent: {
+    status: 409,
+    error: "This site has sent as much of its clips as it may in a day. Try tomorrow.",
+  },
   // A site with no file store (`takesFiles`): a 409, as `storageFull`, which no retry mends.
   filesOff: { status: 409, error: "This site doesn't take files" },
   tooLarge: { status: 413, error: CONTENT_TOO_LARGE },
@@ -176,9 +186,9 @@ export const MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
 /**
  * The 409s a load mends nothing of: a log to fold (`logFull`, a whole save instead), a lifetime
  * the site stopped offering (`LIMIT_REFUSALS`), an upload storage never received, a site whose
- * files take all its room or that takes none, or whose clips do, an address that spent its day's
- * budget, a clip with no room for another key slot or link of that kind, or for another entry,
- * or with a slot of the id sent already.
+ * files take all its room or that takes none, or whose clips do, an address or a site that spent
+ * its day's budget, a clip with no room for another key slot or link of that kind, or for
+ * another entry, or with a slot of the id sent already.
  */
 export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "logFull",
@@ -187,6 +197,8 @@ export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalC
   "storageFull",
   "siteFull",
   "addressBudgetSpent",
+  "addressReadsSpent",
+  "siteReadsSpent",
   "filesOff",
   "keySlotsFull",
   "linksFull",
@@ -197,11 +209,14 @@ export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalC
 
 /**
  * The refusals of a write the site has no room for now: its database is as large as it may get,
- * or the requester's address saved its day's worth (of whole texts too, so a deletion of text may
- * be refused). What was sent stays unsaved, and the same write may pass later, so a client keeps
+ * the requester's address saved its day's worth (of whole texts too, so a deletion of text may
+ * be refused), or its address or the site read its day's worth, as a save is sent what others
+ * saved since. What was sent stays unsaved, and the same write may pass later, so a client keeps
  * it without sending it again on its own.
  */
 export const OUT_OF_ROOM: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "siteFull",
   "addressBudgetSpent",
+  "addressReadsSpent",
+  "siteReadsSpent",
 ]);

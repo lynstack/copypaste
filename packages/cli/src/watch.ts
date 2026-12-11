@@ -42,7 +42,8 @@ type Seen = { clip: LoadedClip } | { clip: null };
  * live, through the site's realtime server, when `liveSync` names one and grants this device its
  * channel; else asking every `POLL_MS`. A name that holds no clip yet is said so once
  * (`WAITING_FOR_CLIP`), a clip deleted while watched each time, and the watch waits for the name
- * to hold one again. Throws for a burn-after-read clip, which reading deletes.
+ * to hold one again. Throws for a burn-after-read clip, which reading deletes, and once the site
+ * sends no more of its clips that day (`ApiError.outOfRoom`).
  */
 export async function watchClip(
   cli: Cli,
@@ -144,7 +145,10 @@ export async function watchClip(
   // One load at a time, each after the last: a burst of events loads once more at most.
   let loading: Promise<void> = Promise.resolve();
   let failure: unknown = null;
-  /** Ends the watch on a failure no later load can mend (a wrong passphrase, a sealed clip). */
+  /**
+   * Ends the watch on a failure no load can mend soon (a wrong passphrase, a sealed clip, a day of
+   * reads spent).
+   */
   const failed = new AbortController();
   const reload = () => {
     loading = loading
@@ -156,7 +160,7 @@ export async function watchClip(
         if (followsAnother()) await follow();
       })
       .catch((err: unknown) => {
-        if (err instanceof CliError) {
+        if (err instanceof CliError || (err instanceof ApiError && err.outOfRoom)) {
           failure ??= err;
           failed.abort();
         } else cli.io.stderr(`Couldn't load the clip: ${describeFailure(err)}\n`);

@@ -2,6 +2,7 @@ import { BURN_FILE_GRACE_MS, burnedFilesUntil } from "@copypaste/core/limits";
 import { burnOnReveal, type AppliedRequest } from "@copypaste/db/queries";
 import { type RevealedClip, type WholeClip, uploadedFiles } from "@copypaste/db/rows";
 import type { ClipRef } from "@copypaste/protocol/api";
+import { readBudgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { assertCan, canReadText, requesterOf } from "./clip-access.ts";
 import { signedFileUrl, toFile, toPayload } from "./clip-payloads.ts";
@@ -109,7 +110,7 @@ async function carryOutReveal(
   idempotencyKey: string | null,
 ) {
   // The reader saw a sealed clip; one made again under the name since is not the one to burn.
-  const clip = await requireAndRenewWholeClip(deps, ref, sentKeyProofHashes(req));
+  const clip = await requireAndRenewWholeClip(deps, req, ref, sentKeyProofHashes(req));
   const requester = requesterOf(clip, req);
   // An encrypted clip opens to whoever proves its key, and burns for no one else.
   assertCan("reveal", clip, requester);
@@ -127,6 +128,7 @@ async function carryOutReveal(
     expectKeyId,
     new Date(burnedFilesUntil(Date.now())),
     idempotencyKey,
+    readBudgetOf(deps, req),
   );
   if (result.status === "refused") throw refusedByDatabase(result);
   if (result.status === "gone") throw refused("alreadyRevealed");

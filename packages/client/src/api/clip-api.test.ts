@@ -118,6 +118,18 @@ describe("ApiError", () => {
   });
 
   it.each([
+    [
+      "a site with no room for a new clip",
+      new ApiError(409, "refused", { code: "siteFull" }),
+      true,
+    ],
+    ["another refusal", new ApiError(409, "refused", { code: "stale" }), false],
+    ["a refusal naming no code", new ApiError(409, "refused"), false],
+  ])("says whether the site is out of room for now, for %s", (_case, error, outOfRoom) => {
+    expect(error.outOfRoom).toBe(outOfRoom);
+  });
+
+  it.each([
     ["a refusal that the clip moved on", new ApiError(409, "refused", { code: "stale" }), true],
     [
       "a conflict a load mends nothing of",

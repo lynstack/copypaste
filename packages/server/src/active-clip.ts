@@ -10,6 +10,7 @@ import {
   type RenewedBy,
 } from "@copypaste/db/queries";
 import { type WholeClip, type ClipWithoutText } from "@copypaste/db/rows";
+import { readBudgetOf } from "./address-budget.ts";
 import { refused } from "./http.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
@@ -46,10 +47,12 @@ const itself = <C extends ExpiringClip>(clip: C) => clip;
  */
 export function findAndRenewActiveClip(
   deps: ServerDeps,
+  req: Request,
   slug: string,
   renewedBy: RenewedBy,
 ): Promise<WholeClip | null> {
-  const find = (db: DbDriver, name: string) => findAndRenewWholeClip(db, name, renewedBy);
+  const find = (db: DbDriver, name: string) =>
+    findAndRenewWholeClip(db, name, renewedBy, readBudgetOf(deps, req));
   return deletingExpired(deps, slug, find, itself);
 }
 
@@ -60,9 +63,12 @@ export function findAndRenewActiveClip(
  */
 export function findActiveClipWithoutText(
   deps: ServerDeps,
+  req: Request,
   slug: string,
 ): Promise<ClipWithoutText | null> {
-  return deletingExpired(deps, slug, findClipWithoutText, itself);
+  const find = (db: DbDriver, name: string) =>
+    findClipWithoutText(db, name, readBudgetOf(deps, req));
+  return deletingExpired(deps, slug, find, itself);
 }
 
 /**
@@ -72,11 +78,13 @@ export function findActiveClipWithoutText(
  */
 export function findAndRenewActiveClipOrHeldRow(
   deps: ServerDeps,
+  req: Request,
   slug: string,
   held: HeldClipVersion,
   renewedBy: RenewedBy,
 ): Promise<FoundClip | null> {
-  const find = (db: DbDriver, name: string) => findAndRenewClip(db, name, renewedBy, held);
+  const find = (db: DbDriver, name: string) =>
+    findAndRenewClip(db, name, renewedBy, readBudgetOf(deps, req), held);
   return deletingExpired(deps, slug, find, (found) => found.clip);
 }
 
@@ -86,9 +94,10 @@ export function findAndRenewActiveClipOrHeldRow(
  */
 export async function requireActiveClipWithoutText(
   deps: ServerDeps,
+  req: Request,
   slug: string,
 ): Promise<ClipWithoutText> {
-  const clip = await findActiveClipWithoutText(deps, slug);
+  const clip = await findActiveClipWithoutText(deps, req, slug);
   if (!clip) throw refused("notFound");
   return clip;
 }

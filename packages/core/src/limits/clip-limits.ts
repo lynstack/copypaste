@@ -145,13 +145,16 @@ export const CLIP_ROW_BYTES = 1024;
 /**
  * What a host that reads its clients' addresses holds each to: the request header its reverse
  * proxy writes the address in, and the bytes one address may, in a day, register in uploads, add
- * to what clips store in the database, and write in saves of a clip's whole text.
+ * to what clips store in the database, write in saves of a clip's whole text, and be sent of
+ * clips' text; with what the site sends every address together (null: no cap).
  */
 export type AddressBudgets = {
   header: string;
   dailyFileBytes: number;
   dailyClipBytes: number;
   dailyRewriteBytes: number;
+  dailyReadBytes: number;
+  siteDailyReadBytes: number | null;
 };
 /**
  * What one client address may register in uploads in a day by default, in bytes: past it, its
@@ -171,3 +174,11 @@ export const DEFAULT_ADDRESS_DAILY_CLIP_BYTES = 50_000_000;
  * before midnight and the next one's after.
  */
 export const DEFAULT_ADDRESS_DAILY_REWRITE_BYTES = 150_000_000;
+/**
+ * What one client address may be sent of clips in a day by default, in bytes: past it, its reads
+ * are refused (`addressReadsSpent`). A month of it stays within what Supabase Free sends in
+ * one, `SUPABASE_FREE_MONTHLY_EGRESS_BYTES`, so one address never spends that alone.
+ */
+export const DEFAULT_ADDRESS_DAILY_READ_BYTES = 150_000_000;
+/** What a Supabase Free organization may send in a month, past which its API may be refused. */
+export const SUPABASE_FREE_MONTHLY_EGRESS_BYTES = 5_000_000_000;

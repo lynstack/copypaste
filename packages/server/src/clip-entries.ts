@@ -11,7 +11,7 @@ import {
   type ServerClipMessage,
 } from "@copypaste/protocol/api";
 import { requireActiveClipWithoutText } from "./active-clip.ts";
-import { budgetOf } from "./address-budget.ts";
+import { budgetOf, readBudgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { requireLinkedClip } from "./by-link.ts";
 import { assertCan, requesterOf } from "./clip-access.ts";
@@ -115,9 +115,9 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
  * Renews nothing.
  */
 export const listClipEntries = handle(async (deps: ServerDeps, req: Request) => {
-  const clip = await requireActiveClipWithoutText(deps, parseSlug(req));
+  const clip = await requireActiveClipWithoutText(deps, req, parseSlug(req));
   assertCan("edit", clip, requesterOf(clip, req));
-  const found = await findClipEntries(deps.db(), clip.id);
+  const found = await findClipEntries(deps.db(), clip.id, readBudgetOf(deps, req));
   if (found === null) throw refused("notFound");
   const { entry_key: key } = found;
   const listed: ClipEntriesResponse = {

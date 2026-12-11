@@ -147,6 +147,8 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
 | `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
 | `ADDRESS_DAILY_REWRITES_MB` | 150                              | 1 or more                        |
+| `ADDRESS_DAILY_READS_MB`    | 150, or a tenth of the next      | 1 or more                        |
+| `SITE_DAILY_READS_MB`       | no cap                           | 1 or more                        |
 
 - `CLIP_MAX_TEXT_KB` also caps the editing history a clip keeps beside its text, at four times
   the limit, from 256 KB to 2 MB: it sets how much one clip takes in the database. Past it the
@@ -167,9 +169,10 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
   setting was lowered keeps them working and gives no new one of that kind until it holds fewer.
 - `DATABASE_SIZE_LIMIT_MB`: see [The database's size limit](#the-databases-size-limit).
 - `FILE_STORAGE_LIMIT_MB`: see [The file storage ceiling](#the-file-storage-ceiling).
-- `CLIENT_ADDRESS_HEADER`, `ADDRESS_DAILY_FILES_MB`, `ADDRESS_DAILY_CLIPS_MB` and
-  `ADDRESS_DAILY_REWRITES_MB`: see
+- `CLIENT_ADDRESS_HEADER` and the `ADDRESS_DAILY_…` amounts: see
   [What one address may store in a day](#what-one-address-may-store-in-a-day).
+- `ADDRESS_DAILY_READS_MB` and `SITE_DAILY_READS_MB`: see
+  [What the site may send in a day](#what-the-site-may-send-in-a-day).
 
 The ceilings match the database's own checks (`SITE_LIMIT_BOUNDS` in `@copypaste/core`), so no
 value in range ever needs a migration.
@@ -246,8 +249,52 @@ refused early in the day, the header is the wrong one.
   everyone.
 
 **What is stored.** For each address and day, a hash of the two and the bytes spent of each
-amount, deleted by the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
+amount, those it was sent among them, deleted by the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
 table, but whoever reads the database can find an address by hashing each in turn.
+
+### What the site may send in a day
+
+A database host counts what the database sends, and a clip opened again and again spends it: the
+largest clip of the default site is 3.3 MB a load, so some 1,500 loads send the 5 GB a Supabase
+Free organization may send in a month. Past it, Supabase may refuse the API of every project of
+the organization until its next billing cycle. With `CLIENT_ADDRESS_HEADER` set
+([which header](#what-one-address-may-store-in-a-day)), clips are counted as they are sent, by day
+(UTC):
+
+- **`ADDRESS_DAILY_READS_MB`**: what one address may be sent. Past it, it opens no clip until the
+  next day (`addressReadsSpent`). Unset, 150, which keeps one address within Supabase Free's month;
+  or a tenth of the site's amount below, where that is less.
+- **`SITE_DAILY_READS_MB`**: what every address together may be sent. Past it, **no one opens a
+  clip** until the next day (`siteReadsSpent`): a day lost, rather than the rest of the month. Unset,
+  the site has no cap. On Supabase Free, set 120, which leaves a quarter of the month for what isn't
+  counted.
+
+The site's amount needs `CLIENT_ADDRESS_HEADER`, and an address's must be below it, or one visitor
+would close the site to everyone: a request that stores or reads a clip fails while either is not so.
+An address counts toward the site's up to its own, whatever more it is sent, so with the default
+share it takes ten that each spend their day to close the site until the next.
+
+**What counts.** All of a clip the database sends for a request: its text and history, its files'
+names, its row. A load, by its name or a read-only link; a reveal, which reads the clip twice; what a
+save brings back of the changes others made; and the entries a write-only link sent. A save, a
+deletion, or a load of a clip unchanged since the page last loaded it (304) reads the clip without
+its text, a kilobyte or a few, which counts too but is refused differently, below.
+
+**What a person meets.** A clip that doesn't open says why. One already open stays on screen, and is
+still saved and deleted: the site's day never refuses that, and an address's only past four times
+its amount. A save that others' changes came before is refused, as it would bring them back: its
+text is held unsaved, as any the site has no room for
+([Saving](architecture/saving.md#no-room-for-now)). A burn-after-read clip isn't burned by a reveal
+that is refused; a reader whose response was lost may ask three times for what they burned, whatever
+was spent. `copypaste watch` ends.
+
+**What it leaves open.**
+
+- Someone with many addresses: each may be sent four times its amount in clips without their text,
+  the site's day spent or not. The [rate limit](operations.md#rate-limiting) slows them.
+- A new clip, which its creator is sent back as they sent it: `ADDRESS_DAILY_CLIPS_MB` bounds it.
+- Files, which the store sends on its own links, and live sync, which the realtime server relays.
+- Loads at the same moment from several addresses may pass the site's amount by what they send.
 
 ### The file storage ceiling
 

@@ -12,7 +12,7 @@ import {
 } from "@copypaste/db/queries";
 import type { ClipRef, NewFileRequest } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText } from "./active-clip.ts";
-import { uploadBudgetOf } from "./address-budget.ts";
+import { readBudgetOf, uploadBudgetOf } from "./address-budget.ts";
 import { requireRequesterWhoCan } from "./clip-access.ts";
 import { requireFileStore } from "./file-store.ts";
 import { changeFreshClip } from "./fresh-clip.ts";
@@ -52,7 +52,7 @@ async function replayUpload(
   applied: AppliedRequest,
 ): Promise<Response | null> {
   const fileId = (applied.answer as { file_id?: string } | null)?.file_id;
-  const clip = await findActiveClipWithoutText(deps, slug);
+  const clip = await findActiveClipWithoutText(deps, req, slug);
   const file = clip?.id === applied.clipId && clip.clip_files.find((f) => f.id === fileId);
   if (!clip || !file || file.uploaded) return null;
   requireRequesterWhoCan(clip, req, "attachFiles");
@@ -113,7 +113,9 @@ async function registerUpload(
   // Another copy of this request registered its file while this one waited for the lock.
   if (result === "replayed") {
     const applied =
-      idempotencyKey === null ? null : await findAppliedRequest(deps.db(), idempotencyKey);
+      idempotencyKey === null
+        ? null
+        : await findAppliedRequest(deps.db(), idempotencyKey, readBudgetOf(deps, req));
     const answer =
       applied?.kind === "register_file" ? await replayUpload(deps, req, ref.slug, applied) : null;
     if (answer) return answer;

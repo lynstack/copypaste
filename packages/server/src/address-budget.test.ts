@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   budgetOf,
   clientAddress,
+  readBudgetOf,
   UNKNOWN_ADDRESS,
   uploadBudgetOf,
   wholeSaveBudgetOf,
@@ -62,12 +63,14 @@ describe("clientAddress", () => {
   });
 });
 
-describe("budgetOf, wholeSaveBudgetOf and uploadBudgetOf", () => {
+describe("budgetOf, wholeSaveBudgetOf, uploadBudgetOf and readBudgetOf", () => {
   const budgets = {
     header: HEADER,
     dailyFileBytes: 500,
     dailyClipBytes: 50,
     dailyRewriteBytes: 90,
+    dailyReadBytes: 70,
+    siteDailyReadBytes: 700,
   };
   const holding = testDeps({ addressBudgets: () => budgets });
 
@@ -86,6 +89,14 @@ describe("budgetOf, wholeSaveBudgetOf and uploadBudgetOf", () => {
     });
   });
 
+  it("holds a read of clips' text to its address's day of reads and the site's", () => {
+    expect(readBudgetOf(holding, from("203.0.113.7"))).toEqual({
+      address: "203.0.113.7",
+      dailyBytes: 70,
+      siteDailyBytes: 700,
+    });
+  });
+
   it("holds an upload to its address's day of uploads, and its rows to that of clips", () => {
     expect(uploadBudgetOf(holding, from("203.0.113.7"))).toEqual({
       address: "203.0.113.7",
@@ -101,5 +112,6 @@ describe("budgetOf, wholeSaveBudgetOf and uploadBudgetOf", () => {
     expect(budgetOf(deps, from("203.0.113.7"))).toBeNull();
     expect(wholeSaveBudgetOf(deps, from("203.0.113.7"))).toBeNull();
     expect(uploadBudgetOf(deps, from("203.0.113.7"))).toBeNull();
+    expect(readBudgetOf(deps, from("203.0.113.7"))).toBeNull();
   });
 });

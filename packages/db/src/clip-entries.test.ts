@@ -20,12 +20,12 @@ describe("findClipEntries", () => {
       links: [{ link_id: "l1", kind: "write", secret: "sealed secret", key_id: "key-1" }],
     };
     fake.answer = { data: found, error: null };
-    expect(await findClipEntries(fakeDb, "c1")).toEqual(found);
+    expect(await findClipEntries(fakeDb, "c1", null)).toEqual(found);
     expect(fake.rpcCalls).toEqual([["find_clip_entries", { p_clip_id: "c1" }]]);
   });
 
   it("finds none for no clip", async () => {
-    expect(await findClipEntries(fakeDb, "c1")).toBeNull();
+    expect(await findClipEntries(fakeDb, "c1", null)).toBeNull();
   });
 });
 

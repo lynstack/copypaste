@@ -15,8 +15,12 @@ function named<C extends { created_at: string }>(ref: ClipRef, clip: C | null): 
  * Deletes the clip under the name if it expired; otherwise returns the clip `ref` names, without
  * its text (`requireActiveClipWithoutText`). Never renews it.
  */
-export async function requireClip(deps: ServerDeps, ref: ClipRef): Promise<ClipWithoutText> {
-  return named(ref, await requireActiveClipWithoutText(deps, ref.slug));
+export async function requireClip(
+  deps: ServerDeps,
+  req: Request,
+  ref: ClipRef,
+): Promise<ClipWithoutText> {
+  return named(ref, await requireActiveClipWithoutText(deps, req, ref.slug));
 }
 
 /**
@@ -26,8 +30,9 @@ export async function requireClip(deps: ServerDeps, ref: ClipRef): Promise<ClipW
  */
 export async function requireAndRenewWholeClip(
   deps: ServerDeps,
+  req: Request,
   ref: ClipRef,
   proofHashes: readonly string[],
 ): Promise<WholeClip> {
-  return named(ref, await findAndRenewActiveClip(deps, ref.slug, { proofHashes }));
+  return named(ref, await findAndRenewActiveClip(deps, req, ref.slug, { proofHashes }));
 }

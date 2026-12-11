@@ -4,20 +4,23 @@
 -- the API read the request from (docs/architecture/security.md), before it stores them, and a
 -- clip is no longer made once the database is as large as it may get. Each function that takes
 -- an address is the one before it with the address and its day's budget added, both null by
--- default: a request without one spends from no budget.
+-- default: a request without one spends from no budget. Each function that sends a clip
+-- spends what it returns first the same way, from the address's day of reads and the whole site's
+-- (`p_reads`).
 
 -- What each address spent on each day (UTC) of each kind: 'files', the sizes of the uploads it
 -- registered; 'clips', the bytes its writes added to what clips store in the database; 'rewrites',
--- the bytes its saves of a clip's whole text wrote, larger or not. `subject`
--- is a hash of the day and the address's network (address_budget_subject), so no address is
--- stored as it is; a row names no clip. reclaim_expired deletes the days gone by.
+-- the bytes its saves of a clip's whole text wrote, larger or not; 'reads', the bytes of clips'
+-- text it was sent. `subject` is a hash of the day and the address's network
+-- (address_budget_subject), so no address is stored as it is; a row names no clip. reclaim_expired
+-- deletes the days gone by.
 create table copypaste.address_budgets (
   day date not null,
   subject bytea not null,
   kind text not null,
   spent bigint not null,
   constraint address_budgets_pkey primary key (day, subject, kind),
-  constraint address_budgets_kind_check check (kind in ('files', 'clips', 'rewrites')),
+  constraint address_budgets_kind_check check (kind in ('files', 'clips', 'rewrites', 'reads')),
   constraint address_budgets_spent_check check (spent > 0)
 );
 
@@ -44,12 +47,13 @@ as $$
 $$;
 
 -- Spends `p_amount` bytes of the kind `p_kind` from today's budget of `p_address`, and refuses
--- (PT409, 'addressBudgetSpent'), undoing the spend with whatever its transaction wrote, once the
--- address spent more than `p_limit` today. Does nothing for no address (null: the host reads
--- none) or nothing to spend (zero or less: a write that leaves its clip no larger). Two spends of
--- one address wait for each other on its row, so both can't pass the limit; a write spends after
--- it took its clip's lock, and takes no lock after but another kind's of the same address, files
--- before clips and clips before rewrites, so no two wait for each other.
+-- (PT409, 'addressReadsSpent' for 'reads', else 'addressBudgetSpent'), undoing the spend with
+-- whatever its transaction wrote, once the address spent more than `p_limit` today. Does nothing
+-- for no address (null: the host reads none) or nothing to spend (zero or less: a write that leaves
+-- its clip no larger). Two spends of one address wait for each other on its row, so both can't
+-- pass the limit; a write spends after it took its clip's lock, and takes no lock after but
+-- another kind's of the same address, files, clips, rewrites, then reads, so no two wait for each
+-- other.
 create function copypaste.spend_address_budget(
   p_address text,
   p_kind text,
@@ -73,8 +77,9 @@ begin
   on conflict on constraint address_budgets_pkey do update set spent = b.spent + excluded.spent
   returning spent into total;
   if total > p_limit then
-    raise exception 'This address has stored as much as it may today'
-      using errcode = 'PT409', hint = 'addressBudgetSpent';
+    raise exception 'This address has spent its day of %', p_kind
+      using errcode = 'PT409',
+        hint = case p_kind when 'reads' then 'addressReadsSpent' else 'addressBudgetSpent' end;
   end if;
 end;
 $$;
@@ -114,8 +119,8 @@ as $$
   where c.id = p_clip_id and c.version = p_version
 $$;
 
--- What a change (`p_change`, as update_clip_at_version takes one) writes of a clip's text, state and
--- snapshot, in bytes, whatever they replace: each save leaves the version before it on the disk
+-- What a change (`p_change`, as update_clip_at_version takes one) writes of a clip's text, state
+-- and snapshot, in bytes, whatever they replace: each save leaves the version before it on the disk
 -- until a vacuum, so a clip saved again and again at one size still fills it. 0 for a change of
 -- settings alone.
 create function copypaste.clip_change_written(p_change jsonb)
@@ -130,7 +135,56 @@ as $$
     + coalesce(octet_length(p_change ->> 'crdt_snapshot'), 0)
 $$;
 
+-- Spends what `p_answer`, about to be sent to a requester, takes as it is sent (its JSON text,
+-- files' names and escapes among it) from the day of reads of its address and of the whole site,
+-- as `p_reads` holds them: {"address", "address_bytes", "site_bytes"} (the last null: no cap on the
+-- site's). `p_sent` says what it is, and so when it is refused, undoing the transaction's writes:
+-- 'text', a clip's text: past its address's day (PT409, 'addressReadsSpent') or the site's
+-- ('siteReadsSpent'), so a refused read renews no clip and burns none; 'row', a clip without its
+-- text, which every save and deletion reads: past four times its address's day alone, so no one
+-- else's reads keep a person from saving or deleting; 'replay', a burned clip sent again: never.
+-- Does nothing for null (the host reads no address) or for no answer. The site's day is the sum of
+-- its addresses', this read's among them, each up to its own day: what one is sent past it, of
+-- clips without their text, never closes the site to the rest. Reads of several addresses at once
+-- may pass the site's day together, by what they send.
+create function copypaste.spend_read_budget(p_reads jsonb, p_answer jsonb, p_sent text)
+returns void
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  day_bytes bigint := (p_reads ->> 'address_bytes')::bigint;
+begin
+  if p_reads is null or p_answer is null then
+    return;
+  end if;
+  perform copypaste.spend_address_budget(
+    p_reads ->> 'address', 'reads', octet_length(p_answer::text),
+    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes end
+  );
+  if p_sent = 'text' and (p_reads ->> 'site_bytes') is not null and (
+    select sum(least(spent, day_bytes)) from copypaste.address_budgets
+    where day = current_date and kind = 'reads'
+  ) > (p_reads ->> 'site_bytes')::bigint then
+    raise exception 'This site has sent as much of its clips as it may today'
+      using errcode = 'PT409', hint = 'siteReadsSpent';
+  end if;
+end;
+$$;
+
+-- How many times a burned clip was sent again to the reader whose response was lost
+-- (find_applied_request).
+alter table copypaste.clip_requests add column replays int not null default 0;
+
 -- One function per name: each replaced below is dropped first.
+drop function copypaste.find_applied_request(uuid);
+drop function copypaste.find_and_renew_clip(text, text[], timestamptz, int);
+drop function copypaste.find_and_renew_clip_by_link(text, text[], boolean);
+drop function copypaste.find_clip_without_text(text);
+drop function copypaste.find_clip_entries(uuid);
+drop function copypaste.find_clip_catch_up(uuid);
+drop function copypaste.burn_on_reveal(uuid, text, timestamptz, uuid);
 drop function copypaste.create_clip(
   text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamptz, uuid, int,
   jsonb
@@ -149,6 +203,296 @@ drop function copypaste.register_clip_file_as_authorized(
   uuid, boolean, uuid, text, text, text, text, bigint, int, interval, timestamptz, interval, text,
   text, bigint, uuid
 );
+
+-- The request an Idempotency-Key named, while its record lasts, read on the database's clock: a
+-- function, as every other read and write the server makes, so each database driver reaches it
+-- by the same call. Null when no request named the key, or its record expired. A reveal's record
+-- holds the clip it burned, which is spent as a read (spend_read_budget): three times whatever was
+-- spent before, as the reader whose response was lost has no other copy, and refused past the day
+-- after.
+create function copypaste.find_applied_request(p_key uuid, p_reads jsonb default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  kept copypaste.clip_requests;
+begin
+  select * into kept from copypaste.clip_requests
+    where idempotency_key = p_key and expires_at > now();
+  if not found then
+    return null;
+  end if;
+  if kept.kind = 'reveal' and p_reads is not null then
+    update copypaste.clip_requests set replays = replays + 1
+      where idempotency_key = p_key
+      returning replays into kept.replays;
+    perform copypaste.spend_read_budget(
+      p_reads, kept.answer, case when kept.replays > 3 then 'text' else 'replay' end
+    );
+  end if;
+  return jsonb_build_object(
+    'clip_id', kept.clip_id, 'kind', kept.kind, 'version', kept.version, 'answer', kept.answer
+  );
+end;
+$$;
+
+-- Loads the clip named `p_slug`, expired or not, and renews it if kept while in use
+-- (renew_kept_while_used): a load is a use, but only for a requester proving its key, if it has
+-- one (`p_write_proof_hashes`, the hashes of the proofs sent; empty: none sent); one without it
+-- can't keep it alive. Returns {"held": false, "clip": ...}, the clip whole (whole_clip); or,
+-- when it is still the clip made at `p_created_at` at version `p_version` (nulls: none held),
+-- {"held": true, "clip": ...}, the clip being only clip_meta, read without the text.
+-- Null if the name is free.
+-- What it returns is spent from the day of reads of `p_reads` first (spend_read_budget).
+create function copypaste.find_and_renew_clip(
+  p_slug text,
+  p_write_proof_hashes text[],
+  p_created_at timestamptz default null,
+  p_version int default null,
+  p_reads jsonb default null
+) returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  answer jsonb;
+begin
+  perform copypaste.renew_kept_while_used(c.id) from copypaste.clips c
+    where c.slug = p_slug
+      and (c.write_proof_hash is null or c.write_proof_hash = any(p_write_proof_hashes));
+  -- One statement, on one snapshot (its helpers are stable, so read on it too): a clip deleted
+  -- or made again meanwhile is read whole or not at all, never half from each.
+  select case
+    when c.created_at = p_created_at and c.version = p_version
+      then jsonb_build_object('held', true, 'clip', copypaste.clip_meta(c.id))
+    else jsonb_build_object('held', false, 'clip', copypaste.whole_clip(c.id))
+  end
+    into answer
+    from copypaste.clips c where c.slug = p_slug;
+  -- An expired clip is gone to every request, which deletes it, its day spent or not.
+  if (answer #>> '{clip,expires_at}')::timestamptz > now() then
+    perform copypaste.spend_read_budget(
+      p_reads, answer, case when (answer ->> 'held')::boolean then 'row' else 'text' end
+    );
+  end if;
+  return answer;
+end;
+$$;
+
+-- Loads the live clip a link's token hash names, by its id, never its name, which another clip
+-- can take: {"link": {"link_id", "kind", "read_slot", "entry_key_mac"}, "clip": ...}, the clip
+-- whole (whole_clip)
+-- with `p_with_text`, else without its text (clip_without_text). Renews it if kept while in use
+-- (renew_kept_while_used) when the link is of a kind in `p_renewing_kinds` (none: a request that
+-- isn't a load). Null when no link has that hash, its clip expired, or the clip no longer holds it
+-- when read (turned off, or dropped with a key change, meanwhile): a request racing that write
+-- may still have renewed it once, as the write renews it too.
+-- What it returns is spent from the day of reads of `p_reads` first (spend_read_budget).
+create function copypaste.find_and_renew_clip_by_link(
+  p_token_hash text,
+  p_renewing_kinds text[],
+  p_with_text boolean,
+  p_reads jsonb default null
+) returns jsonb
+language plpgsql
+volatile
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  found_link copypaste.clip_links;
+  answer jsonb;
+begin
+  select l.* into found_link
+    from copypaste.clip_links l
+    join copypaste.clips c on c.id = l.clip_id
+    where l.token_hash = p_token_hash and c.expires_at > now();
+  if not found then
+    return null;
+  end if;
+  if found_link.kind = any(p_renewing_kinds) then
+    perform copypaste.renew_kept_while_used(found_link.clip_id);
+  end if;
+  -- One statement, on one snapshot: the clip read holds the link, or nothing is read.
+  select jsonb_build_object(
+    'link', jsonb_build_object(
+      'link_id', found_link.link_id, 'kind', found_link.kind,
+      'read_slot', found_link.read_slot, 'entry_key_mac', found_link.entry_key_mac
+    ),
+    'clip', case when p_with_text then copypaste.whole_clip(c.id)
+      else copypaste.clip_without_text(c.id)
+    end
+  )
+    into answer
+    from copypaste.clips c
+    where c.id = found_link.clip_id
+      and exists (
+        select from copypaste.clip_links l
+        where l.clip_id = found_link.clip_id and l.link_id = found_link.link_id
+      );
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when p_with_text then 'text' else 'row' end
+  );
+  return answer;
+end;
+$$;
+
+-- Loads the clip named `p_slug`, expired or not, without its text (clip_without_text). Null if the
+-- name is free.
+-- What it returns is spent from the day of reads of `p_reads` first (spend_read_budget).
+create function copypaste.find_clip_without_text(p_slug text, p_reads jsonb default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  answer jsonb;
+begin
+  select copypaste.clip_without_text(c.id) into answer from copypaste.clips c where c.slug = p_slug;
+  -- An expired clip is gone to every request, which deletes it, its day spent or not.
+  if (answer ->> 'expires_at')::timestamptz > now() then
+    perform copypaste.spend_read_budget(p_reads, answer, 'row');
+  end if;
+  return answer;
+end;
+$$;
+
+-- The entries the clip `p_clip_id` holds unmerged, oldest first, and what opens them:
+-- {"entry_key": {"key_id", "public_key", "private_key"} (the clip's key id and that key's entry
+-- key pair, the private key wrapped by its content key; null on an unencrypted clip),
+-- "entries": [{"seq", "key_id", "entry"}], "links": the clip's links (`clip_links_of`), read
+-- with the entries: a device opens an encrypted clip's entry only as one a link the clip holds
+-- sent it}. Null for no clip.
+-- What it returns is spent from the day of reads of `p_reads` first (spend_read_budget).
+create function copypaste.find_clip_entries(p_clip_id uuid, p_reads jsonb default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  answer jsonb;
+begin
+  select jsonb_build_object(
+    'entry_key', case when c.key_id is not null then jsonb_build_object(
+      'key_id', c.key_id,
+      'public_key', c.entry_public_key,
+      'private_key', c.entry_private_key
+    ) end,
+    'entries', coalesce(
+      (
+        select jsonb_agg(
+          jsonb_build_object('seq', e.seq, 'key_id', e.key_id, 'entry', e.entry) order by e.seq
+        )
+        from copypaste.clip_entries e where e.clip_id = c.id
+      ),
+      '[]'::jsonb
+    ),
+    'links', copypaste.clip_links_of(c.id)
+  )
+    into answer
+    from copypaste.clips c where c.id = p_clip_id;
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when answer -> 'entries' = '[]'::jsonb then 'row' else 'text' end
+  );
+  return answer;
+end;
+$$;
+
+-- What a text save refused for being behind the clip catches up from: clip_meta with
+-- its `crdt_snapshot` and `clip_updates`. Null if the clip is gone.
+-- What it returns is spent from the day of reads of `p_reads` first (spend_read_budget).
+create function copypaste.find_clip_catch_up(p_clip_id uuid, p_reads jsonb default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  answer jsonb;
+begin
+  select copypaste.clip_meta(c.id) || jsonb_build_object(
+    'crdt_snapshot', c.crdt_snapshot,
+    'clip_updates', copypaste.clip_updates_of(c.id)
+  )
+    into answer
+    from copypaste.clips c where c.id = p_clip_id;
+  perform copypaste.spend_read_budget(p_reads, answer, 'text');
+  return answer;
+end;
+$$;
+
+-- Deletes a burn-after-read clip for the one reader who opens it; a clip whose burn-after-read was
+-- turned off meanwhile is returned and kept, with no request recorded. Returns the clip as it was
+-- deleted, read under the row lock, so a save that committed after the reader's earlier read is
+-- what they get: its row but its creator's token, its write proof's hash, its last save, its
+-- snapshot and its entry private key, with a `clip_files` array, a `clip_key_slots` one the
+-- reader opens it through (clip_key_slots_of), a `clip_updates` one (clip_updates_of) and how
+-- many entries it held unmerged (`pending_entries`), and once burned, when its files go
+-- (`files_deleted_after`). Returns null if the clip was already gone; refuses one expired as
+-- 'notFound' (PT409). Queues the file objects like delete_clip, and keeps that result for
+-- `p_idempotency_key` until `p_delete_after`. If burn-after-read was turned off meanwhile, the
+-- clip is returned and kept; the caller tells by its `burn_after_read`. The burn is conditional
+-- on the key the reader checked its passphrase against (`p_expect_key_id`, null for an
+-- unencrypted clip): once the clip's key changed since, it is refused as 'encryption' (PT409),
+-- deleting nothing.
+-- The clip is spent from the day of reads of `p_reads` first (spend_read_budget): past it, the
+-- clip stays, unread.
+create function copypaste.burn_on_reveal(
+  p_clip_id uuid,
+  p_expect_key_id text,
+  p_delete_after timestamptz,
+  p_idempotency_key uuid default null,
+  p_reads jsonb default null
+) returns jsonb
+language plpgsql
+set search_path = ''
+set timezone = 'UTC'
+as $$
+declare
+  clip copypaste.clips;
+  burned jsonb;
+begin
+  if not copypaste.lock_live_clip(p_clip_id) then
+    -- Expired, not opened by another reader: the reader is told the clip is gone.
+    if exists (select from copypaste.clips where id = p_clip_id) then
+      raise exception 'The clip expired' using errcode = 'PT409', hint = 'notFound';
+    end if;
+    return null;
+  end if;
+  select * into clip from copypaste.clips where id = p_clip_id;
+  burned := to_jsonb(clip) - 'owner_token_hash' - 'write_proof_hash' - 'last_save_id'
+    - 'crdt_snapshot' - 'entry_private_key'
+    || jsonb_build_object(
+      'clip_files', copypaste.clip_files_of(p_clip_id),
+      'clip_key_slots', copypaste.clip_key_slots_of(p_clip_id),
+      'clip_links', copypaste.clip_links_of(p_clip_id),
+      'clip_updates', copypaste.clip_updates_of(p_clip_id),
+      'pending_entries', (select count(*) from copypaste.clip_entries where clip_id = p_clip_id)
+    );
+  perform copypaste.spend_read_budget(p_reads, burned, 'text');
+  if not clip.burn_after_read then
+    return burned;
+  end if;
+  if clip.key_id is distinct from p_expect_key_id then
+    raise exception 'The clip''s key changed since the reader checked its passphrase'
+      using errcode = 'PT409', hint = 'encryption';
+  end if;
+  -- Kept with the result, so a retry of the reader's request gets links that end with the files.
+  burned := burned || jsonb_build_object('files_deleted_after', p_delete_after);
+  perform copypaste.delete_clip(p_clip_id, p_delete_after);
+  -- A retry of its reader's request gets the clip back, while its files can be fetched.
+  perform copypaste.record_clip_request(
+    p_idempotency_key, p_clip_id, 'reveal', null, burned, p_delete_after
+  );
+  return burned;
+end;
+$$;
 
 -- Makes the clip `p_slug`, keeping the request `p_idempotency_key` (null: none named) with it.
 -- An encrypted clip comes with its key id, `p_write_proof_hash` and `p_key_slots`, its slots
@@ -326,7 +670,9 @@ $$;
 -- one's seq, and `p_entries_count`, how many it holds up to it), and takes them from the clip as
 -- it is stored (take_clip_entries): refused as 'entriesChanged', storing nothing, once another
 -- merge took any of them. Never reads the text. The update's bytes are spent from the budget of
--- `p_address` (spend_address_budget) before it is stored.
+-- `p_address` (spend_address_budget) before it is stored; what it returns,
+-- the updates others saved since among it, from the day of reads of `p_reads`
+-- (spend_read_budget), which undoes the append when it refuses.
 -- Returns {"status": "ok", "clip": <clip_meta with `clip_files`>,
 -- "missed": [{"seq", "crdt_update"}], "log": {"updates", "bytes"}},
 -- {"status": "behind", "clip": <find_clip_catch_up>}, or
@@ -345,7 +691,8 @@ create function copypaste.append_clip_update_as_authorized(
   p_entries_through bigint default null,
   p_entries_count int default null,
   p_address text default null,
-  p_address_bytes bigint default null
+  p_address_bytes bigint default null,
+  p_reads jsonb default null
 ) returns jsonb
 language plpgsql
 set search_path = ''
@@ -362,6 +709,7 @@ declare
   log_updates int;
   log_bytes bigint;
   missed jsonb;
+  answer jsonb;
 begin
   if not copypaste.lock_live_clip(p_clip_id) then
     return jsonb_build_object('status', 'gone');
@@ -379,7 +727,7 @@ begin
     after := at_version;
   end if;
   if after < folded_at or after > at_version then
-    return jsonb_build_object('status', 'behind', 'clip', copypaste.find_clip_catch_up(p_clip_id));
+    return jsonb_build_object('status', 'behind', 'clip', copypaste.find_clip_catch_up(p_clip_id, p_reads));
   end if;
 
   select count(*), coalesce(sum(octet_length(crdt_update)), 0) into log_updates, log_bytes
@@ -409,7 +757,7 @@ begin
     into missed
     from copypaste.clip_updates
     where clip_id = p_clip_id and seq > after and seq < at_version;
-  return jsonb_build_object(
+  answer := jsonb_build_object(
     'status', 'ok',
     -- Its files as of the version it returns: the append isn't conditional on one.
     'clip', copypaste.clip_meta(p_clip_id) || jsonb_build_object(
@@ -421,6 +769,10 @@ begin
       'bytes', log_bytes + octet_length(p_update)
     )
   );
+  perform copypaste.spend_read_budget(
+    p_reads, answer, case when missed = '[]'::jsonb then 'row' else 'text' end
+  );
+  return answer;
 end;
 $$;
 
@@ -814,13 +1166,21 @@ revoke execute on function
   copypaste.spend_address_budget(text, text, bigint, bigint),
   copypaste.clip_change_growth(uuid, int, jsonb),
   copypaste.clip_change_written(jsonb),
+  copypaste.spend_read_budget(jsonb, jsonb, text),
+  copypaste.find_applied_request(uuid, jsonb),
+  copypaste.find_and_renew_clip(text, text[], timestamptz, int, jsonb),
+  copypaste.find_and_renew_clip_by_link(text, text[], boolean, jsonb),
+  copypaste.find_clip_without_text(text, jsonb),
+  copypaste.find_clip_entries(uuid, jsonb),
+  copypaste.find_clip_catch_up(uuid, jsonb),
+  copypaste.burn_on_reveal(uuid, text, timestamptz, uuid, jsonb),
   copypaste.create_clip(
     text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamptz, uuid,
     int, jsonb, bigint, text, bigint
   ),
   copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint, bigint),
   copypaste.append_clip_update_as_authorized(
-    uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint
+    uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint, jsonb
   ),
   copypaste.send_clip_entry_as_authorized(
     uuid, boolean, text, uuid, text, int, int, uuid, text, bigint
@@ -840,13 +1200,21 @@ grant execute on function
   copypaste.spend_address_budget(text, text, bigint, bigint),
   copypaste.clip_change_growth(uuid, int, jsonb),
   copypaste.clip_change_written(jsonb),
+  copypaste.spend_read_budget(jsonb, jsonb, text),
+  copypaste.find_applied_request(uuid, jsonb),
+  copypaste.find_and_renew_clip(text, text[], timestamptz, int, jsonb),
+  copypaste.find_and_renew_clip_by_link(text, text[], boolean, jsonb),
+  copypaste.find_clip_without_text(text, jsonb),
+  copypaste.find_clip_entries(uuid, jsonb),
+  copypaste.find_clip_catch_up(uuid, jsonb),
+  copypaste.burn_on_reveal(uuid, text, timestamptz, uuid, jsonb),
   copypaste.create_clip(
     text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamptz, uuid,
     int, jsonb, bigint, text, bigint
   ),
   copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint, bigint),
   copypaste.append_clip_update_as_authorized(
-    uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint
+    uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint, jsonb
   ),
   copypaste.send_clip_entry_as_authorized(
     uuid, boolean, text, uuid, text, int, int, uuid, text, bigint

@@ -1,6 +1,7 @@
 import {
   DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+  DEFAULT_ADDRESS_DAILY_READ_BYTES,
   DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
   DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
@@ -51,6 +52,10 @@ export type LimitSources = {
   addressDailyClipsMb?: Source;
   /** What the saves of one address may write of whole texts in a day, in MB (1,000,000 bytes). */
   addressDailyRewritesMb?: Source;
+  /** What one address may be sent of clips' text in a day, in MB (1,000,000 bytes). */
+  addressDailyReadsMb?: Source;
+  /** What every address together may be sent of it in a day, in MB; unset, no cap. */
+  siteDailyReadsMb?: Source;
 };
 
 const KB = 1024;
@@ -110,7 +115,8 @@ const implicitDefault = (offered: SiteLimits): Lifetime =>
     ? DEFAULT_SITE_LIMITS.defaultLifetime
     : fixedDefaultLifetime(offered);
 
-const nameOf = (source: Source, key: string) => source.read().label ?? key;
+/** The name of the variable `source` reads, or `key` for one read from none, or left out. */
+const nameOf = (source: Source | undefined, key: string) => source?.read().label ?? key;
 
 /**
  * The limits the operator sets, each unset taking `DEFAULT_SITE_LIMITS`'; throws a
@@ -175,8 +181,43 @@ const HeaderName: Rule<string> = v.pipe(
 );
 
 /**
- * What each client address may store in a day, each amount unset taking its default; null for a
- * host that names no header to read the address from, whatever amounts it sets.
+ * The share of the site's cap on reads one address may take of it, unless the operator sets more.
+ */
+const ADDRESS_SHARE_OF_SITE_READS = 0.1;
+
+/**
+ * What an address and the site may be sent in a day: an address's unset, its default or, where
+ * lower, `ADDRESS_SHARE_OF_SITE_READS` of the site's. Throws a `LoggableError` for an address's
+ * that reaches the site's: one visitor would close the site to everyone.
+ */
+function readsADay(
+  sources: LimitSources,
+  set: { reads: number | null; siteReads: number | null },
+): Pick<AddressBudgets, "dailyReadBytes" | "siteDailyReadBytes"> {
+  const { reads, siteReads } = set;
+  if (siteReads === null) {
+    return {
+      dailyReadBytes: reads ?? DEFAULT_ADDRESS_DAILY_READ_BYTES,
+      siteDailyReadBytes: null,
+    };
+  }
+  if (reads !== null && reads >= siteReads) {
+    const address = nameOf(sources.addressDailyReadsMb, "addressDailyReadsMb");
+    const site = nameOf(sources.siteDailyReadsMb, "siteDailyReadsMb");
+    throw new LoggableError(`${address} must be below ${site}`);
+  }
+  const share = Math.floor(siteReads * ADDRESS_SHARE_OF_SITE_READS);
+  return {
+    dailyReadBytes: reads ?? Math.min(DEFAULT_ADDRESS_DAILY_READ_BYTES, share),
+    siteDailyReadBytes: siteReads,
+  };
+}
+
+/**
+ * What each client address may store and read in a day, each amount unset taking its default, and
+ * what the site sends them all (unset: no cap; `readsADay`); null for a host that names no header
+ * to read the address from, whatever amounts it sets an address. Throws a `LoggableError` for a cap
+ * on the site's reads without that header, as it would hold nothing.
  */
 export function readAddressBudgets(sources: LimitSources): AddressBudgets | null {
   const set = readSettings({
@@ -184,12 +225,20 @@ export function readAddressBudgets(sources: LimitSources): AddressBudgets | null
     files: optional(sources.addressDailyFilesMb ?? UNSET, WholeMb),
     clips: optional(sources.addressDailyClipsMb ?? UNSET, WholeMb),
     rewrites: optional(sources.addressDailyRewritesMb ?? UNSET, WholeMb),
+    reads: optional(sources.addressDailyReadsMb ?? UNSET, WholeMb),
+    siteReads: optional(sources.siteDailyReadsMb ?? UNSET, WholeMb),
   });
-  if (set.header === null) return null;
+  if (set.header === null) {
+    if (set.siteReads === null) return null;
+    const siteReads = nameOf(sources.siteDailyReadsMb, "siteDailyReadsMb");
+    const header = nameOf(sources.clientAddressHeader, "clientAddressHeader");
+    throw new LoggableError(`${siteReads} needs ${header}: reads are counted by address`);
+  }
   return {
     header: set.header,
     dailyFileBytes: set.files ?? DEFAULT_ADDRESS_DAILY_FILE_BYTES,
     dailyClipBytes: set.clips ?? DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
     dailyRewriteBytes: set.rewrites ?? DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
+    ...readsADay(sources, set),
   };
 }

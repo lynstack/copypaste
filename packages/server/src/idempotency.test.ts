@@ -1,3 +1,4 @@
+import { ReadRefused } from "@copypaste/db/driver";
 import type * as DbModule from "@copypaste/db/queries";
 import { IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,6 +17,7 @@ const deps = testDeps();
 const KEY = "66666666-6666-4666-8666-666666666666";
 const req = () => new Request("http://x/api", { headers: { [IDEMPOTENCY_KEY_HEADER]: KEY } });
 const landed = { clipId: clipRow().id, kind: "save", version: 2, answer: null } as const;
+const READS_SPENT = { status: "refused", reason: "Spent", code: "addressReadsSpent" } as const;
 const replayed = () => json({ replayed: true });
 
 beforeEach(resetWorld);
@@ -44,6 +46,7 @@ describe("once", () => {
 describe("once, when carrying the write out fails", () => {
   it.each([
     ["a refusal", new HttpError(409, "Changed", "stale"), "replays"],
+    ["a read refused for its day", new ReadRefused(READS_SPENT), "replays"],
     ["an error of the server's", new HttpError(500, "Broken"), "throws"],
     ["a refusal to retry", new HttpError(503, "Busy", "busy"), "throws"],
     ["an error no route made", new Error("database down"), "throws"],

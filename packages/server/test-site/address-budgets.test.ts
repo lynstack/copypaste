@@ -1,4 +1,4 @@
-import { sendUntilAnswered } from "@copypaste/client/outbox";
+import { type IdempotencyKey, sendUntilAnswered } from "@copypaste/client/outbox";
 import { CLIP_ROW_BYTES, DATABASE_FULL_SHARE } from "@copypaste/core/limits";
 import { one } from "@copypaste/db/test-db";
 import { describe, expect, it } from "vitest";
@@ -20,6 +20,9 @@ const create = (api = device(), slug = "my-clip", content = "hello") =>
     api.save(slug, { content, createOnly: true }, { idempotencyKey }),
   );
 
+/** The clip a test made, as it is now. */
+type MadeClip = { slug: string; createdAt: string; version: number };
+
 /** A save of `content` over the clip as `clip` names it, which must still exist. */
 const textOver = (clip: { version: number; createdAt: string }, content: string | undefined) => ({
   ...(content === undefined ? {} : { content }),
@@ -30,13 +33,20 @@ const textOver = (clip: { version: number; createdAt: string }, content: string 
 
 /**
  * Holds each address to `clips` bytes added to clips, `files` bytes of uploads and `rewrites`
- * bytes of whole saves a day.
+ * bytes of whole saves a day, and to `reads` of reads, its own and the whole site's.
  */
-const holdAddressesTo = (clips: number, files = 1_000_000, rewrites = 1_000_000) => {
+const holdAddressesTo = (
+  clips: number,
+  files = 1_000_000,
+  rewrites = 1_000_000,
+  reads: { address: number; whole: number | null } = { address: 1_000_000, whole: null },
+) => {
   site.addressBudgets = {
     dailyClipBytes: clips,
     dailyFileBytes: files,
     dailyRewriteBytes: rewrites,
+    dailyReadBytes: reads.address,
+    siteDailyReadBytes: reads.whole,
   };
 };
 
@@ -176,5 +186,171 @@ describe("a database as large as it may get", () => {
     await create(deviceApi());
     site.databaseSizeLimitBytes = 1;
     await expect(create()).rejects.toMatchObject({ code: "nameTaken" });
+  });
+});
+
+describe("a site that holds each address to a day of reads", () => {
+  const READS_SPENT = { status: 409, code: "addressReadsSpent" };
+  const SITE_SPENT = { status: 409, code: "siteReadsSpent" };
+  const KEY = "66666666-6666-4666-8666-666666666666" as IdempotencyKey;
+
+  /** Holds each address to `address` bytes of reads a day, and the site to `whole`. */
+  const holdReadsTo = (address: number, whole: number | null = null) =>
+    holdAddressesTo(1_000_000, 1_000_000, 1_000_000, { address, whole });
+
+  /** What every address was sent today. */
+  const sentToday = () =>
+    one<{ bytes: number }>(
+      "select coalesce(sum(spent), 0)::int as bytes from address_budgets where kind = 'reads'",
+    ).then((r) => r.bytes);
+
+  it("sends a clip within the day, and no byte past it, until another address asks", async () => {
+    await create(deviceApi());
+    holdReadsTo(1_000_000);
+    await device().get("my-clip");
+    holdReadsTo(2 * (await sentToday()));
+    expect((await device().get("my-clip")).clip).toMatchObject({ content: "hello" });
+    await expect(device().get("my-clip")).rejects.toMatchObject(READS_SPENT);
+    site.address = "203.0.113.8";
+    await expect(device().get("my-clip")).resolves.toBeDefined();
+  });
+
+  it("sends none to any address once the site sent its day's worth", async () => {
+    await create(deviceApi());
+    holdReadsTo(1_000_000);
+    await device().get("my-clip");
+    holdReadsTo(1_000_000, await sentToday());
+    site.address = "203.0.113.8";
+    await expect(device().get("my-clip")).rejects.toMatchObject(SITE_SPENT);
+  });
+
+  it("saves, answers as unchanged and deletes a clip of many files once the site's day is spent", async () => {
+    const api = device();
+    const { clip } = await create(api);
+    for (let i = 0; i < 3; i++) {
+      const name = `Screenshot 2026-12-11 at 15.35.0${i}.png`;
+      await api.uploadFile(clip, { ...META, name }, new Blob(["bytes"]));
+    }
+    const { version } = (await api.get("my-clip")).clip;
+    holdReadsTo(1_000_000, 1);
+    const held = { createdAt: clip.createdAt, version, isOwner: true };
+    expect(await api.getIfChanged("my-clip", held)).toBeNull();
+    const now = { version, createdAt: clip.createdAt };
+    const append = { ...textOver(now, undefined), update: "dQ==", expectKeyId: null };
+    await expect(api.append("my-clip", append)).resolves.toMatchObject({ missed: [] });
+    await sendUntilAnswered((idempotencyKey) => api.remove(clip, { idempotencyKey }));
+    expect(await stored("my-clip")).toBeNull();
+  });
+
+  const readToken = "r".repeat(43);
+  const writeToken = "w".repeat(43);
+  const linkOf = (kind: "read" | "write", token: string) => ({
+    linkId: crypto.randomUUID(),
+    kind,
+    token,
+    secret: "AbC_-9xyzXYZ0123456789",
+    readSlot: null,
+    entryKeyMac: null,
+    replaces: null,
+  });
+
+  /** Every way a clip's text leaves the server, asked once the clip was set up for it. */
+  it.each<[string, (api: ReturnType<typeof device>, clip: MadeClip) => Promise<unknown>]>([
+    ["a load", (api) => api.get("my-clip")],
+    [
+      "a load of a clip that moved on",
+      (api, clip) => api.getIfChanged("my-clip", { ...clip, version: 0, isOwner: true }),
+    ],
+    [
+      "a load of a clip sealed to the asker",
+      async (_api, clip) => {
+        await one("update clips set burn_after_read = true where id = id returning 1 as done");
+        return deviceApi(SITE_ORIGIN).get(clip.slug);
+      },
+    ],
+    ["a read-only link's load", (api) => api.byLink.get({ kind: "read", token: readToken })],
+    ["the entries sent into it", (api) => api.entries("my-clip")],
+    [
+      "a reveal",
+      async (_api, clip) => {
+        await one("update clips set burn_after_read = true where id = id returning 1 as done");
+        return deviceApi(SITE_ORIGIN).reveal(clip, { expectKeyId: null }, { idempotencyKey: KEY });
+      },
+    ],
+    [
+      "a save of text behind the clip, which catches up",
+      async (api, clip) => {
+        await one("update clips set version = 9, crdt_snapshot = 'AQID' returning 1 as done");
+        return api.saveText("my-clip", {
+          ...textOver(clip, "mine"),
+          state: "AQID",
+          expectKeyId: null,
+        });
+      },
+    ],
+    [
+      "an update appended, which brings back what others saved",
+      async (api, clip) => {
+        const append = { ...textOver(clip, undefined), update: "dQ==", expectKeyId: null };
+        await api.append("my-clip", append);
+        return api.append("my-clip", append);
+      },
+    ],
+    [
+      "a create sent again",
+      (api) => api.save("my-clip", { content: "hello", createOnly: true }, { idempotencyKey: KEY }),
+    ],
+  ])("refuses once the site's day is spent: %s", async (_case, read) => {
+    const api = device();
+    const body = { content: "hello", createOnly: true } as const;
+    const { clip } = await api.save("my-clip", body, { idempotencyKey: KEY });
+    await sendUntilAnswered((idempotencyKey) =>
+      api.addLink(clip, linkOf("read", readToken), { idempotencyKey }),
+    );
+    await sendUntilAnswered((idempotencyKey) =>
+      api.addLink(clip, linkOf("write", writeToken), { idempotencyKey }),
+    );
+    await sendUntilAnswered((idempotencyKey) =>
+      api.byLink.sendEntry(
+        { kind: "write", token: writeToken },
+        { entry: "sent", keyId: null },
+        { idempotencyKey },
+      ),
+    );
+    const found = await stored("my-clip");
+    if (!found) throw new Error("The clip is gone");
+    const { version } = found;
+    const now = { slug: "my-clip", createdAt: clip.createdAt, version };
+    // The site's day alone refuses a clip's text and nothing else on the way to it.
+    holdReadsTo(1_000_000, 1);
+    await expect(read(api, now)).rejects.toMatchObject(SITE_SPENT);
+    expect(await stored("my-clip")).not.toBeNull();
+  });
+
+  it("lets a read-only link's holder follow the clip live once the site's day is spent", async () => {
+    const api = device();
+    const { clip } = await create(api);
+    await sendUntilAnswered((idempotencyKey) =>
+      api.addLink(clip, linkOf("read", readToken), { idempotencyKey }),
+    );
+    holdReadsTo(1_000_000, 1);
+    const holder = { kind: "read", token: readToken } as const;
+    await expect(api.byLink.realtimeGrant(holder)).resolves.toHaveProperty("token");
+    await expect(api.byLink.get(holder)).rejects.toMatchObject(SITE_SPENT);
+  });
+
+  it("gives a burned clip to its reader again when the response was lost past the day", async () => {
+    const { clip } = await create(deviceApi());
+    await one("update clips set burn_after_read = true returning 1 as done");
+    // Room for the two times a reveal reads the clip, as it checks it and as it burns it, and not
+    // for a third.
+    holdReadsTo(1_600, 1_600);
+    failNext("POST", "/api/clip/reveal", "answerLost");
+    const revealed = await sendUntilAnswered((idempotencyKey) =>
+      device().reveal(clip, { expectKeyId: null }, { idempotencyKey }),
+    );
+    expect(revealed).toMatchObject({ burned: true, clip: { content: "hello" } });
+    expect(await stored("my-clip")).toBeNull();
+    expect(await sentToday()).toBeGreaterThan(1_600);
   });
 });

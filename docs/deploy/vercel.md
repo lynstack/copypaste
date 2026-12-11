@@ -94,12 +94,21 @@ The proxy runs on every request, static files included, as a function invocation
 against your plan's invocations. [Embedding](../embedding.md#mount-it) says why it takes no
 `matcher`.
 
-## 4. Rate limit
+## 4. Limits on a free plan
 
-Add one Vercel Firewall rule: 1,000 requests a minute per IP to anything under `/api/`. See
+On Supabase Free, set `SITE_DAILY_READS_MB` to 120 beside `CLIENT_ADDRESS_HEADER`, so that a few
+visitors can't spend the month's 5 GB of egress in an afternoon
+([Configuration](../configuration.md#what-the-site-may-send-in-a-day)).
+
+## 5. Rate limit
+
+Add one Vercel Firewall rule: 1,000 requests a minute per IP to anything under `/api/`. On Hobby,
+which includes a million function invocations a month, hold each IP to 600 requests in 10 minutes
+instead, on every path, as the proxy runs on each: at 1,000 a minute, one IP spends the month in 17
+hours. An office behind one IP may meet that limit: raise it if people are refused. See
 [Operations](../operations.md#rate-limiting).
 
-## 5. After the first deploy
+## 6. After the first deploy
 
 Once the app runs:
 

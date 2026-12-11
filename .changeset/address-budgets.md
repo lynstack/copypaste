@@ -14,6 +14,10 @@ fill the file store or the database with a few large uploads or clips, or by sav
 and over, and the daily cleanup
 warns as the site's files near their storage limit.
 
+It can also hold each address to what it is sent of clips' text in a day, and, with
+`SITE_DAILY_READS_MB`, all of them together, so a few visitors can't spend the month of egress your
+database's plan includes: past the site's cap no one opens a clip until the next day.
+
 Update your host:
 
 - Run `pnpm db:migrate` before you deploy. If the new server started first, restart it after.
@@ -30,6 +34,8 @@ Update your host:
   addressDailyFilesMb: env("ADDRESS_DAILY_FILES_MB"),
   addressDailyClipsMb: env("ADDRESS_DAILY_CLIPS_MB"),
   addressDailyRewritesMb: env("ADDRESS_DAILY_REWRITES_MB"),
+  addressDailyReadsMb: env("ADDRESS_DAILY_READS_MB"),
+  siteDailyReadsMb: env("SITE_DAILY_READS_MB"),
   ```
 
   [Configuration](https://github.com/lynstack/copypaste/blob/main/docs/configuration.md#what-one-address-may-store-in-a-day)
