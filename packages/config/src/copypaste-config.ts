@@ -122,7 +122,10 @@ export type CopypasteConfig = {
    * limit.
    */
   fileStorageLimitBytes: () => number | null;
-  /** What each client address may store in a day; null when the host reads no address. */
+  /**
+   * What each client address may store and be sent in a day; null when the host sets no amount.
+   * Throws a `LoggableError` for an amount set without the header to read the address from.
+   */
   addressBudgets: () => AddressBudgets | null;
   db: () => DbSettings;
   /** The plain Postgres's URL, whichever driver the app runs on: what its migrations go to. */

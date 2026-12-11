@@ -92,7 +92,11 @@ const SPENDING: Record<string, (budget: WholeSaveBudget) => Promise<unknown>> = 
         wrappedKey: null,
         idempotencyKey: null,
       },
-      budget && { address: budget.address, dailyFileBytes: budget.dailyBytes, dailyClipBytes: 50 },
+      budget && {
+        address: budget.address,
+        dailyFileBytes: budget.dailyBytes,
+        dailyClipBytes: budget.dailyBytes === null ? null : 50,
+      },
     ),
 };
 
@@ -104,6 +108,32 @@ describe("registerClipFileAsAuthorized", () => {
       p_address_bytes: 500,
       p_address_row_bytes: 50,
     });
+  });
+
+  it("names the day of uploads without the rows', when only it is set", async () => {
+    fake.answer = { data: "ok", error: null };
+    await registerClipFileAsAuthorized(
+      fakeDb,
+      clip,
+      {
+        fileId: "f1",
+        storagePath: "c1/f1",
+        name: "a.txt",
+        mime: "text/plain",
+        size: 10,
+        maxFiles: 10,
+        maxStoredBytes: null,
+        linkWindowSeconds: 900,
+        confirmBy: new Date("2026-01-01T00:30:00.000Z"),
+        keyId: null,
+        wrappedKey: null,
+        idempotencyKey: null,
+      },
+      { address: "203.0.113.7", dailyFileBytes: 500, dailyClipBytes: null },
+    );
+    const args = defined(fake.rpcCalls[0])[1];
+    expect(args).toMatchObject({ p_address: "203.0.113.7", p_address_bytes: 500 });
+    expect(args).not.toHaveProperty("p_address_row_bytes");
   });
 
   it("names no row budget for a host that reads no address", async () => {
@@ -145,6 +175,15 @@ describe.each(Object.entries(SPENDING))("%s", (fn, call) => {
     await call(null);
     const args = defined(fake.rpcCalls[0])[1];
     expect(args).not.toHaveProperty("p_address");
+    expect(args).not.toHaveProperty("p_address_bytes");
+    expect(args).not.toHaveProperty("p_address_rewrite_bytes");
+  });
+
+  it("names the address but no amount the host left unset, which the function takes for none", async () => {
+    fake.answer = { data: "ok", error: null };
+    await call({ address: "203.0.113.7", dailyBytes: null, dailyRewriteBytes: null });
+    const args = defined(fake.rpcCalls[0])[1];
+    expect(args).toMatchObject({ p_address: "203.0.113.7" });
     expect(args).not.toHaveProperty("p_address_bytes");
     expect(args).not.toHaveProperty("p_address_rewrite_bytes");
   });

@@ -12,7 +12,10 @@ import {
   MAX_CRDT_STATE_BYTES,
   maxCrdtStateBytes,
   maxStoredCrdtStateBytes,
-  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
+  ADVISED_ADDRESS_DAILY_CLIP_BYTES,
+  ADVISED_ADDRESS_DAILY_FILE_BYTES,
+  ADVISED_ADDRESS_DAILY_READ_BYTES,
+  ADVISED_ADDRESS_DAILY_REWRITE_BYTES,
   MAX_LOG_UPDATES,
   MAX_SNAPSHOT_BYTES,
   BROADCAST_MAX_BYTES,
@@ -39,10 +42,10 @@ const CONFIGURATION = "docs/configuration.md";
 const LIMITS = "docs/limits.md";
 /**
  * How many saves of a whole plain text of `textBytes`, its history as long as a site of that limit
- * keeps, an address's default day takes.
+ * keeps, an address's advised day takes.
  */
 const rewritesADay = (textBytes: number) =>
-  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES /
+  ADVISED_ADDRESS_DAILY_REWRITE_BYTES /
   (textBytes + maxStoredCrdtStateBytes({ maxTextBytes: textBytes }) + MAX_SNAPSHOT_BYTES);
 const README = "README.md";
 const CLI_README = "packages/cli/README.md";
@@ -60,6 +63,11 @@ describe("the docs' limits", () => {
     [CONCURRENCY, `a state (${maxCrdtStateBytes(SITE) / MB} MB on the`],
     [SAVING, `once the state passes ${maxCrdtStateBytes(SITE) / MB} MB on the default site`],
     [SAVING, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],
+    [LIMITS, `\`ADDRESS_DAILY_CLIPS_MB=${ADVISED_ADDRESS_DAILY_CLIP_BYTES / 1_000_000}\``],
+    [LIMITS, `\`ADDRESS_DAILY_REWRITES_MB=${ADVISED_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}\``],
+    [LIMITS, `\`ADDRESS_DAILY_FILES_MB=${ADVISED_ADDRESS_DAILY_FILE_BYTES / 1_000_000}\``],
+    [LIMITS, `${ADVISED_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}, as advised above,`],
+    [LIMITS, `${ADVISED_ADDRESS_DAILY_READ_BYTES / 1_000_000} keeps one address within`],
     [LIMITS, `about ${Math.floor(rewritesADay(SITE.maxTextBytes) / 10) * 10} such saves`],
     [LIMITS, `over ${Math.floor(rewritesADay(10 * 1024) / 100) * 100} of a short text`],
     [CONFIGURATION, `from ${LEAST_CRDT_STATE_BYTES / 1024} KB to ${MAX_CRDT_STATE_BYTES / MB} MB`],

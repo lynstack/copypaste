@@ -23,7 +23,7 @@ export default defineConfig({
       thresholds: {
         statements: 100,
         branches: 99.4,
-        functions: 98.9,
+        functions: 99,
         lines: 100,
         autoUpdate: KEEP_UNDER_COVERAGE,
       },

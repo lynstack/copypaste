@@ -14,7 +14,7 @@ the app's, as only it knows what a request writes or reads.
 | --------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------- | --------------------- |
 | Requests, and guesses at clip names and the site password | Your proxy or platform | [Its rate limit](#rate-limit)                                                 | **Nothing holds it**  |
 | What one clip holds                                       | The app                | `CLIP_MAX_…`, `CLIP_LIFETIMES`                                                | Held, at the defaults |
-| What one address stores and is sent in a day              | The app                | [`CLIENT_ADDRESS_HEADER`](#the-clients-address)                               | **Nothing holds it**  |
+| What one address stores and is sent in a day              | The app                | [`ADDRESS_DAILY_…_MB`](#what-one-address-may-store-in-a-day)                  | **Nothing holds it**  |
 | What everyone is sent of clips in a day                   | The app                | [`SITE_DAILY_READS_MB`](#what-the-site-may-send-in-a-day)                     | **Nothing holds it**  |
 | The database's size, the files' size                      | The app                | [`DATABASE_SIZE_LIMIT_MB`, `FILE_STORAGE_LIMIT_MB`](#how-much-the-site-holds) | **Nothing holds it**  |
 | One live-sync connection, one channel                     | Our realtime server    | [Built in](architecture/live-sync.md#what-our-server-holds)                   | Held                  |
@@ -24,9 +24,10 @@ the app's, as only it knows what a request writes or reads.
 ## Before you open a site
 
 1. **Set a [rate limit](#rate-limit)** in your proxy, for the app and for the realtime server.
-2. **Name [the header](#the-clients-address)** your proxy writes each client's address in
-   (`CLIENT_ADDRESS_HEADER`). Each address is then held to a day's amounts, at defaults that suit a
-   small site. A site generated for Vercel alone, and one `pnpm selfhost:init` made, come with it.
+2. **Hold each address to [a day's amounts](#what-one-address-may-store-in-a-day)**, and name
+   [the header](#the-clients-address) your proxy writes its address in (`CLIENT_ADDRESS_HEADER`),
+   which they need. A site generated for Vercel alone, and one `pnpm selfhost:init` made, come with
+   the header named; the amounts are yours to set.
 3. **Set [how much the site holds](#how-much-the-site-holds)** to what your plan or disk allows.
 4. **On a plan that counts what the database sends**, cap
    [what the site may send in a day](#what-the-site-may-send-in-a-day).
@@ -39,12 +40,13 @@ the app's, as only it knows what a request writes or reads.
 
 On small and free plans, start from these:
 
-| Plan                                | Set                                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Supabase Free                       | `DATABASE_SIZE_LIMIT_MB=500`, `SITE_DAILY_READS_MB=120`                                          |
-| Cloudflare R2's free 10 GB          | `FILE_STORAGE_LIMIT_MB=8000`                                                                     |
-| Vercel Hobby                        | One Firewall rule: 600 requests in 10 minutes an address, on every path                          |
-| A small host of the realtime server | `REALTIME_ADDRESS_MAX_CONNECTIONS=30`, `REALTIME_ADDRESS_DAILY_MB=300`, `REALTIME_DAILY_MB=2000` |
+| Plan                                | Set                                                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Any site open to strangers          | `ADDRESS_DAILY_CLIPS_MB=50`, `ADDRESS_DAILY_REWRITES_MB=150`, and with files `ADDRESS_DAILY_FILES_MB=500`      |
+| Supabase Free                       | `DATABASE_SIZE_LIMIT_MB=500`, `SITE_DAILY_READS_MB=120`, leaving `ADDRESS_DAILY_READS_MB` unset: a tenth of it |
+| Cloudflare R2's free 10 GB          | `FILE_STORAGE_LIMIT_MB=8000`                                                                                   |
+| Vercel Hobby                        | One Firewall rule: 600 requests in 10 minutes an address, on every path                                        |
+| A small host of the realtime server | `REALTIME_ADDRESS_MAX_CONNECTIONS=30`, `REALTIME_ADDRESS_DAILY_MB=300`, `REALTIME_DAILY_MB=2000`               |
 
 ## Rate limit
 
@@ -116,8 +118,10 @@ opens a minute. The server bounds the rest
 ## The client's address
 
 `CLIENT_ADDRESS_HEADER` names the request header your reverse proxy writes each client's address in.
-The daily amounts below need it, on the app and on the realtime server, each naming the header of the
-proxy before it. Name one no client can write itself:
+Every amount below that holds an address needs it, on the app and on the realtime server, each naming
+the header of the proxy before it: one set without it is refused, on the app by every request that
+stores or reads a clip, and on the realtime server at its start. Named alone, it holds no one to
+anything. Name one no client can write itself:
 
 | In front of the app           | Header                                                            |
 | ----------------------------- | ----------------------------------------------------------------- |
@@ -129,8 +133,9 @@ proxy before it. Name one no client can write itself:
 The server reads the header's last entry, which is the proxy's own. With another proxy or a CDN
 in front of that one, the last entry is the CDN's address, and every visitor shares a few
 budgets: name the header the first proxy writes instead. A request without the header, or with a
-value that is no address, spends from one budget every such request shares, and the server logs it
-(`client_address_unknown`). Two mistakes it can't see, as the header then holds an address:
+value that is no address, spends from one budget every such request shares, and, where an amount
+holds it, the server logs it (`client_address_unknown`). Two mistakes it can't see, as the header
+then holds an address:
 
 - **A proxy's address, not the visitor's.** A CDN's, or, for an `x-forwarded-for` your proxy doesn't
   write, the proxy's own, which Next.js fills in on a Node server. Everyone is then refused early in
@@ -147,9 +152,9 @@ address by hashing each in turn.
 ## What one address may store in a day
 
 A cap on the site says how much it holds, not who fills it: without more, one visitor can take all
-of it with a few large clips or uploads. With [the client's address](#the-clients-address) read, each
-address has three amounts a day (UTC), and a write past one is refused (`addressBudgetSpent`) until
-the next day:
+of it with a few large clips or uploads. Three amounts a day (UTC) hold each address, read from
+[the header](#the-clients-address), and a write past one is refused (`addressBudgetSpent`) until the
+next day. Each holds nothing until you set it:
 
 - **`ADDRESS_DAILY_FILES_MB`**: its uploads, each by the size it registers, uploaded or not. An
   upload withdrawn or failed is not given back.
@@ -162,10 +167,11 @@ the next day:
 - **`ADDRESS_DAILY_REWRITES_MB`**: all its saves of a clip's whole text write, whether or not the
   clip grows. The database keeps each version a save replaced until it is vacuumed, so one clip
   saved again and again at one size would fill it. A save that deletes text, a fold of the updates
-  and an encryption change each write the whole text and its history. The default takes about 40
-  such saves of the largest clip of the default site, and over 300 of a short text with the
-  longest history. Past it, text added is still saved until the clip holds as many updates as it
-  may, and text deleted isn't, nor what is typed after it on that page, until the next day.
+  and an encryption change each write the whole text and its history. 150, as advised above,
+  takes about 40 such saves of the largest clip of the default site, and over 300 of a short text
+  with the longest history. Past it, text added is still saved until the clip holds as many
+  updates as it may, and text deleted isn't, nor what is typed after it on that page, until the
+  next day.
 
 The page says so, and keeps text it couldn't save in the editor.
 
@@ -185,19 +191,19 @@ The page says so, and keeps text it couldn't save in the editor.
 A database host counts what the database sends, and a clip opened again and again spends it: the
 largest clip of the default site is 3.3 MB a load, so some 1,500 loads send the 5 GB a Supabase
 Free organization may send in a month. Past it, Supabase may refuse the API of every project of
-the organization until its next billing cycle. With `CLIENT_ADDRESS_HEADER` set
-([which header](#the-clients-address)), clips are counted as they are sent, by day (UTC):
+the organization until its next billing cycle. Two amounts count clips as they are sent, by day
+(UTC), each read by [the client's address](#the-clients-address):
 
 - **`ADDRESS_DAILY_READS_MB`**: what one address may be sent. Past it, it opens no clip until the
-  next day (`addressReadsSpent`). Unset, 150, which keeps one address within Supabase Free's month;
-  or a tenth of the site's amount below, where that is less.
+  next day (`addressReadsSpent`). Unset, no limit, or a tenth of the site's amount below when that
+  is set. 150 keeps one address within Supabase Free's month.
 - **`SITE_DAILY_READS_MB`**: what every address together may be sent. Past it, **no one opens a
   clip** until the next day (`siteReadsSpent`): a day lost, rather than the rest of the month. Unset,
   the site has no cap. On Supabase Free, set 120, which leaves a quarter of the month for what isn't
   counted.
 
-The site's amount needs `CLIENT_ADDRESS_HEADER`, and an address's must be below it, or one visitor
-would close the site to everyone: a request that stores or reads a clip fails while either is not so.
+An address's amount must be below the site's, or one visitor would close the site to everyone: a
+request that stores or reads a clip fails while it is not.
 An address counts toward the site's up to its own, whatever more it is sent, so with the default
 share it takes ten that each spend their day to close the site until the next.
 

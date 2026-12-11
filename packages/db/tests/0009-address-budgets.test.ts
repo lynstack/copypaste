@@ -21,7 +21,7 @@ const spentOf = (kind: "files" | "clips" | "rewrites") =>
     [kind],
   ).then((r) => r.bytes);
 
-const spend = (address: string | null, kind: string, amount: number, limit: number) =>
+const spend = (address: string | null, kind: string, amount: number, limit: number | null) =>
   db.query("select copypaste.spend_address_budget($1, $2, $3, $4)", [address, kind, amount, limit]);
 
 const versionOf = (clipId: string) =>
@@ -91,11 +91,12 @@ describe("spend_address_budget", () => {
   });
 
   it.each([
-    ["no address", null, 50],
-    ["nothing to spend", ADDRESS, 0],
-    ["a write that left its clip smaller", ADDRESS, -50],
-  ])("spends nothing for %s", async (_case, address, amount) => {
-    await spend(address, "clips", amount, 100);
+    ["no address", null, 50, 100],
+    ["a kind the host holds no address to", ADDRESS, 50, null],
+    ["nothing to spend", ADDRESS, 0, 100],
+    ["a write that left its clip smaller", ADDRESS, -50, 100],
+  ])("spends nothing for %s", async (_case, address, amount, limit) => {
+    await spend(address, "clips", amount, limit);
     expect(await one("select count(*)::int as n from address_budgets")).toEqual({ n: 0 });
   });
 

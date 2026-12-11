@@ -56,6 +56,45 @@ describe("budgetOf, wholeSaveBudgetOf, uploadBudgetOf and readBudgetOf", () => {
   });
 
   it.each([
+    ["a write, its day of what clips store unset", budgetOf, { dailyClipBytes: null }],
+    [
+      "a save of the whole text, both its days unset",
+      wholeSaveBudgetOf,
+      { dailyClipBytes: null, dailyRewriteBytes: null },
+    ],
+    [
+      "an upload, both its days unset",
+      uploadBudgetOf,
+      { dailyFileBytes: null, dailyClipBytes: null },
+    ],
+    ["a read, its day of reads unset", readBudgetOf, { dailyReadBytes: null }],
+  ] as const)("keeps no budget for %s", (_case, budgetFor, unset) => {
+    const deps = testDeps({ addressBudgets: () => ({ ...budgets, ...unset }) });
+    expect(budgetFor(deps, from("203.0.113.7"))).toBeNull();
+  });
+
+  it.each([
+    ["a save of the whole text", wholeSaveBudgetOf, { dailyClipBytes: null }, "dailyBytes"],
+    [
+      "a save of the whole text",
+      wholeSaveBudgetOf,
+      { dailyRewriteBytes: null },
+      "dailyRewriteBytes",
+    ],
+    ["an upload", uploadBudgetOf, { dailyFileBytes: null }, "dailyFileBytes"],
+    ["an upload", uploadBudgetOf, { dailyClipBytes: null }, "dailyClipBytes"],
+  ] as const)(
+    "holds %s to the day set, leaving the other unset",
+    (_case, budgetFor, unset, key) => {
+      const deps = testDeps({ addressBudgets: () => ({ ...budgets, ...unset }) });
+      expect(budgetFor(deps, from("203.0.113.7"))).toMatchObject({
+        address: "203.0.113.7",
+        [key]: null,
+      });
+    },
+  );
+
+  it.each([
     ["names no budgets", testDeps({ addressBudgets: undefined })],
     ["reads no address", testDeps({ addressBudgets: () => null })],
   ])("keeps no budget on a host that %s", (_case, deps) => {

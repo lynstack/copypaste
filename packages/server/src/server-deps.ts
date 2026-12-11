@@ -37,7 +37,8 @@ export type ServerDeps = {
    * What each client address may store in a day (`budgetOf`), past which its uploads, the writes
    * that grow a clip and the saves of a whole text are refused (`addressBudgetSpent`), and what
    * it and the site may be sent of clips' text (`readBudgetOf`; `addressReadsSpent`,
-   * `siteReadsSpent`). Left out or null on a host that reads no address: nothing is held to one.
+   * `siteReadsSpent`), each amount null where the host sets none. Left out or null on a host that
+   * sets no amount: no address is read, and nothing is held to one.
    */
   addressBudgets?: () => AddressBudgets | null;
   log: ServerLog;

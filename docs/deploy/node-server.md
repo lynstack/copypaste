@@ -71,8 +71,8 @@ The app still needs services beside it. Choose each when you generate the projec
    around the proxy. Our realtime server goes behind it too
    ([Run the realtime server](realtime-server.md#behind-your-proxy)).
 6. Set `CLIENT_ADDRESS_HEADER` to the header the proxy writes each client's address in, in `.env` and,
-   on our realtime server, in `realtime/.env`, and the rest of
-   [Before you open a site](../limits.md#before-you-open-a-site).
+   on our realtime server, in `realtime/.env`, with the amounts it holds each address to, and the rest
+   of [Before you open a site](../limits.md#before-you-open-a-site).
 
 ## Good to know
 

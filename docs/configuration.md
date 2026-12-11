@@ -147,10 +147,10 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `DATABASE_SIZE_LIMIT_MB`    | no limit                         | 1 or more; a warning logs at 80% |
 | `FILE_STORAGE_LIMIT_MB`     | no limit                         | 1 or more                        |
 | `CLIENT_ADDRESS_HEADER`     | none                             | a request header's name          |
-| `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
-| `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
-| `ADDRESS_DAILY_REWRITES_MB` | 150                              | 1 or more                        |
-| `ADDRESS_DAILY_READS_MB`    | 150, or a tenth of the next      | 1 or more                        |
+| `ADDRESS_DAILY_FILES_MB`    | no limit                         | 1 or more                        |
+| `ADDRESS_DAILY_CLIPS_MB`    | no limit                         | 1 or more                        |
+| `ADDRESS_DAILY_REWRITES_MB` | no limit                         | 1 or more                        |
+| `ADDRESS_DAILY_READS_MB`    | no limit, or a tenth of the next | 1 or more                        |
 | `SITE_DAILY_READS_MB`       | no cap                           | 1 or more                        |
 
 - `CLIP_MAX_TEXT_KB` also caps the editing history a clip keeps beside its text, at four times

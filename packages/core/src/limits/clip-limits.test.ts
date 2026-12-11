@@ -4,9 +4,9 @@ import {
   BURN_FILE_GRACE_MINUTES,
   burnedFilesUntil,
   DATABASE_FULL_SHARE,
-  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
-  DEFAULT_ADDRESS_DAILY_READ_BYTES,
-  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
+  ADVISED_ADDRESS_DAILY_CLIP_BYTES,
+  ADVISED_ADDRESS_DAILY_READ_BYTES,
+  ADVISED_ADDRESS_DAILY_REWRITE_BYTES,
   ENCRYPTION_OVERHEAD_BYTES as OVERHEAD,
   FILE_CHUNK_BYTES as CHUNK,
   fitsBroadcast,
@@ -23,16 +23,16 @@ describe("fitsBroadcast", () => {
   });
 });
 
-describe("the default amounts of an address's day", () => {
+describe("the advised amounts of an address's day", () => {
   it("stop new clips from one address alone in no two days of a database of Supabase Free's size", () => {
-    const day = DEFAULT_ADDRESS_DAILY_CLIP_BYTES + DEFAULT_ADDRESS_DAILY_REWRITE_BYTES;
+    const day = ADVISED_ADDRESS_DAILY_CLIP_BYTES + ADVISED_ADDRESS_DAILY_REWRITE_BYTES;
     expect(2 * day).toBeLessThan(SUPABASE_FREE_DATABASE_BYTES * DATABASE_FULL_SHARE);
   });
 });
 
-describe("an address's default day of reads", () => {
+describe("an address's advised day of reads", () => {
   it("never spends what Supabase Free sends in a month, read each day of it", () => {
-    expect(31 * DEFAULT_ADDRESS_DAILY_READ_BYTES).toBeLessThan(SUPABASE_FREE_MONTHLY_EGRESS_BYTES);
+    expect(31 * ADVISED_ADDRESS_DAILY_READ_BYTES).toBeLessThan(SUPABASE_FREE_MONTHLY_EGRESS_BYTES);
   });
 });
 

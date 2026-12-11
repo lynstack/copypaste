@@ -1,11 +1,4 @@
-import {
-  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
-  DEFAULT_ADDRESS_DAILY_FILE_BYTES,
-  DEFAULT_ADDRESS_DAILY_READ_BYTES,
-  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-  DEFAULT_SITE_LIMITS,
-  type SiteLimits,
-} from "@copypaste/core/limits";
+import { DEFAULT_SITE_LIMITS, type SiteLimits } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineCopypasteConfig } from "./copypaste-config.ts";
@@ -137,35 +130,20 @@ describe("the site's limits", () => {
 });
 
 describe("what each address may store in a day", () => {
-  it("holds no address to a budget on a host that names no header, whatever amounts it sets", () => {
+  it("holds no address to anything when no amount is set, a header named or not", () => {
     expect(appConfig.addressBudgets()).toBeNull();
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
+    expect(appConfig.addressBudgets()).toBeNull();
+  });
+
+  it("reads the header's name in lower case, and each amount in MB as hosts count them", () => {
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "X-Forwarded-For");
     vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
     vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
     vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
     vi.stubEnv("ADDRESS_DAILY_READS_MB", "30");
-    expect(appConfig.addressBudgets()).toBeNull();
-  });
-
-  it("reads the header's name in lower case, and takes the default amounts", () => {
-    vi.stubEnv("CLIENT_ADDRESS_HEADER", "X-Forwarded-For");
     expect(appConfig.addressBudgets()).toEqual({
       header: "x-forwarded-for",
-      dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
-      dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
-      dailyRewriteBytes: DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-      dailyReadBytes: DEFAULT_ADDRESS_DAILY_READ_BYTES,
-      siteDailyReadBytes: null,
-    });
-  });
-
-  it("reads each amount in MB as hosts count them", () => {
-    vi.stubEnv("CLIENT_ADDRESS_HEADER", "cf-connecting-ip");
-    vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
-    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
-    vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
-    vi.stubEnv("ADDRESS_DAILY_READS_MB", "30");
-    expect(appConfig.addressBudgets()).toEqual({
-      header: "cf-connecting-ip",
       dailyFileBytes: 100_000_000,
       dailyClipBytes: 10_000_000,
       dailyRewriteBytes: 20_000_000,
@@ -174,20 +152,57 @@ describe("what each address may store in a day", () => {
     });
   });
 
-  it("caps what the site sends every address together, counted by address", () => {
-    vi.stubEnv("SITE_DAILY_READS_MB", "120");
-    // Without an address nothing would count: refused rather than hold nothing unsaid.
-    expect(() => appConfig.addressBudgets()).toThrow(
-      /^SITE_DAILY_READS_MB needs CLIENT_ADDRESS_HEADER: reads are counted by address$/,
-    );
+  it.each([
+    ["ADDRESS_DAILY_FILES_MB", "dailyFileBytes"],
+    ["ADDRESS_DAILY_CLIPS_MB", "dailyClipBytes"],
+    ["ADDRESS_DAILY_REWRITES_MB", "dailyRewriteBytes"],
+    ["ADDRESS_DAILY_READS_MB", "dailyReadBytes"],
+  ])("holds an address to %s alone when it is the one set", (name, key) => {
     vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
+    vi.stubEnv(name, "7");
+    expect(appConfig.addressBudgets()).toEqual({
+      header: "x-forwarded-for",
+      dailyFileBytes: null,
+      dailyClipBytes: null,
+      dailyRewriteBytes: null,
+      dailyReadBytes: null,
+      siteDailyReadBytes: null,
+      [key]: 7_000_000,
+    });
+  });
+
+  it.each([
+    "ADDRESS_DAILY_FILES_MB",
+    "ADDRESS_DAILY_CLIPS_MB",
+    "ADDRESS_DAILY_REWRITES_MB",
+    "ADDRESS_DAILY_READS_MB",
+    "SITE_DAILY_READS_MB",
+  ])("refuses %s without a header to read the address from", (name) => {
+    vi.stubEnv(name, "120");
+    // Without an address every visitor would count as one: refused rather than hold them together.
+    expect(() => appConfig.addressBudgets()).toThrow(
+      new RegExp(`^${name} needs CLIENT_ADDRESS_HEADER: it is counted by address$`),
+    );
+  });
+
+  it("names the first amount set when the header is missing", () => {
+    vi.stubEnv("ADDRESS_DAILY_READS_MB", "30");
+    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    expect(() => appConfig.addressBudgets()).toThrow(
+      /^ADDRESS_DAILY_CLIPS_MB needs CLIENT_ADDRESS_HEADER: it is counted by address$/,
+    );
+  });
+
+  it("caps what the site sends every address together", () => {
+    vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
+    vi.stubEnv("SITE_DAILY_READS_MB", "120");
     expect(appConfig.addressBudgets()).toMatchObject({ siteDailyReadBytes: 120_000_000 });
   });
 
   it.each([
     // [the site's cap, an address's as set, an address's as read], in MB
     ["a tenth of the site's, unset", "120", "", 12],
-    ["its default, a tenth of the site's being more", "9000", "", 150],
+    ["a tenth of the site's, however large", "9000", "", 900],
     ["what it is set to, below the site's", "120", "119", 119],
   ])("gives an address %s", (_case, whole, own, read) => {
     vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
@@ -200,7 +215,7 @@ describe("what each address may store in a day", () => {
     const { clientAddressHeader: _header, ...limits } = HOST_SOURCES.limits;
     vi.stubEnv("SITE_DAILY_READS_MB", "120");
     expect(() => defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toThrow(
-      /^SITE_DAILY_READS_MB needs clientAddressHeader: reads are counted by address$/,
+      /^SITE_DAILY_READS_MB needs clientAddressHeader: it is counted by address$/,
     );
   });
 
@@ -238,13 +253,7 @@ describe("what each address may store in a day", () => {
     }
   });
 
-  it("holds no address to a budget on a host whose config names no header for it", () => {
-    const { clientAddressHeader: _header, ...limits } = HOST_SOURCES.limits;
-    vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
-    expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toBeNull();
-  });
-
-  it("takes the default amounts on a host whose config names the header alone", () => {
+  it("holds no address to anything on a host whose config names no amount", () => {
     const {
       addressDailyFilesMb: _files,
       addressDailyClipsMb: _clips,
@@ -255,16 +264,6 @@ describe("what each address may store in a day", () => {
     } = HOST_SOURCES.limits;
     vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
     vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
-    vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
-    vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
-    vi.stubEnv("ADDRESS_DAILY_READS_MB", "30");
-    expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toEqual({
-      header: "x-forwarded-for",
-      dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
-      dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
-      dailyRewriteBytes: DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
-      dailyReadBytes: DEFAULT_ADDRESS_DAILY_READ_BYTES,
-      siteDailyReadBytes: null,
-    });
+    expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toBeNull();
   });
 });

@@ -15,13 +15,16 @@ function addressOf(deps: ServerDeps, req: Request, header: string): string {
   return address;
 }
 
+/** Whether any of `amounts` holds an address to something: null holds it to nothing. */
+const holdsAny = (...amounts: (number | null)[]) => amounts.some((amount) => amount !== null);
+
 /**
- * Whose budget the request's write spends what it adds to a clip from; null on a host that
- * reads no address, which keeps no budget.
+ * Whose budget the request's write spends what it adds to a clip from; null on a host that holds
+ * no address to it, which reads no address and keeps no budget.
  */
 export function budgetOf(deps: ServerDeps, req: Request): AddressBudget {
   const budgets = deps.addressBudgets?.() ?? null;
-  if (!budgets) return null;
+  if (!budgets || !holdsAny(budgets.dailyClipBytes)) return null;
   return {
     address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyClipBytes,
@@ -31,7 +34,7 @@ export function budgetOf(deps: ServerDeps, req: Request): AddressBudget {
 /** Whose budgets a save of a clip's whole text spends from; null as `budgetOf`. */
 export function wholeSaveBudgetOf(deps: ServerDeps, req: Request): WholeSaveBudget {
   const budgets = deps.addressBudgets?.() ?? null;
-  if (!budgets) return null;
+  if (!budgets || !holdsAny(budgets.dailyClipBytes, budgets.dailyRewriteBytes)) return null;
   return {
     address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyClipBytes,
@@ -42,7 +45,7 @@ export function wholeSaveBudgetOf(deps: ServerDeps, req: Request): WholeSaveBudg
 /** Whose budgets an upload's registration spends its size and its rows from; null as `budgetOf`. */
 export function uploadBudgetOf(deps: ServerDeps, req: Request): UploadBudget {
   const budgets = deps.addressBudgets?.() ?? null;
-  if (!budgets) return null;
+  if (!budgets || !holdsAny(budgets.dailyFileBytes, budgets.dailyClipBytes)) return null;
   return {
     address: addressOf(deps, req, budgets.header),
     dailyFileBytes: budgets.dailyFileBytes,
@@ -50,10 +53,13 @@ export function uploadBudgetOf(deps: ServerDeps, req: Request): UploadBudget {
   };
 }
 
-/** Whose day of reads a response's clip text spends from, and the site's; null as `budgetOf`. */
+/**
+ * Whose day of reads a response's clip text spends from, and the site's; null as `budgetOf`. An
+ * address is held to a day of reads whenever the site is (`readAddressBudgets`).
+ */
 export function readBudgetOf(deps: ServerDeps, req: Request): ReadBudget {
   const budgets = deps.addressBudgets?.() ?? null;
-  if (!budgets) return null;
+  if (!budgets || budgets.dailyReadBytes === null) return null;
   return {
     address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyReadBytes,

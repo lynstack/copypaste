@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import {
   DATABASE_FULL_SHARE,
   DATABASE_SIZE_WARN_SHARE,
-  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
-  DEFAULT_ADDRESS_DAILY_FILE_BYTES,
-  DEFAULT_ADDRESS_DAILY_READ_BYTES,
-  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
+  ADVISED_ADDRESS_DAILY_CLIP_BYTES,
+  ADVISED_ADDRESS_DAILY_FILE_BYTES,
+  ADVISED_ADDRESS_DAILY_READ_BYTES,
+  ADVISED_ADDRESS_DAILY_REWRITE_BYTES,
   DEFAULT_SITE_LIMITS,
   lifetimeName,
   SITE_LIMIT_BOUNDS,
@@ -122,20 +122,20 @@ const LIMITS: Record<string, { table: [string, string]; example: string }> = {
     example: "until files expire. 1 or more [no limit]",
   },
   ADDRESS_DAILY_FILES_MB: {
-    table: [`${DEFAULT_ADDRESS_DAILY_FILE_BYTES / 1_000_000}`, "1 or more"],
-    example: `1 or more [${DEFAULT_ADDRESS_DAILY_FILE_BYTES / 1_000_000}]`,
+    table: ["no limit", "1 or more"],
+    example: `1 or more [no limit]; ${ADVISED_ADDRESS_DAILY_FILE_BYTES / 1_000_000} suits`,
   },
   ADDRESS_DAILY_CLIPS_MB: {
-    table: [`${DEFAULT_ADDRESS_DAILY_CLIP_BYTES / 1_000_000}`, "1 or more"],
-    example: `1 or more [${DEFAULT_ADDRESS_DAILY_CLIP_BYTES / 1_000_000}]`,
+    table: ["no limit", "1 or more"],
+    example: `[no limit]; ${ADVISED_ADDRESS_DAILY_CLIP_BYTES / 1_000_000} suits`,
   },
   ADDRESS_DAILY_REWRITES_MB: {
-    table: [`${DEFAULT_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}`, "1 or more"],
-    example: `1 or more [${DEFAULT_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000}]`,
+    table: ["no limit", "1 or more"],
+    example: `1 or more [no limit]; ${ADVISED_ADDRESS_DAILY_REWRITE_BYTES / 1_000_000} suits`,
   },
   ADDRESS_DAILY_READS_MB: {
-    table: [`${DEFAULT_ADDRESS_DAILY_READ_BYTES / 1_000_000}, or a tenth of the next`, "1 or more"],
-    example: `1 or more [${DEFAULT_ADDRESS_DAILY_READ_BYTES / 1_000_000}], or a`,
+    table: ["no limit, or a tenth of the next", "1 or more"],
+    example: `; ${ADVISED_ADDRESS_DAILY_READ_BYTES / 1_000_000} keeps one within Supabase Free`,
   },
   SITE_DAILY_READS_MB: { table: ["no cap", "1 or more"], example: "1 or more [no cap]" },
 };

@@ -99,9 +99,8 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           name: "CLIENT_ADDRESS_HEADER",
           comment: [
             "The request header your reverse proxy writes each client's address in: x-forwarded-for on",
-            "Vercel and behind Caddy, cf-connecting-ip behind Cloudflare. Set, each address may store",
-            "only the amounts below in a day. Empty, no address is held to any: set it only to a",
-            "header no client can write itself.",
+            "Vercel and behind Caddy, cf-connecting-ip behind Cloudflare. Each amount below needs it;",
+            "the header alone holds no one. Name only a header no client can write itself.",
           ],
           value: knownAddressHeader,
         },
@@ -109,35 +108,36 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           name: "ADDRESS_DAILY_FILES_MB",
           comment: [
             "What one address may upload in a day, in MB (1,000,000 bytes), by the sizes it registers:",
-            "1 or more [500].",
+            "1 or more [no limit]; 500 suits a small site.",
           ],
           when: withFiles,
         },
         {
           name: "ADDRESS_DAILY_CLIPS_MB",
           comment: [
-            "What one address's writes may add to clips in a day, in MB (1,000,000 bytes): 1 or more [50].",
+            "What one address's writes may add to clips in a day, in MB (1,000,000 bytes): 1 or more",
+            "[no limit]; 50 suits a small site.",
           ],
         },
         {
           name: "ADDRESS_DAILY_REWRITES_MB",
           comment: [
             "What one address's saves of a clip's whole text may write in a day, in MB (1,000,000 bytes),",
-            "whether or not the clip grows: 1 or more [150].",
+            "whether or not the clip grows: 1 or more [no limit]; 150 suits a small site.",
           ],
         },
         {
           name: "ADDRESS_DAILY_READS_MB",
           comment: [
-            "What one address may be sent of clips in a day, in MB (1,000,000 bytes): 1 or more [150], or a",
-            "tenth of the site's below where that is less.",
+            "What one address may be sent of clips in a day, in MB (1,000,000 bytes): 1 or more [no",
+            "limit, or a tenth of the site's below when that is set]; 150 keeps one within Supabase Free.",
           ],
         },
         {
           name: "SITE_DAILY_READS_MB",
           comment: [
             "What every address together may be sent of it in a day, likewise: past it no one opens a clip",
-            "until the next. Needs CLIENT_ADDRESS_HEADER. 1 or more [no cap]; 120 on Supabase Free.",
+            "until the next. 1 or more [no cap]; 120 on Supabase Free.",
           ],
         },
       ],

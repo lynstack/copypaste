@@ -49,9 +49,9 @@ $$;
 -- Spends `p_amount` bytes of the kind `p_kind` from today's budget of `p_address`, and refuses
 -- (PT409, 'addressReadsSpent' for 'reads', else 'addressBudgetSpent'), undoing the spend with
 -- whatever its transaction wrote, once the address spent more than `p_limit` today. Does nothing
--- for no address (null: the host reads none) or nothing to spend (zero or less: a write that leaves
--- its clip no larger). Two spends of one address wait for each other on its row, so both can't
--- pass the limit; a write spends after it took its clip's lock, and takes no lock after but
+-- for no address (null: the host reads none), no limit (null: the host holds no address to this
+-- kind) or nothing to spend (zero or less: a write that leaves its clip no larger). Two spends of
+-- one address wait for each other on its row, so both can't pass the limit; a write spends after it took its clip's lock, and takes no lock after but
 -- another kind's of the same address, files, clips, rewrites, then reads, so no two wait for each
 -- other.
 create function copypaste.spend_address_budget(
@@ -67,7 +67,7 @@ as $$
 declare
   total bigint;
 begin
-  if p_address is null or p_amount <= 0 then
+  if p_address is null or p_limit is null or p_amount <= 0 then
     return;
   end if;
   insert into copypaste.address_budgets as b (day, subject, kind, spent)
@@ -161,7 +161,9 @@ begin
   end if;
   perform copypaste.spend_address_budget(
     p_reads ->> 'address', 'reads', octet_length(p_answer::text),
-    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes end
+    -- A replay is counted, against no limit (a null one would count nothing).
+    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes
+      else 9223372036854775807 end
   );
   if p_sent = 'text' and (p_reads ->> 'site_bytes') is not null and (
     select sum(least(spent, day_bytes)) from copypaste.address_budgets

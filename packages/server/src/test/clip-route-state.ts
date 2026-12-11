@@ -220,12 +220,13 @@ const BUDGET_SPENT = {
 
 /**
  * Like `spend_address_budget`: spends `amount` bytes of `kind` from `budget`'s address, nothing
- * for no budget or an amount of zero or less; past the budget's day it spends nothing and returns
- * the refusal, for its write to return before it changes anything. Addresses are kept as they
- * are sent: which share a budget (`address_budget_subject`) is the SQL tests'.
+ * for no budget, no limit (a null `dailyBytes`) or an amount of zero or less; past the budget's
+ * day it spends nothing and returns the refusal, for its write to return before it changes
+ * anything. Addresses are kept as they are sent: which share a budget (`address_budget_subject`)
+ * is the SQL tests'.
  */
 export function spend(budget: AddressBudget, kind: SpentKind, amount: number) {
-  if (budget === null || amount <= 0) return null;
+  if (budget === null || budget.dailyBytes === null || amount <= 0) return null;
   const key = spentKey(kind, budget.address);
   const total = (world.spent.get(key) ?? 0) + amount;
   if (total > budget.dailyBytes) return BUDGET_SPENT;

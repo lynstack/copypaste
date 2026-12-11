@@ -1,7 +1,7 @@
 import { uploadPathOf } from "@copypaste/core/files";
 import { COPY_LANDS_WITHIN_SECONDS, UPLOAD_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
 import * as v from "valibot";
-import type { UploadBudget } from "./address-budget.ts";
+import { uploadBudgetArgs, type UploadBudget } from "./address-budget.ts";
 import { AuthorizedResult, type AuthorizedClip } from "./authorized-clip.ts";
 import { ChannelSubjectRow } from "./channel-subject.ts";
 import type { UploadedFileRow } from "./clip-rows.ts";
@@ -79,13 +79,7 @@ export async function registerClipFileAsAuthorized(
       p_wrapped_key: file.wrappedKey,
       ...(file.maxStoredBytes === null ? {} : { p_max_stored_bytes: file.maxStoredBytes }),
       ...(file.idempotencyKey ? { p_idempotency_key: file.idempotencyKey } : {}),
-      ...(budget
-        ? {
-            p_address: budget.address,
-            p_address_bytes: budget.dailyFileBytes,
-            p_address_row_bytes: budget.dailyClipBytes,
-          }
-        : {}),
+      ...uploadBudgetArgs(budget),
     }),
   );
   if (answer.status === "refused") return answer;

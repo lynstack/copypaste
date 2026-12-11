@@ -77,7 +77,7 @@ site takes no files ([A site without files](../file-storage.md#a-site-without-fi
    | `REALTIME_TOPIC_SECRET`                | Generate it: `openssl rand -base64 32`. For live sync only                                                                                                   |
    | `CRON_SECRET`                          | Generate it: `openssl rand -base64 32`                                                                                                                       |
    | `STORAGE_DRIVER` and the `S3_*`        | The store of [step 2](#2-file-storage). Not on a site without files                                                                                          |
-   | `CLIENT_ADDRESS_HEADER`                | `x-forwarded-for`, to hold each address to a daily budget ([Limits](../limits.md#the-clients-address))                                                       |
+   | `CLIENT_ADDRESS_HEADER`                | `x-forwarded-for`, which the daily amounts of an address need ([Limits](../limits.md#the-clients-address))                                                   |
 
    Leave `SITE_URL` and `NEXT_DEPLOYMENT_ID` empty: the app reads Vercel's own.
 
@@ -101,8 +101,12 @@ The rate limit, and the sizes a free plan allows, are yours to set
 
 1. Add one Vercel Firewall rule, as [Rate limit](../limits.md#rate-limit) says: on Hobby, 600 requests
    in 10 minutes per IP on every path.
-2. On Supabase Free, set `DATABASE_SIZE_LIMIT_MB=500` and `SITE_DAILY_READS_MB=120`.
-3. With files on R2's free 10 GB, set `FILE_STORAGE_LIMIT_MB=8000`.
+2. Hold each address to a day's amounts: set `ADDRESS_DAILY_CLIPS_MB`, `ADDRESS_DAILY_REWRITES_MB`
+   and, with files, `ADDRESS_DAILY_FILES_MB`, as
+   [Before you open a site](../limits.md#before-you-open-a-site) advises. The header alone holds no
+   one.
+3. On Supabase Free, set `DATABASE_SIZE_LIMIT_MB=500` and `SITE_DAILY_READS_MB=120`.
+4. With files on R2's free 10 GB, set `FILE_STORAGE_LIMIT_MB=8000`.
 
 Supabase's Realtime counts against the same organization's quotas as the database. A public site can
 keep the two apart by running live sync on [our own server](realtime-server.md) instead.

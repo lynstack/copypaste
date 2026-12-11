@@ -72,9 +72,11 @@ Before you open the site to the public
   `FILE_STORAGE_LIMIT_MB` to well under the disk you give the store
   ([How much the site holds](../limits.md#how-much-the-site-holds)). Neither has a default, and a full
   disk stops every save.
-- **Keep `CLIENT_ADDRESS_HEADER=x-forwarded-for`**, which `pnpm selfhost:init` writes: Caddy writes
-  each client's address there, so one visitor can't fill the disk. Add it to a file made before it
-  did. With a CDN in front of Caddy, name the CDN's own header instead
+- **Hold each address to a day's amounts** (`ADDRESS_DAILY_…_MB`,
+  [What one address may store in a day](../limits.md#what-one-address-may-store-in-a-day)), so one
+  visitor can't fill the disk. They read the address from `CLIENT_ADDRESS_HEADER=x-forwarded-for`,
+  which `pnpm selfhost:init` writes, as Caddy writes each client's address there: keep it, and add
+  it to a file made before it did. With a CDN in front of Caddy, name the CDN's own header instead
   ([The client's address](../limits.md#the-clients-address)).
 - **Check that Caddy sees each visitor's address.** The stack's network is IPv4 alone, so Docker may
   hand Caddy every IPv6 visitor under one address of its own, and all of them then share one day's

@@ -118,4 +118,23 @@ describe("a request with no address in the header the host names", () => {
     budgetOf(testDeps(), from({}));
     expect(warned).not.toHaveBeenCalled();
   });
+
+  it("is not logged for a request no amount set holds its address to", () => {
+    const filesAlone = testDeps({
+      addressBudgets: () => ({
+        header: HEADER,
+        dailyFileBytes: 1,
+        dailyClipBytes: null,
+        dailyRewriteBytes: null,
+        dailyReadBytes: null,
+        siteDailyReadBytes: null,
+      }),
+    });
+    for (const budget of [budgetOf, wholeSaveBudgetOf, readBudgetOf]) {
+      expect(budget(filesAlone, from({}))).toBeNull();
+    }
+    expect(warned).not.toHaveBeenCalled();
+    uploadBudgetOf(filesAlone, from({}));
+    expect(warned).toHaveBeenCalledTimes(1);
+  });
 });

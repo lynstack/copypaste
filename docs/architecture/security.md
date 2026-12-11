@@ -220,9 +220,9 @@ that origin left out, instead of failing every page.
 - Rate limiting is the host's, as the app has none of its own: the Vercel rule the docs give
   counts per IP, so devices behind one address share it, and the self-hosted stack has none until
   its operator adds one ([Limits and abuse](../limits.md#rate-limit)).
-- The app bounds what one address stores in a day only on a host that names the header its proxy
-  writes the address in (`CLIENT_ADDRESS_HEADER`, read by `clientAddress`). Each SQL function that
-  stores bytes spends them from that address's budgets before it writes (`spend_address_budget`): a
+- The app bounds what one address stores in a day only by the amounts its host sets, each read by
+  the header its proxy writes the address in (`CLIENT_ADDRESS_HEADER`, read by `clientAddress`).
+  Each SQL function that stores bytes spends them from that address's budgets before it writes (`spend_address_budget`): a
   save of a whole text spends what it adds to the clip, and all it writes, as the version it
   replaces stays on the disk until a vacuum. Each that sends a clip spends what it returns first the
   same way, from the address's day of reads and the site's (`spend_read_budget`). Devices behind one

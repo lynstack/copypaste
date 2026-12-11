@@ -1759,7 +1759,7 @@ CREATE FUNCTION copypaste.spend_address_budget(p_address text, p_kind text, p_am
 declare
   total bigint;
 begin
-  if p_address is null or p_amount <= 0 then
+  if p_address is null or p_limit is null or p_amount <= 0 then
     return;
   end if;
   insert into copypaste.address_budgets as b (day, subject, kind, spent)
@@ -1793,7 +1793,9 @@ begin
   end if;
   perform copypaste.spend_address_budget(
     p_reads ->> 'address', 'reads', octet_length(p_answer::text),
-    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes end
+    -- A replay is counted, against no limit (a null one would count nothing).
+    case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes
+      else 9223372036854775807 end
   );
   if p_sent = 'text' and (p_reads ->> 'site_bytes') is not null and (
     select sum(least(spent, day_bytes)) from copypaste.address_budgets
