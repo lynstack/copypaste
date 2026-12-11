@@ -7,6 +7,7 @@ export { randomUuid } from "@copypaste/client/http";
 export { guardLeaving } from "./browser/leave-guard";
 export { useMatchesMedia } from "./browser/media-query";
 export { answerNewClip, requestNewClip } from "./browser/new-clip-request";
+export { prefersStill, scrollToShow } from "./browser/scroll-to-show";
 export { DEVICE_NAME_SEPARATOR, deviceName } from "./format/device-name";
 export { nameScreenshot } from "./format/screenshot-name";
 export { textFile } from "./format/text-file";

@@ -5,7 +5,7 @@ import { pastedAs, TextSize, textOverLimit, useNewPassphrase } from "#/entities/
 import { useSiteLimits } from "#/shared/api";
 import { offersLifetime, takesFiles, type Lifetime } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/shared/i18n";
-import { answerNewClip, errorMessage } from "#/shared/lib";
+import { answerNewClip, errorMessage, prefersStill, scrollToShow } from "#/shared/lib";
 import {
   Button,
   cardVariants,
@@ -23,10 +23,9 @@ import { useWarnBeforeLeaving } from "../model/warn-before-leaving";
 /** Brings the paste box into view with the caret in it, and outlines it once, if motion is OK. */
 function showPasteBox(form: HTMLFormElement | null, text: HTMLTextAreaElement | null) {
   if (!form || !text) return;
-  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
-  form.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
+  scrollToShow(form, "center");
   text.focus({ preventScroll: true });
-  if (still) return;
+  if (prefersStill()) return;
   const ring = "color-mix(in oklab, var(--color-primary) 35%, transparent)";
   form.animate?.(
     [{ boxShadow: `0 0 0 0 ${ring}` }, { boxShadow: `0 0 0 8px ${ring}`, offset: 0.4 }, {}],
