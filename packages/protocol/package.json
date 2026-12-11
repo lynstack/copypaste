@@ -17,6 +17,7 @@
     "./api": "./src/api/index.ts",
     "./cases": "./cases/index.ts",
     "./claims": "./src/claims.ts",
+    "./client-address": "./src/server/client-address.ts",
     "./realtime-drivers": "./src/realtime-drivers.ts",
     "./secret": "./src/server/same-secret.ts",
     "./server": "./src/server/realtime-token.ts",

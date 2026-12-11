@@ -18,7 +18,7 @@ import {
 } from "@copypaste/core/limits";
 import { LoggableError } from "@copypaste/logger/exception";
 import * as v from "valibot";
-import { optional, readSettings, type Rule } from "./read-settings.ts";
+import { HeaderName, optional, readSettings, type Rule, WholeMb } from "./read-settings.ts";
 import { UNSET, type Source } from "./source.ts";
 
 /** Where the limits an operator sets come from: each unset takes `DEFAULT_SITE_LIMITS`'. */
@@ -102,13 +102,6 @@ const Lifetimes: Rule<Lifetime[]> = v.pipe(
   }),
 );
 
-/** A size in whole MB as hosts count them (1,000,000 bytes), 1 or more, as bytes. */
-const WholeMb: Rule<number> = v.pipe(
-  v.string(),
-  v.regex(/^[1-9]\d*$/, "must be a whole number of MB, 1 or more"),
-  v.transform((text) => Number(text) * 1_000_000),
-);
-
 /** A site's default lifetime when its operator lists lifetimes and names no default. */
 const implicitDefault = (offered: SiteLimits): Lifetime =>
   offersLifetime(offered, DEFAULT_SITE_LIMITS.defaultLifetime)
@@ -172,13 +165,6 @@ export const readDatabaseSizeLimit = (source: Source): number =>
 /** What the site's files may hold together, in bytes; unset, `DEFAULT_FILE_STORAGE_LIMIT_BYTES`. */
 export const readFileStorageLimit = (source: Source): number =>
   readSettings({ bytes: optional(source, WholeMb) }).bytes ?? DEFAULT_FILE_STORAGE_LIMIT_BYTES;
-
-/** A request header's name, read in lower case as `Headers` gives it. */
-const HeaderName: Rule<string> = v.pipe(
-  v.string(),
-  v.regex(/^[A-Za-z0-9-]+$/, "must be a request header's name, such as x-forwarded-for"),
-  v.toLowerCase(),
-);
 
 /**
  * The share of the site's cap on reads one address may take of it, unless the operator sets more.

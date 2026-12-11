@@ -33,6 +33,20 @@ const MALFORMED = "is malformed";
 /** Any text: the rule of a setting whose value is used as it is. */
 export const TEXT: Rule<string> = v.string();
 
+/** The rule of a request header's name: read in lower case as `Headers` gives it. */
+export const HeaderName: Rule<string> = v.pipe(
+  v.string(),
+  v.regex(/^[A-Za-z0-9-]+$/, "must be a request header's name, such as x-forwarded-for"),
+  v.toLowerCase(),
+);
+
+/** A size in whole MB as hosts count them (1,000,000 bytes), 1 or more, as bytes. */
+export const WholeMb: Rule<number> = v.pipe(
+  v.string(),
+  v.regex(/^[1-9]\d*$/, "must be a whole number of MB, 1 or more"),
+  v.transform((text) => Number(text) * 1_000_000),
+);
+
 /** What an error names a setting by: its source's label (a variable's name), else `key`. */
 export const settingName = ({ label }: Reading, key: string): string => label ?? key;
 
