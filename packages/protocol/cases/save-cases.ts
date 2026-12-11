@@ -259,6 +259,20 @@ export const SAVE_CASES: readonly SaveCase[] = [
     site: { addressSpent: true },
     outcome: "saved",
   },
+  {
+    when: "text no longer than the clip's by an address past its day of whole saves",
+    clip: plain,
+    body: { ...text, content: "x" },
+    site: { addressRewroteItsDay: true },
+    outcome: "addressBudgetSpent",
+  },
+  {
+    when: "burn-after-read turned on by its creator at an address past its day of whole saves",
+    clip: creators,
+    body: turnBurnOn,
+    site: { addressRewroteItsDay: true },
+    outcome: "saved",
+  },
   ...SAVE_SLOTS_CASES,
   {
     when: "the create of an encrypted clip under a name already taken",

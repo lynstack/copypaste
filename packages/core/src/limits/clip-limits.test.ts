@@ -3,6 +3,10 @@ import {
   BROADCAST_MAX_BYTES,
   BURN_FILE_GRACE_MINUTES,
   burnedFilesUntil,
+  DATABASE_FULL_SHARE,
+  DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
+  DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   ENCRYPTION_OVERHEAD_BYTES as OVERHEAD,
   FILE_CHUNK_BYTES as CHUNK,
   fitsBroadcast,
@@ -14,6 +18,13 @@ describe("fitsBroadcast", () => {
   it("takes a change up to the channel's cap, and none past it", () => {
     expect(fitsBroadcast("A".repeat(BROADCAST_MAX_BYTES))).toBe(true);
     expect(fitsBroadcast("A".repeat(BROADCAST_MAX_BYTES + 1))).toBe(false);
+  });
+});
+
+describe("the default amounts of an address's day", () => {
+  it("stop new clips from one address alone in no two days of a default database", () => {
+    const day = DEFAULT_ADDRESS_DAILY_CLIP_BYTES + DEFAULT_ADDRESS_DAILY_REWRITE_BYTES;
+    expect(2 * day).toBeLessThan(DEFAULT_DATABASE_SIZE_LIMIT_BYTES * DATABASE_FULL_SHARE);
   });
 });
 

@@ -222,6 +222,9 @@ export function fakeSaves(actual: typeof SharedApi) {
     const grows =
       world.clip !== null && body.content !== undefined && stored(body) > stored(world.clip);
     if (grows && world.addressSpent) throw refuse("addressBudgetSpent");
+    // And its `clip_change_written`, which any text it writes over the clip's spends.
+    const writes = !created && stored(body) > 0;
+    if (writes && world.addressRewroteItsDay) throw refuse("addressBudgetSpent");
     if (created) {
       // Like the server: an encrypted clip keeps them, and its key's proof by its hash.
       const keySlots = body.keySlots ?? [];

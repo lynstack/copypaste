@@ -1,6 +1,6 @@
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { AddressBudget } from "./address-budget.ts";
+import type { WholeSaveBudget } from "./address-budget.ts";
 import { appendClipUpdateAsAuthorized } from "./clip-appends.ts";
 import { sendClipEntryAsAuthorized } from "./clip-entries.ts";
 import { registerClipFileAsAuthorized } from "./clip-files.ts";
@@ -13,8 +13,10 @@ beforeEach(resetFake);
 const clip = { id: "c1", burn_after_read: false, key_id: null, version: 4 };
 const text = { content: "", crdt_state: null, crdt_snapshot: null, last_save_id: "s1" };
 
+const BUDGET = { address: "203.0.113.7", dailyBytes: 500, dailyRewriteBytes: 900 };
+
 /** Every write that spends from an address's budget, called with `budget`. */
-const SPENDING: Record<string, (budget: AddressBudget) => Promise<unknown>> = {
+const SPENDING: Record<string, (budget: WholeSaveBudget) => Promise<unknown>> = {
   create_clip: (budget) =>
     createClip(
       fakeDb,
@@ -87,10 +89,7 @@ const SPENDING: Record<string, (budget: AddressBudget) => Promise<unknown>> = {
 describe("registerClipFileAsAuthorized", () => {
   it("names what the address may store in rows beside its day of uploads", async () => {
     fake.answer = { data: "ok", error: null };
-    await defined(SPENDING.register_clip_file_as_authorized)({
-      address: "203.0.113.7",
-      dailyBytes: 500,
-    });
+    await defined(SPENDING.register_clip_file_as_authorized)(BUDGET);
     expect(defined(fake.rpcCalls[0])[1]).toMatchObject({
       p_address_bytes: 500,
       p_address_row_bytes: 50,
@@ -104,10 +103,27 @@ describe("registerClipFileAsAuthorized", () => {
   });
 });
 
+describe("a save of the whole text", () => {
+  it.each([
+    ["update_clip_at_version", true],
+    ["rekey_clip_as_authorized", true],
+    ["create_clip", false],
+    ["append_clip_update_as_authorized", false],
+    ["send_clip_entry_as_authorized", false],
+    ["register_clip_file_as_authorized", false],
+  ])("alone names what the address may write over: %s, %s", async (fn, names) => {
+    fake.answer = { data: "ok", error: null };
+    await defined(SPENDING[fn])(BUDGET);
+    const args = defined(fake.rpcCalls[0])[1];
+    if (names) expect(args).toMatchObject({ p_address_rewrite_bytes: 900 });
+    else expect(args).not.toHaveProperty("p_address_rewrite_bytes");
+  });
+});
+
 describe.each(Object.entries(SPENDING))("%s", (fn, call) => {
   it("names the address and what it may store in a day", async () => {
     fake.answer = { data: "ok", error: null };
-    await call({ address: "203.0.113.7", dailyBytes: 500 });
+    await call(BUDGET);
     expect(defined(fake.rpcCalls[0])).toEqual([
       fn,
       expect.objectContaining({ p_address: "203.0.113.7", p_address_bytes: 500 }),
@@ -120,11 +136,12 @@ describe.each(Object.entries(SPENDING))("%s", (fn, call) => {
     const args = defined(fake.rpcCalls[0])[1];
     expect(args).not.toHaveProperty("p_address");
     expect(args).not.toHaveProperty("p_address_bytes");
+    expect(args).not.toHaveProperty("p_address_rewrite_bytes");
   });
 
   it("answers the database's refusal with its code", async () => {
     fake.answer = conflict("PT409", "This address has stored enough", "addressBudgetSpent");
-    expect(await call({ address: "203.0.113.7", dailyBytes: 500 })).toEqual({
+    expect(await call(BUDGET)).toEqual({
       status: "refused",
       reason: "This address has stored enough",
       code: "addressBudgetSpent",

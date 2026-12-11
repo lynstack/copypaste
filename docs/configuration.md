@@ -146,6 +146,7 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
 | `CLIENT_ADDRESS_HEADER`     | none                             | a request header's name          |
 | `ADDRESS_DAILY_FILES_MB`    | 500                              | 1 or more                        |
 | `ADDRESS_DAILY_CLIPS_MB`    | 50                               | 1 or more                        |
+| `ADDRESS_DAILY_REWRITES_MB` | 150                              | 1 or more                        |
 
 - `CLIP_MAX_TEXT_KB` also caps the editing history a clip keeps beside its text, at four times
   the limit, from 256 KB to 2 MB: it sets how much one clip takes in the database. Past it the
@@ -166,7 +167,8 @@ applies on the next request, with no rebuild, and pages and the CLI learn it fro
   setting was lowered keeps them working and gives no new one of that kind until it holds fewer.
 - `DATABASE_SIZE_LIMIT_MB`: see [The database's size limit](#the-databases-size-limit).
 - `FILE_STORAGE_LIMIT_MB`: see [The file storage ceiling](#the-file-storage-ceiling).
-- `CLIENT_ADDRESS_HEADER`, `ADDRESS_DAILY_FILES_MB` and `ADDRESS_DAILY_CLIPS_MB`: see
+- `CLIENT_ADDRESS_HEADER`, `ADDRESS_DAILY_FILES_MB`, `ADDRESS_DAILY_CLIPS_MB` and
+  `ADDRESS_DAILY_REWRITES_MB`: see
   [What one address may store in a day](#what-one-address-may-store-in-a-day).
 
 The ceilings match the database's own checks (`SITE_LIMIT_BOUNDS` in `@copypaste/core`), so no
@@ -195,9 +197,9 @@ with more room that leaves it at 500 takes no new clip past 450 MB.
 ### What one address may store in a day
 
 A ceiling says how much the site holds, not who fills it: without more, one visitor can take all
-of it with a few large clips or uploads. `CLIENT_ADDRESS_HEADER` names the request header your reverse proxy writes each client's
-address in. With it set, each address may store two amounts a day (UTC), and a write past one is
-refused (`addressBudgetSpent`) until the next day:
+of it with a few large clips or uploads. `CLIENT_ADDRESS_HEADER` names the request header your
+reverse proxy writes each client's address in. With it set, each address has three amounts a day
+(UTC), and a write past one is refused (`addressBudgetSpent`) until the next day:
 
 - **`ADDRESS_DAILY_FILES_MB`**: its uploads, each by the size it registers, uploaded or not. An
   upload withdrawn or failed is not given back.
@@ -207,8 +209,15 @@ refused (`addressBudgetSpent`) until the next day:
   the clip larger by; a file registered, its name and type, and 1 KB. The page saves what is
   typed as updates, so an address past its day saves no more typing, deletions included, until
   the next day.
+- **`ADDRESS_DAILY_REWRITES_MB`**: all its saves of a clip's whole text write, whether or not the
+  clip grows. The database keeps each version a save replaced until it is vacuumed, so one clip
+  saved again and again at one size would fill it. A save that deletes text, a fold of the updates
+  and an encryption change each write the whole text and its history. The default takes about 40
+  such saves of the largest clip of the default site, and over 300 of a short text with the
+  longest history. Past it, text added is still saved until the clip holds as many updates as it
+  may, and text deleted isn't, nor what is typed after it on that page, until the next day.
 
-The page says which it was, and keeps text it couldn't save in the editor.
+The page says so, and keeps text it couldn't save in the editor.
 
 **Which header.** One no client can write itself:
 
@@ -230,14 +239,14 @@ refused early in the day, the header is the wrong one.
 - Devices behind one address (an office, a mobile carrier) share its budget.
 - An IPv6 address counts by its /64. Someone who holds many addresses has as many budgets, so the
   ceilings above still decide how much the site holds.
-- It counts the bytes a write stores, not the write: an update of a few bytes, a setting changed
+- Each amount counts the bytes a write stores, not the write: an update of a few bytes, a setting changed
   or a link given each make a row for next to nothing spent. How many writes an address makes is
   still the [rate limit](operations.md#rate-limiting)'s, which is the host's.
 - An amount below the site's largest file, or its largest clip, refuses that file or clip from
   everyone.
 
-**What is stored.** For each address and day, a hash of the two and the bytes spent, deleted by
-the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
+**What is stored.** For each address and day, a hash of the two and the bytes spent of each
+amount, deleted by the cleanup once the day is over. No row names a clip. The hash keeps the address out of the
 table, but whoever reads the database can find an address by hashing each in turn.
 
 ### The file storage ceiling

@@ -1,5 +1,10 @@
 import * as v from "valibot";
-import { budgetArgs, type AddressBudget } from "./address-budget.ts";
+import {
+  budgetArgs,
+  type AddressBudget,
+  wholeSaveBudgetArgs,
+  type WholeSaveBudget,
+} from "./address-budget.ts";
 import type { AuthorizedClip } from "./authorized-clip.ts";
 import { ChannelSubjectRow } from "./channel-subject.ts";
 import type { UpdateRequest } from "./clip-requests.ts";
@@ -121,14 +126,14 @@ const callUpdate = (
   clip: Pick<ClipRow, "id" | "version">,
   change: ClipChange,
   request: UpdateRequest | null,
-  budget: AddressBudget,
+  budget: WholeSaveBudget,
 ) =>
   db.call("update_clip_at_version", {
     p_clip_id: clip.id,
     p_version: clip.version,
     p_change: change,
     ...(request ? { p_idempotency_key: request.key, p_kind: request.kind } : {}),
-    ...budgetArgs(budget),
+    ...wholeSaveBudgetArgs(budget),
   });
 
 const updated = (data: unknown): UpdateResult =>
@@ -149,16 +154,16 @@ export async function updateClipAtVersion(
 }
 
 /**
- * Applies `change` as `updateClipAtVersion` does, spending what it adds to what the clip stores
- * from `budget`: past it, the function's refusal ("addressBudgetSpent") as `Refused`, with
- * nothing changed.
+ * Applies `change` as `updateClipAtVersion` does, spending what it adds to what the clip stores,
+ * and what it writes of the clip's text, from `budget`: past either, the function's refusal
+ * ("addressBudgetSpent") as `Refused`, with nothing changed.
  */
 export async function updateClipWithinBudget(
   db: DbDriver,
   clip: Pick<ClipRow, "id" | "version">,
   change: ClipChange,
   request: UpdateRequest | null,
-  budget: AddressBudget,
+  budget: WholeSaveBudget,
 ): Promise<UpdateResult | Refused> {
   const answer = await refusable(callUpdate(db, clip, change, request, budget));
   return answer.status === "refused" ? answer : updated(answer.data);

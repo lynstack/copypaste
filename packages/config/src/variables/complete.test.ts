@@ -48,6 +48,7 @@ const FILLED: Record<string, string> = {
   CLIENT_ADDRESS_HEADER: "",
   ADDRESS_DAILY_FILES_MB: "",
   ADDRESS_DAILY_CLIPS_MB: "",
+  ADDRESS_DAILY_REWRITES_MB: "",
   LOG_LEVEL: "",
   LOG_FORMAT: "",
   OTEL_SERVICE_NAME: "",

@@ -393,6 +393,11 @@ function freshWorld() {
      * new clip, an update, longer text, an upload) is refused as "addressBudgetSpent".
      */
     addressSpent: false,
+    /**
+     * While true, the device's address wrote its day's worth in saves of whole texts: another one
+     * is refused as "addressBudgetSpent", however short; a create or an update appended isn't.
+     */
+    addressRewroteItsDay: false,
     /** The limits the site holds clips to, and tells (`siteTells`). */
     siteLimits: TEST_SITE_LIMITS as SiteLimits,
     /** While set, an append past this many bytes of updates is refused, not the server's cap. */

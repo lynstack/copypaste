@@ -3,6 +3,7 @@ import { uploadPathOf } from "@copypaste/core/files";
 import { UPLOAD_LANDS_WITHIN_SECONDS, type AddressBudgets } from "@copypaste/core/limits";
 import type {
   AddressBudget,
+  WholeSaveBudget,
   AppendResult,
   AppliedRequest,
   RegisterFileResult,
@@ -204,8 +205,11 @@ export function resetWorld() {
   world.appends.length = 0;
 }
 
+/** What an address spends of, as `address_budgets.kind` names it. */
+type SpentKind = "files" | "clips" | "rewrites";
+
 /** The key of what `address` spent of `kind` in `world.spent`. */
-export const spentKey = (kind: "files" | "clips", address: string) => `${kind} ${address}`;
+export const spentKey = (kind: SpentKind, address: string) => `${kind} ${address}`;
 
 /** The refusal `spend_address_budget` raises, as `refusable` returns it. */
 const BUDGET_SPENT = {
@@ -220,7 +224,7 @@ const BUDGET_SPENT = {
  * the refusal, for its write to return before it changes anything. Addresses are kept as they
  * are sent: which share a budget (`address_budget_subject`) is the SQL tests'.
  */
-export function spend(budget: AddressBudget, kind: "files" | "clips", amount: number) {
+export function spend(budget: AddressBudget, kind: SpentKind, amount: number) {
   if (budget === null || amount <= 0) return null;
   const key = spentKey(kind, budget.address);
   const total = (world.spent.get(key) ?? 0) + amount;
@@ -232,28 +236,43 @@ export function spend(budget: AddressBudget, kind: "files" | "clips", amount: nu
 /** A text's bytes as the database stores it (`octet_length`); none for null. */
 export const storedBytes = (text: string | null | undefined) => Buffer.byteLength(text ?? "");
 
+/** A change of a clip as far as its text goes: the columns it names, and the updates it folds. */
+type TextChange = {
+  content?: string;
+  crdt_state?: string | null;
+  crdt_snapshot?: string | null;
+  snapshot_version?: number;
+};
+const TEXT_COLUMNS = ["content", "crdt_state", "crdt_snapshot"] as const;
+
 /**
  * Like `clip_change_growth`: what `change` adds to what `row` stores, in bytes: each text column
  * it names over the stored one, less the updates it folds (those up to its `snapshot_version`).
  */
-export function changeGrowth(
-  row: WholeClip,
-  change: {
-    content?: string;
-    crdt_state?: string | null;
-    crdt_snapshot?: string | null;
-    snapshot_version?: number;
-  },
-): number {
-  const columns = ["content", "crdt_state", "crdt_snapshot"] as const;
-  const added = columns
-    .filter((column) => column in change)
-    .reduce((sum, column) => sum + storedBytes(change[column]) - storedBytes(row[column]), 0);
+function changeGrowth(row: WholeClip, change: TextChange): number {
+  const added = TEXT_COLUMNS.filter((column) => column in change).reduce(
+    (sum, column) => sum + storedBytes(change[column]) - storedBytes(row[column]),
+    0,
+  );
   const through = change.snapshot_version;
   const folded = row.clip_updates
     .filter((u) => through !== undefined && u.seq <= through)
     .reduce((sum, u) => sum + storedBytes(u.crdt_update), 0);
   return added - folded;
+}
+
+/**
+ * Like what `update_clip_at_version` spends before it writes `change` over `row`: what it adds to
+ * the clip, then what it writes of its text (`clip_change_written`), both or neither.
+ */
+export function spendOnWholeSave(budget: WholeSaveBudget, row: WholeClip, change: TextChange) {
+  const spentBefore = new Map(world.spent);
+  const rewrites = budget && { address: budget.address, dailyBytes: budget.dailyRewriteBytes };
+  const written = TEXT_COLUMNS.reduce((sum, column) => sum + storedBytes(change[column]), 0);
+  const refusal =
+    spend(budget, "clips", changeGrowth(row, change)) ?? spend(rewrites, "rewrites", written);
+  if (refusal) world.spent = spentBefore;
+  return refusal;
 }
 
 /**

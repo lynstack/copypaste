@@ -39,7 +39,7 @@ export const api = {
       "This site has no room for more files right now. Try again once older files expire.",
     siteFull: "This site has no room for new clips right now. Try again later.",
     addressBudgetSpent:
-      "Your network has stored as much as this site takes from one in a day. Try again tomorrow.",
+      "Your network has saved as much as this site takes from one in a day. Try again tomorrow.",
     filesOff: "This site doesn't take files.",
     tooLarge: "The text is longer than this site allows. Shorten it.",
     fileTooLarge: "The file is larger than this site allows",

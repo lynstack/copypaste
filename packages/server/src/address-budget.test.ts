@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { budgetOf, clientAddress, UNKNOWN_ADDRESS, uploadBudgetOf } from "./address-budget.ts";
+import {
+  budgetOf,
+  clientAddress,
+  UNKNOWN_ADDRESS,
+  uploadBudgetOf,
+  wholeSaveBudgetOf,
+} from "./address-budget.ts";
 import { testDeps } from "./test/test-deps.ts";
 
 const HEADER = "x-forwarded-for";
@@ -56,14 +62,27 @@ describe("clientAddress", () => {
   });
 });
 
-describe("budgetOf and uploadBudgetOf", () => {
-  const budgets = { header: HEADER, dailyFileBytes: 500, dailyClipBytes: 50 };
+describe("budgetOf, wholeSaveBudgetOf and uploadBudgetOf", () => {
+  const budgets = {
+    header: HEADER,
+    dailyFileBytes: 500,
+    dailyClipBytes: 50,
+    dailyRewriteBytes: 90,
+  };
   const holding = testDeps({ addressBudgets: () => budgets });
 
   it("holds a write to its address's day of what clips store", () => {
     expect(budgetOf(holding, from("203.0.113.7"))).toEqual({
       address: "203.0.113.7",
       dailyBytes: 50,
+    });
+  });
+
+  it("holds a save of the whole text to its address's day of them too", () => {
+    expect(wholeSaveBudgetOf(holding, from("203.0.113.7"))).toEqual({
+      address: "203.0.113.7",
+      dailyBytes: 50,
+      dailyRewriteBytes: 90,
     });
   });
 
@@ -80,6 +99,7 @@ describe("budgetOf and uploadBudgetOf", () => {
     ["reads no address", testDeps({ addressBudgets: () => null })],
   ])("keeps no budget on a host that %s", (_case, deps) => {
     expect(budgetOf(deps, from("203.0.113.7"))).toBeNull();
+    expect(wholeSaveBudgetOf(deps, from("203.0.113.7"))).toBeNull();
     expect(uploadBudgetOf(deps, from("203.0.113.7"))).toBeNull();
   });
 });

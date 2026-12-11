@@ -95,9 +95,14 @@ describe("PUT /api/clip by the save cases", () => {
     world.current = found;
     world.owner = clip?.owner ?? false;
     if (site?.databaseFull) world.databaseBytes = TEST_DATABASE_SIZE_LIMIT_BYTES;
-    // An address with nothing left of its day: any byte more is refused.
-    if (site?.addressSpent)
-      world.addressBudgets = { header: "x", dailyFileBytes: 0, dailyClipBytes: 0 };
+    // An address with nothing left of its day, of one kind or the other: any byte is refused.
+    if (site?.addressSpent || site?.addressRewroteItsDay)
+      world.addressBudgets = {
+        header: "x",
+        dailyFileBytes: 0,
+        dailyClipBytes: site.addressSpent ? 0 : 1_000_000,
+        dailyRewriteBytes: site.addressRewroteItsDay ? 0 : 1_000_000,
+      };
     const res = await putClip(body, { headers: proofHeaders(clip?.provesKey) });
     expect(await outcomeOf(res)).toBe(outcome);
     if (outcome === "saved" && clip) return expectSaved(clip, body);

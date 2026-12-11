@@ -4,7 +4,7 @@ import type * as DbModule from "@copypaste/db/queries";
 import type { AddKeySlotResult, AppliedRequestKind, RekeyResult } from "@copypaste/db/queries";
 import { slotRows } from "./clip-fixtures.ts";
 import { metaOf } from "./clip-read-shapes.ts";
-import { changeGrowth, locked, moveOn, runBeforeWrite, spend, world } from "./clip-route-state.ts";
+import { locked, moveOn, runBeforeWrite, spendOnWholeSave, world } from "./clip-route-state.ts";
 
 /** Keeps `key` with the change that moved the clip `clipId` to `version`, as the writes do. */
 function keep(key: string | null, clipId: string, kind: AppliedRequestKind, version: number) {
@@ -74,14 +74,14 @@ export const keyDoubles = {
     const liveIds = live.map((f) => f.id).sort();
     if (newKey && named.join() !== liveIds.join()) return { status: "filesChanged" };
     if (row.pending_entries > 0) return { status: "entriesPending" };
-    // As its text is written through `update_clip_at_version`, which spends what it adds, before
-    // the clip's key changes: the trigger that refuses the change then undoes the spend too.
+    // As its text is written through `update_clip_at_version`, which spends what it adds and
+    // writes, before the clip's key changes: the trigger that refuses the change then undoes the
+    // spend too.
     const spentBefore = new Map(world.spent);
-    const refusal = spend(
-      budget,
-      "clips",
-      changeGrowth(row, { ...text, snapshot_version: row.version + 1 }),
-    );
+    const refusal = spendOnWholeSave(budget, row, {
+      ...text,
+      snapshot_version: row.version + 1,
+    });
     if (refusal) return refusal;
     if (row.encrypted !== (newKey !== null) && live.length > 0) {
       world.spent = spentBefore;

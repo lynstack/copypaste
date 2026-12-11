@@ -2,16 +2,21 @@ import { isExpired } from "@copypaste/core/expiry";
 import { CLIP_ROW_BYTES } from "@copypaste/core/limits";
 import type { DbDriver } from "@copypaste/db/driver";
 import type * as DbModule from "@copypaste/db/queries";
-import type { AddressBudget, AppendResult, TakenEntries } from "@copypaste/db/queries";
+import type {
+  AddressBudget,
+  AppendResult,
+  TakenEntries,
+  WholeSaveBudget,
+} from "@copypaste/db/queries";
 import { clipRow, slotRows } from "./clip-fixtures.ts";
 import { metaOf, withLoadedFiles } from "./clip-read-shapes.ts";
 import {
-  changeGrowth,
   keepWhileUsed,
   locked,
   moveOn,
   runBeforeWrite,
   spend,
+  spendOnWholeSave,
   storedBytes,
   world,
   type ClipChanged,
@@ -128,14 +133,14 @@ export const saveDoubles = {
     return result;
   },
   // Like `update_clip_at_version`: commits only on the clip it read, at the version it read, still
-  // live (`lock_live_clip`), what it adds to the clip spent from its address's budget first
-  // (`changeGrowth`), its request kept with the version it moved the clip to.
+  // live (`lock_live_clip`), what it adds to the clip and writes of it spent from its address's
+  // budgets first (`spendOnWholeSave`), its request kept with the version it moved the clip to.
   updateClipWithinBudget: async (
     _db: DbDriver,
     clip: { id: string; version: number },
     change: object,
     request: DbModule.UpdateRequest | null,
-    budget: AddressBudget,
+    budget: WholeSaveBudget,
   ) => {
     runBeforeWrite();
     world.updates.push({ ...change, version: clip.version + 1 });
@@ -148,7 +153,7 @@ export const saveDoubles = {
     ) {
       return { status: "notAtVersion" as const };
     }
-    const refusal = spend(budget, "clips", changeGrowth(current, change));
+    const refusal = spendOnWholeSave(budget, current, change);
     if (refusal) return refusal;
     const moved = moveOn(current, change);
     if (request !== null)

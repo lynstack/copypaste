@@ -21,7 +21,7 @@ import {
   findActiveClipWithoutText,
   requireActiveClipWithoutText,
 } from "./active-clip.ts";
-import { budgetOf } from "./address-budget.ts";
+import { budgetOf, wholeSaveBudgetOf } from "./address-budget.ts";
 import { announce } from "./announce.ts";
 import { canReadText, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { ENTRIES_CHANGED } from "./clip-entries.ts";
@@ -188,7 +188,7 @@ async function carryOutSave(
           : {}),
       },
       idempotencyKey === null ? null : { key: idempotencyKey, kind: "save" },
-      budgetOf(deps, req),
+      wholeSaveBudgetOf(deps, req),
     );
     if (result.status === "refused") throw refusedByDatabase(result);
     if (result.status !== "ok") return CHANGED;

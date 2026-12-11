@@ -10,7 +10,8 @@ warned; now the site makes no new clip once its database holds 90% of it. The de
 database is 450 MB on disk: set it to the size your database may reach.
 
 A site can also hold each client address to what it may store in a day, so one visitor can't
-fill the file store or the database with a few large uploads or clips, and the daily cleanup
+fill the file store or the database with a few large uploads or clips, or by saving one clip over
+and over, and the daily cleanup
 warns as the site's files near their storage limit.
 
 Update your host:
@@ -20,13 +21,15 @@ Update your host:
 - To hold each address to a daily budget, do all three: add these lines to the `limits` of
   `copypaste.config.ts`; pass `addressBudgets` on in `server/configured-config.ts`, beside
   `fileStorageLimitBytes`; and set `CLIENT_ADDRESS_HEADER` to the header your reverse proxy
-  writes each client's address in (`x-forwarded-for` on Vercel and behind Caddy). With any one
-  left out the site still runs, and holds no address to a budget, as before.
+  writes each client's address in (`x-forwarded-for` on Vercel and behind Caddy). With any of
+  the three left out the site still runs, and holds no address to a budget, as before; with one
+  amount's line alone left out, that amount takes its default.
 
   ```ts
   clientAddressHeader: env("CLIENT_ADDRESS_HEADER"),
   addressDailyFilesMb: env("ADDRESS_DAILY_FILES_MB"),
   addressDailyClipsMb: env("ADDRESS_DAILY_CLIPS_MB"),
+  addressDailyRewritesMb: env("ADDRESS_DAILY_REWRITES_MB"),
   ```
 
   [Configuration](https://github.com/lynstack/copypaste/blob/main/docs/configuration.md#what-one-address-may-store-in-a-day)

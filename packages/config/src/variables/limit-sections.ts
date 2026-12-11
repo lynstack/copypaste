@@ -99,7 +99,7 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           comment: [
             "The request header your reverse proxy writes each client's address in: x-forwarded-for on",
             "Vercel and behind Caddy, cf-connecting-ip behind Cloudflare. Set, each address may store",
-            "only the two amounts below in a day. Empty, no address is held to any: set it only to a",
+            "only the amounts below in a day. Empty, no address is held to any: set it only to a",
             "header no client can write itself.",
           ],
         },
@@ -115,6 +115,13 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
           name: "ADDRESS_DAILY_CLIPS_MB",
           comment: [
             "What one address's writes may add to clips in a day, in MB (1,000,000 bytes): 1 or more [50].",
+          ],
+        },
+        {
+          name: "ADDRESS_DAILY_REWRITES_MB",
+          comment: [
+            "What one address's saves of a clip's whole text may write in a day, in MB (1,000,000 bytes),",
+            "whether or not the clip grows: 1 or more [150].",
           ],
         },
       ],

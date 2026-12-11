@@ -88,6 +88,18 @@ describe("ClipEditor on a site with no room for now", () => {
     await eventually(() => expect(a.offersSaveRetry()).toBe(false));
   });
 
+  it("says a deletion is past its network's day of whole saves, and keeps it unsaved", async () => {
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    world.addressRewroteItsDay = true;
+    a.type("he");
+
+    await a.findText(REFUSALS.addressBudgetSpent);
+    expect(serverContent()).toBe("hello");
+    expect(a.text()).toBe("he");
+    expect(leavingAsks()).toBe(true);
+  });
+
   it("offers the text it couldn't save once the editor closes", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));

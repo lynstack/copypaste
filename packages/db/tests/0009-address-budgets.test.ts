@@ -15,7 +15,7 @@ const ADDRESS = "203.0.113.7";
 const SPENT = { code: "PT409", hint: "addressBudgetSpent" };
 
 /** What every address spent of `kind` today together, in bytes. */
-const spentOf = (kind: "files" | "clips") =>
+const spentOf = (kind: "files" | "clips" | "rewrites") =>
   one<{ bytes: number }>(
     "select coalesce(sum(spent), 0)::int as bytes from address_budgets where kind = $1",
     [kind],
@@ -154,6 +154,24 @@ describe("clip_change_growth", () => {
   });
 });
 
+describe("clip_change_written", () => {
+  const written = (change: object) =>
+    one<{ bytes: number }>("select copypaste.clip_change_written($1::jsonb)::int as bytes", [
+      JSON.stringify(change),
+    ]).then((r) => r.bytes);
+
+  it.each([
+    ["text, in bytes and not characters", { content: "ééééé" }, 10],
+    ["a state", { crdt_state: "1234567" }, 7],
+    ["a snapshot", { crdt_snapshot: "123" }, 3],
+    ["each of them at once", { content: "12345", crdt_state: "1234567", crdt_snapshot: "123" }, 15],
+    ["a state and a snapshot dropped", { content: "1", crdt_state: null, crdt_snapshot: null }, 1],
+    ["a setting alone", { burn_after_read: true, last_save_id: REQUEST_KEY }, 0],
+  ])("counts %s", async (_case, change, bytes) => {
+    expect(await written(change)).toBe(bytes);
+  });
+});
+
 describe("create_clip", () => {
   type Budget = { address?: string | null; bytes?: number; maxDatabaseBytes?: string };
   const create = (
@@ -256,6 +274,35 @@ describe("update_clip_at_version", () => {
     const clipId = await createClip();
     expect(await update(clipId, { content: "12345" }, 100, 2)).toBeNull();
     expect(await spentOf("clips")).toBe(0);
+    expect(await spentOf("rewrites")).toBe(0);
+  });
+
+  /** A save of `content`, its address held to `bytes` of whole saves a day. */
+  const rewrite = (clipId: string, content: string, bytes: number, version: number) =>
+    db.query(
+      `select copypaste.update_clip_at_version($1, $2, $3::jsonb, p_address => $4,
+         p_address_bytes => 1000, p_address_rewrite_bytes => $5)`,
+      [clipId, version, JSON.stringify({ content }), ADDRESS, bytes],
+    );
+
+  it("spends all the text it writes from its address's day of whole saves", async () => {
+    const clipId = await createClip();
+    await rewrite(clipId, "12345", 13, 1);
+    await rewrite(clipId, "54321", 13, 2);
+    await rewrite(clipId, "123", 13, 3);
+    expect(await spentOf("rewrites")).toBe(13);
+    expect(await spentOf("clips")).toBe(5);
+  });
+
+  it("changes nothing past that day, even to make the clip smaller, and spends nothing", async () => {
+    const clipId = await createClip();
+    await rewrite(clipId, "12345", 5, 1);
+    await expect(rewrite(clipId, "1", 5, 2)).rejects.toMatchObject(SPENT);
+    expect(await one("select content, version from clips where id = $1", [clipId])).toEqual({
+      content: "12345",
+      version: 2,
+    });
+    expect(await spentOf("rewrites")).toBe(5);
   });
 
   it("keeps no record of a request it refused past the budget", async () => {
@@ -363,10 +410,11 @@ describe("rekey_clip_as_authorized", () => {
     entry_key_mac: null,
   };
   /** Rekeys the unencrypted clip to no key, as its text is saved whole, replacing `links`. */
-  const rekey = async (clipId: string, bytes: number, links: object[] = []) =>
+  const rekey = async (clipId: string, bytes: number, links: object[] = [], rewriteBytes = 1000) =>
     one<{ r: { status: string } }>(
       `select copypaste.rekey_clip_as_authorized($1, false, $2, null, '{}', $3::jsonb, null, null,
-         null, null, $4::jsonb, p_address => $5, p_address_bytes => $6) as r`,
+         null, null, $4::jsonb, p_address => $5, p_address_bytes => $6,
+         p_address_rewrite_bytes => $7) as r`,
       [
         clipId,
         await versionOf(clipId),
@@ -374,6 +422,7 @@ describe("rekey_clip_as_authorized", () => {
         JSON.stringify(links),
         ADDRESS,
         bytes,
+        rewriteBytes,
       ],
     ).then((r) => r.r.status);
 
@@ -381,6 +430,13 @@ describe("rekey_clip_as_authorized", () => {
     const clipId = await createClip();
     expect(await rekey(clipId, 5)).toBe("ok");
     expect(await spentOf("clips")).toBe(5);
+  });
+
+  it("spends the text it writes from its address's day of whole saves, up to it", async () => {
+    const clipId = await createClip();
+    await expect(rekey(clipId, 5, [], 4)).rejects.toMatchObject(SPENT);
+    expect(await rekey(clipId, 5, [], 5)).toBe("ok");
+    expect(await spentOf("rewrites")).toBe(5);
   });
 
   it("counts off the updates its text folds", async () => {

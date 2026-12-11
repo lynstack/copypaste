@@ -144,10 +144,15 @@ export const DATABASE_FULL_SHARE = 0.9;
 export const CLIP_ROW_BYTES = 1024;
 /**
  * What a host that reads its clients' addresses holds each to: the request header its reverse
- * proxy writes the address in, and the bytes one address may register in uploads, and add to
- * what clips store in the database, in a day.
+ * proxy writes the address in, and the bytes one address may, in a day, register in uploads, add
+ * to what clips store in the database, and write in saves of a clip's whole text.
  */
-export type AddressBudgets = { header: string; dailyFileBytes: number; dailyClipBytes: number };
+export type AddressBudgets = {
+  header: string;
+  dailyFileBytes: number;
+  dailyClipBytes: number;
+  dailyRewriteBytes: number;
+};
 /**
  * What one client address may register in uploads in a day by default, in bytes: past it, its
  * uploads are refused (`addressBudgetSpent`).
@@ -158,3 +163,11 @@ export const DEFAULT_ADDRESS_DAILY_FILE_BYTES = 500_000_000;
  * default, in bytes: past it, they are refused (`addressBudgetSpent`).
  */
 export const DEFAULT_ADDRESS_DAILY_CLIP_BYTES = 50_000_000;
+/**
+ * What the saves of one client address may write of clips' whole texts in a day by default, in
+ * bytes, whatever they replace: past it, they are refused (`addressBudgetSpent`). With what its
+ * writes may add, two days of it stay below what stops new clips in a database of the default
+ * limit (`DATABASE_FULL_SHARE`): one address can spend two between two nightly vacuums, a day's
+ * before midnight and the next one's after.
+ */
+export const DEFAULT_ADDRESS_DAILY_REWRITE_BYTES = 150_000_000;

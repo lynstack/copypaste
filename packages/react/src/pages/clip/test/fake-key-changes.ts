@@ -96,6 +96,8 @@ export function fakeKeyChanges(actual: typeof SharedApi) {
           if (key && fileIds.join() !== keyed.join()) throw refuse("filesChanged");
           // Like the server: entries a key change would strand are merged or dropped first.
           if (world.entries.length > 0) throw refuse("entriesPending");
+          // Its whole text is spent, whatever it replaces (`clip_change_written`).
+          if (world.addressRewroteItsDay) throw refuse("addressBudgetSpent");
           // Mirrors `clips_encryption_changes_without_files`: encryption turned on or off.
           const turned = clip.encrypted !== (key !== null);
           if (turned && clip.files.length > 0) throw refuse("filesBlockEncryption");

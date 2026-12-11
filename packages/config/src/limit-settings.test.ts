@@ -1,6 +1,7 @@
 import {
   DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
   type SiteLimits,
@@ -140,6 +141,7 @@ describe("what each address may store in a day", () => {
     expect(appConfig.addressBudgets()).toBeNull();
     vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
     vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
     expect(appConfig.addressBudgets()).toBeNull();
   });
 
@@ -149,6 +151,7 @@ describe("what each address may store in a day", () => {
       header: "x-forwarded-for",
       dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
       dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+      dailyRewriteBytes: DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
     });
   });
 
@@ -156,10 +159,12 @@ describe("what each address may store in a day", () => {
     vi.stubEnv("CLIENT_ADDRESS_HEADER", "cf-connecting-ip");
     vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
     vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
     expect(appConfig.addressBudgets()).toEqual({
       header: "cf-connecting-ip",
       dailyFileBytes: 100_000_000,
       dailyClipBytes: 10_000_000,
+      dailyRewriteBytes: 20_000_000,
     });
   });
 
@@ -173,7 +178,7 @@ describe("what each address may store in a day", () => {
     },
   );
 
-  it.each(["ADDRESS_DAILY_FILES_MB", "ADDRESS_DAILY_CLIPS_MB"])(
+  it.each(["ADDRESS_DAILY_FILES_MB", "ADDRESS_DAILY_CLIPS_MB", "ADDRESS_DAILY_REWRITES_MB"])(
     "refuses a malformed %s, with a header named or not",
     (name) => {
       for (const malformed of ["0", "1.5", "1GB"]) {
@@ -195,15 +200,18 @@ describe("what each address may store in a day", () => {
     const {
       addressDailyFilesMb: _files,
       addressDailyClipsMb: _clips,
+      addressDailyRewritesMb: _rewrites,
       ...limits
     } = HOST_SOURCES.limits;
     vi.stubEnv("CLIENT_ADDRESS_HEADER", "x-forwarded-for");
     vi.stubEnv("ADDRESS_DAILY_FILES_MB", "100");
     vi.stubEnv("ADDRESS_DAILY_CLIPS_MB", "10");
+    vi.stubEnv("ADDRESS_DAILY_REWRITES_MB", "20");
     expect(defineCopypasteConfig({ ...HOST_SOURCES, limits }).addressBudgets()).toEqual({
       header: "x-forwarded-for",
       dailyFileBytes: DEFAULT_ADDRESS_DAILY_FILE_BYTES,
       dailyClipBytes: DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+      dailyRewriteBytes: DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
     });
   });
 });

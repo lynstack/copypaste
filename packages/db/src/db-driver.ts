@@ -23,6 +23,7 @@ type CalledByServer = EveryFunction<{
   channel_subject_of: false;
   claim_due_storage_objects: true;
   clip_change_growth: false;
+  clip_change_written: false;
   clip_change_columns: false;
   clip_file_is_live: false;
   clip_files_of: false;

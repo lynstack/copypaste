@@ -450,6 +450,7 @@ export type Database = {
         Args: { p_change: Json; p_clip_id: string; p_version: number };
         Returns: number;
       };
+      clip_change_written: { Args: { p_change: Json }; Returns: number };
       clip_file_is_live: {
         Args: {
           p_confirm_by: string;
@@ -610,6 +611,7 @@ export type Database = {
         Args: {
           p_address?: string;
           p_address_bytes?: number;
+          p_address_rewrite_bytes?: number;
           p_burn_after_read: boolean;
           p_change: Json;
           p_clip_id: string;
@@ -686,6 +688,7 @@ export type Database = {
         Args: {
           p_address?: string;
           p_address_bytes?: number;
+          p_address_rewrite_bytes?: number;
           p_change: Json;
           p_clip_id: string;
           p_idempotency_key?: string;

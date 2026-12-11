@@ -7,7 +7,8 @@
 -- default: a request without one spends from no budget.
 
 -- What each address spent on each day (UTC) of each kind: 'files', the sizes of the uploads it
--- registered; 'clips', the bytes its writes added to what clips store in the database. `subject`
+-- registered; 'clips', the bytes its writes added to what clips store in the database; 'rewrites',
+-- the bytes its saves of a clip's whole text wrote, larger or not. `subject`
 -- is a hash of the day and the address's network (address_budget_subject), so no address is
 -- stored as it is; a row names no clip. reclaim_expired deletes the days gone by.
 create table copypaste.address_budgets (
@@ -16,7 +17,7 @@ create table copypaste.address_budgets (
   kind text not null,
   spent bigint not null,
   constraint address_budgets_pkey primary key (day, subject, kind),
-  constraint address_budgets_kind_check check (kind in ('files', 'clips')),
+  constraint address_budgets_kind_check check (kind in ('files', 'clips', 'rewrites')),
   constraint address_budgets_spent_check check (spent > 0)
 );
 
@@ -47,7 +48,8 @@ $$;
 -- address spent more than `p_limit` today. Does nothing for no address (null: the host reads
 -- none) or nothing to spend (zero or less: a write that leaves its clip no larger). Two spends of
 -- one address wait for each other on its row, so both can't pass the limit; a write spends after
--- it took its clip's lock, and takes no lock after, so no two wait for each other.
+-- it took its clip's lock, and takes no lock after but another kind's of the same address, files
+-- before clips and clips before rewrites, so no two wait for each other.
 create function copypaste.spend_address_budget(
   p_address text,
   p_kind text,
@@ -110,6 +112,22 @@ as $$
       else 0 end
   from copypaste.clips c
   where c.id = p_clip_id and c.version = p_version
+$$;
+
+-- What a change (`p_change`, as update_clip_at_version takes one) writes of a clip's text, state and
+-- snapshot, in bytes, whatever they replace: each save leaves the version before it on the disk
+-- until a vacuum, so a clip saved again and again at one size still fills it. 0 for a change of
+-- settings alone.
+create function copypaste.clip_change_written(p_change jsonb)
+returns bigint
+language sql
+immutable
+set search_path = ''
+set timezone = 'UTC'
+as $$
+  select coalesce(octet_length(p_change ->> 'content'), 0)::bigint
+    + coalesce(octet_length(p_change ->> 'crdt_state'), 0)
+    + coalesce(octet_length(p_change ->> 'crdt_snapshot'), 0)
 $$;
 
 -- One function per name: each replaced below is dropped first.
@@ -215,8 +233,9 @@ $$;
 -- save, a change of the expiry or a rekey (any other is refused, SQLSTATE 22023). A column left
 -- out keeps its value, read neither from TOAST nor written again. Returns the clip as changed,
 -- without its text (clip_meta), or null when it is gone, expired (lock_live_clip) or at another
--- version. What the change adds to what the clip stores (clip_change_growth) is spent from the
--- budget of `p_address` (spend_address_budget) before anything is written.
+-- version. What the change adds to what the clip stores (clip_change_growth), and what it writes
+-- of it (clip_change_written, up to `p_address_rewrite_bytes` a day), are spent from the budgets of
+-- `p_address` (spend_address_budget) before anything is written.
 create function copypaste.update_clip_at_version(
   p_clip_id uuid,
   p_version int,
@@ -224,7 +243,8 @@ create function copypaste.update_clip_at_version(
   p_idempotency_key uuid default null,
   p_kind text default null,
   p_address text default null,
-  p_address_bytes bigint default null
+  p_address_bytes bigint default null,
+  p_address_rewrite_bytes bigint default null
 ) returns jsonb
 language plpgsql
 set search_path = ''
@@ -254,6 +274,9 @@ begin
       return null;
     end if;
     perform copypaste.spend_address_budget(p_address, 'clips', growth, p_address_bytes);
+    perform copypaste.spend_address_budget(
+      p_address, 'rewrites', copypaste.clip_change_written(p_change), p_address_rewrite_bytes
+    );
   end if;
 
   update copypaste.clips c set
@@ -510,8 +533,8 @@ $$;
 -- an entry key with no key, and (clips_write_proof_moves_with_key) a new write proof under the
 -- clip's key id; what insert_key_slots raises for its slots; 22P02 for a file key named by
 -- anything but a UUID; what clip_links' checks raise for a link not in the new key's form.
--- What its text adds to what the clip stores is spent from the budget of `p_address`
--- (update_clip_at_version), which undoes the whole rekey when it refuses.
+-- What its text adds to what the clip stores, and what it writes, are spent from the budgets of
+-- `p_address` (update_clip_at_version), which undoes the whole rekey when it refuses.
 -- Returns {"status": "ok", "clip": <clip_meta>}, or
 -- {"status": "gone" (no clip, or expired: lock_live_clip) | "changed" | "encryption" |
 -- "slotsChanged" (the clip has other slots than `p_expect_slot_ids`) | "stale" (at another
@@ -533,7 +556,8 @@ create function copypaste.rekey_clip_as_authorized(
   p_idempotency_key uuid default null,
   p_entry_key jsonb default null,
   p_address text default null,
-  p_address_bytes bigint default null
+  p_address_bytes bigint default null,
+  p_address_rewrite_bytes bigint default null
 ) returns jsonb
 language plpgsql
 set search_path = ''
@@ -616,7 +640,8 @@ begin
     p_idempotency_key,
     'rekey',
     p_address,
-    p_address_bytes
+    p_address_bytes,
+    p_address_rewrite_bytes
   );
   -- The key changes here alone, beside its slots and its files' keys (clip_change_columns).
   update copypaste.clips set
@@ -788,11 +813,12 @@ revoke execute on function
   copypaste.address_budget_subject(text, date),
   copypaste.spend_address_budget(text, text, bigint, bigint),
   copypaste.clip_change_growth(uuid, int, jsonb),
+  copypaste.clip_change_written(jsonb),
   copypaste.create_clip(
     text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamptz, uuid,
     int, jsonb, bigint, text, bigint
   ),
-  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint),
+  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint, bigint),
   copypaste.append_clip_update_as_authorized(
     uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint
   ),
@@ -801,7 +827,7 @@ revoke execute on function
   ),
   copypaste.rekey_clip_as_authorized(
     uuid, boolean, int, text, uuid[], jsonb, text, text, jsonb, jsonb, jsonb, uuid, jsonb, text,
-    bigint
+    bigint, bigint
   ),
   copypaste.register_clip_file_as_authorized(
     uuid, boolean, uuid, text, text, text, text, bigint, int, interval, timestamptz, interval,
@@ -813,11 +839,12 @@ grant execute on function
   copypaste.address_budget_subject(text, date),
   copypaste.spend_address_budget(text, text, bigint, bigint),
   copypaste.clip_change_growth(uuid, int, jsonb),
+  copypaste.clip_change_written(jsonb),
   copypaste.create_clip(
     text, text, text, text, uuid, boolean, text, text, jsonb, boolean, text, timestamptz, uuid,
     int, jsonb, bigint, text, bigint
   ),
-  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint),
+  copypaste.update_clip_at_version(uuid, int, jsonb, uuid, text, text, bigint, bigint),
   copypaste.append_clip_update_as_authorized(
     uuid, boolean, text, int, text, int, int, uuid, uuid, bigint, int, text, bigint
   ),
@@ -826,7 +853,7 @@ grant execute on function
   ),
   copypaste.rekey_clip_as_authorized(
     uuid, boolean, int, text, uuid[], jsonb, text, text, jsonb, jsonb, jsonb, uuid, jsonb, text,
-    bigint
+    bigint, bigint
   ),
   copypaste.register_clip_file_as_authorized(
     uuid, boolean, uuid, text, text, text, text, bigint, int, interval, timestamptz, interval,

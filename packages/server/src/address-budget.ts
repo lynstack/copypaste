@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import type { AddressBudget, UploadBudget } from "@copypaste/db/queries";
+import type { AddressBudget, UploadBudget, WholeSaveBudget } from "@copypaste/db/queries";
 import type { ServerDeps } from "./server-deps.ts";
 
 /**
@@ -37,6 +37,17 @@ export function budgetOf(deps: ServerDeps, req: Request): AddressBudget {
   const budgets = deps.addressBudgets?.() ?? null;
   if (!budgets) return null;
   return { address: clientAddress(req, budgets.header), dailyBytes: budgets.dailyClipBytes };
+}
+
+/** Whose budgets a save of a clip's whole text spends from; null as `budgetOf`. */
+export function wholeSaveBudgetOf(deps: ServerDeps, req: Request): WholeSaveBudget {
+  const budgets = deps.addressBudgets?.() ?? null;
+  if (!budgets) return null;
+  return {
+    address: clientAddress(req, budgets.header),
+    dailyBytes: budgets.dailyClipBytes,
+    dailyRewriteBytes: budgets.dailyRewriteBytes,
+  };
 }
 
 /** Whose budgets an upload's registration spends its size and its rows from; null as `budgetOf`. */

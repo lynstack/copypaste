@@ -28,9 +28,16 @@ const textOver = (clip: { version: number; createdAt: string }, content: string 
   mustExist: true as const,
 });
 
-/** Holds each address to `clips` bytes added to clips and `files` bytes of uploads a day. */
-const holdAddressesTo = (clips: number, files = 1_000_000) => {
-  site.addressBudgets = { dailyClipBytes: clips, dailyFileBytes: files };
+/**
+ * Holds each address to `clips` bytes added to clips, `files` bytes of uploads and `rewrites`
+ * bytes of whole saves a day.
+ */
+const holdAddressesTo = (clips: number, files = 1_000_000, rewrites = 1_000_000) => {
+  site.addressBudgets = {
+    dailyClipBytes: clips,
+    dailyFileBytes: files,
+    dailyRewriteBytes: rewrites,
+  };
 };
 
 /** What every address spent today of each kind, as the database holds it. */
@@ -65,6 +72,19 @@ describe("a site that holds each address to a day's budget", () => {
     const same = textOver(clip, "HELLO");
     await expect(api.saveText("my-clip", same)).resolves.toMatchObject({ created: false });
     expect(await stored("my-clip")).toMatchObject({ content: "HELLO", version: 2 });
+  });
+
+  it("refuses a save of the whole text once its day of them is spent, larger or not", async () => {
+    holdAddressesTo(1_000_000, 0, 10);
+    const api = device();
+    const { clip } = await create(api);
+    const again = await api.saveText("my-clip", textOver(clip, "HELLO"));
+    const last = await api.saveText("my-clip", textOver(again.clip, "hello"));
+    const shorter = textOver(last.clip, "h");
+    await expect(api.saveText("my-clip", shorter)).rejects.toMatchObject(SPENT);
+    expect(await stored("my-clip")).toMatchObject({ content: "hello", version: 3 });
+    const append = { ...textOver(last.clip, undefined), update: "dQ==", expectKeyId: null };
+    await expect(api.append("my-clip", append)).resolves.toMatchObject({ created: false });
   });
 
   it("refuses an appended update past it, storing none", async () => {

@@ -1,6 +1,7 @@
 import {
   DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
   DEFAULT_ADDRESS_DAILY_FILE_BYTES,
+  DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
   DEFAULT_DATABASE_SIZE_LIMIT_BYTES,
   DEFAULT_FILE_STORAGE_LIMIT_BYTES,
   DEFAULT_SITE_LIMITS,
@@ -48,6 +49,8 @@ export type LimitSources = {
   addressDailyFilesMb?: Source;
   /** What the writes of one address may add to clips in a day, in MB (1,000,000 bytes). */
   addressDailyClipsMb?: Source;
+  /** What the saves of one address may write of whole texts in a day, in MB (1,000,000 bytes). */
+  addressDailyRewritesMb?: Source;
 };
 
 const KB = 1024;
@@ -180,11 +183,13 @@ export function readAddressBudgets(sources: LimitSources): AddressBudgets | null
     header: optional(sources.clientAddressHeader ?? UNSET, HeaderName),
     files: optional(sources.addressDailyFilesMb ?? UNSET, WholeMb),
     clips: optional(sources.addressDailyClipsMb ?? UNSET, WholeMb),
+    rewrites: optional(sources.addressDailyRewritesMb ?? UNSET, WholeMb),
   });
   if (set.header === null) return null;
   return {
     header: set.header,
     dailyFileBytes: set.files ?? DEFAULT_ADDRESS_DAILY_FILE_BYTES,
     dailyClipBytes: set.clips ?? DEFAULT_ADDRESS_DAILY_CLIP_BYTES,
+    dailyRewriteBytes: set.rewrites ?? DEFAULT_ADDRESS_DAILY_REWRITE_BYTES,
   };
 }

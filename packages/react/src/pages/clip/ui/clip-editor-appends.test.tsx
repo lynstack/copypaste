@@ -11,6 +11,7 @@ import {
   openTab,
   openTwoTabs,
   setupClipEditorTests,
+  pastSaveDebounce,
 } from "../test/clip-editor-tabs";
 import { fakeOpen, fakeSeal } from "../test/fake-crypto";
 import {
@@ -70,6 +71,30 @@ describe("ClipEditor appends", () => {
     await eventually(() => expect(world.clip?.content).toBe("hello 123"));
     expect(world.clip?.updates).toEqual([]);
     expect(world.bodies.at(-1)).toMatchObject({ content: "hello 123" });
+  });
+
+  it("tries no second fold on a day the server refused one for its address's budget", async () => {
+    world.clip = clipWithState();
+    world.addressRewroteItsDay = true;
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("hello"));
+    const typeInTurn = async (...texts: string[]) => {
+      for (const text of texts) {
+        a.type(text);
+        await eventually(() => expect(serverText()).toBe(text));
+      }
+      await pastSaveDebounce();
+    };
+    const wholeSaves = () => world.bodies.filter((b) => b.content !== undefined).length;
+
+    await typeInTurn("hello 1", "hello 12", "hello 123", "hello 1234", "hello 12345");
+    expect(wholeSaves()).toBe(1);
+
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    world.addressRewroteItsDay = false;
+    await typeInTurn("hello 123456");
+    expect(wholeSaves()).toBe(2);
+    expect(world.clip?.updates).toEqual([]);
   });
 
   it("saves the whole text and state when the server holds as many updates as it may", async () => {

@@ -1,5 +1,5 @@
 import { openBytes, sealAppend, type SealedAppend, type SealKey } from "#/entities/clip";
-import { api, type ClipAppendResponse, type TakenEntries } from "#/shared/api";
+import { api, ApiError, type ClipAppendResponse, type TakenEntries } from "#/shared/api";
 import { FOLD_AFTER_BYTES, FOLD_AFTER_UPDATES } from "#/shared/config";
 import { eitherDeletesOthersWords } from "#/shared/crdt";
 import type { TextToAppend } from "./clip-text.types";
@@ -12,6 +12,9 @@ import type { ClipSession } from "../session/clip-session";
 const isFoldDue = (log: { updates: number; bytes: number }) =>
   log.updates >= FOLD_AFTER_UPDATES || log.bytes >= FOLD_AFTER_BYTES;
 
+/** The day an address's budgets are kept for, in UTC as the server counts it. */
+const today = () => new Date().toISOString().slice(0, 10);
+
 /** `sent` as an append sends it (`sealAppend`), and the key it is sealed under. */
 type Sealed = { body: SealedAppend; under: SealKey | null };
 
@@ -20,6 +23,9 @@ type Sealed = { body: SealedAppend; under: SealKey | null };
  * other devices saved since, and folds the updates into the stored state once they pile up.
  */
 export class TextAppender {
+  /** The day a fold was refused for its address's budget (`today`): none is due until the next. */
+  private foldRefusedOn: string | null = null;
+
   constructor(private readonly session: ClipSession) {}
 
   /**
@@ -38,7 +44,7 @@ export class TextAppender {
       { keepsHistory: true },
     );
     if (!(await this.recordAppended(sent, res, sealed.under))) return;
-    if (isFoldDue(res.log)) await this.fold();
+    if (isFoldDue(res.log) && this.foldRefusedOn !== today()) await this.fold();
   }
   /**
    * Appends the text of `entries`, each a paragraph after the text, with what this device holds
@@ -60,7 +66,7 @@ export class TextAppender {
     // Stored, however late its response: the text takes them before the response is recorded.
     state.doc.applyMerged(merged, sent.generation);
     if (!(await this.recordAppended(sent, res, sealed.under))) return;
-    if (isFoldDue(res.log)) await this.fold();
+    if (isFoldDue(res.log) && this.foldRefusedOn !== today()) await this.fold();
   }
 
   /**
@@ -132,7 +138,10 @@ export class TextAppender {
     const { saver, state } = this.session;
     try {
       await saver.sendWhole(state.doc.toSave(), { keepalive: false });
-    } catch {
+    } catch (err) {
+      // Every append until then would send the whole text again, only to be refused.
+      if (err instanceof ApiError && err.code === "addressBudgetSpent")
+        this.foldRefusedOn = today();
       this.session.saveIfUnsaved();
     }
   }

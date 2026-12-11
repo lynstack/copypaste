@@ -81,11 +81,12 @@ export const REFUSALS = {
     status: 409,
     error: "This site has no room for new clips for now. Try again later.",
   },
-  // The requester's address stored its day's worth, of files or in clips: a 409, as `storageFull`,
+  // The requester's address saved its day's worth, of files, of text added to clips or of whole
+  // texts written: a 409, as `storageFull`,
   // never a 429, which a client retries.
   addressBudgetSpent: {
     status: 409,
-    error: "This network has stored as much as this site takes from one in a day. Try tomorrow.",
+    error: "This network has saved as much as this site takes from one in a day. Try tomorrow.",
   },
   // A site with no file store (`takesFiles`): a 409, as `storageFull`, which no retry mends.
   filesOff: { status: 409, error: "This site doesn't take files" },
@@ -196,8 +197,9 @@ export const CONFLICTS_NOT_MOVED_ON: ReadonlySet<RefusalCode> = new Set<RefusalC
 
 /**
  * The refusals of a write the site has no room for now: its database is as large as it may get,
- * or the requester's address stored its day's worth. What was sent stays unsaved, and the same
- * write may pass later, so a client keeps it without sending it again on its own.
+ * or the requester's address saved its day's worth (of whole texts too, so a deletion of text may
+ * be refused). What was sent stays unsaved, and the same write may pass later, so a client keeps
+ * it without sending it again on its own.
  */
 export const OUT_OF_ROOM: ReadonlySet<RefusalCode> = new Set<RefusalCode>([
   "siteFull",

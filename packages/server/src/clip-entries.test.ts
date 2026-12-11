@@ -292,7 +292,12 @@ describe("POST /api/clip/by-link/entries", () => {
 
   it("spends an entry's bytes from its sender's address, and stores none past its day", async () => {
     linkedClip();
-    world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes: 7 };
+    world.addressBudgets = {
+      header: "x-forwarded-for",
+      dailyFileBytes: 0,
+      dailyClipBytes: 7,
+      dailyRewriteBytes: 0,
+    };
     const headers = { ...asLink(), "x-forwarded-for": "203.0.113.7" };
     expect(await outcomeOf(await send({ keyId: null, entry: "sent in" }, { headers }))).toBe("ok");
     expect([...world.spent]).toEqual([[spentKey("clips", "203.0.113.7"), 7]]);

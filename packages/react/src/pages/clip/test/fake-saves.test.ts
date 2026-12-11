@@ -54,6 +54,7 @@ describe("the fake server by the save cases", () => {
     world.clip = clip && clipOf(clip);
     world.siteDatabaseFull = site?.databaseFull ?? false;
     world.addressSpent = site?.addressSpent ?? false;
+    world.addressRewroteItsDay = site?.addressRewroteItsDay ?? false;
     holdCaseProof(clip);
     const { saveText, append } = fakeSaves(SharedApi);
     // As the client sends each: an update through `append`, any other save as it is.

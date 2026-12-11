@@ -40,8 +40,8 @@ still bounds it.
 ## No room for now
 
 A save the site has no room for is refused for good (`OUT_OF_ROOM` in `@copypaste/core`): a new
-clip in a database as large as it may get (`siteFull`), or a save that makes a clip larger from
-an address that stored its day's worth (`addressBudgetSpent`,
+clip in a database as large as it may get (`siteFull`), or a save from an address past its day's
+worth of text added to clips, or of whole texts written (`addressBudgetSpent`,
 [Configuration](../configuration.md#what-one-address-may-store-in-a-day)). The editor says which,
 and holds the text unsaved, as it holds text too large: nothing is retried on its own, the text's
 footer says it isn't saved and offers Retry, which sends it again as the next edit does, closing the tab asks first, and a closed editor offers the text to copy.

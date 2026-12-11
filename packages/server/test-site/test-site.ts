@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createClipApi, type OwnerTokens } from "@copypaste/client/api";
-import { type SiteLimits, withoutFiles } from "@copypaste/core/limits";
+import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/core/limits";
 import type { RefusalCode } from "@copypaste/core/refusals";
 import { createPostgresDriver, SERVICE_ROLE } from "@copypaste/db/postgres";
 import { db as testDb, one, setupMigratedDbPerStatement } from "@copypaste/db/test-db";
@@ -191,7 +191,7 @@ export function setupTestSite() {
      * What the site holds each address to in a day, in bytes; null: it reads no address. Set, its
      * proxy writes `address` in `ADDRESS_HEADER` on every request, whatever the device sent there.
      */
-    addressBudgets: null as { dailyFileBytes: number; dailyClipBytes: number } | null,
+    addressBudgets: null as Omit<AddressBudgets, "header"> | null,
     /** The address the site's proxy sees every device at. */
     address: "203.0.113.7",
     /** Every announcement the server broadcast, in order. */

@@ -317,7 +317,12 @@ describe("PUT /api/clip creating a clip", () => {
   describe("on a host that holds each address to a day's budget", () => {
     const from = { "x-forwarded-for": "198.51.100.1, 203.0.113.7" };
     const holdTo = (dailyClipBytes: number) => {
-      world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes };
+      world.addressBudgets = {
+        header: "x-forwarded-for",
+        dailyFileBytes: 0,
+        dailyClipBytes,
+        dailyRewriteBytes: 1_000_000,
+      };
     };
 
     it("spends a new clip's text and row from the address its proxy wrote", async () => {

@@ -599,17 +599,28 @@ describe("POST /api/clip/key", () => {
   });
 
   describe("on a host that holds each address to a day's budget", () => {
-    // Its sealed text, state and snapshot, over the five bytes of text the clip stored.
-    const GROWTH = 8 + 8 + 4 - 5;
+    // Its sealed text, state and snapshot.
+    const WRITTEN = 8 + 8 + 4;
+    // Over the five bytes of text the clip stored.
+    const GROWTH = WRITTEN - 5;
     const holdTo = (dailyClipBytes: number) => {
-      world.addressBudgets = { header: "x-forwarded-for", dailyFileBytes: 0, dailyClipBytes };
+      world.addressBudgets = {
+        header: "x-forwarded-for",
+        dailyFileBytes: 0,
+        dailyClipBytes,
+        dailyRewriteBytes: 1_000_000,
+      };
     };
 
     it("spends what the sealed text adds to the clip, from the address every unnamed one shares", async () => {
       world.current = clipRow(IN_SLOTS);
       holdTo(GROWTH);
       expect(await outcomeOf(await send(rekeyClip, { ...rekeying, ...noFiles }))).toBe("ok");
-      expect([...world.spent]).toEqual([[spentKey("clips", UNKNOWN_ADDRESS), GROWTH]]);
+      expect([...world.spent]).toEqual([
+        [spentKey("clips", UNKNOWN_ADDRESS), GROWTH],
+        // All the sealed text it writes, whatever it replaces.
+        [spentKey("rewrites", UNKNOWN_ADDRESS), WRITTEN],
+      ]);
     });
 
     it("changes nothing past the budget", async () => {
