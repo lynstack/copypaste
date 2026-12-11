@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
-import { clientAddress } from "@copypaste/protocol/client-address";
+import { clientAddress, UNKNOWN_ADDRESS } from "@copypaste/protocol/client-address";
 import { sameSecret } from "@copypaste/protocol/secret";
 import {
   BROADCAST_PATH,
@@ -113,6 +113,8 @@ export async function startRealtimeServer({
   const hub = createHub({ verify, maxChannelMembers });
   const usage = createUsage(limits);
   let refusedConnections = 0;
+  /** The connections asked for with no address in `addressHeader`, when the host names one. */
+  let unknownAddresses = 0;
   /** The connections ended or refused at each limit. */
   const stoppedAt: Record<LiveSyncLimit, number> = {
     addressFull: 0,
@@ -180,7 +182,9 @@ export async function startRealtimeServer({
 
   http.on("upgrade", (req, socket, head) => {
     const header = addressHeader === null ? undefined : req.headers[addressHeader];
-    const network = networkOf(clientAddress(header === undefined ? null : String(header)));
+    const address = clientAddress(header === undefined ? null : String(header));
+    if (addressHeader !== null && address === UNKNOWN_ADDRESS) unknownAddresses += 1;
+    const network = networkOf(address);
     const limit = usage.limitMet(network);
     const full = sockets.clients.size >= maxConnections;
     // Without the header every client is one network: `maxConnections` alone bounds the telling.
@@ -261,6 +265,7 @@ export async function startRealtimeServer({
       log("realtime_stats", {
         ...hub.stats(),
         refusedConnections,
+        unknownAddresses,
         stoppedAt,
         spentToday: usage.spentToday(),
       }),

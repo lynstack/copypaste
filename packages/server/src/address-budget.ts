@@ -4,8 +4,16 @@ import type {
   UploadBudget,
   WholeSaveBudget,
 } from "@copypaste/db/queries";
-import { clientAddress } from "@copypaste/protocol/client-address";
+import { clientAddress, UNKNOWN_ADDRESS } from "@copypaste/protocol/client-address";
+import { logUnknownAddress } from "./limit-log.ts";
 import type { ServerDeps } from "./server-deps.ts";
+
+/** The client address in `req`'s `header` (`clientAddress`); logs a request that holds none. */
+function addressOf(deps: ServerDeps, req: Request, header: string): string {
+  const address = clientAddress(req.headers.get(header));
+  if (address === UNKNOWN_ADDRESS) logUnknownAddress(deps, header);
+  return address;
+}
 
 /**
  * Whose budget the request's write spends what it adds to a clip from; null on a host that
@@ -15,7 +23,7 @@ export function budgetOf(deps: ServerDeps, req: Request): AddressBudget {
   const budgets = deps.addressBudgets?.() ?? null;
   if (!budgets) return null;
   return {
-    address: clientAddress(req.headers.get(budgets.header)),
+    address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyClipBytes,
   };
 }
@@ -25,7 +33,7 @@ export function wholeSaveBudgetOf(deps: ServerDeps, req: Request): WholeSaveBudg
   const budgets = deps.addressBudgets?.() ?? null;
   if (!budgets) return null;
   return {
-    address: clientAddress(req.headers.get(budgets.header)),
+    address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyClipBytes,
     dailyRewriteBytes: budgets.dailyRewriteBytes,
   };
@@ -36,7 +44,7 @@ export function uploadBudgetOf(deps: ServerDeps, req: Request): UploadBudget {
   const budgets = deps.addressBudgets?.() ?? null;
   if (!budgets) return null;
   return {
-    address: clientAddress(req.headers.get(budgets.header)),
+    address: addressOf(deps, req, budgets.header),
     dailyFileBytes: budgets.dailyFileBytes,
     dailyClipBytes: budgets.dailyClipBytes,
   };
@@ -47,7 +55,7 @@ export function readBudgetOf(deps: ServerDeps, req: Request): ReadBudget {
   const budgets = deps.addressBudgets?.() ?? null;
   if (!budgets) return null;
   return {
-    address: clientAddress(req.headers.get(budgets.header)),
+    address: addressOf(deps, req, budgets.header),
     dailyBytes: budgets.dailyReadBytes,
     siteDailyBytes: budgets.siteDailyReadBytes,
   };

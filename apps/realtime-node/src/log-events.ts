@@ -29,10 +29,12 @@ export const REALTIME_LOG_EVENTS = {
       closedOverBudget,
       refusedJoins,
       refusedConnections,
+      unknownAddresses,
       stoppedAt,
       spentToday,
     }: HubStats & {
       refusedConnections: number;
+      unknownAddresses: number;
       stoppedAt: Record<LiveSyncLimit, number>;
       spentToday: number;
     }) => ({
@@ -44,6 +46,7 @@ export const REALTIME_LOG_EVENTS = {
         "realtime.connections_closed_over_budget": closedOverBudget,
         "realtime.joins_refused": refusedJoins,
         "realtime.connections_refused": refusedConnections,
+        "realtime.connections_without_address": unknownAddresses,
         "realtime.connections_stopped_address_full": stoppedAt.addressFull,
         "realtime.connections_stopped_address_spent": stoppedAt.addressSpent,
         "realtime.connections_stopped_site_spent": stoppedAt.siteSpent,

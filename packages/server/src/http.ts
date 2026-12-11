@@ -1,6 +1,7 @@
 import { isRefusalCode, REFUSALS, type RefusalCode } from "@copypaste/core/refusals";
 import { ReadRefused } from "@copypaste/db/driver";
 import { CLIP_LINK_HEADER, CLIP_NAME_HEADER } from "@copypaste/protocol/api";
+import { logRefusedAtLimit } from "./limit-log.ts";
 import { REQUEST_ID_HEADER, type RequestContext } from "./log-events.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
@@ -73,9 +74,9 @@ export function notModified(etag: string): Response {
 }
 
 /**
- * A route on `deps`: turns a thrown HttpError into its JSON response, logged when 500 or more, a
- * read the database refused (`ReadRefused`) into the refusal it names, and anything else into a
- * generic 500, logged.
+ * A route on `deps`: turns a thrown HttpError into its JSON response, logged when 500 or more or
+ * refused at a limit on an address or the site (`logRefusedAtLimit`), a read the database refused
+ * (`ReadRefused`) into the refusal it names, and anything else into a generic 500, logged.
  */
 export function handle<Params extends Record<string, string>>(
   fn: (deps: ServerDeps, req: Request, ctx: RouteParams<Params>) => Promise<Response>,
@@ -95,6 +96,7 @@ export function handle<Params extends Record<string, string>>(
               code: err.code,
             });
           }
+          logRefusedAtLimit(deps, err.code, requestContext(req, ctx.route));
           const code = err.code ? { code: err.code } : {};
           return json({ error: err.message, ...code, ...err.details }, err.status);
         }

@@ -234,3 +234,24 @@ describe("what the server sends in a day in all", () => {
     );
   });
 });
+
+describe("a connection with no address in the header the host names", () => {
+  it.each([
+    ["counted where the host names one", HEADER, 2],
+    ["not counted where it names none", null, 0],
+  ])("is %s", async (_case, addressHeader, count) => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { from } = await setup({}, { addressHeader, statsMs: TEST_STATS_MS });
+    const devices = [from("unknown"), from(""), from(ME)];
+    await Promise.all(devices.map((device) => device.served()));
+    await vi.waitFor(() =>
+      expect(info.mock.calls.map(([line]) => JSON.parse(String(line)) as object)).toContainEqual(
+        expect.objectContaining({
+          "event.name": "realtime_stats",
+          "realtime.connections": 3,
+          "realtime.connections_without_address": count,
+        }),
+      ),
+    );
+  });
+});

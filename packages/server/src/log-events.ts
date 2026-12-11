@@ -23,7 +23,7 @@ export interface ServerLogInputs {
   api_error: Failure & { request: RequestContext };
   /**
    * A route responded with a server failure it named (an `HttpError` of 500 or more, such as 503
-   * `busy`); refusals under 500 are the API working, and go unlogged.
+   * `busy`); refusals under 500 are the API working, and go unlogged but for `limit_refused`.
    */
   request_failed: {
     request: RequestContext;
@@ -32,6 +32,18 @@ export interface ServerLogInputs {
     message: string;
     code: RefusalCode | undefined;
   };
+  /** A limit on an address or on the whole site refused a request (`logRefusedAtLimit`). */
+  limit_refused: {
+    request: RequestContext;
+    code: RefusalCode;
+    /** The requests refused so since the last such line this server wrote, this one among them. */
+    refusedRequests: number;
+  };
+  /**
+   * A request held no address in the header the host names for it, and spends from the budget all
+   * such requests share (`UNKNOWN_ADDRESS`).
+   */
+  client_address_unknown: { header: string };
   /** Live sync is an enhancement: the change was saved, its devices weren't told. */
   announce_error: Failure;
   burn_link_failed: Failure;
@@ -94,6 +106,24 @@ export const SERVER_LOG_EVENTS: EventRegistry<ServerLogInputs> = {
         "http.response.status_code": status,
         "error.type": code ?? String(status),
       },
+    }),
+  },
+  limit_refused: {
+    level: "warn",
+    describe: ({ request, code, refusedRequests }) => ({
+      message: "A limit on an address or on the site refused a request",
+      attributes: {
+        ...requestAttributes(request),
+        "error.type": code,
+        "limits.refused_requests": refusedRequests,
+      },
+    }),
+  },
+  client_address_unknown: {
+    level: "warn",
+    describe: ({ header }) => ({
+      message: "A request held no client address in the header CLIENT_ADDRESS_HEADER names",
+      attributes: { "limits.address_header": header },
     }),
   },
   announce_error: failure("error", "Couldn't announce a change to live sync"),

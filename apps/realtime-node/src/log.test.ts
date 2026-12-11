@@ -51,6 +51,7 @@ describe("the realtime server's log", () => {
       closedOverBudget: 3,
       refusedJoins: 2,
       refusedConnections: 1,
+      unknownAddresses: 9,
       stoppedAt: { addressFull: 6, addressSpent: 7, siteSpent: 8 },
       spentToday: 900,
     });
@@ -63,6 +64,7 @@ describe("the realtime server's log", () => {
       "realtime.connections_closed_over_budget": 3,
       "realtime.joins_refused": 2,
       "realtime.connections_refused": 1,
+      "realtime.connections_without_address": 9,
       "realtime.connections_stopped_address_full": 6,
       "realtime.connections_stopped_address_spent": 7,
       "realtime.connections_stopped_site_spent": 8,
