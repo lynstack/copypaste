@@ -253,6 +253,8 @@ export class LiveText {
     // or says why it can't.
     const mayLeave = clip !== null && state.encryption.keptBack(key, keyId) === null;
     if (root === undefined || !this.isChannelTrusted() || !mayLeave) return;
+    // Before it is sealed: what is typed meanwhile waits the whole interval from here.
+    this.lastBroadcastAt = Date.now();
     const encrypted = !!key;
     const from = channel.presenceKey;
     const cursor = ownCursor ? await sealBytes(heldKey, "cursor", ownCursor) : ownCursor;
@@ -260,13 +262,11 @@ export class LiveText {
       ? await sealBytes(heldKey, "doc", Uint8Array.from(Y.mergeUpdatesV2(unsent)))
       : undefined;
     if (update !== undefined && fitsBroadcast(update)) {
-      this.lastBroadcastAt = Date.now();
       const withCursor = cursor ? { from, cursor } : {};
       channel.send({ event: "update", payload: { update, root, encrypted, ...withCursor } });
       if (cursor) return;
     }
     if (cursor === undefined) return;
-    this.lastBroadcastAt = Date.now();
     channel.send({ event: "cursor", payload: { from, cursor, root, encrypted } });
   }
 }

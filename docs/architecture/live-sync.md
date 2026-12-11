@@ -198,6 +198,10 @@ connections.
   through the save.
 - Devices send the typing indicator at most every 2 s, as a broadcast rather than presence,
   which Supabase Free caps at 20 messages per second per project.
+- A device asks owners to prove themselves at most 5 times a second, and answers at most 2
+  such challenges a second, however often an owner's presence changes: with the text and the
+  typing indicator, well within what our server takes of one connection
+  ([What our server holds](#what-our-server-holds)).
 - A tab shown again sends a heartbeat and reconnects if none gets a reply within 3 s. A hidden,
   frozen or back-forward-cached tab's connection can die silently, which Realtime alone notices
   only after 25–50 s.

@@ -3,7 +3,7 @@ import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined, docOneLine } from "@copypaste/vitest-config";
 import "../test/mock-clip-modules";
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { sealBytes } from "#/entities/clip";
 import { BROADCAST_MAX_BYTES } from "#/shared/config";
@@ -91,6 +91,26 @@ describe("ClipEditor live sync", () => {
     }
     expect(typedSent()).toBe(1 + (20 * BETWEEN_KEYS_MS) / BROADCAST_INTERVAL_MS);
     await expectConverged("h".repeat(21), a, b);
+  });
+
+  it("counts the half second from when a broadcast starts, for a key typed as it goes out", async () => {
+    const { a, b } = await openTwoTabs();
+    world.sent.length = 0;
+    const typedSent = () => world.sent.filter((m) => m.event === "update").length;
+
+    a.type("h");
+    await advance(FIRST_BROADCAST_DELAY_MS - 1);
+    // The broadcast starts, and the next key comes before it is on its way.
+    vi.advanceTimersByTime(1);
+    expect(typedSent()).toBe(0);
+    a.type("hh");
+    await advance(FIRST_BROADCAST_DELAY_MS);
+    expect(typedSent()).toBe(1);
+    await advance(BROADCAST_INTERVAL_MS - FIRST_BROADCAST_DELAY_MS - 1);
+    expect(typedSent()).toBe(1);
+    await advance(1);
+    expect(typedSent()).toBe(2);
+    await expectConverged("hh", a, b);
   });
 
   it("ends with every device showing the saved text when two devices type at once", async () => {

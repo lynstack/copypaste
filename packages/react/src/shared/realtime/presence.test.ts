@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
+import { MAX_PRESENCE_BYTES } from "@copypaste/protocol/wire";
 import { describe, expect, it } from "vitest";
 import { ownerBadgeMessage } from "#/shared/api";
 import { importPublicKey } from "./device-key";
@@ -34,6 +35,16 @@ async function read(state: Record<string, unknown[]>) {
 
 const claims = (entries: Awaited<ReturnType<typeof read>>) =>
   entries.filter((e) => e.ownerClaim).map((e) => e.key);
+
+describe("what a device publishes", () => {
+  it("fits the largest presence a realtime server takes, with the longest name and a badge", () => {
+    // Four bytes a character: the most a name of the length the others show can weigh.
+    const device = "𝒳".repeat(60);
+    const largest = info({ device, ownerBadge: badge("clip-abc", "a") });
+    const bytes = new TextEncoder().encode(JSON.stringify(largest)).length;
+    expect(bytes).toBeLessThanOrEqual(MAX_PRESENCE_BYTES);
+  });
+});
 
 describe("readPresence", () => {
   it("lists each device with what it published", async () => {

@@ -1,3 +1,4 @@
+import { FRAME_BUDGET } from "@copypaste/protocol/wire";
 import { defined, docOneLine, NAME_CASE } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import { ownerProofMessage } from "#/shared/api";
@@ -9,6 +10,8 @@ import {
   type DeviceEvent,
   CHALLENGE_ATTEMPTS,
   CHALLENGE_RETRY_MS,
+  MAX_CHALLENGES_PER_SECOND,
+  MAX_PROOFS_PER_SECOND,
   TYPING_SEND_EVERY_MS,
   TYPING_SHOWN_MS,
 } from "./device-tracker";
@@ -220,6 +223,39 @@ describe("createDeviceTracker", () => {
       });
     await Promise.all(["n0", "n1", "n2", "n3", "n4", "n5"].map(challenge));
     expect(bus.sent.filter((s) => s.event === "owner-proof")).toHaveLength(2);
+  });
+
+  it("sends a few challenges a second at most, however often an owner tracks again", async () => {
+    vi.useFakeTimers();
+    const bus = channel();
+    const owner = await bus.join("owner");
+    owner.leave(); // it answers nothing: only what the viewer sends counts
+    const viewer = await bus.join("viewer");
+    // Each track is a new presence, which a viewer would challenge anew.
+    for (let i = 0; i < MAX_CHALLENGES_PER_SECOND + 3; i++) {
+      await viewer.tracker.sync({ owner: [owner.presence(true)], viewer: [viewer.presence()] });
+    }
+    expect(bus.challenges()).toHaveLength(MAX_CHALLENGES_PER_SECOND);
+
+    // The latest presence is still asked, at its next attempt, once the second has passed.
+    const latest = owner.presence(true);
+    await viewer.tracker.sync({ owner: [latest], viewer: [viewer.presence()] });
+    expect(bus.challenges()).toHaveLength(MAX_CHALLENGES_PER_SECOND);
+    await vi.advanceTimersByTimeAsync(CHALLENGE_RETRY_MS);
+    expect(bus.challenges()).toHaveLength(MAX_CHALLENGES_PER_SECOND + 1);
+    expect(bus.challenges().at(-1)?.payload).toMatchObject({
+      key: "owner",
+      ref: latest.presence_ref,
+    });
+  });
+
+  it("sends at most half the frames a realtime server takes each second", () => {
+    // The other half is the text's and the caret's (live-text-budget.test.ts), with room to spare
+    // for heartbeats: past the whole, the server closes the connection.
+    const typingPerSecond = 1000 / TYPING_SEND_EVERY_MS;
+    expect(MAX_CHALLENGES_PER_SECOND + MAX_PROOFS_PER_SECOND + typingPerSecond).toBeLessThanOrEqual(
+      FRAME_BUDGET.frames.perSecond / 2,
+    );
   });
 
   it("ignores a proof for an older challenge", async () => {

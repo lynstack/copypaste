@@ -27,7 +27,24 @@ export const CHALLENGE_RETRY_MS = 5_000;
 /** How many times an owner is challenged before this device stops asking. */
 export const CHALLENGE_ATTEMPTS = 3;
 /** Caps the answers this device sends, so challenges can't make it flood the channel. */
-const MAX_PROOFS_PER_SECOND = 2;
+export const MAX_PROOFS_PER_SECOND = 2;
+/**
+ * Caps the challenges this device sends, so an owner tracking again and again can't make it
+ * send past what a realtime server takes of one connection (`FRAME_BUDGET`), which would close it.
+ */
+export const MAX_CHALLENGES_PER_SECOND = 5;
+
+/** Whether one more may go out now, `perSecond` at most in any second: counts it when it may. */
+function sendingCap(perSecond: number, now: () => number) {
+  let sent: number[] = [];
+  return () => {
+    const at = now();
+    sent = sent.filter((t) => at - t < 1_000);
+    if (sent.length >= perSecond) return false;
+    sent.push(at);
+    return true;
+  };
+}
 
 /** One tracked presence holding one device key; a proof covers exactly this. */
 const claimId = (ref: string, key: DeviceKey) => `${ref}|${key.x}.${key.y}`;
@@ -62,7 +79,8 @@ export function createDeviceTracker(options: {
   const typingAt = new Map<string, number>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let lastTypingSent = -Infinity;
-  let proofsSent: number[] = [];
+  const mayProve = sendingCap(MAX_PROOFS_PER_SECOND, now);
+  const mayChallenge = sendingCap(MAX_CHALLENGES_PER_SECOND, now);
 
   function later(ms: number, fn: () => void) {
     const id = setTimeout(() => {
@@ -86,11 +104,16 @@ export function createDeviceTracker(options: {
     );
   }
 
+  /**
+   * Asks `entry`'s device to prove it holds `device`, again every `CHALLENGE_RETRY_MS` until it
+   * does, `CHALLENGE_ATTEMPTS` times at most. An attempt past `MAX_CHALLENGES_PER_SECOND` sends
+   * nothing and still counts.
+   */
   function challenge(entry: PresenceEntry, device: DeviceKey, attempt = 1) {
     const nonce = crypto.randomUUID();
     const claim = claimId(entry.ref, device);
     challenges.set(entry.key, { nonce, claim, device });
-    send("owner-challenge", { key: entry.key, ref: entry.ref, nonce });
+    if (mayChallenge()) send("owner-challenge", { key: entry.key, ref: entry.ref, nonce });
     later(CHALLENGE_RETRY_MS, () => {
       if (challenges.get(entry.key)?.nonce !== nonce) return;
       if (attempt < CHALLENGE_ATTEMPTS) challenge(entry, device, attempt + 1);
@@ -104,10 +127,7 @@ export function createDeviceTracker(options: {
     if (key !== selfKey || typeof ref !== "string" || typeof nonce !== "string") return;
     const own = entries.find((e) => e.key === selfKey);
     if (!own || own.shared || own.ref !== ref || !tracked || !options.hasOwnerBadge()) return;
-    const at = now();
-    proofsSent = proofsSent.filter((t) => at - t < 1_000);
-    if (proofsSent.length >= MAX_PROOFS_PER_SECOND) return;
-    proofsSent.push(at);
+    if (!mayProve()) return;
     const sig = await signText(options.privateKey, ownerProofMessage(topic, key, ref, nonce));
     send("owner-proof", { key, ref, nonce, sig });
   }
