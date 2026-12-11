@@ -23,10 +23,10 @@ export const clip = {
     saveAsNew: "Save as a new clip",
     removeFilesToEncrypt: "Remove attached files to change encryption",
     delete: "Delete clip",
-    /** Delete clip's second step, in its place: the question, short to fit its line, and Delete. */
-    confirmDelete: "Delete",
-    /** Asked before a clip is deleted, above Confirm delete. */
-    deleteConfirm: "Delete for every device?",
+    /** Under Delete clip: whom it is deleted for. */
+    deleteFor: "For everyone with the link",
+    /** What Delete clip opens on, above Cancel and Delete clip. */
+    deleteConfirm: "The clip and its files are deleted right away. This can't be undone.",
     /** Beside the short name's warning: opens the encryption row, where Secret link is. */
     turnOnSecretLink: "Turn on Secret link",
   },

@@ -265,7 +265,9 @@ function SettingsRows({
           </SummaryRow>
         )}
       </SummaryRows>
-      {clip && <DeleteClip onDelete={destroy} />}
+      {clip && (
+        <DeleteClip onDelete={destroy} openRow={panel.openRow} onOpenRowChange={panel.setOpenRow} />
+      )}
     </div>
   );
 }

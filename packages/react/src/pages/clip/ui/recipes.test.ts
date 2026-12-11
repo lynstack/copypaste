@@ -5,7 +5,6 @@ import { editorText } from "./clip-text-field";
 import { fileName } from "./files/file-row";
 import { workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
-import { deleteFace } from "./panel/delete-clip";
 import { passphraseForm } from "./panel/encryption-control";
 import { qrCode } from "./panel/share-menu";
 
@@ -13,7 +12,6 @@ describe("clip page recipes", () => {
   it.each(
     Object.entries({
       checkWords,
-      deleteFace,
       editorText,
       fileName,
       passphraseForm,

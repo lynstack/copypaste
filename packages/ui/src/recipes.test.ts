@@ -16,6 +16,7 @@ import {
   summaryRowBlock,
   summaryRowChevron,
   summaryRowIcon,
+  summaryRowTitle,
   summaryRowLine,
 } from "./summary-rows.tsx";
 import { switchThumb, switchTrack } from "./switch.tsx";
@@ -40,6 +41,7 @@ const RECIPES = {
   summaryRowBlock,
   summaryRowChevron,
   summaryRowIcon,
+  summaryRowTitle,
   summaryRowLine,
   switchThumb,
   switchTrack,

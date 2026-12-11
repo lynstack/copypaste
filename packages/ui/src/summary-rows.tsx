@@ -30,17 +30,32 @@ export const summaryRowLine = cva({
   defaultVariants: { interactive: "none" },
 });
 
-/** The icon's tile, in primary while its row is open. */
+/** The icon's tile, in primary while its row is open; in the destructive color for a danger row. */
 export const summaryRowIcon = cva({
   base: "inline-flex size-8 shrink-0 items-center justify-center rounded-lg",
   variants: {
     open: {
-      true: "bg-primary/10 text-primary",
-      false: "bg-muted text-muted-foreground",
+      true: "",
+      false: "",
     },
+    tone: { default: "", danger: "bg-destructive/10 text-destructive" },
   },
-  defaultVariants: { open: false },
+  compoundVariants: [
+    { variants: { tone: "default", open: true }, className: "bg-primary/10 text-primary" },
+    { variants: { tone: "default", open: false }, className: "bg-muted text-muted-foreground" },
+  ],
+  defaultVariants: { open: false, tone: "default" },
 });
+
+/** A row's title, in the destructive color for a danger row. */
+export const summaryRowTitle = cva({
+  base: "text-sm font-medium",
+  variants: { tone: { default: "", danger: "text-destructive" } },
+  defaultVariants: { tone: "default" },
+});
+
+/** What a row's controls do: `danger` destroys something. */
+type RowTone = "default" | "danger";
 
 /** A row, apart from the one above. */
 export const SUMMARY_ROW = "border-t border-border first:border-t-0";
@@ -68,19 +83,21 @@ function RowText({
   title,
   summary,
   open = false,
+  tone,
 }: {
   icon: ReactNode;
   title: ReactNode;
   summary?: ReactNode;
   open?: boolean;
+  tone?: RowTone;
 }) {
   return (
     <>
-      <span aria-hidden className={summaryRowIcon({ open })}>
+      <span aria-hidden className={summaryRowIcon({ open, tone })}>
         {icon}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-medium">{title}</span>
+        <span className={summaryRowTitle({ tone })}>{title}</span>
         {summary && <span className="text-sm text-muted-foreground">{summary}</span>}
       </span>
     </>
@@ -127,12 +144,15 @@ export function SummaryRow({
   icon,
   title,
   summary,
+  tone,
   children,
 }: {
   value: string;
   icon: ReactNode;
   title: ReactNode;
   summary?: ReactNode;
+  /** Danger: its controls destroy something, so its icon and title show in that color. */
+  tone?: RowTone;
   children: ReactNode;
 }) {
   const rows = use(OpenRowContext);
@@ -154,7 +174,7 @@ export function SummaryRow({
           onClick={() => setOpen(open ? null : value)}
           className={summaryRowLine({ interactive: open ? "open" : "button" })}
         >
-          <RowText icon={icon} title={title} summary={summary} open={open} />
+          <RowText icon={icon} title={title} summary={summary} open={open} tone={tone} />
           <span className={summaryRowChevron({ open })}>
             <ChevronRightIcon />
           </span>

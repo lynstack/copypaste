@@ -327,8 +327,8 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
       await user.click(tab.getByRole("button", { name: "Confirm" }));
     },
     deleteClip: async () => {
+      await user.click(tab.getByRole("button", { name: /^Delete clip\s*For everyone/ }));
       await user.click(tab.getByRole("button", { name: "Delete clip" }));
-      await user.click(tab.getByRole("button", { name: "Delete" }));
     },
   };
 }

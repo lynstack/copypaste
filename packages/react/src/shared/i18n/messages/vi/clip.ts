@@ -20,8 +20,8 @@ export const clip: Messages["clip"] = {
     saveAsNew: "Lưu thành clip mới",
     removeFilesToEncrypt: "Hãy xoá các tệp đính kèm để thay đổi mã hoá",
     delete: "Xoá clip",
-    confirmDelete: "Xoá",
-    deleteConfirm: "Xoá khỏi mọi thiết bị?",
+    deleteFor: "Với mọi người có link",
+    deleteConfirm: "Clip và tệp đính kèm bị xoá ngay. Không khôi phục được.",
     turnOnSecretLink: "Bật Link bí mật",
   },
   save: {

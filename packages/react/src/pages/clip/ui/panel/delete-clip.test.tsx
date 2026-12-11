@@ -1,73 +1,118 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { MESSAGES } from "#/shared/i18n";
 import { DeleteClip } from "./delete-clip";
+import { PANEL_ROW } from "./panel-rows";
 
-const ASKED = "Delete for every device?";
+const ASKED = MESSAGES.en.clip.editor.deleteConfirm;
+const line = () => screen.getByRole("button", { name: /^Delete clip\s*For everyone/ });
+const confirm = () => screen.getByRole("button", { name: "Delete clip" });
+const cancelButton = () => screen.getByRole("button", { name: "Cancel" });
+
+/** The row in a panel that holds which row is open, as the clip's does. */
+function setup(onDelete: () => Promise<unknown> = vi.fn(async () => {})) {
+  const opened = vi.fn();
+  function Panel() {
+    const [open, setOpen] = useState<string | null>(null);
+    const change = (row: string | null) => {
+      opened(row);
+      setOpen(row);
+    };
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(PANEL_ROW.devices)}>
+          Open another row
+        </button>
+        <DeleteClip onDelete={onDelete} openRow={open} onOpenRowChange={change} />
+      </>
+    );
+  }
+  render(<Panel />);
+  return { user: userEvent.setup(), opened };
+}
 
 describe("DeleteClip", () => {
-  it("asks first what deleting does, its confirm focused, and deletes once confirmed", async () => {
-    const user = userEvent.setup();
+  it("says first what deleting does, and deletes once confirmed", async () => {
     const onDelete = vi.fn(async () => {});
-    render(<DeleteClip onDelete={onDelete} />);
-    const ask = screen.getByRole("button", { name: "Delete clip" });
-    const question = screen.getByRole("group", { hidden: true });
-    // Both faces in one place: the question out of reach until asked, then the button.
-    expect(question.parentElement).toBe(ask.parentElement);
-    expect(question.hasAttribute("inert")).toBe(true);
-    await user.click(ask);
-    expect(question.hasAttribute("inert")).toBe(false);
-    expect(ask.hasAttribute("inert")).toBe(true);
-    expect(screen.getByRole("group", { name: ASKED })).toBe(question);
+    const { user } = setup(onDelete);
+    expect(screen.queryByText(ASKED)).toBeNull();
+    await user.click(line());
+    screen.getByText(ASKED);
+    expect(line().getAttribute("aria-expanded")).toBe("true");
+    // Not on the button that deletes: a second Enter closes the row again.
+    expect(document.activeElement).toBe(line());
     expect(onDelete).not.toHaveBeenCalled();
-    const confirm = screen.getByRole("button", { name: "Delete" });
-    expect(confirm.getAttribute("aria-describedby")).toBe(question.getAttribute("aria-labelledby"));
-    expect(document.activeElement).toBe(confirm);
-    await user.click(confirm);
+    await user.click(confirm());
     expect(onDelete).toHaveBeenCalledOnce();
   });
 
-  it("deletes once however often Delete is clicked while the clip is being deleted", async () => {
-    const user = userEvent.setup();
+  it("scrolls what it opened on into view once it has slid open, and nothing as it closes", async () => {
+    const scrolled = vi.fn();
+    // jsdom lays nothing out, so it has none of its own.
+    Object.assign(HTMLElement.prototype, { scrollIntoView: scrolled });
+    onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
+    const { user } = setup();
+    const slid = (propertyName: string) => fireEvent.transitionEnd(line(), { propertyName });
+    await user.click(line());
+    slid("opacity");
+    expect(scrolled).not.toHaveBeenCalled();
+    slid("grid-template-rows");
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest", behavior: "auto" });
+    await user.click(cancelButton());
+    slid("grid-template-rows");
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  it("closes as another of the panel's rows opens", async () => {
+    const { user } = setup();
+    await user.click(line());
+    await user.click(screen.getByRole("button", { name: "Open another row" }));
+    expect(screen.queryByText(ASKED)).toBeNull();
+  });
+
+  it("deletes once and stays open while the clip is being deleted, to answer again if it isn't", async () => {
     let finish!: () => void;
     const onDelete = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-    render(<DeleteClip onDelete={onDelete} />);
-    await user.click(screen.getByRole("button", { name: "Delete clip" }));
-    const confirm = screen.getByRole("button", { name: "Delete" });
-    await user.click(confirm);
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(cancel.getAttribute("aria-disabled")).toBe("true");
-    await user.click(cancel);
-    await user.click(confirm);
-    expect(document.activeElement).toBe(confirm);
+    const { user } = setup(onDelete);
+    await user.click(line());
+    await user.click(confirm());
+    expect(cancelButton().getAttribute("aria-disabled")).toBe("true");
+    await user.click(cancelButton());
+    await user.click(confirm());
+    await user.keyboard("{Escape}");
+    await user.click(line());
+    screen.getByText(ASKED);
     expect(onDelete).toHaveBeenCalledOnce();
 
-    // Not deleted after all: the question stays, to answer again.
     await act(async () => finish());
-    expect(confirm.getAttribute("aria-disabled")).toBeNull();
-    await user.click(confirm);
+    expect(confirm().getAttribute("aria-disabled")).toBeNull();
+    await user.click(confirm());
     expect(onDelete).toHaveBeenCalledTimes(2);
     await act(async () => finish());
   });
 
   it.each([
+    ["its Cancel", (user: ReturnType<typeof userEvent.setup>) => user.click(cancelButton())],
+    ["Escape on its line", (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}")],
     [
-      "its Cancel",
-      (user: ReturnType<typeof userEvent.setup>) =>
-        user.click(screen.getByRole("button", { name: "Cancel" })),
+      "Escape on a button it opened on",
+      async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.tab();
+        expect(document.activeElement).toBe(cancelButton());
+        await user.keyboard("{Escape}");
+      },
     ],
-    ["Escape", (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}")],
-  ])("deletes nothing when canceled by %s, its button taking focus back", async (_, cancel) => {
-    const user = userEvent.setup();
+  ])("deletes nothing when canceled by %s, its line taking focus", async (_, cancel) => {
     const onDelete = vi.fn(async () => {});
-    render(<DeleteClip onDelete={onDelete} />);
-    await user.click(screen.getByRole("button", { name: "Delete clip" }));
+    const { user, opened } = setup(onDelete);
+    await user.click(line());
     await cancel(user);
-    expect(screen.getByRole("group", { hidden: true }).hasAttribute("inert")).toBe(true);
+    expect(opened).toHaveBeenLastCalledWith(null);
+    await waitFor(() => expect(screen.queryByText(ASKED)).toBeNull());
     expect(onDelete).not.toHaveBeenCalled();
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete clip" })),
-    );
+    expect(document.activeElement).toBe(line());
   });
 });

@@ -18,7 +18,7 @@ export const screenIcon = cva({
 /**
  * A full-screen state (not found, gone, sealed, locked, failed), centered on the page, laid out
  * alike: an icon, the heading, what happened, what to do, and below that anything kept for the
- * person (text that couldn't be saved).
+ * person (text that couldn't be saved). It fades in, as it takes the place of what was shown.
  */
 export function StatusScreen({
   icon,
@@ -45,7 +45,7 @@ export function StatusScreen({
   children?: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center">
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center transition-opacity duration-200 starting:opacity-0">
       <span aria-hidden className={screenIcon({ tone })}>
         {icon}
       </span>

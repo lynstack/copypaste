@@ -1,97 +1,86 @@
 "use client";
 
-import { cva } from "@lynstack/class-recipe";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useRef, useTransition } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, Spinner, TrashIcon } from "#/shared/ui";
+import { scrollToShow } from "#/shared/lib";
+import { Button, Spinner, SummaryRow, SummaryRows, TrashIcon } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
+import { PANEL_ROW } from "./panel-rows";
+
+/** The property whose transition ends as a row has slid open (`reveal`). */
+const REVEALED_BY = "grid-template-rows";
 
 /**
- * One of Delete clip's two faces, stacked in one place: the one shown fades in, the other out and
- * out of reach (inert, and hidden from screen readers where inert isn't known), so asking moves
- * nothing around it.
+ * Delete clip, the panel's last row, in a card of its own: it opens as the rows above do, at most
+ * one of them all (`openRow`), on what deleting does, with Cancel and Delete clip, then scrolls
+ * into view, as it is the last thing on the page. Canceled
+ * (Cancel, or Escape anywhere in it), it closes and its line takes focus. While `onDelete`'s
+ * promise is pending both buttons are busy and the row stays as it is, so one confirm deletes
+ * once; not deleted after all, it stays open to answer again.
  */
-export const deleteFace = cva({
-  base: "[grid-area:1/1] [transition:opacity_150ms_ease-out]",
-  variants: { shown: { true: "opacity-100", false: "pointer-events-none opacity-0" } },
-});
-
-/**
- * Delete clip, the panel's last control: asks first, in its own place and at its own height, what
- * deleting does, with Cancel and Delete. Delete takes focus as the question shows; canceled
- * (Cancel or Escape), the button takes it back. While `onDelete`'s promise is pending Cancel and
- * Delete are busy, so one confirm deletes once.
- */
-export function DeleteClip({ onDelete }: { onDelete: () => Promise<unknown> }) {
+export function DeleteClip({
+  onDelete,
+  openRow,
+  onOpenRowChange,
+}: {
+  onDelete: () => Promise<unknown>;
+  /** The panel's open row (`PANEL_ROW`), this one or another; null: none. */
+  openRow: string | null;
+  onOpenRowChange: (open: string | null) => void;
+}) {
   const t = useMessages();
-  const questionId = useId();
-  const [asking, setAsking] = useState(false);
   const [busy, startTransition] = useTransition();
-  const askRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef(false);
-  useEffect(() => {
-    if (asking) confirmRef.current?.focus();
-    else if (returnFocus.current) {
-      returnFocus.current = false;
-      askRef.current?.focus();
-    }
-  }, [asking]);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const asking = openRow === PANEL_ROW.delete;
   const cancel = () => {
-    returnFocus.current = true;
-    setAsking(false);
+    if (busy) return;
+    // First, so the row slides shut: one that holds focus leaves at once (`Reveal`).
+    rowRef.current?.querySelector<HTMLElement>("[data-summary-row]")?.focus();
+    onOpenRowChange(null);
   };
-  const cancels = useCancelOnEscape(cancel);
-
+  const cancels = useCancelOnEscape(asking ? cancel : undefined);
   return (
-    <div className="grid">
-      <Button
-        ref={askRef}
-        variant="destructive-outline"
-        size="lg"
-        shape="large"
-        className={deleteFace({ shown: !asking, className: "w-full" })}
-        inert={asking}
-        aria-hidden={asking || undefined}
-        onClick={() => setAsking(true)}
-      >
-        <TrashIcon />
-        {t.clip.editor.delete}
-      </Button>
+    <div {...cancels}>
       <div
-        role="group"
-        aria-labelledby={questionId}
-        className={deleteFace({
-          shown: asking,
-          className:
-            "flex min-h-12 items-center gap-1.5 rounded-xl border border-destructive/60 pr-1.5 pl-4",
-        })}
-        inert={!asking}
-        aria-hidden={!asking || undefined}
-        {...cancels}
+        ref={rowRef}
+        onTransitionEnd={(e) => {
+          if (asking && e.propertyName === REVEALED_BY) scrollToShow(e.currentTarget, "nearest");
+        }}
       >
-        <p id={questionId} className="min-w-0 flex-1 truncate text-sm font-medium text-destructive">
-          {t.clip.editor.deleteConfirm}
-        </p>
-        <Button variant="ghost" size="sm" busy={busy} onClick={cancel}>
-          {t.common.cancel}
-        </Button>
-        <Button
-          ref={confirmRef}
-          variant="destructive"
-          size="sm"
-          shape="large"
-          aria-describedby={questionId}
-          busy={busy}
-          onClick={() =>
-            startTransition(async () => {
-              await onDelete();
-            })
-          }
+        <SummaryRows
+          open={openRow}
+          onOpenChange={(open) => {
+            if (!busy) onOpenRowChange(open);
+          }}
+          className="overflow-hidden rounded-2xl border border-border bg-card"
         >
-          {busy ? <Spinner /> : <TrashIcon />}
-          {t.clip.editor.confirmDelete}
-        </Button>
+          <SummaryRow
+            value={PANEL_ROW.delete}
+            tone="danger"
+            icon={<TrashIcon />}
+            title={t.clip.editor.delete}
+            summary={t.clip.editor.deleteFor}
+          >
+            <p className="text-sm">{t.clip.editor.deleteConfirm}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" busy={busy} onClick={cancel}>
+                {t.common.cancel}
+              </Button>
+              <Button
+                variant="destructive"
+                busy={busy}
+                onClick={() =>
+                  startTransition(async () => {
+                    await onDelete();
+                  })
+                }
+              >
+                {busy ? <Spinner /> : <TrashIcon />}
+                {t.clip.editor.delete}
+              </Button>
+            </div>
+          </SummaryRow>
+        </SummaryRows>
       </div>
     </div>
   );

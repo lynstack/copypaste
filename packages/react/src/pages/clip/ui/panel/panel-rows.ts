@@ -5,4 +5,5 @@ export const PANEL_ROW = {
   devices: "devices",
   readLink: "readLink",
   writeLink: "writeLink",
+  delete: "delete",
 } as const;

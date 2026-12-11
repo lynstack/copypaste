@@ -59,8 +59,8 @@ test("opens a deleted clip's name afresh from the home page", async ({ page }) =
   await typeInEditor(page, "to delete");
   await expect(saved(page)).toBeVisible();
   await openClipPanel(page);
-  await page.getByRole("button", { name: "Delete clip" }).click();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: /^Delete clip\s*For everyone/ }).click();
+  await page.getByRole("button", { name: "Delete clip", exact: true }).click();
   await expect(page.getByText("You deleted this clip.")).toBeVisible();
 
   // Next.js keeps the clip page, and shows it again for the same name.
