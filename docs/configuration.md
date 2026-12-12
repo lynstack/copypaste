@@ -120,7 +120,7 @@ Each is optional.
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SITE_URL`            | **build.** The site's address, e.g. `https://paste.example.com`, which link previews, `sitemap.xml` and `robots.txt` name. On Vercel, leave it empty.      |
 | `COPYPASTE_BASE_PATH` | **build.** Mounts the app below a path, e.g. `/paste`, its scripts and styles too: a proxy in front forwards that one path. See [Embedding](embedding.md). |
-| `ABUSE_CONTACT_EMAIL` | **build.** Where to report abuse or ask for a takedown, shown in every page's footer.                                                                      |
+| `ABUSE_CONTACT_EMAIL` | **build.** Where to report abuse or ask for a takedown, which every page's footer offers under Report abuse.                                               |
 | `SITE_PASSWORD`       | Locks the whole site behind one password. Use a long one: wrong attempts are slowed, not limited.                                                          |
 | `NEXT_DEPLOYMENT_ID`  | **build.** Names the build, so open tabs offer a reload after a deploy. On Vercel, leave it empty.                                                         |
 

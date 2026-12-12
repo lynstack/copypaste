@@ -18,6 +18,7 @@ import {
   useSheet,
 } from "#/shared/ui";
 import { LanguageChoiceRow, LanguageMenu } from "./language-switch";
+import { ReportAbuse } from "./report-abuse";
 
 /** A press that asks the browser for a new tab or window, which New clip leaves to it. */
 const opensElsewhere = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
@@ -137,28 +138,25 @@ export function SiteHeader() {
 }
 
 /**
- * The site's footer: how clips go, where to report abuse when the site names an address, and
+ * The site's footer, one line: the site's name; Report abuse, where the site names an address; and
  * `release`, the tag of the release its code is at (`RELEASE_TAG`, such as `v0.1.0`).
  */
 export function SiteFooter({ release }: { release: string }) {
-  const m = useMessages();
   const { abuseEmail } = clientConfig();
   return (
-    <footer className="border-t border-border px-4 py-6 text-center text-xs text-muted-foreground">
-      <p>{m.site.footer}</p>
-      {abuseEmail && (
-        // On touch the address gets its own row, so its 44 px target never covers the line above.
-        <p className="mt-1 pointer-coarse:flex pointer-coarse:flex-col pointer-coarse:items-center pointer-coarse:gap-1">
-          {m.site.reportAbuse}{" "}
-          <a
-            href={`mailto:${abuseEmail}`}
-            className="underline hover:text-foreground pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
-          >
-            {abuseEmail}
-          </a>
-        </p>
-      )}
-      <p className="mt-1">{release}</p>
+    <footer className="border-t border-border text-xs text-muted-foreground">
+      <div className="page-width flex min-h-13 items-center justify-between gap-4">
+        <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
+          <Logo className="size-4.5" />
+          {SITE_NAME}
+        </span>
+        <div className="flex items-center gap-2 sm:gap-3">
+          {abuseEmail && <ReportAbuse email={abuseEmail} />}
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem]">
+            {release}
+          </span>
+        </div>
+      </div>
     </footer>
   );
 }

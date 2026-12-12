@@ -42,42 +42,34 @@ describe("the site's header and footer", () => {
     screen.getByRole("textbox", { name: "Open a clip by name" });
     screen.getByRole("button", { name: "Open a clip by name" });
     screen.getByRole("button", { name: "Menu" });
-    screen.getByText(
-      "Clips are deleted automatically when they expire. Anyone with the link can open a clip.",
-    );
     // No address set: nowhere to report abuse is shown.
-    expect(screen.queryByText(/abuse/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /abuse/i })).toBeNull();
   });
 
-  it("ends the footer with the release it is given", () => {
+  it("ends the footer, one line, with the site's name and the release it is given", () => {
     render(
       <LocaleProvider locale="vi">
         <SiteFooter release="v1.2.3" />
       </LocaleProvider>,
     );
-    expect(screen.getByRole("contentinfo").lastElementChild?.textContent).toBe("v1.2.3");
+    expect(screen.getByRole("contentinfo").textContent).toBe("CopyPastev1.2.3");
   });
 
   it.each([
-    ["en", "Report abuse or ask for a takedown:"],
-    ["vi", "Báo lạm dụng hoặc yêu cầu gỡ nội dung:"],
-  ] as const)(
-    "names, in %s, the address abuse is reported to once the site sets one",
-    (locale, words) => {
-      setClientConfig({ basePath: "", abuseEmail: "abuse@example.org" });
-      render(
-        <LocaleProvider locale={locale}>
-          <SiteFooter release="v1.2.3" />
-        </LocaleProvider>,
-      );
-      const link = screen.getByRole("link", { name: "abuse@example.org" });
-      expect(link.getAttribute("href")).toBe("mailto:abuse@example.org");
-      screen.getByText(
-        (_, element) =>
-          element?.tagName === "P" && element.textContent === `${words} abuse@example.org`,
-      );
-    },
-  );
+    ["en", "Report abuse"],
+    ["vi", "Báo lạm dụng"],
+  ] as const)("offers, in %s, to report abuse once the site names an address", (locale, words) => {
+    setClientConfig({ basePath: "", abuseEmail: "abuse@example.org" });
+    render(
+      <LocaleProvider locale={locale}>
+        <SiteFooter release="v1.2.3" />
+      </LocaleProvider>,
+    );
+    // A popover's button from `sm`, a sheet's below.
+    expect(
+      within(screen.getByRole("contentinfo")).getAllByRole("button", { name: words }),
+    ).toHaveLength(2);
+  });
 });
 
 describe("New clip", () => {

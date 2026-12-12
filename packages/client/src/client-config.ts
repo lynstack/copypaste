@@ -11,6 +11,6 @@ export type ClientConfig = HostLiveSync & {
    * the home page at `/` and the API at `/api`, "/paste" at `/paste` and `/paste/api`.
    */
   basePath: string;
-  /** Where to report abuse or ask for a takedown, shown in every page's footer; absent, none. */
+  /** Where to report abuse or ask for a takedown, offered by every page's footer; absent, none. */
   abuseEmail?: string;
 };

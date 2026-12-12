@@ -289,3 +289,17 @@ export const RefreshIcon = () => (
     <path d="M20 3.5v5h-5" />
   </Icon>
 );
+
+/** Report something: a flag on its pole. */
+export const FlagIcon = () => (
+  <Icon tint={<path d="M5 4h13l-2.5 4.5L18 13H5z" />}>
+    <path d="M5 21V4h13l-2.5 4.5L18 13H5" />
+  </Icon>
+);
+
+export const MailIcon = () => (
+  <Icon tint={<rect x="3" y="5" width="18" height="14" rx="2.5" />}>
+    <rect x="3" y="5" width="18" height="14" rx="2.5" />
+    <path d="m3.5 7 8.5 6 8.5-6" />
+  </Icon>
+);

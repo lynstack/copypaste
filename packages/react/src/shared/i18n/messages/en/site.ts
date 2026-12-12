@@ -44,9 +44,17 @@ export const site = {
     opensShort:
       "Opens {name}. Short names are easy to guess: anyone who tries it can read the clip.",
   },
-  footer: "Clips are deleted automatically when they expire. Anyone with the link can open a clip.",
-  /** Before the operator's address, which follows as a link. */
-  reportAbuse: "Report abuse or ask for a takedown:",
+  /** The footer's button, and the panel it opens, where the site names an address for abuse. */
+  reportAbuse: {
+    button: "Report abuse",
+    title: "Report abuse or ask for a takedown",
+    /** The page never puts the clip's link in the mail: it can hold a secret link's key. */
+    how: "Send the clip's name and what's wrong to this address. The name is enough: don't send a passphrase or a secret link.",
+    copy: "Copy",
+    openMail: "Open your mail app",
+    /** The mail's subject, filled in for the person. */
+    subject: "Abuse report",
+  },
   newVersion: {
     available: "A new version of the site is out. Reload the page to use it.",
     reload: "Reload",

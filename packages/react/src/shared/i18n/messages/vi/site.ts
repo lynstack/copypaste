@@ -31,8 +31,14 @@ export const site: Messages["site"] = {
     opens: "Mở {name}",
     opensShort: "Mở {name}. Tên ngắn rất dễ đoán: ai thử tên này cũng đọc được clip.",
   },
-  footer: "Clip tự động bị xoá khi hết hạn. Ai có link đều mở được clip.",
-  reportAbuse: "Báo lạm dụng hoặc yêu cầu gỡ nội dung:",
+  reportAbuse: {
+    button: "Báo lạm dụng",
+    title: "Báo lạm dụng hoặc yêu cầu gỡ nội dung",
+    how: "Gửi tên clip và điều sai phạm tới địa chỉ này. Chỉ cần tên: đừng gửi passphrase hay link bí mật.",
+    copy: "Sao chép",
+    openMail: "Mở ứng dụng mail",
+    subject: "Báo lạm dụng",
+  },
   newVersion: {
     available: "Trang đã có phiên bản mới. Tải lại trang để dùng.",
     reload: "Tải lại",

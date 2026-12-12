@@ -243,7 +243,7 @@ export const APP_SECTIONS: readonly EnvSection[] = [
           name: "ABUSE_CONTACT_EMAIL",
           comment: [
             "Optional. Read at build. Where to report abuse or ask for a takedown, e.g. abuse@example.com,",
-            "shown in every page's footer. Empty, none is shown.",
+            "which every page's footer offers under Report abuse. Empty, none is offered.",
           ],
           readAtBuild: true,
         },
