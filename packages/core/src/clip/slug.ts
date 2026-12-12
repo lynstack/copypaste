@@ -54,9 +54,14 @@ const NOUNS = [
   "ripple", "sequoia", "sunrise", "teapot", "tundra", "voyage", "waffle", "yarrow",
 ];
 
+/** A random whole number from 0 to `max - 1`, each as likely as another. */
 function randomIndex(max: number): number {
-  const [value = 0] = crypto.getRandomValues(new Uint32Array(1));
-  return value % max;
+  // Values past the last whole multiple of `max` are drawn again: kept, they'd favor low numbers.
+  const limit = 2 ** 32 - (2 ** 32 % max);
+  for (;;) {
+    const [value = 0] = crypto.getRandomValues(new Uint32Array(1));
+    if (value < limit) return value % max;
+  }
 }
 
 /** e.g. "quiet-maple-swift-otter-4821" (~41 bits of entropy). */

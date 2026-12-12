@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateMemorableSlug, isValidSlug, normalizeSlug } from "./slug.ts";
 
 describe("normalizeSlug", () => {
@@ -39,6 +39,18 @@ describe("generateMemorableSlug", () => {
       expect(slug).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
       expect(isValidSlug(slug)).toBe(true);
     }
+  });
+
+  it("draws again a random value that would favor low digits", () => {
+    // 2^32 isn't a multiple of 10,000: its last 7,296 values would make 0000–7295 likelier.
+    const firstDrawnAgain = 2 ** 32 - 7_296;
+    const values = [0, 0, 0, 0, firstDrawnAgain, firstDrawnAgain - 1];
+    const random = vi.spyOn(crypto, "getRandomValues").mockImplementation((into) => {
+      (into as Uint32Array).set([values.shift() ?? 0]);
+      return into;
+    });
+    expect(generateMemorableSlug()).toBe("amber-acorn-amber-acorn-9999");
+    expect(random).toHaveBeenCalledTimes(6);
   });
 
   it("does not repeat in practice", () => {
