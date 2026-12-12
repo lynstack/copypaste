@@ -44,11 +44,29 @@ export const deleteObjectsBody = (keys: string[]) =>
  */
 export function failedDeletes(answer: string): string[] | null {
   if (!/^\s*(<\?xml[^>]*\?>\s*)?<DeleteResult[\s/>]/.test(answer)) return null;
-  return [...answer.matchAll(/<Error>([\s\S]*?)<\/Error>/g)].flatMap(([, error = ""]) => {
-    const key = /<Key>([\s\S]*?)<\/Key>/.exec(error)?.[1];
-    const code = /<Code>([\s\S]*?)<\/Code>/.exec(error)?.[1];
+  return elementTexts(answer, "Error").flatMap((error) => {
+    const [key] = elementTexts(error, "Key");
+    const [code] = elementTexts(error, "Code");
     return key === undefined || code === "NoSuchKey" ? [] : [xmlUnescape(key)];
   });
+}
+
+/**
+ * The text of each `<tag>…</tag>` in `xml`, in order, each to its first `</tag>`. Found by
+ * `indexOf`: a lazy regex would read to the end from each `<tag>` that never closes.
+ */
+function elementTexts(xml: string, tag: string): string[] {
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
+  const texts: string[] = [];
+  for (let at = xml.indexOf(open); at !== -1;) {
+    const from = at + open.length;
+    const end = xml.indexOf(close, from);
+    if (end === -1) break;
+    texts.push(xml.slice(from, end));
+    at = xml.indexOf(open, end + close.length);
+  }
+  return texts;
 }
 
 /** Any store that speaks the S3 API and accepts SigV4 pre-signed URLs. */

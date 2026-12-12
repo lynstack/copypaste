@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { COPY_LANDS_WITHIN_SECONDS } from "@copypaste/core/limits";
-import { recordTimeouts } from "@copypaste/vitest-config";
+import { fastestInTurn, recordTimeouts } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import type { S3Config } from "./s3-config.ts";
 import {
   createS3Driver,
   DELETE_BATCH,
+  failedDeletes,
   S3_COPY_TIMEOUT_MS,
   S3_DELETE_TIMEOUT_MS,
   S3_REQUEST_TIMEOUT_MS,
@@ -326,5 +327,61 @@ describe("S3_COPY_TIMEOUT_MS", () => {
   it("gives up on a copy well before its key's tombstone may fall due", () => {
     // A copy the store finishes after the request gave up is still written under its tombstone.
     expect(S3_COPY_TIMEOUT_MS * 10).toBeLessThanOrEqual(COPY_LANDS_WITHIN_SECONDS * 1000);
+  });
+});
+
+describe("failedDeletes", () => {
+  const doc = (body: string) => `<DeleteResult>${body}</DeleteResult>`;
+  const failed = (key: string) => `<Error><Key>${key}</Key><Code>AccessDenied</Code></Error>`;
+
+  it.each([
+    {
+      case: "an error left open at the end",
+      body: `${failed("a")}<Error><Key>b</Key>`,
+      keys: ["a"],
+    },
+    { case: "an error with no key", body: "<Error><Code>AccessDenied</Code></Error>", keys: [] },
+    {
+      case: "an error with a key left open",
+      body: "<Error><Key>a<Code>X</Code></Error>",
+      keys: [],
+    },
+    {
+      case: "an error naming two keys",
+      body: "<Error><Key>a</Key><Key>b</Key></Error>",
+      keys: ["a"],
+    },
+    {
+      case: "a NoSuchKey left open",
+      body: "<Error><Key>a</Key><Code>NoSuchKey</Error>",
+      keys: ["a"],
+    },
+    { case: "an error opened inside one", body: "<Error><Error><Key>a</Key></Error>", keys: ["a"] },
+  ])("reads $case", ({ body, keys }) => {
+    expect(failedDeletes(doc(body))).toEqual(keys);
+  });
+
+  /**
+   * How many times slower than a response of as many plain errors a hostile one may be read:
+   * linear reads measure under 1, quadratic ones past 200.
+   */
+  const HOSTILE_SLOWER_AT_MOST = 20;
+
+  it.each([
+    { case: "many errors left open", body: "<Error>a".repeat(10_000) },
+    { case: "many keys left open", body: `<Error>${"<Key>a".repeat(10_000)}</Error>` },
+    {
+      case: "many codes left open",
+      body: `<Error><Key>k</Key>${"<Code>a".repeat(10_000)}</Error>`,
+    },
+  ])("reads $case in linear time", ({ body }) => {
+    const hostile = doc(body);
+    const plain = doc(failed("k").repeat(Math.ceil(body.length / failed("k").length)));
+    // Compared with a plain response read in turn, so a machine busy with other tests slows both.
+    const { ms, baselineMs } = fastestInTurn(
+      () => failedDeletes(hostile),
+      () => failedDeletes(plain),
+    );
+    expect(ms).toBeLessThan(HOSTILE_SLOWER_AT_MOST * baselineMs);
   });
 });
