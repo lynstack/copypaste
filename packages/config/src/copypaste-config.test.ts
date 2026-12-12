@@ -522,10 +522,10 @@ describe("the settings, read", () => {
   });
 
   it("gives the site's brand colors, each with the text on it", () => {
-    vi.stubEnv("BRAND_COLOR_LIGHT", "#00785f");
+    vi.stubEnv("BRAND_COLOR_LIGHT", "#006b55");
     vi.stubEnv("BRAND_COLOR_DARK", "");
     expect(appConfig.site.brand()).toEqual({
-      light: { primary: "#00785f", primaryForeground: "oklch(1 0 0)" },
+      light: { primary: "#006b55", primaryForeground: "oklch(1 0 0)" },
     });
   });
 

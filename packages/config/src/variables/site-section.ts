@@ -26,9 +26,9 @@ export const SITE_SECTION: EnvSection = {
       {
         name: "BRAND_COLOR_LIGHT",
         comment: [
-          "Optional. Read at build. The site's color in the light theme, in hex or OKLCH, e.g. #0a7d64: its",
-          "buttons, links and focus ring. Text in it must read 4.5:1 on the theme's surfaces, or the build",
-          "fails saying by how much. Empty, the app's.",
+          "Optional. Read at build. The site's color in the light theme, in hex or OKLCH, e.g. #006b55: its",
+          "buttons, links and focus ring. Text in it must read 4.5:1 on the theme's surfaces and on its own",
+          "tints, or the build fails saying where and by how much. Empty, the app's.",
         ],
         readAtBuild: true,
       },

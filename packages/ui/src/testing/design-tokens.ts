@@ -41,3 +41,11 @@ export const TEXT_ON: Record<string, string[]> = {
   "warning-foreground": ["warning", "background", "card"],
   "success-foreground": ["success"],
 };
+
+/**
+ * How opaque the primary color is laid under primary text (`bg-primary/10`, `/15`), and under its
+ * own text as a button is hovered (`hover:bg-primary/90`), over each surface primary text is drawn
+ * on (`TEXT_ON.primary`).
+ */
+export const PRIMARY_TINTS = [0.1, 0.15];
+export const PRIMARY_HOVER = 0.9;

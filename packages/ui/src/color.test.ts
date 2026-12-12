@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, sameColor } from "./color.ts";
+import { contrast, inSrgbGamut, isColor, over, sameColor } from "./color.ts";
 
 describe("contrast", () => {
   it.each([
@@ -22,6 +22,9 @@ describe("contrast", () => {
     "xoklch(0.5 0.1 20)",
     "oklch(0.5 0.1 20);}",
     "oklch(0.5 0.1 20x)",
+    "oklch(1.2.3 0 0)",
+    "oklch(. . .)",
+    "oklch(1. 0 0)",
   ])("refuses %j, written otherwise", (color) => {
     expect(() => contrast(color, "#ffffff")).toThrow(`Not a color this helper reads: ${color}`);
   });
@@ -46,5 +49,48 @@ describe("sameColor", () => {
     ["oklch(0.6 0.1 200)", "#0d9298"],
   ])("reads %s as %s", (oklch, hex) => {
     expect(sameColor(oklch, hex)).toBe(true);
+  });
+});
+
+describe("isColor", () => {
+  it.each([
+    ["#0a7d64", true],
+    ["oklch(0.5 0.12 175)", true],
+    ["oklch(.5 0 0)", true],
+    ["oklch(1.2.3 0 0)", false],
+    ["red", false],
+  ])("takes %j for a color: %s", (color, is) => {
+    expect(isColor(color)).toBe(is);
+  });
+});
+
+describe("inSrgbGamut", () => {
+  it.each([
+    ["#ff0000", true],
+    ["oklch(0.628 0.2577 29.23)", true],
+    ["oklch(0.5 0.09 175)", true],
+    ["oklch(0.5 0.12 175)", false],
+    ["oklch(0.5 0.3 264)", false],
+    ["oklch(0.965 0.045 80)", false],
+    ["oklch(1.2 0 0)", false],
+  ])("holds %s in sRGB: %s", (color, holds) => {
+    expect(inSrgbGamut(color)).toBe(holds);
+  });
+
+  it("refuses a color it doesn't read", () => {
+    expect(() => inSrgbGamut("red")).toThrow("Not a color this helper reads: red");
+  });
+});
+
+describe("over", () => {
+  it.each([
+    ["#000000", 0.1, "#ffffff", "#e6e6e6"],
+    ["#000000", 0.15, "#ffffff", "#d9d9d9"],
+    ["#00785f", 0.9, "#ffffff", "#19866f"],
+    ["#ff0000", 1, "#00ff00", "#ff0000"],
+    ["#ff0000", 0, "#00ff00", "#00ff00"],
+    ["oklch(1 0 0)", 0.5, "#000000", "#808080"],
+  ])("lays %s at %d over %s as %s", (color, alpha, surface, blended) => {
+    expect(over(color, alpha, surface)).toBe(blended);
   });
 });

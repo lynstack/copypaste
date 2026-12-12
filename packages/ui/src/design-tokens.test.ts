@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { contrast, designTokens, TEXT_ON } from "./testing/design-tokens.ts";
+import { over } from "./color.ts";
+import {
+  contrast,
+  designTokens,
+  PRIMARY_HOVER,
+  PRIMARY_TINTS,
+  TEXT_ON,
+} from "./testing/design-tokens.ts";
 
 const THEMES = ["light", "dark"] as const;
 const SURFACES = ["background", "card"] as const;
@@ -28,4 +35,23 @@ describe("design tokens", () => {
       }
     }
   });
+
+  it.each(THEMES)(
+    "give primary text 4.5:1 on its own tints, and its text on its hover (%s)",
+    (theme) => {
+      const tokens = designTokens()[theme];
+      const [primary, text] = [tokens.primary ?? "", tokens["primary-foreground"] ?? ""];
+      for (const surface of TEXT_ON.primary ?? []) {
+        const under = tokens[surface] ?? "";
+        for (const alpha of PRIMARY_TINTS) {
+          const ratio = contrast(primary, over(primary, alpha, under));
+          expect(ratio, `primary on its ${alpha} over ${surface}`).toBeGreaterThanOrEqual(4.5);
+        }
+        const hover = contrast(text, over(primary, PRIMARY_HOVER, under));
+        expect(hover, `primary-foreground on its hover over ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    },
+  );
 });
