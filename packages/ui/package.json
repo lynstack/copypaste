@@ -23,6 +23,7 @@
     "./button": "./src/button.tsx",
     "./card": "./src/card.ts",
     "./choice-card": "./src/choice-card.tsx",
+    "./color": "./src/color.ts",
     "./confirm-delete-button": "./src/confirm-delete-button.tsx",
     "./copy-button": "./src/copy-button.tsx",
     "./error-boundary": "./src/error-boundary.tsx",
