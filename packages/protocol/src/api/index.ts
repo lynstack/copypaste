@@ -9,6 +9,7 @@ export * from "./clip-links.ts";
 export * from "./clip-message.ts";
 export * from "./clip-requests.ts";
 export * from "./clip-responses.ts";
+export * from "./direct-signal.ts";
 export * from "./entry-key.ts";
 export * from "./key-slots.ts";
 export * from "./live-sync-settings.ts";
