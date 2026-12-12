@@ -210,7 +210,9 @@ connections.
 - A tab put to sleep (Edge's sleeping tabs, after 15 minutes by default) has its socket closed
   while frozen, and the close event reaches the page after the reconnect that showing it starts.
   A patch to `@supabase/phoenix` keeps the channels joining the new socket
-  ([Patched dependency](../../packages/realtime/README.md#patched-dependency)).
+  ([Patched dependency](../../packages/realtime/README.md#patched-dependency)). On our server, a
+  tab shown while its socket is closing waits for that close, which alone says whether the server
+  ended the connection for good, and then reconnects at once.
 - A dropped connection reconnects after 1–2 s, then waits up to twice as long each time in a
   row, up to 5–10 s, at a random point of each range, so tabs a restart dropped come back spread
   out rather than in the same second.

@@ -17,6 +17,8 @@ import { TRACK_TIMEOUT_MS, copypasteRealtimeClient } from "./client.ts";
 /** A stand-in for the browser's WebSocket: what the transport sent, and the server's side. */
 class FakeSocket {
   static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
   static made: FakeSocket[] = [];
   readyState = 0;
   sent: ClientFrame[] = [];
@@ -44,6 +46,13 @@ class FakeSocket {
   /** The server sends `message`. */
   hear(message: ServerFrame) {
     this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  /**
+   * Closing or closed while the tab is frozen: its close event, `drop`, comes only after the tab
+   * is shown again.
+   */
+  closeUnheard(readyState: typeof FakeSocket.CLOSING | typeof FakeSocket.CLOSED) {
+    this.readyState = readyState;
   }
   /** The connection ends with `code`, from either end. */
   drop(code: number) {
@@ -397,6 +406,80 @@ describe("copypasteRealtimeClient", () => {
       expect(lastSocket().closedWith).toBeUndefined();
     },
   );
+
+  const UNHEARD = [
+    { case: "closing", readyState: FakeSocket.CLOSING },
+    { case: "closed", readyState: FakeSocket.CLOSED },
+  ] as const;
+
+  it.each(UNHEARD)(
+    "reconnects and rejoins at once on the late close of a socket $case while the tab slept",
+    async ({ readyState }) => {
+      const { connection, socket } = await connect();
+      const statuses: JoinStatus[] = [];
+      connection.channel("clip-a").join((status) => statuses.push(status));
+      socket.hear({ type: "joined", topic: "clip-a" });
+      socket.closeUnheard(readyState);
+      document.dispatchEvent(new Event("visibilitychange"));
+      // Only the close says whether the server ended the connection for good.
+      expect(FakeSocket.made).toHaveLength(1);
+
+      socket.drop(1006);
+      await settle();
+      expect(FakeSocket.made).toHaveLength(2);
+      const again = lastSocket();
+      again.accept();
+      await settle();
+      expect(again.sent).toEqual([
+        { type: "auth", token: "t1" },
+        { type: "join", topic: "clip-a" },
+      ]);
+      again.hear({ type: "joined", topic: "clip-a" });
+      expect(statuses).toEqual(["joined", "ended", "joined"]);
+    },
+  );
+
+  it.each(UNHEARD)(
+    "never reconnects on the late close of a socket $case while the tab slept, if for good",
+    async ({ readyState }) => {
+      const { socket } = await connect();
+      socket.closeUnheard(readyState);
+      document.dispatchEvent(new Event("visibilitychange"));
+      socket.drop(CLOSE_CODES.tokenRefused);
+      await vi.advanceTimersByTimeAsync(10 * RECONNECT_MAX_MS);
+      expect(FakeSocket.made).toHaveLength(1);
+    },
+  );
+
+  it("waits before trying again when a socket still connecting as the tab is shown fails", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const { socket } = await connect();
+    socket.drop(1006);
+    await vi.advanceTimersByTimeAsync(longestReconnectWait(0));
+    const connecting = lastSocket();
+    document.dispatchEvent(new Event("visibilitychange"));
+    connecting.drop(1006);
+    await vi.advanceTimersByTimeAsync(longestReconnectWait(1) - 1);
+    expect(FakeSocket.made).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.made).toHaveLength(3);
+  });
+
+  it("waits again before reconnecting after a drop that followed a late close", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const { socket } = await connect();
+    socket.closeUnheard(FakeSocket.CLOSED);
+    document.dispatchEvent(new Event("visibilitychange"));
+    socket.drop(1006);
+    await settle();
+    lastSocket().accept();
+    await settle();
+    lastSocket().drop(1006);
+    await vi.advanceTimersByTimeAsync(longestReconnectWait(0) - 1);
+    expect(FakeSocket.made).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FakeSocket.made).toHaveLength(3);
+  });
 
   it("checks a connection still up with a heartbeat when the tab is shown again", async () => {
     const { socket } = await connect();

@@ -64,6 +64,8 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
   /** What every channel ended with, once the server ended the connection for good; else null. */
   let endedWith: JoinStatus | null = null;
   let reconnects = 0;
+  /** Asked to connect while the socket was closing: its close reconnects at once. */
+  let reconnectWhenClosed = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
   let nextRef = 0;
@@ -173,7 +175,8 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
       endedWith = endsWith;
     }
     if (finished) return;
-    const delay = reconnectDelay(reconnects);
+    const delay = reconnectWhenClosed ? 0 : reconnectDelay(reconnects);
+    reconnectWhenClosed = false;
     reconnects += 1;
     // A failed open closes its socket, which schedules the next try.
     reconnectTimer = setTimeout(() => void open().catch(() => {}), delay);
@@ -215,7 +218,13 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
   const checked: CheckedSocket = {
     isConnected: () => socket?.readyState === WebSocket.OPEN,
     connect: () => {
-      if (socket !== null || finished) return;
+      if (finished) return;
+      // A woken tab's socket can be closed with its close event still to come, and only that
+      // event says whether the server ended the connection for good.
+      if (socket !== null) {
+        if (socket.readyState >= WebSocket.CLOSING) reconnectWhenClosed = true;
+        return;
+      }
       clearTimeout(reconnectTimer);
       void open().catch(() => {});
     },
