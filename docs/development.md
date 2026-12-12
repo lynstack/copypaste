@@ -138,6 +138,12 @@ opened itself (a second device) once it ends; ESLint refuses Playwright's own in
 `pnpm test:e2e:standalone` runs them on the standalone stack instead (`pnpm stack:up standalone`
 first), starting our realtime server itself.
 
+Outside CI, Playwright reuses a server already listening on a suite's port (27130–27134 for the
+reference host, 27140–27141 for the CLI, 27132 for our realtime server; [Ports](#ports)) instead
+of starting its own. A build left running from an earlier run then answers in its place, on
+whatever stack and base path that run used: a standalone run can test the supabase stack's build.
+Stop it first (`lsof -nP -iTCP:27130-27141 -sTCP:LISTEN` shows what listens).
+
 `pnpm test:e2e:published` runs the reference host's suite on what a host installs from npm: it packs
 `@lynstack/copypaste` as `pnpm publish` would, has the generator write the reference host's
 choices as a project of its own in a folder of the system's temporary directory, outside the
@@ -340,6 +346,44 @@ start at the repository's root.
   raises `@lynstack/copypaste` alone.
 - **Every `.env.example`** is written from `@copypaste/config/variables`: a new variable goes
   there ([Settings](conventions.md#settings)), never into a template.
+
+## Debugging
+
+A bug is reproduced before it is fixed, at the lowest layer that shows it: each layer down is
+faster and more deterministic, and the reproduction becomes the bug's test.
+
+| The bug shows in…                                                           | Reproduce it with                                                                                                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A server rule: who may do what, what a write does, a refusal                | The shared case tables of `@copypaste/protocol/cases` (`packages/protocol/cases/index.ts` lists them), which the route and SQL tests run                    |
+| A SQL function or constraint                                                | A PGlite test in `packages/db/tests`, its clock pinned by `freezeDbClock`; a lock across transactions, a grant or RLS: `pnpm test:db` on the supabase stack |
+| A client against the API: a lost response, a peer's change before a request | `setupTestSite` (`@copypaste/server/test-site`), which serves the real routes on PGlite                                                                     |
+| The clip page: two pages of one tab, a request in flight, a lost response   | The page's doubles ([The clip page](architecture/clip-page.md#tests)): `world`, `openTab()`, `holdAt`, `world.loseNextAnswer`, `advance`                    |
+| The network, the build, two real browsers                                   | An [end-to-end spec](#end-to-end-tests) on a stack, which runs the production build                                                                         |
+| What only a browser itself does, such as putting a tab to sleep             | A real browser driven by Playwright ([A sleeping tab](#a-sleeping-tab))                                                                                     |
+
+- **A test that fails now and then**: run it again with the seed its failure printed,
+  `--sequence.seed=<seed>`. It is a bug in the test or the code; find which before running again.
+- **What the server did**: `LOG_LEVEL=debug` and `LOG_FORMAT=pretty` ([Logs](operations.md#logs)).
+  A log line never carries a clip name or content, while debugging too: look at those in a test or
+  a debugger.
+- **When it broke**: `git bisect run` with the failing test as the command.
+- **A page across a tab's resume**: on `pnpm build` and `pnpm start`, not `pnpm dev`, whose Fast
+  Refresh reloads the page when the tab resumes.
+
+### A sleeping tab
+
+Edge puts a background tab to sleep (after 15 minutes by default), freezing it and closing its
+websocket ([Live sync](architecture/live-sync.md)). Chromium has no such feature, so this
+reproduces only in Edge:
+
+1. Launch Edge through Playwright, headed, with a debugging port:
+   `chromium.launch({ executablePath: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", headless: false, args: ["--remote-debugging-port=<port>"] })`.
+2. Open the clip in a tab made through the DevTools protocol (`Target.createTarget`): a page
+   Playwright makes itself always reports visible, and never sleeps.
+3. From an `edge://settings/system` tab, shorten the wait to its minimum, 30 seconds:
+   `chrome.settingsPrivate.setPref("edge.sleeping_tabs.threshold", 30, "", callback)`.
+4. Make and activate another tab to hide the clip's, and log the page's `freeze` and `resume`
+   events to confirm it slept.
 
 ## Known issues
 
