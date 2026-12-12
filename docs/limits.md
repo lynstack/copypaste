@@ -277,7 +277,9 @@ reached the mark can stay there after its clips are gone, until it is vacuumed i
 - **On any other Postgres**, run the same statement yourself, or give the database more room.
 
 **What to set.** The size your plan allows, or the disk you give a database of your own.
-On Supabase Free, set 500: an organization that stays past it may have its projects' API refused.
+On Supabase Free, set 500. Its 500 MB is the database's size averaged over the days of the billing
+cycle; past it, Supabase may answer 402 to every request of every project of the organization.
+Its disk is 2 GB, which turns the database read-only at 95%, its WAL and system files included.
 
 ### The files
 

@@ -224,7 +224,7 @@ describe("GET /api/cron/cleanup", () => {
       expect(line).toMatchObject({
         "event.name": "database_near_limit",
         level: "warn",
-        message: "The database nears its size limit; past it every save fails",
+        message: "The database nears its size limit; at 90% of it no new clip is made",
         "cleanup.database_bytes": WARN_AT,
         "cleanup.database_limit_bytes": TEST_DATABASE_SIZE_LIMIT_BYTES,
       });

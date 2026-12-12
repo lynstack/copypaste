@@ -63,7 +63,7 @@ export interface ServerLogInputs {
     /** What the site's files take in the store as its limit counts them; 0 with no file store. */
     fileStorageBytes: number;
   };
-  /** The database nears `databaseSizeLimitBytes`: on a plan capped there, saves fail past it. */
+  /** The database nears `databaseSizeLimitBytes`: at 90% of it no new clip is made. */
   database_near_limit: { databaseBytes: number; limitBytes: number };
   /** The site's files near `fileStorageLimitBytes`: past it every upload is refused. */
   file_storage_near_limit: { fileStorageBytes: number; limitBytes: number };
@@ -154,7 +154,7 @@ export const SERVER_LOG_EVENTS: EventRegistry<ServerLogInputs> = {
   database_near_limit: {
     level: "warn",
     describe: ({ databaseBytes, limitBytes }) => ({
-      message: "The database nears its size limit; past it every save fails",
+      message: "The database nears its size limit; at 90% of it no new clip is made",
       attributes: {
         "cleanup.database_bytes": databaseBytes,
         "cleanup.database_limit_bytes": limitBytes,
