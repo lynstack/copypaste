@@ -21,6 +21,7 @@
     "./log": "./src/log/index.ts",
     "./privacy": "./src/privacy/index.ts",
     "./proxy": "./src/proxy/index.ts",
+    "./release": "./src/release/index.ts",
     "./testing": "./src/testing/index.ts",
     "./tracing": "./src/tracing/index.ts"
   },

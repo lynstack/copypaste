@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider, MESSAGES } from "#/shared/i18n";
 import { VERSION_CHECK_MS } from "./new-version";
 import { NewVersionNotice } from "./new-version-notice";
+import { appVersionResponse } from "../../../test/app-version-response";
 
-const fetchMock = vi.fn(() => Promise.resolve(Response.json({ version: "dpl_new" })));
+const fetchMock = vi.fn(() => Promise.resolve(appVersionResponse("dpl_new")));
 const reload = vi.fn();
 
 beforeEach(() => {

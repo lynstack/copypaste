@@ -32,7 +32,7 @@ describe("the site's header and footer", () => {
     render(
       <LocaleProvider locale="en">
         <SiteHeader />
-        <SiteFooter />
+        <SiteFooter release="v1.2.3" />
       </LocaleProvider>,
     );
     expect(screen.getByRole("link", { name: "CopyPaste" }).getAttribute("href")).toBe("/");
@@ -49,6 +49,15 @@ describe("the site's header and footer", () => {
     expect(screen.queryByText(/abuse/i)).toBeNull();
   });
 
+  it("ends the footer with the release it is given", () => {
+    render(
+      <LocaleProvider locale="vi">
+        <SiteFooter release="v1.2.3" />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("contentinfo").lastElementChild?.textContent).toBe("v1.2.3");
+  });
+
   it.each([
     ["en", "Report abuse or ask for a takedown:"],
     ["vi", "Báo lạm dụng hoặc yêu cầu gỡ nội dung:"],
@@ -58,7 +67,7 @@ describe("the site's header and footer", () => {
       setClientConfig({ basePath: "", abuseEmail: "abuse@example.org" });
       render(
         <LocaleProvider locale={locale}>
-          <SiteFooter />
+          <SiteFooter release="v1.2.3" />
         </LocaleProvider>,
       );
       const link = screen.getByRole("link", { name: "abuse@example.org" });

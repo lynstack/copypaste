@@ -1,4 +1,6 @@
 import type { AppConfig } from "@copypaste/host/config";
+import { RELEASE_TAG } from "@copypaste/host/release";
+import { SiteFooter } from "@copypaste/react/app/layout";
 import { MESSAGES } from "@copypaste/react/shared/i18n";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -15,6 +17,14 @@ const config = {
 /** The host's transports, which the layout renders above the app. */
 const HostRealtime = () => null;
 const OPTIONS = { documentClassName: "", realtimeClients: HostRealtime };
+
+/** `node` as the element it must be, to read its props. */
+const props = (node: ReactNode) =>
+  (isValidElement(node) ? node : expect.unreachable()) as ReactElement<{
+    className: string;
+    children: ReactNode[];
+    release: string;
+  }>;
 
 describe("the root layout on its config", () => {
   it("names the site by the config's address, in the page's language", async () => {
@@ -52,11 +62,6 @@ describe("the root layout on its config", () => {
       bodyEnd: () => added,
     });
     const html = await RootLayout({ children: null });
-    const props = (element: ReactNode) =>
-      (isValidElement(element) ? element : expect.unreachable()) as ReactElement<{
-        className: string;
-        children: ReactNode[];
-      }>;
     expect(props(html).props.className).toBe("host-fonts");
     const body = props(props(html).props.children[1]);
     expect(body.type).toBe("body");
@@ -64,5 +69,15 @@ describe("the root layout on its config", () => {
     // First inside the client's config, so it is set before any page below renders.
     const app = props(body.props.children[0]);
     expect(props(app.props.children[0]).type).toBe(HostRealtime);
+  });
+
+  it("ends the app with the footer, showing the tag of the release the code is at", async () => {
+    const html = await createRootLayout(config, OPTIONS).RootLayout({ children: null });
+    const body = props(props(html).props.children[1]);
+    const navigation = props(props(body.props.children[0]).props.children[1]);
+    const app = props(navigation.props.children).props.children;
+    const footer = props(app.at(-1));
+    expect(footer.type).toBe(SiteFooter);
+    expect(footer.props.release).toBe(RELEASE_TAG);
   });
 });

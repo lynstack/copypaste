@@ -136,7 +136,11 @@ export function SiteHeader() {
   );
 }
 
-export function SiteFooter() {
+/**
+ * The site's footer: how clips go, where to report abuse when the site names an address, and
+ * `release`, the tag of the release its code is at (`RELEASE_TAG`, such as `v0.1.0`).
+ */
+export function SiteFooter({ release }: { release: string }) {
   const m = useMessages();
   const { abuseEmail } = clientConfig();
   return (
@@ -154,6 +158,7 @@ export function SiteFooter() {
           </a>
         </p>
       )}
+      <p className="mt-1">{release}</p>
     </footer>
   );
 }

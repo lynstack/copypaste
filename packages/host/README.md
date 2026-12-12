@@ -53,6 +53,7 @@ describeProxy({
 | `@copypaste/host/tracing`         | `startConfiguredTracing`: registers OpenTelemetry's SDK on the settings, spans redacted  |
 | `@copypaste/host/log`             | The log events and request IDs                                                           |
 | `@copypaste/host/privacy`         | `reportedPath`, `reportedUrl`: a page's URL with no clip name or key, for a tracker      |
+| `@copypaste/host/release`         | `RELEASE`, `RELEASE_TAG`: the release this code is at (`0.1.0`), and its tag (`v0.1.0`)  |
 | `@copypaste/host/testing`         | `describeProxy`; `shellConfig`, `testLog` and `pngSize` for a host's tests               |
 
 ## Notes

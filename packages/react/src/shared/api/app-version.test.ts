@@ -5,6 +5,7 @@ import {
   noteServerMayBeNewer,
   onServerMayBeNewer,
 } from "./app-version";
+import { appVersionResponse } from "../../../test/app-version-response";
 
 const answer = (response: Response | Error) => {
   const fetchMock = vi.fn(() =>
@@ -16,13 +17,18 @@ const answer = (response: Response | Error) => {
 
 describe("fetchAppVersion", () => {
   it("asks past the browser's cache and returns the deployment named", async () => {
-    const fetchMock = answer(Response.json({ version: "dpl_new" }));
+    const fetchMock = answer(appVersionResponse("dpl_new"));
     await expect(fetchAppVersion()).resolves.toBe("dpl_new");
     expect(fetchMock).toHaveBeenCalledWith(APP_VERSION_PATH, { cache: "no-store" });
   });
 
+  it("reads the deployment of a server that names no release, as one rolled back does", async () => {
+    answer(Response.json({ version: "dpl_old" }));
+    await expect(fetchAppVersion()).resolves.toBe("dpl_old");
+  });
+
   it.each([
-    ["the server names none", Response.json({ version: null })],
+    ["the server names none", appVersionResponse(null)],
     ["the site is locked", new Response("locked", { status: 401 })],
     ["the body is malformed", Response.json({ version: 7 })],
     ["the body isn't JSON", new Response("<html>")],

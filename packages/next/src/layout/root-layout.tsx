@@ -1,4 +1,5 @@
 import type { SiteConfig } from "@copypaste/host/config";
+import { RELEASE_TAG } from "@copypaste/host/release";
 import { NewVersionNotice, SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
 import { DocumentTheme } from "@copypaste/react/app/theme";
 import {
@@ -75,7 +76,7 @@ export function createRootLayout(
                 <SiteHeader />
                 <NewVersionNotice version={config.site.deploymentId()} />
                 <div className="flex flex-1 flex-col">{children}</div>
-                <SiteFooter />
+                <SiteFooter release={RELEASE_TAG} />
               </LocaleProvider>
             </NextNavigation>
           </ClientConfigProvider>

@@ -3,6 +3,9 @@ import { AppVersion } from "@copypaste/protocol/api";
 import * as v from "valibot";
 import { apiPath } from "#/shared/config";
 
+/** What the page reads of the response: the deployment alone, so an older server's still parses. */
+const ReadVersion = v.pick(AppVersion, ["version"]);
+
 /** Where the server says which deployment it runs. */
 export const APP_VERSION_PATH = API_PATHS.version;
 
@@ -15,7 +18,7 @@ export async function fetchAppVersion(): Promise<string | null> {
   try {
     const res = await fetch(apiPath(APP_VERSION_PATH), { cache: "no-store" });
     if (!res.ok) return null;
-    const parsed = v.safeParse(AppVersion, await res.json());
+    const parsed = v.safeParse(ReadVersion, await res.json());
     return parsed.success ? parsed.output.version : null;
   } catch {
     return null;

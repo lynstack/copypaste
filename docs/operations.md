@@ -283,3 +283,8 @@ once, or a minute after the last check such a response asked for. Such a refusal
 responded to, keeping the text on screen, rather than retrying on a guess. When the response names
 another deployment, a bar offers a reload. The page never reloads by itself, so no unsaved text is
 lost. A build without a deployment ID never asks.
+
+The response also names the release the site's code is at (`release`, such as `0.1.0`), which
+every page's footer shows as its tag (`v0.1.0`). Code not yet released names the last release
+before it. The page reads only the deployment, so it still makes out an older server's response,
+after a rollback.

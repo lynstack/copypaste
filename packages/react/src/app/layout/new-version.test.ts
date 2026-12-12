@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION_PATH, noteServerMayBeNewer } from "#/shared/api";
 import { MAY_BE_NEWER_GAP_MS, VERSION_CHECK_MS, watchForNewVersion } from "./new-version";
+import { appVersionResponse } from "../../../test/app-version-response";
 
 let served: string | null;
 let visibility: DocumentVisibilityState;
 let online: boolean;
-const fetchMock = vi.fn(() => Promise.resolve(Response.json({ version: served })));
+const fetchMock = vi.fn(() => Promise.resolve(appVersionResponse(served)));
 
 beforeEach(() => {
   vi.useFakeTimers();
