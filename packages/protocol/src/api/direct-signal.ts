@@ -8,6 +8,11 @@ import { base64 } from "./clip-fields.ts";
 
 /** A presence key on the channel; any device may claim any, so it only addresses a message. */
 const PresenceKey = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+/**
+ * The id a tab draws for its transfers, kept by each page of the tab (a language switch mounts a
+ * new page under a new presence key); any device may claim any, so it only addresses a message.
+ */
+const Address = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 /** A transfer's id, which the sender draws at random. */
 const TransferId = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 /** Base64url of at most `maxLength` characters; what is refused is never read, so no message. */
@@ -25,8 +30,11 @@ export const MAX_DIRECT_INFO_BYTES = 2 * 1024;
 /** A sealed box (`sealBox`): what one end tells the other once the code is confirmed. */
 export const MAX_DIRECT_BOX_BYTES = 16 * 1024;
 
-/** Every message names its transfer, who sends it and whom it is for. */
-const Addressed = { id: TransferId, from: PresenceKey, to: PresenceKey };
+/**
+ * Every message names its transfer, the address of the tab that sends it, and that of the tab it
+ * is for; the invite, sent before the sender knows the receiver's address, names its presence key.
+ */
+const Addressed = { id: TransferId, from: Address, to: Address };
 
 /** Why a transfer ended, as the end that ended it says. */
 export const DIRECT_END_REASONS = [
@@ -44,19 +52,24 @@ export const DIRECT_END_REASONS = [
 export type DirectEndReason = (typeof DIRECT_END_REASONS)[number];
 
 const DirectSignal = v.variant("event", [
-  /** The sender asks one device to take a file. */
+  /** The sender, at presence key `presenceKey`, asks the device at presence key `to` for a file. */
   v.object({
     event: v.literal("direct-invite"),
     payload: v.object({
       ...Addressed,
+      to: PresenceKey,
+      presenceKey: PresenceKey,
       encrypted: v.boolean(),
       info: base64("info", MAX_DIRECT_INFO_BYTES),
     }),
   }),
-  /** The receiver takes it, committing to its fingerprint and key share. */
+  /**
+   * The receiver, at presence key `presenceKey`, takes it, committing to its fingerprint and key
+   * share; the sender answers the first accept alone.
+   */
   v.object({
     event: v.literal("direct-accept"),
-    payload: v.object({ ...Addressed, commitment: Digest }),
+    payload: v.object({ ...Addressed, presenceKey: PresenceKey, commitment: Digest }),
   }),
   /** The sender's session description and key share. */
   v.object({
@@ -73,7 +86,10 @@ const DirectSignal = v.variant("event", [
     event: v.literal("direct-sealed"),
     payload: v.object({ ...Addressed, box: base64url(MAX_DIRECT_BOX_BYTES) }),
   }),
-  /** One end stopped the transfer. Unsealed: anyone may claim it, so it can only end one. */
+  /**
+   * One end stopped the transfer. Unsealed: anyone may claim it, so it ends only one whose person
+   * hasn't confirmed the code; past that, a sealed `end` does.
+   */
   v.object({
     event: v.literal("direct-end"),
     payload: v.object({ ...Addressed, reason: v.picklist(DIRECT_END_REASONS) }),
@@ -112,7 +128,7 @@ export const MAX_DIRECT_CANDIDATES = 32;
 
 /**
  * Which of one end's boxes this is, counted from 0: anyone who heard a box may send it again,
- * so the reader takes each number once, in order.
+ * so the reader takes only a number past the last it took.
  */
 const Seq = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 
@@ -132,6 +148,13 @@ export const DirectBoxed = v.variant("kind", [
     sdp: Sdp,
     candidates: v.pipe(v.array(Candidate), v.maxLength(MAX_DIRECT_CANDIDATES)),
   }),
+  /** This end stopped the transfer, for `reason`. */
+  v.object({ kind: v.literal("end"), seq: Seq, reason: v.picklist(DIRECT_END_REASONS) }),
+  /**
+   * This end's presence key on the clip's channel, again after a page of its tab took over (a
+   * language switch), so the other end knows it is still there.
+   */
+  v.object({ kind: v.literal("here"), seq: Seq, presenceKey: PresenceKey }),
 ]);
 export type DirectBoxed = v.InferOutput<typeof DirectBoxed>;
 
@@ -150,11 +173,6 @@ export const DirectControl = v.variant("t", [
     t: v.literal("ack"),
     size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
   }),
-  /**
-   * The receiver: its presence key on the clip's channel, again after a page of its tab took over
-   * (a language switch), so the sender knows it is still there.
-   */
-  v.object({ t: v.literal("here"), presenceKey: PresenceKey }),
   /** The receiver: it saved every byte, `size` in all. */
   v.object({ t: v.literal("done"), size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)) }),
   /** Either end: it stopped. */

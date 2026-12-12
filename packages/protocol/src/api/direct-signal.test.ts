@@ -19,8 +19,8 @@ const DIGEST = "A".repeat(43);
 
 describe("parseDirectSignal", () => {
   const valid: Record<string, Record<string, unknown>> = {
-    "direct-invite": { ...TO, encrypted: false, info: "eyJ9" },
-    "direct-accept": { ...TO, commitment: DIGEST },
+    "direct-invite": { ...TO, presenceKey: "p-alice", encrypted: false, info: "eyJ9" },
+    "direct-accept": { ...TO, presenceKey: "p-bob", commitment: DIGEST },
     "direct-offer": { ...TO, sdp: "v=0", publicKey: KEY },
     "direct-answer": { ...TO, sdp: "v=0", publicKey: KEY, nonce: DIGEST },
     "direct-sealed": { ...TO, box: "AbC-_9" },
@@ -44,15 +44,40 @@ describe("parseDirectSignal", () => {
     ["an empty sender", "direct-end", { ...TO, from: "", reason: "declined" }],
     ["a long id", "direct-end", { ...TO, id: "x".repeat(65), reason: "declined" }],
     ["an unknown reason", "direct-end", { ...TO, reason: "bored" }],
+    ["an invite with no presence key", "direct-invite", { ...TO, encrypted: false, info: "eyJ9" }],
+    [
+      "an invite to a long presence key",
+      "direct-invite",
+      { ...TO, to: "x".repeat(65), presenceKey: "p", encrypted: false, info: "eyJ9" },
+    ],
+    ["an accept with no presence key", "direct-accept", { ...TO, commitment: DIGEST }],
+    [
+      "an accept with an empty presence key",
+      "direct-accept",
+      { ...TO, presenceKey: "", commitment: DIGEST },
+    ],
+    ["a long address", "direct-end", { ...TO, to: "x".repeat(65), reason: "declined" }],
     [
       "info past its size",
       "direct-invite",
-      { ...TO, encrypted: false, info: "A".repeat(MAX_DIRECT_INFO_BYTES + 4) },
+      { ...TO, presenceKey: "p", encrypted: false, info: "A".repeat(MAX_DIRECT_INFO_BYTES + 4) },
     ],
-    ["info not base64", "direct-invite", { ...TO, encrypted: false, info: "{}" }],
-    ["a commitment too long", "direct-accept", { ...TO, commitment: "A".repeat(44) }],
-    ["a commitment not base64url", "direct-accept", { ...TO, commitment: "A+/=" }],
-    ["a commitment starting outside base64url", "direct-accept", { ...TO, commitment: "+AA" }],
+    ["info not base64", "direct-invite", { ...TO, presenceKey: "p", encrypted: false, info: "{}" }],
+    [
+      "a commitment too long",
+      "direct-accept",
+      { ...TO, presenceKey: "p", commitment: "A".repeat(44) },
+    ],
+    [
+      "a commitment not base64url",
+      "direct-accept",
+      { ...TO, presenceKey: "p", commitment: "A+/=" },
+    ],
+    [
+      "a commitment starting outside base64url",
+      "direct-accept",
+      { ...TO, presenceKey: "p", commitment: "+AA" },
+    ],
     ["an empty sdp", "direct-offer", { ...TO, sdp: "", publicKey: KEY }],
     [
       "an sdp past its size",
@@ -70,6 +95,15 @@ describe("parseDirectSignal", () => {
 
 describe("DirectBoxed", () => {
   const candidate = { candidate: "candidate:1 1 udp 1 192.0.2.1 9 typ host", sdpMid: "0" };
+
+  it("holds an end's reason, and a presence key", () => {
+    const end = { kind: "end", seq: 2, reason: "mismatch" };
+    const here = { kind: "here", seq: 3, presenceKey: "bob-2" };
+    expect(v.parse(DirectBoxed, end)).toEqual(end);
+    expect(v.parse(DirectBoxed, here)).toEqual(here);
+    expect(v.is(DirectBoxed, { ...end, reason: "bored" })).toBe(false);
+    expect(v.is(DirectBoxed, { ...here, presenceKey: "" })).toBe(false);
+  });
 
   it("holds a confirmation's candidates, and a restart's description", () => {
     const confirmed = { kind: "confirmed", seq: 0, candidates: [candidate] };
@@ -95,7 +129,6 @@ describe("parseDirectControl", () => {
   it.each([
     [{ t: "file", info: { name: "a.mp4", size: 5, type: "video/mp4" } }],
     [{ t: "ack", size: 65536 }],
-    [{ t: "here", presenceKey: "bob" }],
     [{ t: "done", size: 5 }],
     [{ t: "cancel" }],
   ])("reads %j", (message) => {
@@ -106,7 +139,7 @@ describe("parseDirectControl", () => {
     ["not JSON", "{"],
     ["an unknown message", JSON.stringify({ t: "hello" })],
     ["a negative ack", JSON.stringify({ t: "ack", size: -1 })],
-    ["an empty presence key", JSON.stringify({ t: "here", presenceKey: "" })],
+    ["a presence key, which a sealed box carries", JSON.stringify({ t: "here", presenceKey: "b" })],
     ["a fractional size", JSON.stringify({ t: "done", size: 1.5 })],
     ["a file with no name", JSON.stringify({ t: "file", info: { name: "", size: 1, type: "" } })],
   ])("refuses %s", (_, text) => {
