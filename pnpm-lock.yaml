@@ -1061,6 +1061,9 @@ importers:
       '@copypaste/server':
         specifier: workspace:*
         version: link:../server
+      '@copypaste/ui':
+        specifier: workspace:*
+        version: link:../ui
       valibot:
         specifier: 'catalog:'
         version: 1.5.0(typescript@6.0.3)
@@ -1071,9 +1074,6 @@ importers:
       '@copypaste/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/tsconfig
-      '@copypaste/ui':
-        specifier: workspace:*
-        version: link:../ui
       '@copypaste/vitest-config':
         specifier: workspace:*
         version: link:../../tooling/vitest-config

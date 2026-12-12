@@ -1,4 +1,5 @@
 import { MESSAGES, type Locale } from "@copypaste/react/shared/i18n";
+import { brandStyleBySystem, type BrandTokens } from "@copypaste/ui/brand";
 
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -47,10 +48,10 @@ const ALERT = svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'
 export const PASSWORD_FIELD = "password";
 
 /**
- * The only page a locked site serves, whatever was asked for. It posts the password back to the
- * same address, so the visitor lands where they were going once it is right.
+ * The only page a locked site serves, whatever was asked for, in the site's `brand`. It posts the
+ * password back to the same address, so the visitor lands where they were going once it is right.
  */
-export function lockPage(locale: Locale, wrongAttempt: boolean): string {
+export function lockPage(locale: Locale, wrongAttempt: boolean, brand: BrandTokens): string {
   const words = MESSAGES[locale].siteLock;
   const error = wrongAttempt
     ? `<p id="wrong" class="wrong" role="alert">${ALERT}<span>${escape(words.wrong)}</span></p>`
@@ -64,7 +65,7 @@ export function lockPage(locale: Locale, wrongAttempt: boolean): string {
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="data:,">
 <title>${escape(words.title)}</title>
-<style>${STYLE}</style>
+<style>${STYLE}${brandStyleBySystem(brand)}</style>
 </head>
 <body>
 <main>

@@ -64,12 +64,12 @@
     "@copypaste/protocol": "workspace:*",
     "@copypaste/react": "workspace:*",
     "@copypaste/server": "workspace:*",
+    "@copypaste/ui": "workspace:*",
     "valibot": "catalog:"
   },
   "devDependencies": {
     "@copypaste/eslint-config": "workspace:*",
     "@copypaste/tsconfig": "workspace:*",
-    "@copypaste/ui": "workspace:*",
     "@copypaste/vitest-config": "workspace:*",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/context-async-hooks": "catalog:",

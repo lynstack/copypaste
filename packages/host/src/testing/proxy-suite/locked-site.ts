@@ -1,3 +1,5 @@
+import { brandStyleBySystem } from "@copypaste/ui/brand";
+import { designTokens } from "@copypaste/ui/testing";
 import { describe, expect, it, vi } from "vitest";
 import {
   PASSWORD,
@@ -161,6 +163,25 @@ export function describeLockedSite(adapter: ProxyUnderTest): void {
         expect(await response.text()).toContain(`<html lang="${lang}">`);
       },
     );
+
+    it("draws the password page, a wrong attempt's too, in the site's brand", async () => {
+      vi.useFakeTimers();
+      // Any two colors: those of the other theme, which the page draws nowhere else.
+      const tokens = designTokens();
+      const brand = {
+        light: { primary: tokens.dark.primary ?? "", primaryForeground: tokens.dark.card ?? "" },
+        dark: { primary: tokens.light.primary ?? "", primaryForeground: tokens.light.card ?? "" },
+      };
+      const site = adapter.make(shellConfig({ files: [FILES], password: PASSWORD, brand }));
+      const style = `${brandStyleBySystem(brand)}</style>`;
+      expect(style).toMatch(/^@media/);
+      expect(await (await site(request("/"))).text()).toContain(style);
+      const body = new URLSearchParams({ [PASSWORD_FIELD]: "guess" }).toString();
+      const wrong = await expectAfterWrongPasswordDelay(
+        site(request("/", { method: "POST", body })),
+      );
+      expect(await wrong.text()).toContain(style);
+    });
 
     it("answers a form naming no password as a wrong one, after the delay", async () => {
       vi.useFakeTimers();

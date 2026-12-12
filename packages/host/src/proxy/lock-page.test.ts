@@ -6,7 +6,7 @@ import { lockPage, PASSWORD_FIELD } from "./lock-page";
 
 describe("lock page", () => {
   it("asks for the password in the reader's language, posting back to the same address", () => {
-    const html = lockPage("vi", false);
+    const html = lockPage("vi", false, {});
     expect(html).toContain('<html lang="vi">');
     expect(html).toContain(`<title>${MESSAGES.vi.siteLock.title}</title>`);
     expect(html).toContain('<form method="post">');
@@ -15,7 +15,7 @@ describe("lock page", () => {
   });
 
   it("says a wrong attempt was wrong, tied to the field", () => {
-    const html = lockPage("en", true);
+    const html = lockPage("en", true, {});
     expect(html).toMatch(
       new RegExp(
         `<p id="wrong" class="wrong" role="alert"><svg[^>]*aria-hidden="true">.*</svg><span>${MESSAGES.en.siteLock.wrong}</span></p>`,
@@ -30,7 +30,7 @@ describe("lock page", () => {
     const original = words.wrong;
     words.wrong = `<b>"R&D"</b> isn't it`;
     try {
-      const html = lockPage("en", true);
+      const html = lockPage("en", true, {});
       expect(html).toContain("<span>&lt;b&gt;&quot;R&amp;D&quot;&lt;/b&gt; isn&#39;t it</span>");
       expect(html).not.toContain("<b>");
     } finally {
@@ -39,13 +39,13 @@ describe("lock page", () => {
   });
 
   it("loads nothing and names nothing of the app", () => {
-    const html = lockPage("en", false);
+    const html = lockPage("en", false, {});
     expect(html).not.toMatch(/<script|src=|_next|CopyPaste|clip/i);
   });
 
   it("uses the app's design tokens, as @copypaste/ui's styles.css defines them in each theme", () => {
     const app = designTokens();
-    const page = themeTokens(lockPage("en", false));
+    const page = themeTokens(lockPage("en", false, {}));
     for (const theme of ["light", "dark"] as const) {
       expect(Object.keys(page[theme]).length).toBeGreaterThan(0);
       for (const [name, value] of Object.entries(page[theme])) {

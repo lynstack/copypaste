@@ -3,6 +3,7 @@ import { REFUSALS } from "@copypaste/core/refusals";
 import { SITE_UNLOCK_PATH } from "@copypaste/protocol/api";
 import { defaultLocaleOf, siteRoot } from "@copypaste/react/shared/config";
 import { LOCALE_COOKIE, LOCALE_PARAM, pickLocale, type Locale } from "@copypaste/react/shared/i18n";
+import type { BrandTokens } from "@copypaste/ui/brand";
 import type { PathOwner } from "./app-paths";
 import { clientUnlock } from "./client-unlock";
 import { requestCookie, setCookieHeader } from "./cookies";
@@ -48,15 +49,22 @@ export async function siteLock(
   if (place.owner === "endpoint") return { kind: "pass", headers: LOCKED_HEADERS };
 
   const client = config.client();
-  const page = { below: place.below, defaultLocale: defaultLocaleOf(client) };
+  const page = {
+    below: place.below,
+    defaultLocale: defaultLocaleOf(client),
+    brand: config.site.brand?.() ?? {},
+  };
   if (request.method === "POST" && isFormPost(request)) {
     return answer(await tryUnlock(request, password, client.basePath, page));
   }
   return answer(locked(request, page, false));
 }
 
-/** What a locked request asks for: `below`, past the base path, on a site in `defaultLocale`. */
-type LockedPage = { below: string; defaultLocale: Locale };
+/**
+ * What a locked request asks for: `below`, past the base path, on a site in `defaultLocale` and
+ * `brand`.
+ */
+type LockedPage = { below: string; defaultLocale: Locale; brand: BrandTokens };
 
 const isFormPost = (request: Request) =>
   request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded") ?? false;
@@ -93,7 +101,7 @@ async function tryUnlock(
 /** The locked response to a request for `page`, in its reader's language. */
 function locked(
   request: Request,
-  { below, defaultLocale }: LockedPage,
+  { below, defaultLocale, brand }: LockedPage,
   wrongAttempt: boolean,
 ): Response {
   // In any case, as the API's rewrites match it; any path in its folder gets the API's refusal.
@@ -109,7 +117,7 @@ function locked(
     },
     defaultLocale,
   );
-  return new Response(lockPage(locale, wrongAttempt), {
+  return new Response(lockPage(locale, wrongAttempt, brand), {
     status: 401,
     headers: { ...LOCKED_HEADERS, "Content-Type": "text/html; charset=utf-8" },
   });

@@ -1,4 +1,5 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
+import type { BrandTokens } from "@copypaste/ui/brand";
 import { vi } from "vitest";
 import type { ShellConfig } from "../config";
 
@@ -14,6 +15,8 @@ type ShellSettings = {
   /** The site's password; null leaves it open. */
   password?: string | null;
   log?: ShellConfig["log"];
+  /** The site's brand colors; none, a host whose config reads none. */
+  brand?: BrandTokens;
 };
 
 /** A shell as a host makes one, on `settings` instead of its environment. */
@@ -22,9 +25,14 @@ export function shellConfig({
   files = [],
   password = null,
   log = vi.fn(),
+  brand,
 }: ShellSettings = {}): ShellConfig {
   return {
-    site: { url: () => new URL("https://copy.example"), deploymentId: () => null },
+    site: {
+      url: () => new URL("https://copy.example"),
+      deploymentId: () => null,
+      ...(brand === undefined ? {} : { brand: () => brand }),
+    },
     client: () => ({ basePath: "", ...client }) as ClientConfig,
     password: () => password,
     log,

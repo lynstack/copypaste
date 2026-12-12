@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { brandStyle } from "./brand.ts";
+import { brandStyle, brandStyleBySystem } from "./brand.ts";
 
 describe("brandStyle", () => {
   it("sets the primary color, the text on it and the focus ring in each theme branded", () => {
@@ -59,5 +59,27 @@ describe("the brand style on a page", () => {
     const dark = brandStyle({ dark: { primary: "#5fceb3", primaryForeground: "#000000" } });
     expect(primaryIn("light", page(dark))).toBe("oklch(0.46 0.2 282)");
     expect(primaryIn("dark", page(dark))).toBe("#5fceb3");
+  });
+});
+
+describe("brandStyleBySystem", () => {
+  const light = { primary: "#006b55", primaryForeground: "oklch(1 0 0)" };
+  const dark = { primary: "#5fceb3", primaryForeground: "#000000" };
+
+  it("brands each theme the system picks, and only those the site sets", () => {
+    const lightRule =
+      "@media (prefers-color-scheme:light){:root{--primary:#006b55;--primary-foreground:oklch(1 0 0);--ring:#006b55}}";
+    const darkRule =
+      "@media (prefers-color-scheme:dark){:root{--primary:#5fceb3;--primary-foreground:#000000;--ring:#5fceb3}}";
+    expect(brandStyleBySystem({ light, dark })).toBe(lightRule + darkRule);
+    expect(brandStyleBySystem({ light })).toBe(lightRule);
+    expect(brandStyleBySystem({ dark })).toBe(darkRule);
+    expect(brandStyleBySystem({})).toBe("");
+  });
+
+  it("refuses to write a value that isn't a color", () => {
+    expect(() =>
+      brandStyleBySystem({ dark: { primary: "x}", primaryForeground: "#000000" } }),
+    ).toThrow("A brand color of the dark theme isn't a color in hex or OKLCH");
   });
 });
