@@ -17,6 +17,7 @@ it("reports the root layout's error as from the root", () => {
         retry={vi.fn()}
         documentClassName=""
         basePath=""
+        defaultLocale="en"
       />,
     );
   } finally {

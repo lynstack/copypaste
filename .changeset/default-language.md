@@ -3,11 +3,14 @@
 "@lynstack/create-copypaste": minor
 ---
 
+**Breaking**: `localeRewrites` and `GlobalErrorPage` now take the site's language, so a host that
+exists must pass it before it builds again.
+
 A site can speak Vietnamese first: `DEFAULT_LANGUAGE=vi` (read at build) is what a reader gets who
 hasn't picked a language and whose browser's the site doesn't speak, and puts the Vietnamese home
 page at `/`, the English one at `/?lang=en`. Unset, English as before.
 
-To use it in a host that exists:
+Update your host:
 
 - `copypaste.config.ts`: add `language: env("DEFAULT_LANGUAGE")` to `site`.
 - `next.config.ts`: pass it to the rewrites, `localeRewrites(mountedAt, config.defaultLocale())`.

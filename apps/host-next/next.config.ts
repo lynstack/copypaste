@@ -39,7 +39,7 @@ const nextConfig: NextConfig = {
         ...mountRewrites(mountedAt),
         ...localeRewrites(mountedAt, config.defaultLocale()),
       ],
-      // The app's robots.txt and sitemap.xml, unless the site serves its own.
+      // The app's robots.txt, sitemap.xml and install icons, unless the site serves its own.
       afterFiles: appFileFallbacks(mountedAt),
       fallback: [],
     };

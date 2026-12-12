@@ -106,7 +106,10 @@ read the environment themselves.
    const nextConfig: NextConfig = {
      compiler: config.writtenAtBuild(),
      rewrites: () => ({
-       beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath)],
+       beforeFiles: [
+         ...mountRewrites(basePath),
+         ...localeRewrites(basePath, config.defaultLocale()),
+       ],
        afterFiles: appFileFallbacks(basePath),
        fallback: [],
      }),
@@ -116,9 +119,10 @@ read the environment themselves.
    ```
 
    `compiler: config.writtenAtBuild()` gives the server's code every build-time setting, and the
-   browser's code the base path alone. `appFileFallbacks` serves the app's `robots.txt` and
-   `sitemap.xml` only where your site has none of its own (`public/robots.txt`, `app/robots.ts`,
-   `app/sitemap.ts`): yours win.
+   browser's code the base path and the site's language alone. `localeRewrites` takes that
+   language too: a reader whose browser's the site doesn't speak gets it. `appFileFallbacks` serves
+   the app's `robots.txt`, `sitemap.xml` and install icons only where your site has none of its own
+   (`public/robots.txt`, `app/robots.ts`, `app/sitemap.ts`, `public/icon-192.png`, …): yours win.
 
 6. **Styles.** Copy its `ui/globals.css`, which imports `@lynstack/copypaste/styles.css`, and
    import it only where the host does: the app's root layout and, if you copied it,

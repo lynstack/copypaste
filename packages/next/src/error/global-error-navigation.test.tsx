@@ -18,6 +18,7 @@ it("leads home by Next.js's link, as the layout that failed would have", () => {
       retry={vi.fn()}
       documentClassName=""
       basePath=""
+      defaultLocale="en"
     />,
   );
   expect(html).toContain('<a href="/" data-next-link="true">Create a clip</a>');

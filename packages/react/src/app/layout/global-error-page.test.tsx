@@ -10,6 +10,7 @@ describe("GlobalErrorPage", () => {
         retry={vi.fn()}
         documentClassName="fonts"
         basePath="/paste"
+        defaultLocale="en"
       />,
     );
     expect(html).toMatch(/^<html lang="en" class="fonts">/);

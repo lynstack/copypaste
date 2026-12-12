@@ -50,13 +50,14 @@ the other options, which deploy a project of their own on the published package.
 
 ## Settings
 
-Optional settings go in the same `selfhost.env`: `SITE_NAME`, `DEFAULT_LANGUAGE`, `BRAND_COLOR_LIGHT`, `BRAND_COLOR_DARK`, `SITE_PASSWORD`, `COPYPASTE_BASE_PATH`,
-`ABUSE_CONTACT_EMAIL`, `PRIVACY_POLICY_URL`, `TERMS_URL`, `LOG_LEVEL`, `LOG_FORMAT`, the [limits](../configuration.md#limits), and
-the realtime server's: `REALTIME_MAX_CONNECTIONS`, `REALTIME_MAX_CHANNEL_MEMBERS`,
-`REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB` and `REALTIME_DAILY_MB`
-([Our realtime server](../configuration.md#our-realtime-server)). Wrap
-a value that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `pnpm selfhost:up`
-again to apply a change.
+Optional settings go in the same `selfhost.env`: `SITE_NAME`, `DEFAULT_LANGUAGE`,
+`BRAND_COLOR_LIGHT`, `BRAND_COLOR_DARK`, `SITE_PASSWORD`, `COPYPASTE_BASE_PATH`,
+`ABUSE_CONTACT_EMAIL`, `PRIVACY_POLICY_URL`, `TERMS_URL`, `LOG_LEVEL`, `LOG_FORMAT`, the
+[limits](../configuration.md#limits), and the realtime server's: `REALTIME_MAX_CONNECTIONS`,
+`REALTIME_MAX_CHANNEL_MEMBERS`, `REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB` and
+`REALTIME_DAILY_MB` ([Our realtime server](../configuration.md#our-realtime-server)). Wrap a value
+that holds `$` or ` #` in single quotes, or Compose cuts it short. Run `pnpm selfhost:up` again to
+apply a change.
 
 ## Limits
 

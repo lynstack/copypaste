@@ -8,13 +8,7 @@ import {
   isReservedBasePath,
   NON_PAGE_PATHS,
 } from "@copypaste/core/paths";
-import {
-  DEFAULT_LOCALE,
-  LOCALE_COOKIE,
-  LOCALE_PARAM,
-  LOCALES,
-  type Locale,
-} from "@copypaste/react/locales";
+import { LOCALE_COOKIE, LOCALE_PARAM, LOCALES, type Locale } from "@copypaste/react/locales";
 import { APP_FILES_ROUTE } from "../app-files/app-files-route";
 
 type Condition = { type: "query" | "cookie" | "header"; key: string; value: string };
@@ -50,7 +44,7 @@ const browserPrefers = (locale: Locale): Condition => ({
  * `app/copypaste-app/[lang]` (`APP_ROUTES`). Rewrites before files run one after another on the
  * rewritten path, so each applies only where the ones before it don't.
  */
-export function localeRewrites(basePath = "", defaultLocale: Locale = DEFAULT_LOCALE): Rewrite[] {
+export function localeRewrites(basePath: string, defaultLocale: Locale): Rewrite[] {
   // The home page has its own rule: `/:path` with an empty path would send it to `/vi/`, a route
   // the router takes for another page than `/vi`. It comes second, so its result isn't rewritten
   // again.

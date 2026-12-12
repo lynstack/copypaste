@@ -67,7 +67,7 @@ export const RealtimeClients = createRealtimeClients({
 | `app/copypaste-app/[lang]/[...rest]/page.tsx`     | `UnknownPage` (`/routes`)                                                         |
 | `app/copypaste-app/[lang]/not-found.tsx`          | `NotFoundPage` from `@copypaste/react/pages/not-found`                            |
 | `app/copypaste-app/[lang]/error.tsx`              | `ErrorPage` (`/error`)                                                            |
-| `app/global-error.tsx`                            | `GlobalErrorPage` (`/error`); pass it `basePath`                                  |
+| `app/global-error.tsx`                            | `GlobalErrorPage` (`/error`); pass it `basePath` and `defaultLocale`              |
 | `app/copypaste-app/api/[...path]/route.ts`        | `createNextApi` (`/api`), exported as every HTTP method                           |
 | `app/copypaste-app/api/version/route.ts`          | `createAppVersion` (`@copypaste/host/api`)                                        |
 | `app/copypaste-app/api/live-sync/route.ts`        | `createLiveSync` (`@copypaste/host/api`), given the log                           |
@@ -78,11 +78,16 @@ export const RealtimeClients = createRealtimeClients({
 And `next.config.ts` adds the rewrites:
 
 ```ts
-import { localeRewrites, mountRewrites } from "@copypaste/next/locale-rewrites";
+import {
+  appFileFallbacks,
+  localeRewrites,
+  mountRewrites,
+} from "@copypaste/next/locale-rewrites";
 
 rewrites: async () => ({
-  beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath)],
-  afterFiles: [],
+  beforeFiles: [...mountRewrites(basePath), ...localeRewrites(basePath, config.defaultLocale())],
+  // The app's robots.txt, sitemap.xml and install icons, unless your site serves its own.
+  afterFiles: appFileFallbacks(basePath),
   fallback: [],
 }),
 ```

@@ -3,13 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { DocumentTheme } from "#/app/theme";
 import { ErrorPage } from "#/pages/error";
-import {
-  browserLocale,
-  DEFAULT_LOCALE,
-  LocaleProvider,
-  MESSAGES,
-  type Locale,
-} from "#/shared/i18n";
+import { browserLocale, LocaleProvider, MESSAGES, type Locale } from "#/shared/i18n";
 import { ClientConfigProvider } from "#/shared/ui";
 
 const noSubscribe = () => () => {};
@@ -19,19 +13,19 @@ const noSubscribe = () => () => {};
  * `app/global-error.tsx`); its way home is the host's link, from a `NavigationProvider` around it.
  * `documentClassName`: the `<html>` classes the host's fonts and base rendering need.
  * `basePath` and `defaultLocale`: the path the app is mounted under and the site's language
- * (`ClientConfig`'s), which the layout that failed would have given; absent, `DEFAULT_LOCALE`.
+ * (`ClientConfig`'s), which the layout that failed would have given.
  */
 export function GlobalErrorPage({
   documentClassName,
   basePath,
-  defaultLocale = DEFAULT_LOCALE,
+  defaultLocale,
   ...props
 }: {
   error: unknown;
   retry: () => void;
   documentClassName: string;
   basePath: string;
-  defaultLocale?: Locale;
+  defaultLocale: Locale;
 }) {
   const locale = useSyncExternalStore(
     noSubscribe,
