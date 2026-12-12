@@ -149,6 +149,14 @@ Then:
 - The cleanup and the health check stay at the root: `/api/cron/cleanup` and `/api/health`.
 - Your app and the packages must resolve the same copy of `next`.
 
+### A home page of your own
+
+The app's home page is at its base path, so a site that wants a landing page of its own at `/`
+mounts the app below a path and serves that page itself, in its route group
+(`app/(host)/page.tsx`). Link it to the app's home (`/paste`) or a new clip there; the app's
+header and footer stay the app's, and link home to `/paste`. Search engines then index your page
+at `/` and the app's below it, each listed in its own sitemap: the app's names only its pages.
+
 Next.js serves one `/_next/` folder for the whole app, which decides what `SITE_PASSWORD` covers:
 
 - **Your Next.js app serves CopyPaste alone** (its own deployment, behind your site's proxy, as
