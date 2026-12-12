@@ -74,11 +74,11 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
   let pendingHeartbeatRef: number | null = null;
 
   /**
-   * Sends on `on` only while it is the open socket, so a continuation that outlived its socket
-   * sends nothing; whether it was sent.
+   * Sends on `on` only while it is open, so a continuation that outlived its socket sends nothing:
+   * a socket is replaced only once its close is heard. Whether it was sent.
    */
   const sendOn = (on: WebSocket, message: ClientFrame) => {
-    if (socket !== on || on.readyState !== WebSocket.OPEN) return false;
+    if (on.readyState !== WebSocket.OPEN) return false;
     on.send(JSON.stringify(message));
     return true;
   };
@@ -166,8 +166,8 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
     socket = null;
     sentToken = null;
     pendingHeartbeatRef = null;
+    // Each answer removes its own track.
     for (const answer of tracks.values()) answer(false);
-    tracks.clear();
     const endsWith = liveSyncLimitOf(code) ?? "ended";
     for (const channel of channels.values()) report(channel, endsWith);
     if (FOR_GOOD.includes(code)) {
@@ -192,8 +192,8 @@ async function connectWs(url: string, token: () => Promise<string>): Promise<Tra
         const message = parseFrame(ServerFrame, String(event.data));
         if (message) onMessage(message);
       };
+      // Always the held socket's: one is replaced only once its close is heard.
       opened.onclose = (event) => {
-        if (socket !== opened) return;
         const limit = liveSyncLimitOf(event.code);
         reject(limit ? new LiveSyncLimitError(limit) : new Error("Realtime connection closed"));
         onClose(event.code);

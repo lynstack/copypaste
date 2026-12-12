@@ -11,6 +11,7 @@ import {
   type ClientFrame,
   type ServerFrame,
 } from "@copypaste/protocol/wire";
+import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { TRACK_TIMEOUT_MS, copypasteRealtimeClient } from "./client.ts";
 
@@ -227,6 +228,37 @@ describe("copypasteRealtimeClient", () => {
     expect(unanswered).toBe(false);
   });
 
+  it("tells apart tracks in flight together, whatever took a ref between them", async () => {
+    const { connection, socket } = await connect();
+    const channel = connection.channel("clip-a", { presenceKey: "k" });
+    channel.join(() => {});
+    socket.hear({ type: "joined", topic: "clip-a" });
+    const answers: boolean[] = [];
+    void channel.track({ n: 1 }).then((ok) => answers.push(ok));
+    // The heartbeat a tab shown again sends takes the next ref.
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(socket.of("heartbeat")).toHaveLength(1);
+    void channel.track({ n: 2 }).then((ok) => answers.push(ok));
+    const [first, second] = socket.of("track");
+    socket.hear({ type: "tracked", ref: defined(first).ref, ok: true });
+    socket.hear({ type: "tracked", ref: defined(second).ref, ok: false });
+    await settle();
+    expect(answers).toEqual([true, false]);
+  });
+
+  it("leaves no timer behind once a track is answered", async () => {
+    const { connection, socket } = await connect();
+    const channel = connection.channel("clip-a", { presenceKey: "k" });
+    channel.join(() => {});
+    socket.hear({ type: "joined", topic: "clip-a" });
+    const timers = vi.getTimerCount();
+    const tracked = channel.track({ device: "d" });
+    socket.hear({ type: "tracked", ref: defined(socket.of("track")[0]).ref, ok: true });
+    expect(await tracked).toBe(true);
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
   it("asks for the token at each heartbeat, handing the server only a new one", async () => {
     let token = "t1";
     const { socket } = await connect(async () => token);
@@ -370,9 +402,13 @@ describe("copypasteRealtimeClient", () => {
 
   it("leaves every channel and closes, never reconnecting, when closed", async () => {
     const { connection, socket } = await connect();
-    connection.channel("clip-a").join(() => {});
+    const statuses: JoinStatus[] = [];
+    connection.channel("clip-a").join((status) => statuses.push(status));
     connection.channel("clip-events-a").join(() => {});
+    socket.hear({ type: "joined", topic: "clip-a" });
     connection.close();
+    // Its own close ends no channel: the caller let go of them.
+    expect(statuses).toEqual(["joined"]);
     expect(socket.of("leave")).toEqual([
       { type: "leave", topic: "clip-a" },
       { type: "leave", topic: "clip-events-a" },
@@ -380,6 +416,36 @@ describe("copypasteRealtimeClient", () => {
     expect(socket.closedWith).toBe(1000);
     await vi.advanceTimersByTimeAsync(10 * RECONNECT_MAX_MS);
     expect(FakeSocket.made).toHaveLength(1);
+  });
+
+  it("never reconnects once closed while waiting to reconnect", async () => {
+    const { connection, socket } = await connect();
+    socket.drop(1006);
+    connection.close();
+    await vi.advanceTimersByTimeAsync(10 * RECONNECT_MAX_MS);
+    expect(FakeSocket.made).toHaveLength(1);
+  });
+
+  it("stops checking the connection when closed, removing each listener it added", async () => {
+    const added = [vi.spyOn(document, "addEventListener"), vi.spyOn(window, "addEventListener")];
+    const removed = [
+      vi.spyOn(document, "removeEventListener"),
+      vi.spyOn(window, "removeEventListener"),
+    ];
+    const { connection } = await connect();
+    connection.close();
+    expect(added.map((spy) => spy.mock.calls.length)).toEqual([2, 1]);
+    expect(removed.map((spy) => spy.mock.calls)).toEqual(added.map((spy) => spy.mock.calls));
+  });
+
+  it.each([
+    { case: "open", readyState: FakeSocket.OPEN, heartbeats: 1 },
+    { case: "closed while the tab slept", readyState: FakeSocket.CLOSED, heartbeats: 0 },
+  ])("sends $heartbeats heartbeat on a socket $case", async ({ readyState, heartbeats }) => {
+    const { socket } = await connect();
+    socket.readyState = readyState;
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(socket.of("heartbeat")).toHaveLength(heartbeats);
   });
 
   it("reconnects at once when the tab is shown again after the connection dropped", async () => {
@@ -406,6 +472,24 @@ describe("copypasteRealtimeClient", () => {
       expect(lastSocket().closedWith).toBeUndefined();
     },
   );
+
+  it("never retries once the first token can't be had, though its close comes later", async () => {
+    vi.useFakeTimers();
+    FakeSocket.made = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+    // As a browser's: the close event comes as a task of its own, after the rejection is heard.
+    vi.spyOn(FakeSocket.prototype, "close").mockImplementation(function (this: FakeSocket) {
+      this.closeUnheard(FakeSocket.CLOSING);
+    });
+    const connecting = copypasteRealtimeClient.configure({ url: URL })(() =>
+      Promise.reject(new Error("No grant")),
+    );
+    lastSocket().accept();
+    await expect(connecting).rejects.toEqual(new Error("No grant"));
+    lastSocket().drop(1005);
+    await vi.advanceTimersByTimeAsync(10 * RECONNECT_MAX_MS);
+    expect(FakeSocket.made).toHaveLength(1);
+  });
 
   const UNHEARD = [
     { case: "closing", readyState: FakeSocket.CLOSING },
