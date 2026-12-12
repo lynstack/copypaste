@@ -26,6 +26,7 @@ const config = defineCopypasteConfig({
     // VERCEL_DEPLOYMENT_ID is set by Vercel on every build and at run time, e.g. "dpl_2b7Yp…".
     deploymentId: firstSet(env("NEXT_DEPLOYMENT_ID"), env("VERCEL_DEPLOYMENT_ID")),
     abuseEmail: env("ABUSE_CONTACT_EMAIL"),
+    legal: { privacy: env("PRIVACY_POLICY_URL"), terms: env("TERMS_URL") },
   },
   password: env("SITE_PASSWORD"),
   cronSecret: env("CRON_SECRET"),

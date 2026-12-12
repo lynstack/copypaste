@@ -58,6 +58,56 @@ describe("the site's header and footer", () => {
     expect(screen.getByRole("contentinfo").textContent).toBe("CopyPastev1.2.3");
   });
 
+  it.each([
+    ["en", "Legal", ["Privacy", "Terms"]],
+    ["vi", "Pháp lý", ["Quyền riêng tư", "Điều khoản"]],
+  ] as const)(
+    "links, in %s, to the site's pages on its terms: in the line from sm, on a line below it",
+    (locale, label, words) => {
+      setClientConfig({
+        basePath: "",
+        legalLinks: { terms: "https://example.org/terms", privacy: "/privacy" },
+      });
+      render(
+        <LocaleProvider locale={locale}>
+          <SiteFooter release="v1.2.3" />
+        </LocaleProvider>,
+      );
+      const navs = screen.getAllByRole("navigation", { name: label });
+      expect(navs.map((nav) => nav.className.includes("max-sm:hidden"))).toEqual([true, false]);
+      expect(navs[1]?.className).toContain("sm:hidden");
+      for (const nav of navs) {
+        const links = within(nav).getAllByRole("link");
+        expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+          [words[0], "/privacy"],
+          [words[1], "https://example.org/terms"],
+        ]);
+        expect(nav.textContent).toBe(`${words[0]}·${words[1]}`);
+      }
+    },
+  );
+
+  it("links only to the pages the site has, and to none for a site that has none", () => {
+    setClientConfig({ basePath: "", legalLinks: { terms: "/terms" } });
+    const { unmount } = render(
+      <LocaleProvider locale="en">
+        <SiteFooter release="v1.2.3" />
+      </LocaleProvider>,
+    );
+    for (const nav of screen.getAllByRole("navigation", { name: "Legal" })) {
+      expect(nav.textContent).toBe("Terms");
+    }
+    unmount();
+    setClientConfig({ basePath: "", legalLinks: {} });
+    render(
+      <LocaleProvider locale="en">
+        <SiteFooter release="v1.2.3" />
+      </LocaleProvider>,
+    );
+    expect(screen.queryByRole("navigation", { name: "Legal" })).toBeNull();
+    expect(screen.getByRole("contentinfo").textContent).toBe("CopyPastev1.2.3");
+  });
+
   it("show the site's own mark before its name, hidden from screen readers", () => {
     const mark = <svg data-testid="mark" />;
     render(

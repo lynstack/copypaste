@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import { ThemeChoiceRow, ThemeSwitch } from "#/app/theme";
 import { OpenClipByName } from "#/entities/clip";
-import { clientConfig, pagePath, siteName } from "#/shared/config";
+import { clientConfig, LEGAL_LINK_KINDS, pagePath, siteName } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import { requestNewClip } from "#/shared/lib";
 import { Link, useRouter } from "#/shared/navigation";
@@ -152,7 +152,41 @@ export function SiteHeader({ logo }: { logo?: ReactNode }) {
 }
 
 /**
- * The site's footer, one line: the site's mark (`logo`, as the header's) and name; Report abuse,
+ * The site's pages on its terms (`ClientConfig.legalLinks`), in `LEGAL_LINK_KINDS`' order, each
+ * named by its kind; nothing for a site that links none.
+ */
+function LegalLinks({ className }: { className: string }) {
+  const t = useMessages().site.legal;
+  const links = clientConfig().legalLinks ?? {};
+  const shown = LEGAL_LINK_KINDS.flatMap((kind) => {
+    const href = links[kind];
+    return href === undefined ? [] : [{ kind, href }];
+  });
+  if (shown.length === 0) return null;
+  return (
+    <nav aria-label={t.label} className={`flex items-center gap-3 ${className}`}>
+      {shown.map(({ kind, href }, i) => (
+        <Fragment key={kind}>
+          {i > 0 && (
+            <span aria-hidden="true" className="text-border">
+              ·
+            </span>
+          )}
+          <a
+            href={href}
+            className="inline-flex items-center hover:text-foreground pointer-coarse:min-h-11"
+          >
+            {t[kind]}
+          </a>
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The site's footer: on one line, the site's mark (`logo`, as the header's) and name; its pages on
+ * its terms, where it links any, which a phone puts on a line of their own below; Report abuse,
  * where the site names an address; and `release`, the tag of the release its code is at
  * (`RELEASE_TAG`, such as `v0.1.0`).
  */
@@ -166,12 +200,14 @@ export function SiteFooter({ release, logo }: { release: string; logo?: ReactNod
           {siteName()}
         </span>
         <div className="flex items-center gap-2 sm:gap-3">
+          <LegalLinks className="max-sm:hidden" />
           {abuseEmail && <ReportAbuse email={abuseEmail} />}
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem]">
             {release}
           </span>
         </div>
       </div>
+      <LegalLinks className="page-width min-h-11 border-t border-border sm:hidden" />
     </footer>
   );
 }

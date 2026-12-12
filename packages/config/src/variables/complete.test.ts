@@ -36,6 +36,8 @@ const FILLED: Record<string, string> = {
   SITE_URL: "",
   COPYPASTE_BASE_PATH: "",
   ABUSE_CONTACT_EMAIL: "",
+  PRIVACY_POLICY_URL: "",
+  TERMS_URL: "",
   SITE_PASSWORD: "",
   CLIP_MAX_TEXT_KB: "",
   CLIP_MAX_FILE_MB: "",

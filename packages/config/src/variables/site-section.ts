@@ -67,6 +67,21 @@ export const SITE_SECTION: EnvSection = {
         readAtBuild: true,
       },
       {
+        name: "PRIVACY_POLICY_URL",
+        comment: [
+          "Optional. Read at build. The site's privacy policy, which every page's footer links to: an",
+          "https:// address, or a path on this site such as /privacy. Empty, no link.",
+        ],
+        readAtBuild: true,
+      },
+      {
+        name: "TERMS_URL",
+        comment: [
+          "Optional. Read at build. The site's terms of use, linked the same way. Empty, no link.",
+        ],
+        readAtBuild: true,
+      },
+      {
         name: "SITE_PASSWORD",
         comment: [
           "Optional. Locks the whole site: every visitor gets only a password page until they enter it.",

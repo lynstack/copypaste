@@ -30,6 +30,7 @@ export const site: Messages["site"] = {
     opens: "Mở {name}",
     opensShort: "Mở {name}. Tên ngắn rất dễ đoán: ai thử tên này cũng đọc được clip.",
   },
+  legal: { label: "Pháp lý", privacy: "Quyền riêng tư", terms: "Điều khoản" },
   reportAbuse: {
     button: "Báo lạm dụng",
     title: "Báo lạm dụng hoặc yêu cầu gỡ nội dung",

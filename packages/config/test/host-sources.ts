@@ -13,6 +13,7 @@ export const HOST_SOURCES: CopypasteSources = {
     url: env("SITE_URL"),
     deploymentId: env("NEXT_DEPLOYMENT_ID"),
     abuseEmail: env("ABUSE_CONTACT_EMAIL"),
+    legal: { privacy: env("PRIVACY_POLICY_URL"), terms: env("TERMS_URL") },
   },
   password: env("SITE_PASSWORD"),
   cronSecret: env("CRON_SECRET"),

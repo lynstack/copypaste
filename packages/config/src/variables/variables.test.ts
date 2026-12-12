@@ -268,6 +268,8 @@ describe("readAtBuildOf", () => {
       "SITE_URL",
       "COPYPASTE_BASE_PATH",
       "ABUSE_CONTACT_EMAIL",
+      "PRIVACY_POLICY_URL",
+      "TERMS_URL",
       "NEXT_DEPLOYMENT_ID",
       "NEXT_PUBLIC_REALTIME_DRIVER",
       "NEXT_PUBLIC_REALTIME_URL",

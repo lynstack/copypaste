@@ -43,6 +43,8 @@ export const site = {
     opensShort:
       "Opens {name}. Short names are easy to guess: anyone who tries it can read the clip.",
   },
+  /** The footer's links to the site's pages on its terms, each by its kind (`LEGAL_LINK_KINDS`). */
+  legal: { label: "Legal", privacy: "Privacy", terms: "Terms" },
   /** The footer's button, and the panel it opens, where the site names an address for abuse. */
   reportAbuse: {
     button: "Report abuse",

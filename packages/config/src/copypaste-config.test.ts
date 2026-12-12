@@ -481,6 +481,46 @@ describe("the settings, read", () => {
     expect(appConfig.clientConfig().defaultLocale).toBe(given);
   });
 
+  it("gives the pages the site's pages on its terms it sets, and none it doesn't", () => {
+    vi.stubEnv("PRIVACY_POLICY_URL", "/privacy");
+    vi.stubEnv("TERMS_URL", "");
+    expect(appConfig.clientConfig().legalLinks).toEqual({ privacy: "/privacy" });
+    vi.stubEnv("TERMS_URL", "https://example.org/terms?lang=vi");
+    expect(appConfig.clientConfig().legalLinks).toEqual({
+      privacy: "/privacy",
+      terms: "https://example.org/terms?lang=vi",
+    });
+    vi.stubEnv("PRIVACY_POLICY_URL", "");
+    vi.stubEnv("TERMS_URL", "");
+    expect(appConfig.clientConfig()).not.toHaveProperty("legalLinks");
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "http://example.org/terms",
+    "//example.org/terms",
+    "/\\example.org",
+    "privacy",
+    "/terms of use",
+    "https://",
+    "mailto:legal@example.org",
+    "javascript:void('https://example.org')",
+    "https://example.org/terms of use",
+  ])("refuses %j as a page on the site's terms, at build too", (value) => {
+    vi.stubEnv("TERMS_URL", value);
+    const refusal =
+      "TERMS_URL must be an https:// address, or a path on this site such as /privacy";
+    expect(() => appConfig.clientConfig()).toThrow(refusal);
+    expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
+  });
+
+  it("links no page on the terms of a host whose config names no source of one", () => {
+    vi.stubEnv("PRIVACY_POLICY_URL", "/privacy");
+    const { legal: _, ...site } = HOST_SOURCES.site;
+    const config = defineCopypasteConfig({ ...HOST_SOURCES, site });
+    expect(config.clientConfig()).not.toHaveProperty("legalLinks");
+  });
+
   it("gives the site's brand colors, each with the text on it", () => {
     vi.stubEnv("BRAND_COLOR_LIGHT", "#00785f");
     vi.stubEnv("BRAND_COLOR_DARK", "");
@@ -662,6 +702,8 @@ describe("the settings read at build", () => {
       "site.brand.light",
       "site.deploymentId",
       "site.language",
+      "site.legal.privacy",
+      "site.legal.terms",
       "site.name",
       "site.url",
       "supabase.publishableKey",

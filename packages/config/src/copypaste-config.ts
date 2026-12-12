@@ -1,4 +1,9 @@
-import type { ClientConfig } from "@copypaste/client/client-config";
+import {
+  type ClientConfig,
+  LEGAL_LINK_KINDS,
+  type LegalLinkKind,
+  type LegalLinks,
+} from "@copypaste/client/client-config";
 import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/core/limits";
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 import { isReservedBasePath } from "@copypaste/core/paths";
@@ -62,6 +67,19 @@ const SiteName = v.pipe(
   v.regex(/^[^\p{Cc}]*$/u, "must hold no control characters, such as a line break"),
 );
 
+/**
+ * A page on a site's terms: an `https://` address, or a path on the site, never another scheme,
+ * which a link could run.
+ */
+const LegalUrl = v.pipe(
+  v.string(),
+  v.check(
+    (value) =>
+      /^\/(?![/\\])\S*$/.test(value) || (URL.canParse(value) && /^https:\/\/\S+$/.test(value)),
+    "must be an https:// address, or a path on this site such as /privacy",
+  ),
+);
+
 const Email = v.pipe(v.string(), v.email("must be an email address such as abuse@example.com"));
 
 const SiteUrl = v.pipe(
@@ -84,6 +102,8 @@ export type CopypasteSources = {
     language?: Source;
     /** Read at build. Each theme's brand color, in place of the primary color; unset, the app's. */
     brand?: BrandSources;
+    /** Read at build. The site's pages on its terms, by kind; one unset is not linked. */
+    legal?: Partial<Record<LegalLinkKind, Source>>;
     /** Read at build. The address pages name themselves by in their metadata. */
     url: Source;
     /** Read at build. The deployment this build is; unset, none. */
@@ -198,6 +218,8 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     "site.language": sources.site.language ?? UNSET,
     "site.brand.light": sources.site.brand?.light ?? UNSET,
     "site.brand.dark": sources.site.brand?.dark ?? UNSET,
+    "site.legal.privacy": sources.site.legal?.privacy ?? UNSET,
+    "site.legal.terms": sources.site.legal?.terms ?? UNSET,
     "site.url": sources.site.url,
     "site.deploymentId": sources.site.deploymentId,
     "site.abuseEmail": sources.site.abuseEmail ?? UNSET,
@@ -216,6 +238,16 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
   const abuseEmail = () => readSettings({ email: optional(at("site.abuseEmail"), Email) }).email;
   const siteName = () => readSettings({ name: optional(at("site.name"), SiteName) }).name;
   const brand = () => readBrand({ light: at("site.brand.light"), dark: at("site.brand.dark") });
+  const legalLinks = (): LegalLinks => {
+    const read = readSettings(
+      Object.fromEntries(
+        LEGAL_LINK_KINDS.map((kind) => [kind, optional(at(`site.legal.${kind}`), LegalUrl)]),
+      ),
+    );
+    return Object.fromEntries(
+      LEGAL_LINK_KINDS.flatMap((kind) => (read[kind] ? [[kind, read[kind]]] : [])),
+    );
+  };
   const language = () =>
     readSettings({ language: optional(at("site.language"), oneOf(LOCALES)) }).language;
 
@@ -234,12 +266,13 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
         raw("supabase.publishableKey"),
         raw("liveSync.copypaste.url"),
       ];
-      const [name, locale, email] = [siteName(), language(), abuseEmail()];
+      const [name, locale, email, legal] = [siteName(), language(), abuseEmail(), legalLinks()];
       return {
         basePath: basePath(),
         ...(name ? { siteName: name } : {}),
         ...(locale ? { defaultLocale: locale } : {}),
         ...(email ? { abuseEmail: email } : {}),
+        ...(Object.keys(legal).length > 0 ? { legalLinks: legal } : {}),
         ...(realtimeDriver ? { realtimeDriver } : {}),
         ...(supabaseUrl ? { supabaseUrl } : {}),
         ...(supabasePublishableKey ? { supabasePublishableKey } : {}),
@@ -278,6 +311,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
       siteName();
       language();
       brand();
+      legalLinks();
       abuseEmail();
       readSettings({ url: required(build["site.url"], SiteUrl) });
       return writtenAtBuild(build, PUBLIC_AT_BUILD);

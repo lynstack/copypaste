@@ -119,6 +119,8 @@ services:
         COPYPASTE_BASE_PATH: ${COPYPASTE_BASE_PATH:-}
         NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
         ABUSE_CONTACT_EMAIL: ${ABUSE_CONTACT_EMAIL:-}
+        PRIVACY_POLICY_URL: ${PRIVACY_POLICY_URL:-}
+        TERMS_URL: ${TERMS_URL:-}
     environment:
       <<: [*files, *options]
       DB_DRIVER: postgres
