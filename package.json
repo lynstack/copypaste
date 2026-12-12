@@ -42,6 +42,7 @@
     "test:e2e:base-path": "COPYPASTE_BASE_PATH=/paste pnpm test:e2e",
     "test:e2e:published": "E2E_HOST=published pnpm --filter host-next test:e2e",
     "test:combinations": "pnpm --filter @copypaste/e2e combinations",
+    "screenshots": "pnpm --filter @copypaste/e2e screenshots",
     "cli": "pnpm --filter @lynstack/copypaste-cli start",
     "changeset": "changeset",
     "release:version": "changeset version && pnpm --filter @copypaste/db release:migrations",

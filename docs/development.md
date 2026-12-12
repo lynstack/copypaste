@@ -52,6 +52,7 @@ it; add `--volumes` to delete its data.
 | `pnpm test:e2e:base-path`                    | The same with the app mounted under `/paste`                                                                                         |
 | `pnpm test:e2e:published`                    | The reference host's suite on the host the generator writes outside the workspace, on the packed package                             |
 | `pnpm test:combinations`                     | Each combination the generator lists as proven by its build: generated, installed, typechecked, built, migrated                      |
+| `pnpm screenshots`                           | Takes the app's screenshots again into `docs/images`, on the production build and the local Supabase stack                           |
 | `pnpm test:storage`                          | Checks the configured file store ([File storage](file-storage.md))                                                                   |
 | `pnpm test:realtime-conformance`             | The realtime protocol's suite against a running server ([Hosts](architecture/hosts.md))                                              |
 | `pnpm build` / `pnpm start`                  | Production build, and serving it                                                                                                     |

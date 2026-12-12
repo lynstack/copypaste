@@ -1,8 +1,22 @@
 # CopyPaste
 
+[![CI](https://github.com/lynstack/copypaste/actions/workflows/ci.yml/badge.svg)](https://github.com/lynstack/copypaste/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@lynstack/copypaste)](https://www.npmjs.com/package/@lynstack/copypaste)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D26-brightgreen)](.nvmrc)
+
 A temporary online clipboard that devices and people share live. Open `/clip#<any-name>`, paste
 text or files, and every device on that link sees them as they are typed. Clips expire on their
 own, can burn after one read, and can be encrypted end to end in the browser. No account.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/clip-dark.png">
+    <img src="docs/images/clip-light.png" alt="A clip open on two devices: a checklist, with the other device's caret and its typing notice">
+  </picture>
+</p>
+
+<p align="center"><a href="docs/images">More screenshots</a>: the home page, a phone, in light and dark.</p>
 
 ## What sets it apart
 

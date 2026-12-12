@@ -24,6 +24,10 @@
     "tooling/eslint-config": {
       "ignore": ["lint-fixtures/**"]
     },
+    "tooling/e2e": {
+      "entry": ["screenshots/*.spec.ts"],
+      "playwright": false
+    },
     "packages/create-copypaste": {
       "ignore": ["templates/**"]
     }

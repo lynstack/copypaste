@@ -21,6 +21,10 @@ clip's page.
 
 ## Notes
 
+- `pnpm screenshots` takes the app's screenshots again into `docs/images`, each scene in
+  light and dark (`screenshots/readme.spec.ts`), on the same build and stack as the suites. Run it
+  after a change to a screen they show.
+
 - `E2E_HOST=published` (`pnpm test:e2e:published`) builds and serves the host the generator
   writes for apps/host-next's choices, outside the workspace, on `@lynstack/copypaste`'s packed
   tarball, through
