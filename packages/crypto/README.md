@@ -107,6 +107,7 @@ const linkSlot = await linkSlotKeys(secret, newSalt()); // fast: HKDF, as the se
 | `@copypaste/crypto/file-cipher`          | A file's bytes sealed and opened as a stream, chunk by chunk               |
 | `@copypaste/crypto/entry-keys`           | A clip's entry key pair, sealing and opening an entry, a link's code of it |
 | `@copypaste/crypto/link-key`             | A new secret link's secret                                                 |
+| `@copypaste/crypto/direct-handshake`     | A direct transfer's commitment, the code both ends compare, sealed boxes   |
 | `@copypaste/crypto/generated-passphrase` | A random passphrase to offer in place of a typed one                       |
 | `@copypaste/crypto/base64`               | Base64 and base64url encoding                                              |
 

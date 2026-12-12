@@ -17,6 +17,7 @@
     "./base64": "./src/base64.ts",
     "./cipher": "./src/passphrase-cipher.ts",
     "./clip-keys": "./src/clip-keys.ts",
+    "./direct-handshake": "./src/direct-handshake.ts",
     "./entry-keys": "./src/entry-keys.ts",
     "./file-cipher": "./src/file-cipher.ts",
     "./generated-passphrase": "./src/generated-passphrase.ts",
