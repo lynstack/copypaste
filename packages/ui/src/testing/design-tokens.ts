@@ -49,3 +49,13 @@ export const TEXT_ON: Record<string, string[]> = {
  */
 export const PRIMARY_TINTS = [0.1, 0.15];
 export const PRIMARY_HOVER = 0.9;
+
+/** Each opacity `files` lay the primary color at (`bg-primary/10` is 0.1), once, in order. */
+export function primaryOpacitiesIn(files: string[]): number[] {
+  const found = files.flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(/\bbg-primary\/(\d+)\b/g)].map(
+      (m) => Number(m[1]) / 100,
+    ),
+  );
+  return [...new Set(found)].sort((a, b) => a - b);
+}

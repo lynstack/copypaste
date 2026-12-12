@@ -88,13 +88,13 @@ describe("readBrand", () => {
     [
       "light",
       "oklch(1.2.3 0 0)",
-      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.5 0.09 175)",
+      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
     ],
-    ["dark", "red", "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.5 0.09 175)"],
+    ["dark", "red", "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)"],
     [
       "light",
       "#00785f;}body{display:none}",
-      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.5 0.09 175)",
+      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
     ],
   ] as const)("refuses %s's color %s, saying why", (theme, color, why) => {
     vi.stubEnv("BRAND_COLOR", color);

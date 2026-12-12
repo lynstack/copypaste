@@ -103,7 +103,10 @@ function brandProblem(color: string, theme: Theme): string | null {
 const BrandColor = (theme: Theme) =>
   v.pipe(
     v.string(),
-    v.check(isColor, "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.5 0.09 175)"),
+    v.check(
+      isColor,
+      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
+    ),
     v.rawCheck(({ dataset, addIssue }) => {
       // The check before it already refused a value that isn't a color.
       if (!dataset.typed || !isColor(dataset.value)) return;

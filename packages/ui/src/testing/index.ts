@@ -7,6 +7,7 @@ export {
   designTokens,
   PRIMARY_HOVER,
   PRIMARY_TINTS,
+  primaryOpacitiesIn,
   sameColor,
   TEXT_ON,
   themeTokens,
