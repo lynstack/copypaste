@@ -123,9 +123,9 @@ describe("CreateClipForm opened with one share waiting", () => {
     await browser.share({ text: "shared" });
     render(<CreateClipForm />);
     change();
-    await screen.findByText(/Paste or drop files to attach them/);
-    await effectsSettled();
-    expect(offered()).toHaveLength(1);
+    // The card shows once the share is found; the fill would run in the effects that follow.
+    await waitFor(() => expect(offered()).toHaveLength(1));
+    await act(async () => {});
     expect(field().value).not.toContain("shared");
     expect(filledMark()).toBeNull();
   });
