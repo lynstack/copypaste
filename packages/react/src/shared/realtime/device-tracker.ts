@@ -1,5 +1,5 @@
 import { ownerProofMessage, type DeviceKey } from "#/shared/api";
-import { isRecord } from "#/shared/lib";
+import { isRecord, sendingCap } from "#/shared/lib";
 import { deviceKeyJwk, importPublicKey, signText, verifyText } from "./device-key";
 import { readPresence, type PresenceEntry } from "./presence";
 
@@ -33,18 +33,6 @@ export const MAX_PROOFS_PER_SECOND = 2;
  * send past what a realtime server takes of one connection (`FRAME_BUDGET`), which would close it.
  */
 export const MAX_CHALLENGES_PER_SECOND = 5;
-
-/** Whether one more may go out now, `perSecond` at most in any second: counts it when it may. */
-function sendingCap(perSecond: number, now: () => number) {
-  let sent: number[] = [];
-  return () => {
-    const at = now();
-    sent = sent.filter((t) => at - t < 1_000);
-    if (sent.length >= perSecond) return false;
-    sent.push(at);
-    return true;
-  };
-}
 
 /** One tracked presence holding one device key; a proof covers exactly this. */
 const claimId = (ref: string, key: DeviceKey) => `${ref}|${key.x}.${key.y}`;

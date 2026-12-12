@@ -1,4 +1,5 @@
 export { serialQueue } from "./async/serial-queue";
+export { sendingCap } from "./async/sending-cap";
 export { singleFlight } from "./async/single-flight";
 export { taskQueue } from "./async/task-queue";
 export { throttle } from "./async/throttle";
