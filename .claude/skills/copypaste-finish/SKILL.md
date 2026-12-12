@@ -1,24 +1,44 @@
 ---
 name: copypaste-finish
-description: The steps that finish any change in the CopyPaste repository, from validation to commit to the report. Use this before every commit, before telling the owner a task is done, fixed or ready, and whenever asked to commit, wrap up, self-review or have a change reviewed in this repo. Covers which commands to run, the self-review checklist, when and how to get a fresh review of a risky change, resolving findings, the commit message, and stopping processes you started.
+description: The steps that finish any change in the CopyPaste repository, from validation to commit to the report. Use this before every commit, before telling the owner a task is done, fixed or ready, and whenever asked to commit, wrap up, self-review or have a change reviewed in this repo. Covers sizing the change to the steps it needs, which commands to run, the self-review checklist, when and how to get a fresh review of a risky change, resolving findings, the commit message, and stopping processes you started.
 ---
 
 # Finishing a change in CopyPaste
 
-A change is done when each step below has run and its result is in the report.
+A change is done when each step its kind needs (step 0) has run and its result is in the report.
+
+## 0. Size the change
+
+Find the row of what the diff changes. A diff that spans rows takes the heaviest row it touches
+(the lowest one below), and the report names the row taken. `pnpm check` runs for every row, and
+commit (step 5) and report (step 6) always run.
+
+| The diff changes only…                                       | Mutation (1)           | Browser (1) | Self-review items (2)                        | Fresh review (3) |
+| ------------------------------------------------------------ | ---------------------- | ----------- | -------------------------------------------- | ---------------- |
+| docs, `.md` files or comments                                | —                      | —           | Renames and new cases; One fact              | —                |
+| tooling, config or CI                                        | by hand, for each test | —           | Scope; Renames and new cases; One fact       | —                |
+| code moved or split, its tests passing unchanged             | —                      | —           | Scope; Names and docs; Renames and new cases | —                |
+| words or layout on a screen                                  | —                      | yes         | all                                          | —                |
+| behavior: source, SQL, a test or double, a route, a contract | yes                    | for a UI    | all                                          | when risky       |
+
+"—" means the step has nothing to check for that row, not that it may be skipped when it does: a
+comment that changes what a doc promises takes **Names and docs** too, and any row a user, a host
+or a CLI user would notice takes **Changelog**. Step 1's commands from docs/development.md, "What
+to run for a change", apply to every row.
 
 ## 1. Validate
 
 - Run what docs/development.md, "What to run for a change", lists for what you changed; `pnpm check`
   always.
-- Prove each new or changed test by mutation: `pnpm test:mutation` for TypeScript source, by
-  hand for what it doesn't mutate (copypaste-testing, "Prove each test by mutation").
-- A UI change: see it in a real browser against the checklist in docs/interface.md (light
-  and dark, phone and desktop width).
+- Where step 0 asks, prove each new or changed test by mutation: `pnpm test:mutation` for
+  TypeScript source, by hand for what it doesn't mutate (copypaste-testing, "Prove each test by
+  mutation").
+- Where step 0 asks, see a UI change in a real browser against the checklist in
+  docs/interface.md (light and dark, phone and desktop width).
 
 ## 2. Self-review the whole diff
 
-Read `git diff` as a reviewer who didn't write it:
+Read `git diff` as a reviewer who didn't write it, through the items step 0 names:
 
 - **Scope**: it does what was asked and nothing more, and is one logical change. More than about
   40 files or 1,500 lines outside generated files is split (copypaste-feature-design, step 4).
