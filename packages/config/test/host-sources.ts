@@ -8,6 +8,7 @@ export const HOST_SOURCES: CopypasteSources = {
   basePath: env("COPYPASTE_BASE_PATH"),
   site: {
     name: env("SITE_NAME"),
+    language: env("DEFAULT_LANGUAGE"),
     url: env("SITE_URL"),
     deploymentId: env("NEXT_DEPLOYMENT_ID"),
     abuseEmail: env("ABUSE_CONTACT_EMAIL"),

@@ -1,12 +1,6 @@
 import type { SiteConfig } from "@copypaste/host/config";
-import { siteNameOf, siteRoot } from "@copypaste/react/shared/config";
-import {
-  DEFAULT_LOCALE,
-  homePathIn,
-  LOCALES,
-  MESSAGES,
-  type Locale,
-} from "@copypaste/react/shared/i18n";
+import { defaultLocaleOf, siteNameOf, siteRoot } from "@copypaste/react/shared/config";
+import { homePathIn, LOCALES, MESSAGES, type Locale } from "@copypaste/react/shared/i18n";
 import type { Metadata } from "next";
 import { currentLocale } from "./current-locale";
 
@@ -24,7 +18,8 @@ export function createHomeMetadata(config: SiteConfig) {
     const client = config.client();
     const home = siteRoot(client.basePath);
     const name = siteNameOf(client);
-    const homeIn = (locale: Locale) => homePathIn(home, locale);
+    const defaultLocale = defaultLocaleOf(client);
+    const homeIn = (locale: Locale) => homePathIn(home, locale, defaultLocale);
     const locale = await currentLocale();
     const { site } = MESSAGES[locale];
     const title = site.title(name, false);
@@ -35,7 +30,7 @@ export function createHomeMetadata(config: SiteConfig) {
         canonical: homeIn(locale),
         languages: {
           ...Object.fromEntries(LOCALES.map((l) => [l, homeIn(l)])),
-          "x-default": homeIn(DEFAULT_LOCALE),
+          "x-default": homeIn(defaultLocale),
         },
       },
       openGraph: {

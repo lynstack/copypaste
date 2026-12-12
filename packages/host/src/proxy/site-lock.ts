@@ -1,8 +1,8 @@
 import { API_FOLDER } from "@copypaste/core/paths";
 import { REFUSALS } from "@copypaste/core/refusals";
 import { SITE_UNLOCK_PATH } from "@copypaste/protocol/api";
-import { siteRoot } from "@copypaste/react/shared/config";
-import { LOCALE_COOKIE, LOCALE_PARAM, pickLocale } from "@copypaste/react/shared/i18n";
+import { defaultLocaleOf, siteRoot } from "@copypaste/react/shared/config";
+import { LOCALE_COOKIE, LOCALE_PARAM, pickLocale, type Locale } from "@copypaste/react/shared/i18n";
 import type { PathOwner } from "./app-paths";
 import { clientUnlock } from "./client-unlock";
 import { requestCookie, setCookieHeader } from "./cookies";
@@ -47,12 +47,16 @@ export async function siteLock(
   if (isOpen) return { kind: "open" };
   if (place.owner === "endpoint") return { kind: "pass", headers: LOCKED_HEADERS };
 
-  const { basePath } = config.client();
+  const client = config.client();
+  const page = { below: place.below, defaultLocale: defaultLocaleOf(client) };
   if (request.method === "POST" && isFormPost(request)) {
-    return answer(await tryUnlock(request, password, basePath, place.below));
+    return answer(await tryUnlock(request, password, client.basePath, page));
   }
-  return answer(locked(request, place.below, false));
+  return answer(locked(request, page, false));
 }
+
+/** What a locked request asks for: `below`, past the base path, on a site in `defaultLocale`. */
+type LockedPage = { below: string; defaultLocale: Locale };
 
 const isFormPost = (request: Request) =>
   request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded") ?? false;
@@ -61,11 +65,11 @@ async function tryUnlock(
   request: Request,
   password: string,
   basePath: string,
-  below: string,
+  page: LockedPage,
 ): Promise<Response> {
   const attempt = (await request.formData().catch(() => null))?.get(PASSWORD_FIELD);
   const pass = await attemptUnlock(password, typeof attempt === "string" ? attempt : "");
-  if (pass === null) return locked(request, below, true);
+  if (pass === null) return locked(request, page, true);
   const cookie = setCookieHeader(
     {
       name: UNLOCK_COOKIE,
@@ -86,18 +90,25 @@ async function tryUnlock(
   });
 }
 
-/** The locked response to a request for `below`, the path past the base path. */
-function locked(request: Request, below: string, wrongAttempt: boolean): Response {
+/** The locked response to a request for `page`, in its reader's language. */
+function locked(
+  request: Request,
+  { below, defaultLocale }: LockedPage,
+  wrongAttempt: boolean,
+): Response {
   // In any case, as the API's rewrites match it; any path in its folder gets the API's refusal.
   if (below.toLowerCase().startsWith(`/${API_FOLDER}`)) {
     const { status, error } = REFUSALS.siteLocked;
     return Response.json({ error, code: "siteLocked" }, { status, headers: LOCKED_HEADERS });
   }
-  const locale = pickLocale({
-    query: new URL(request.url).searchParams.get(LOCALE_PARAM),
-    cookie: requestCookie(request, LOCALE_COOKIE),
-    acceptLanguage: request.headers.get("accept-language"),
-  });
+  const locale = pickLocale(
+    {
+      query: new URL(request.url).searchParams.get(LOCALE_PARAM),
+      cookie: requestCookie(request, LOCALE_COOKIE),
+      acceptLanguage: request.headers.get("accept-language"),
+    },
+    defaultLocale,
+  );
   return new Response(lockPage(locale, wrongAttempt), {
     status: 401,
     headers: { ...LOCKED_HEADERS, "Content-Type": "text/html; charset=utf-8" },

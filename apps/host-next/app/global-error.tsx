@@ -11,6 +11,7 @@ export default function GlobalError(props: { error: unknown; retry: () => void }
       {...props}
       documentClassName={documentClassName}
       basePath={config.basePath()}
+      defaultLocale={config.defaultLocale()}
     />
   );
 }

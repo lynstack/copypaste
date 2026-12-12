@@ -35,7 +35,10 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return {
-      beforeFiles: [...mountRewrites(mountedAt), ...localeRewrites(mountedAt)],
+      beforeFiles: [
+        ...mountRewrites(mountedAt),
+        ...localeRewrites(mountedAt, config.defaultLocale()),
+      ],
       // The app's robots.txt and sitemap.xml, unless the site serves its own.
       afterFiles: appFileFallbacks(mountedAt),
       fallback: [],

@@ -1,3 +1,4 @@
+import { DEFAULT_LOCALE, type Locale } from "@copypaste/react/locales";
 import { appFileFallbacks, localeRewrites, mountRewrites } from "../routes/locale-rewrites";
 
 export type RewrittenRequest = {
@@ -27,12 +28,13 @@ function sourcePattern(source: string): RegExp {
  * Where the rewrites of the app mounted under `basePath` send a request, applied as Next.js
  * applies them: those before files each in turn on the path the ones before it produced, with
  * anchored conditions; then, unless the host serves the path itself (`hostServes`), those after
- * files (`appFileFallbacks`).
+ * files (`appFileFallbacks`). On a site whose language is `defaultLocale`.
  */
 export function serve(
   { path, query = {}, cookies = {}, hostServes = [] }: RewrittenRequest,
   headers: Headers = {},
   basePath = "",
+  defaultLocale: Locale = DEFAULT_LOCALE,
 ): string {
   const values = { query, cookie: cookies, header: headers };
   const holds = (c: { type: "query" | "cookie" | "header"; key: string; value: string }) => {
@@ -49,7 +51,7 @@ export function serve(
       current = rule.destination.replace(/\/:path[*+]?/, path === undefined ? "" : `/${path}`);
     }
   };
-  apply([...mountRewrites(basePath), ...localeRewrites(basePath)]);
+  apply([...mountRewrites(basePath), ...localeRewrites(basePath, defaultLocale)]);
   if (!hostServes.includes(current)) apply(appFileFallbacks(basePath));
   return current;
 }

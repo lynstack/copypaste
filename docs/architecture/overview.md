@@ -143,10 +143,12 @@ already holds it still gets a cheap `304 Not Modified`. A write renews it too.
 - Every page is prerendered once per language (English and Vietnamese) under
   `app/copypaste-app/[lang]`. Static rewrites send each request to the reader's copy on the CDN,
   with no server function and the URL unchanged. The language comes from `?lang=`, then the
-  `lang` cookie set by the header's switch, then the browser's language, then English.
-- The home page has an address per language (`/` and `/?lang=vi`), named in its `hreflang` links
-  for search engines. It is the only page they index. It also says what it is to link previews
-  (Open Graph, Twitter's card) and, in JSON-LD, its common questions as it shows them.
+  `lang` cookie set by the header's switch, then the browser's language, then the site's own
+  (`DEFAULT_LANGUAGE`, English unless it sets another).
+- The home page has an address per language (`/` for the site's own, `/?lang=vi` for another),
+  named in its `hreflang` links for search engines. It is the only page they index. It also says
+  what it is to link previews (Open Graph, Twitter's card) and, in JSON-LD, its common questions
+  as it shows them.
 - The app serves a `robots.txt`, which keeps crawlers out of the API, and a `sitemap.xml`, which
   lists the home page in each language. Both sit below the app's base path, so they are at the
   site's root only when the app has no base path. A site that serves its own `robots.txt` or

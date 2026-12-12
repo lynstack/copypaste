@@ -18,4 +18,18 @@ describe("GlobalErrorPage", () => {
     expect(html).toContain('href="/paste"');
     expect(html).toContain(">Try again</button>");
   });
+
+  it("speaks the site's language before it knows the browser's", () => {
+    const html = renderToString(
+      <GlobalErrorPage
+        error={new Error("layout failed")}
+        retry={vi.fn()}
+        documentClassName="fonts"
+        basePath=""
+        defaultLocale="vi"
+      />,
+    );
+    expect(html).toMatch(/^<html lang="vi" class="fonts">/);
+    expect(html).toContain("<title>Đã xảy ra lỗi</title>");
+  });
 });

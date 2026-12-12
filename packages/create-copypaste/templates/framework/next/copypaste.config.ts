@@ -15,6 +15,7 @@ const config = defineCopypasteConfig({
   basePath: env("COPYPASTE_BASE_PATH"),
   site: {
     name: env("SITE_NAME"),
+    language: env("DEFAULT_LANGUAGE"),
     url: firstSet(
       env("SITE_URL"),
       // Set by Vercel on every build: the project's production domain, e.g. "paste.example.com".

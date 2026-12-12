@@ -20,6 +20,14 @@ describe("home page metadata", () => {
     expect((await generateMetadata()).alternates).toEqual({ canonical: "/?lang=vi", languages });
   });
 
+  it("puts the site's language at the root, and names it the default", async () => {
+    const vietnamese = createHomeMetadata(shellConfig({ client: { defaultLocale: "vi" } }));
+    const languages = { en: "/?lang=en", vi: "/", "x-default": "/" };
+    expect((await vietnamese()).alternates).toEqual({ canonical: "/?lang=en", languages });
+    language.current = "vi";
+    expect((await vietnamese()).alternates).toEqual({ canonical: "/", languages });
+  });
+
   it("names the home page below the path the app is mounted under", async () => {
     const mounted = createHomeMetadata(shellConfig({ client: { basePath: "/paste" } }));
     language.current = "vi";

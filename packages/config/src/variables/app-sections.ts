@@ -230,6 +230,15 @@ export const APP_SECTIONS: readonly EnvSection[] = [
           readAtBuild: true,
         },
         {
+          name: "DEFAULT_LANGUAGE",
+          comment: [
+            "Optional. Read at build. The site's language, en or vi: what a reader gets who hasn't picked",
+            "one and whose browser's the site doesn't speak, and whose home page is at the root (the other",
+            "is at /?lang=…). Empty, en.",
+          ],
+          readAtBuild: true,
+        },
+        {
           name: "SITE_URL",
           comment: [
             "Optional. Read at build. The address the site is reached at, e.g. https://paste.example.com,",

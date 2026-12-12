@@ -127,4 +127,12 @@ describe("sitemap.xml", () => {
     ]);
     expect(alternates).toHaveLength(6);
   });
+
+  it("lists the site's language at its root, and names it the default", async () => {
+    const config = shellConfig({ client: { defaultLocale: "vi" } });
+    const xml = await (await serveAppFile(config, "sitemap.xml")).text();
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+    expect(locs).toEqual(["https://copy.example/?lang=en", "https://copy.example/"]);
+    expect(xml).toContain('hreflang="x-default" href="https://copy.example/"');
+  });
 });

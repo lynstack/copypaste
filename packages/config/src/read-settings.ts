@@ -54,7 +54,7 @@ export const settingName = ({ label }: Reading, key: string): string => label ??
 export const nameOf = (source: Source | undefined, key: string): string =>
   source?.read().label ?? key;
 
-/** One of `names`, a driver's: its message lists them. */
+/** One of `names`, such as a driver's or a language's: its message lists them. */
 export const oneOf = <const N extends readonly string[]>(names: N): Rule<N[number]> =>
   v.pipe(v.string(), v.picklist(names, `must be one of ${names.join(", ")}`));
 

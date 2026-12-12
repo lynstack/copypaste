@@ -112,6 +112,7 @@ services:
         NEXT_PUBLIC_REALTIME_DRIVER: copypaste
         NEXT_PUBLIC_REALTIME_URL: wss://${REALTIME_HOST:?run pnpm selfhost:init}
         SITE_NAME: ${SITE_NAME:-}
+        DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-}
         SITE_URL: https://${SITE_HOST:?run pnpm selfhost:init}
         COPYPASTE_BASE_PATH: ${COPYPASTE_BASE_PATH:-}
         NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}

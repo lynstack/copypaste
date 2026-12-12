@@ -8,10 +8,11 @@ export const LOCALE_PARAM = "lang";
 
 /**
  * The home page's address in `locale`, from the home page's (`siteRoot`): its own URL for each
- * language, as search engines send none, English at the root and the others by `?lang=`.
+ * language, as search engines send none, the site's `defaultLocale` at the root and the others by
+ * `?lang=`.
  */
-export const homePathIn = (home: string, locale: Locale) =>
-  locale === DEFAULT_LOCALE ? home : `${home}?${LOCALE_PARAM}=${locale}`;
+export const homePathIn = (home: string, locale: Locale, defaultLocale: Locale) =>
+  locale === defaultLocale ? home : `${home}?${LOCALE_PARAM}=${locale}`;
 
 export function isLocale(value: unknown): value is Locale {
   return LOCALES.some((locale) => locale === value);
@@ -26,24 +27,34 @@ export type LocaleHints = {
 
 /**
  * The language a page is served in, by the rules of `localeRewrites`: the link's `?lang=`, else
- * the one picked, else the browser's first language when the site speaks it, else English.
+ * the one picked, else the browser's first language when the site speaks it, else the site's
+ * `defaultLocale`.
  */
-export function pickLocale({ query, cookie, acceptLanguage }: LocaleHints): Locale {
+export function pickLocale(
+  { query, cookie, acceptLanguage }: LocaleHints,
+  defaultLocale: Locale,
+): Locale {
   if (isLocale(query)) return query;
   if (isLocale(cookie)) return cookie;
   const first = acceptLanguage?.split(/[-;,]/)[0]?.trim().toLowerCase();
-  return isLocale(first) ? first : DEFAULT_LOCALE;
+  return isLocale(first) ? first : defaultLocale;
 }
 
-/** In the browser, outside any page the server served (a failed root layout): the same choice. */
-export function browserLocale(): Locale {
+/**
+ * In the browser, outside any page the server served (a failed root layout): the same choice, on
+ * a site whose language is `defaultLocale`.
+ */
+export function browserLocale(defaultLocale: Locale): Locale {
   const cookie = document.cookie
     .split(";")
     .map((pair) => pair.trim().split("="))
     .find(([name]) => name === LOCALE_COOKIE)?.[1];
-  return pickLocale({
-    query: new URLSearchParams(window.location.search).get(LOCALE_PARAM),
-    cookie,
-    acceptLanguage: navigator.languages.join(","),
-  });
+  return pickLocale(
+    {
+      query: new URLSearchParams(window.location.search).get(LOCALE_PARAM),
+      cookie,
+      acceptLanguage: navigator.languages.join(","),
+    },
+    defaultLocale,
+  );
 }

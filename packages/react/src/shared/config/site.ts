@@ -1,7 +1,7 @@
 import { siteNameOf } from "@copypaste/client/client-config";
 import { clientConfig } from "./client-config";
 
-export { DEFAULT_SITE_NAME, siteNameOf } from "@copypaste/client/client-config";
+export { DEFAULT_SITE_NAME, defaultLocaleOf, siteNameOf } from "@copypaste/client/client-config";
 
 /** The name of the site the page is on (`ClientConfig.siteName`), the same in every language. */
 export const siteName = (): string => siteNameOf(clientConfig());

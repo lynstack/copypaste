@@ -471,6 +471,31 @@ describe("the settings, read", () => {
     expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
   });
 
+  it.each([
+    ["", "en", undefined],
+    ["en", "en", "en"],
+    ["vi", "vi", "vi"],
+  ])("reads the site's language %j as %j", (value, locale, given) => {
+    vi.stubEnv("DEFAULT_LANGUAGE", value);
+    expect(appConfig.defaultLocale()).toBe(locale);
+    expect(appConfig.clientConfig().defaultLocale).toBe(given);
+  });
+
+  it("refuses a language the site doesn't speak, at build too", () => {
+    vi.stubEnv("DEFAULT_LANGUAGE", "fr");
+    const refusal = "DEFAULT_LANGUAGE must be one of en, vi";
+    expect(() => appConfig.defaultLocale()).toThrow(refusal);
+    expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
+  });
+
+  it("speaks English for a host whose config names no source of a language", () => {
+    vi.stubEnv("DEFAULT_LANGUAGE", "vi");
+    const { language: _, ...site } = HOST_SOURCES.site;
+    const config = defineCopypasteConfig({ ...HOST_SOURCES, site });
+    expect(config.defaultLocale()).toBe("en");
+    expect(config.clientConfig()).not.toHaveProperty("defaultLocale");
+  });
+
   it("gives the pages the address abuse is reported to, once set, and refuses one malformed", () => {
     vi.stubEnv("ABUSE_CONTACT_EMAIL", "");
     expect(appConfig.clientConfig()).not.toHaveProperty("abuseEmail");
@@ -582,10 +607,14 @@ describe("the settings read at build", () => {
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
     "NEXT_PUBLIC_REALTIME_DRIVER",
     "NEXT_PUBLIC_REALTIME_URL",
+    "SITE_NAME",
+    "DEFAULT_LANGUAGE",
   ];
 
   function stubBuild() {
     vi.stubEnv("COPYPASTE_BASE_PATH", "/paste");
+    vi.stubEnv("SITE_NAME", "Acme Paste");
+    vi.stubEnv("DEFAULT_LANGUAGE", "vi");
     vi.stubEnv("SITE_URL", "https://paste.example.org");
     vi.stubEnv("NEXT_DEPLOYMENT_ID", "3d03d09");
     vi.stubEnv("ABUSE_CONTACT_EMAIL", "abuse@paste.example.org");
@@ -609,6 +638,7 @@ describe("the settings read at build", () => {
       "liveSync.driver",
       "site.abuseEmail",
       "site.deploymentId",
+      "site.language",
       "site.name",
       "site.url",
       "supabase.publishableKey",
@@ -619,12 +649,13 @@ describe("the settings read at build", () => {
     }
   });
 
-  it("writes into the browser's code the base path alone", () => {
+  it("writes into the browser's code the base path and the language alone", () => {
     stubBuild();
     const { define } = appConfig.writtenAtBuild();
     expect(define).toStrictEqual({
       [definedAs(PUBLIC_BUILD_VARIABLE)]: JSON.stringify({
         basePath: { value: "/paste", label: "COPYPASTE_BASE_PATH" },
+        "site.language": { value: "vi", label: "DEFAULT_LANGUAGE" },
       }),
     });
   });
@@ -636,7 +667,8 @@ describe("the settings read at build", () => {
     for (const name of BUILT_FROM) vi.stubEnv(name, "");
     stubWritten(defines, "browser");
     expect(appConfig.basePath()).toBe("/paste");
-    expect(appConfig.clientConfig()).toStrictEqual({ basePath: "/paste" });
+    expect(appConfig.defaultLocale()).toBe("vi");
+    expect(appConfig.clientConfig()).toStrictEqual({ basePath: "/paste", defaultLocale: "vi" });
     stubWritten(defines, "server");
     expect(appConfig.clientConfig()).toMatchObject({ supabaseUrl: "https://x.supabase.co" });
   });

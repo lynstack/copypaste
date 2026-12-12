@@ -13,6 +13,7 @@ import {
 import { UNLOCKED_ENDPOINTS } from "../../proxy/app-paths";
 import { PASSWORD_FIELD } from "../../proxy/lock-page";
 import { issuePass, UNLOCK_COOKIE, UNLOCK_SECONDS } from "../../proxy/unlock-pass";
+import { shellConfig } from "../shell-config";
 
 /** A site with a password: the password page, the API's refusal and the form's unlock. */
 export function describeLockedSite(adapter: ProxyUnderTest): void {
@@ -133,6 +134,33 @@ export function describeLockedSite(adapter: ProxyUnderTest): void {
       expect(response.headers.get("set-cookie")).toBeNull();
       expect(await response.text()).toContain('role="alert"');
     });
+
+    it.each([
+      ["en", "a site that sets no language", undefined],
+      ["vi", "a site in Vietnamese", "vi"],
+    ] as const)(
+      "answers the password page in %s to a browser %s doesn't speak, on %s",
+      async (lang, _, defaultLocale) => {
+        vi.useFakeTimers();
+        const site = adapter.make(
+          shellConfig({ files: [FILES], password: PASSWORD, client: { defaultLocale } }),
+        );
+        const french = (init: RequestInit = {}) =>
+          new Request(`${SITE}/clip`, {
+            ...init,
+            headers: { "accept-language": "fr-FR", ...init.headers },
+          });
+        expect(await (await site(french())).text()).toContain(`<html lang="${lang}">`);
+        const body = new URLSearchParams({ [PASSWORD_FIELD]: "guess" }).toString();
+        const wrong = french({
+          method: "POST",
+          body,
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+        });
+        const response = await expectAfterWrongPasswordDelay(site(wrong));
+        expect(await response.text()).toContain(`<html lang="${lang}">`);
+      },
+    );
 
     it("answers a form naming no password as a wrong one, after the delay", async () => {
       vi.useFakeTimers();

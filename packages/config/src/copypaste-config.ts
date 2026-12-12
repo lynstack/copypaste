@@ -1,5 +1,6 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
 import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/core/limits";
+import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { CronSecret } from "@copypaste/protocol/settings";
@@ -26,7 +27,7 @@ import {
   type LiveSyncSources,
 } from "./live-sync-settings.ts";
 import { logDefaults, type LogSources, readLog } from "./log-settings.ts";
-import { optional, readSettings, required, settingName, TEXT } from "./read-settings.ts";
+import { oneOf, optional, readSettings, required, settingName, TEXT } from "./read-settings.ts";
 import { UNSET, type Source } from "./source.ts";
 import {
   hasFileStore,
@@ -77,6 +78,8 @@ export type CopypasteSources = {
   site: {
     /** Read at build. The site's name, the same in every language; unset, `DEFAULT_SITE_NAME`. */
     name?: Source;
+    /** Read at build. The language of a reader who names none (`LOCALES`); unset, English. */
+    language?: Source;
     /** Read at build. The address pages name themselves by in their metadata. */
     url: Source;
     /** Read at build. The deployment this build is; unset, none. */
@@ -108,6 +111,11 @@ export type CopypasteSources = {
  */
 export type CopypasteConfig = {
   basePath: () => string;
+  /**
+   * The site's language: a reader who names none and whose browser's the site doesn't speak
+   * gets it, and its home page is at the root. `DEFAULT_LOCALE` unless the site sets one.
+   */
+  defaultLocale: () => Locale;
   site: { url: () => URL; deploymentId: () => string | null };
   /** What the pages are given, as set, each unset left out: they check each where they use it. */
   clientConfig: () => ClientConfig;
@@ -160,23 +168,25 @@ export type CopypasteConfig = {
   driverSettings: () => { db: string; storage: string; realtime: string };
   /**
    * What a bundler writes in at build: the settings read at build into the server's code, and of
-   * those only the base path (`PUBLIC_AT_BUILD`) into the browser's.
+   * those only the base path and the language (`PUBLIC_AT_BUILD`) into the browser's.
    */
   writtenAtBuild: () => BuildDefines;
 };
 
 /**
- * The settings read at build that the browser's code reads: the global error page's base path,
- * which every URL of the app shows anyway. The rest reach a page in its HTML, which the site
- * password covers, never in a script file, which below a host's path it may not.
+ * The settings read at build that the browser's code reads: the global error page's base path
+ * and language, which every URL of the app and every page's `<html lang>` show anyway. The rest
+ * reach a page in its HTML, which the site password covers, never in a script file, which below a
+ * host's path it may not.
  */
-const PUBLIC_AT_BUILD = ["basePath"] as const;
+const PUBLIC_AT_BUILD = ["basePath", "site.language"] as const;
 
 /** The settings `sources` give, read when asked, each checked by its rule. */
 export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfig {
   const build = {
     basePath: sources.basePath,
     "site.name": sources.site.name ?? UNSET,
+    "site.language": sources.site.language ?? UNSET,
     "site.url": sources.site.url,
     "site.deploymentId": sources.site.deploymentId,
     "site.abuseEmail": sources.site.abuseEmail ?? UNSET,
@@ -194,9 +204,12 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
   const supabase = () => readSupabase(sources.supabase, at("supabase.url"));
   const abuseEmail = () => readSettings({ email: optional(at("site.abuseEmail"), Email) }).email;
   const siteName = () => readSettings({ name: optional(at("site.name"), SiteName) }).name;
+  const language = () =>
+    readSettings({ language: optional(at("site.language"), oneOf(LOCALES)) }).language;
 
   return {
     basePath,
+    defaultLocale: () => language() ?? DEFAULT_LOCALE,
     site: {
       url: () => readSettings({ url: required(at("site.url"), SiteUrl) }).url,
       deploymentId: () => readSettings({ id: optional(at("site.deploymentId"), TEXT) }).id,
@@ -208,10 +221,11 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
         raw("supabase.publishableKey"),
         raw("liveSync.copypaste.url"),
       ];
-      const [name, email] = [siteName(), abuseEmail()];
+      const [name, locale, email] = [siteName(), language(), abuseEmail()];
       return {
         basePath: basePath(),
         ...(name ? { siteName: name } : {}),
+        ...(locale ? { defaultLocale: locale } : {}),
         ...(email ? { abuseEmail: email } : {}),
         ...(realtimeDriver ? { realtimeDriver } : {}),
         ...(supabaseUrl ? { supabaseUrl } : {}),
@@ -249,6 +263,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
       // Checked first, so a build with a malformed one fails there.
       basePath();
       siteName();
+      language();
       abuseEmail();
       readSettings({ url: required(build["site.url"], SiteUrl) });
       return writtenAtBuild(build, PUBLIC_AT_BUILD);

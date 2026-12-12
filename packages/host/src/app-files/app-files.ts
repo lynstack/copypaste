@@ -6,9 +6,9 @@ import {
   ROBOTS_FILE,
   SITEMAP_FILE,
 } from "@copypaste/core/paths";
-import { siteNameOf, siteRoot } from "@copypaste/react/shared/config";
+import { defaultLocaleOf, siteNameOf, siteRoot } from "@copypaste/react/shared/config";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
-import { DEFAULT_LOCALE, homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
+import { homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
 import type { SiteConfig } from "../config";
 import { ICON_192 } from "./icons/icon-192";
 import { ICON_512 } from "./icons/icon-512";
@@ -73,12 +73,14 @@ const xmlEscaped = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<
  * naming the others, as its metadata does.
  */
 function sitemapXml(config: SiteConfig) {
-  const home = siteRoot(config.client().basePath);
+  const client = config.client();
+  const home = siteRoot(client.basePath);
+  const defaultLocale = defaultLocaleOf(client);
   const at = (locale: (typeof LOCALES)[number]) =>
-    xmlEscaped(absolute(config, homePathIn(home, locale)));
+    xmlEscaped(absolute(config, homePathIn(home, locale, defaultLocale)));
   const alternates = [
     ...LOCALES.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${at(l)}"/>`),
-    `<xhtml:link rel="alternate" hreflang="x-default" href="${at(DEFAULT_LOCALE)}"/>`,
+    `<xhtml:link rel="alternate" hreflang="x-default" href="${at(defaultLocale)}"/>`,
   ].join("");
   const urls = LOCALES.map((locale) => `<url><loc>${at(locale)}</loc>${alternates}</url>`);
   return [

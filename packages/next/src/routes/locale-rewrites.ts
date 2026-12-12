@@ -45,11 +45,12 @@ const browserPrefers = (locale: Locale): Condition => ({
 /**
  * Serves each page from its prerendered copy in the reader's language, under the same URL, on
  * the CDN with no code run: `?lang=`, else the `lang` cookie, else the browser's first language,
- * else English. The pages' public paths are below `basePath` (`ClientConfig.basePath`); their
- * routes are the host's `app/copypaste-app/[lang]` (`APP_ROUTES`). Rewrites before files run one
- * after another on the rewritten path, so each applies only where the ones before it don't.
+ * else the site's `defaultLocale` (`ClientConfig.defaultLocale`). The pages' public paths are
+ * below `basePath` (`ClientConfig.basePath`); their routes are the host's
+ * `app/copypaste-app/[lang]` (`APP_ROUTES`). Rewrites before files run one after another on the
+ * rewritten path, so each applies only where the ones before it don't.
  */
-export function localeRewrites(basePath = ""): Rewrite[] {
+export function localeRewrites(basePath = "", defaultLocale: Locale = DEFAULT_LOCALE): Rewrite[] {
   // The home page has its own rule: `/:path` with an empty path would send it to `/vi/`, a route
   // the router takes for another page than `/vi`. It comes second, so its result isn't rewritten
   // again.
@@ -57,7 +58,7 @@ export function localeRewrites(basePath = ""): Rewrite[] {
     { source: `${basePath}${PAGE_BELOW}`, destination: `${APP_ROUTES}/${locale}/:path`, ...rule },
     { source: basePath || "/", destination: `${APP_ROUTES}/${locale}`, ...rule },
   ];
-  const others = LOCALES.filter((locale) => locale !== DEFAULT_LOCALE);
+  const others = LOCALES.filter((locale) => locale !== defaultLocale);
   return [
     ...LOCALES.flatMap((locale) => to(locale, { has: [{ ...inQuery, value: exactly(locale) }] })),
     ...LOCALES.flatMap((locale) =>
@@ -66,7 +67,7 @@ export function localeRewrites(basePath = ""): Rewrite[] {
     ...others.flatMap((locale) =>
       to(locale, { has: [browserPrefers(locale)], missing: [inQuery, inCookie] }),
     ),
-    ...to(DEFAULT_LOCALE, { missing: [inQuery, inCookie, ...others.map(browserPrefers)] }),
+    ...to(defaultLocale, { missing: [inQuery, inCookie, ...others.map(browserPrefers)] }),
   ];
 }
 

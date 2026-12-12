@@ -1,5 +1,5 @@
 import { CLIP_LINK_PAGE, HOST_ROOT_PATHS } from "@copypaste/core/paths";
-import { pickLocale } from "@copypaste/react/locales";
+import { LOCALES, pickLocale } from "@copypaste/react/locales";
 import { describe, expect, it } from "vitest";
 import { appFileFallbacks, mountRewrites } from "./locale-rewrites";
 import { serve } from "../testing";
@@ -63,27 +63,40 @@ describe("localeRewrites", () => {
     expect(serve({ path: "/humans.txt" })).toBe("/copypaste-app/en/humans.txt");
   });
 
-  it.each(["vi", "VI", "vi-VN,vi;q=0.9", "Vi-vn", " vi ;q=1", "en-US,vi;q=0.9", "video", "fr", ""])(
-    "picks the same language as pickLocale for Accept-Language %j",
-    (header) => {
-      expect(serve({ path: "/clip" }, { "accept-language": header })).toBe(
-        `/copypaste-app/${pickLocale({ acceptLanguage: header })}/clip`,
+  const headers = ["vi", "VI", "vi-VN,vi;q=0.9", "Vi-vn", " vi ;q=1", "en-US,vi;q=0.9", "video"];
+  it.each(
+    LOCALES.flatMap((site) => [...headers, "en", "fr", ""].map((header) => ({ site, header }))),
+  )(
+    "picks the same language as pickLocale for Accept-Language $header on a site in $site",
+    ({ site, header }) => {
+      expect(serve({ path: "/clip" }, { "accept-language": header }, "", site)).toBe(
+        `/copypaste-app/${pickLocale({ acceptLanguage: header }, site)}/clip`,
       );
     },
   );
 
   const hints = ["vi", "en", "fr", undefined];
-  it.each(hints.flatMap((query) => hints.map((cookie) => ({ query, cookie }))))(
-    "picks the same language as pickLocale for ?lang=$query and the cookie $cookie",
-    ({ query, cookie }) => {
+  it.each(
+    LOCALES.flatMap((site) =>
+      hints.flatMap((query) => hints.map((cookie) => ({ site, query, cookie }))),
+    ),
+  )(
+    "picks the same language as pickLocale for ?lang=$query and the cookie $cookie on a site in $site",
+    ({ site, query, cookie }) => {
       const only = (value: string | undefined): Record<string, string> =>
         value === undefined ? {} : { lang: value };
       const request = { path: "/clip", query: only(query), cookies: only(cookie) };
-      expect(serve(request, { "accept-language": "vi" })).toBe(
-        `/copypaste-app/${pickLocale({ query, cookie, acceptLanguage: "vi" })}/clip`,
+      expect(serve(request, { "accept-language": "fr" }, "", site)).toBe(
+        `/copypaste-app/${pickLocale({ query, cookie, acceptLanguage: "fr" }, site)}/clip`,
       );
     },
   );
+
+  it("serves a site in Vietnamese at its root to a reader whose browser it doesn't speak", () => {
+    expect(serve({ path: "/" }, { "accept-language": "fr" }, "", "vi")).toBe("/copypaste-app/vi");
+    expect(serve({ path: "/" }, { "accept-language": "en" }, "", "vi")).toBe("/copypaste-app/en");
+    expect(serve({ path: "/" }, { "accept-language": "fr" })).toBe("/copypaste-app/en");
+  });
 });
 
 describe("the app mounted under a base path", () => {

@@ -30,6 +30,7 @@ const FILLED: Record<string, string> = {
   S3_FORCE_PATH_STYLE: "",
   S3_PUBLIC_URL: "",
   SITE_NAME: "",
+  DEFAULT_LANGUAGE: "",
   SITE_URL: "",
   COPYPASTE_BASE_PATH: "",
   ABUSE_CONTACT_EMAIL: "",
