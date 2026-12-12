@@ -144,6 +144,38 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 /**
+ * The browser can't save a file as it arrives: it runs no download worker, or the worker didn't
+ * take the file in time. Nothing of the file was saved.
+ */
+export class NotSavedAsItArrives extends Error {
+  override name = "NotSavedAsItArrives";
+}
+
+/**
+ * Whether this browser can save a file as it arrives, never holding it whole: whether the
+ * download worker is active, which this registers. The worker may still leave a file untaken
+ * (`saveAsItArrives`).
+ */
+export async function savesAsItArrives(): Promise<boolean> {
+  return (await downloadWorker()) !== null;
+}
+
+/**
+ * Has the browser save `file` through the download worker alone, as it arrives, telling
+ * `onProgress` how many of its bytes were read so far: for a file too large to hold whole.
+ * Resolves as `saveStream` does; rejects with `NotSavedAsItArrives`, having saved nothing, where
+ * the worker can't take it, and otherwise as `saveStream` does.
+ */
+export async function saveAsItArrives(
+  file: StreamedFile,
+  onProgress: (loaded: number) => void = () => {},
+): Promise<void> {
+  const worker = await downloadWorker();
+  const counting = { ...file, stream: counted(file.stream, onProgress) };
+  if (!worker || !(await saveThroughWorker(worker, counting))) throw new NotSavedAsItArrives();
+}
+
+/**
  * Has the browser save `file`, telling `onProgress` how many of its bytes were read so far.
  * Through the download worker the file is among the browser's downloads from its first byte, and
  * is never held whole; where there is no worker, it is read whole first, then saved at once.

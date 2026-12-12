@@ -3,7 +3,15 @@ import { DOWNLOAD_WORKER_FILE, DOWNLOADS_FOLDER } from "@copypaste/core/paths";
 import { defined } from "@copypaste/vitest-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DOWNLOAD_MESSAGE, DOWNLOAD_WORKER_SOURCE } from "./download-worker";
-import { DownloadStopped, saveStream, WORKER_PING_MS, WORKER_READY_MS } from "./stream-download";
+import {
+  DownloadStopped,
+  NotSavedAsItArrives,
+  saveAsItArrives,
+  saveStream,
+  savesAsItArrives,
+  WORKER_PING_MS,
+  WORKER_READY_MS,
+} from "./stream-download";
 import { setClientConfig } from "../config";
 
 type Listener = (event: never) => void;
@@ -341,5 +349,46 @@ describe("saveStream without the download worker", () => {
       expect.objectContaining({ type: DOWNLOAD_MESSAGE.offer, name: "notes.txt" }),
       [expect.any(FakePort)],
     );
+  });
+});
+
+describe("saveAsItArrives", () => {
+  it("saves through the download worker, as it arrives, and says the browser can", async () => {
+    const worker = runWorker();
+    withServiceWorker({ active: worker.handle });
+    expect(await savesAsItArrives()).toBe(true);
+    const progress: number[] = [];
+    const file = { name: "big.bin", size: FILE_BYTES.length, stream: fileStream().stream };
+    const saving = saveAsItArrives(file, (n) => progress.push(n));
+    await vi.waitFor(() => expect(frame()).toBeDefined());
+    const response = defined(worker.fetch(defined(frame()).src));
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(FILE_BYTES);
+    await saving;
+    expect(progress).toEqual([300, 600, 900, 1000]);
+    expect(savedBlobs).toEqual([]);
+  });
+
+  it("refuses, saving nothing, in a browser with no service workers", async () => {
+    vi.stubGlobal("navigator", {});
+    expect(await savesAsItArrives()).toBe(false);
+    const { stream } = fileStream();
+    const progress: number[] = [];
+    const file = { name: "big.bin", size: FILE_BYTES.length, stream };
+    await expect(saveAsItArrives(file, (n) => progress.push(n))).rejects.toBeInstanceOf(
+      NotSavedAsItArrives,
+    );
+    expect(progress).toEqual([]);
+    expect(savedBlobs).toEqual([]);
+  });
+
+  it("refuses, saving nothing, once the worker left the file untaken", async () => {
+    vi.useFakeTimers();
+    withServiceWorker({ active: { postMessage: vi.fn() } });
+    const { stream } = fileStream();
+    const saving = saveAsItArrives({ name: "big.bin", size: FILE_BYTES.length, stream });
+    const refused = expect(saving).rejects.toBeInstanceOf(NotSavedAsItArrives);
+    await vi.advanceTimersByTimeAsync(WORKER_READY_MS);
+    await refused;
+    expect(savedBlobs).toEqual([]);
   });
 });
