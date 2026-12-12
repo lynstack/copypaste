@@ -44,9 +44,11 @@ export const errorType = (error: unknown): string =>
 
 // V8 writes a frame as "    at fn (url:1:2)", under a header holding the error's message.
 const V8_FRAME = /^\s+at /;
-// Firefox and Safari write one as "fn@url:1:2", with no header. Tried from the first "@" past the
-// line's last \r, U+2028 or U+2029, which `.` can't cross: a line of many "@" is read once.
-const BARE_FRAME = /(?:^|[\r\u2028\u2029])[^@\r\u2028\u2029]*@.*:\d+:\d+$/;
+// Firefox and Safari write one as "fn@url:1:2", with no header. `.` stops at \r, U+2028 and U+2029,
+// so only what follows a line's last one can match: tested once, from its start.
+const BARE_FRAME_TAIL = /^[^@]*@.*:\d+:\d+$/;
+const isV8Frame = (line: string): boolean => V8_FRAME.test(line);
+const isBareFrame = (line: string): boolean => BARE_FRAME_TAIL.test(afterLastBreak(line));
 
 /**
  * A stack's frames alone, for what may not carry an error's message; null when none is left.
@@ -57,8 +59,7 @@ const BARE_FRAME = /(?:^|[\r\u2028\u2029])[^@\r\u2028\u2029]*@.*:\d+:\d+$/;
  */
 export function stackFrames(stack: string, message: unknown): string | null {
   const lines = headerCut(stack, String(message)).split("\n");
-  const frame = lines.some((line) => V8_FRAME.test(line)) ? V8_FRAME : BARE_FRAME;
-  const frames = lines.filter((line) => frame.test(line));
+  const frames = lines.filter(lines.some(isV8Frame) ? isV8Frame : isBareFrame);
   return frames.length === 0 ? null : frames.join("\n");
 }
 
@@ -74,6 +75,16 @@ function headerCut(stack: string, message: string): string {
   const endsLine = end === stack.length || stack[end] === "\n";
   const held = afterHeader && endsLine && stack.startsWith(message, start);
   return held ? stack.slice(0, start) + stack.slice(end) : stack;
+}
+
+/** `line` past its last \r, U+2028 or U+2029, the breaks other than `\n`; all of it when none. */
+function afterLastBreak(line: string): string {
+  const last = Math.max(
+    line.lastIndexOf("\r"),
+    line.lastIndexOf("\u2028"),
+    line.lastIndexOf("\u2029"),
+  );
+  return line.slice(last + 1);
 }
 
 /** Where `text`'s first line ends: its first `\n`, else its length. */
