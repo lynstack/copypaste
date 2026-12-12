@@ -20,6 +20,7 @@
     "./avatar": "./src/avatar.tsx",
     "./badge": "./src/badge.tsx",
     "./banner": "./src/banner.tsx",
+    "./brand": "./src/brand.ts",
     "./button": "./src/button.tsx",
     "./card": "./src/card.ts",
     "./choice-card": "./src/choice-card.tsx",

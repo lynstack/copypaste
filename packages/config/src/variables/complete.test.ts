@@ -31,6 +31,8 @@ const FILLED: Record<string, string> = {
   S3_PUBLIC_URL: "",
   SITE_NAME: "",
   DEFAULT_LANGUAGE: "",
+  BRAND_COLOR_LIGHT: "",
+  BRAND_COLOR_DARK: "",
   SITE_URL: "",
   COPYPASTE_BASE_PATH: "",
   ABUSE_CONTACT_EMAIL: "",

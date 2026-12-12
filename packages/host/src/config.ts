@@ -1,5 +1,6 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
 import type { ServerDeps } from "@copypaste/server/api";
+import type { BrandTokens } from "@copypaste/ui/brand";
 import type { LogInputs } from "./log";
 
 /** How the app writes a line: a logger made on `LOG_EVENTS`, the API's events among them. */
@@ -17,6 +18,8 @@ export type SiteConfig = {
     url: () => URL;
     /** The deployment this build is, which open pages compare to notice a new one; null: none. */
     deploymentId: () => string | null;
+    /** Each theme's brand color, with the text on it, in place of the primary; absent, none. */
+    brand?: () => BrandTokens;
   };
   /** What the pages need from the host (`ClientConfig`), and what the CSP allows them to reach. */
   client: () => ClientConfig;

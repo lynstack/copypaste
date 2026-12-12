@@ -11,6 +11,7 @@ import {
   type Locale,
 } from "@copypaste/react/shared/i18n";
 import { ClientConfigProvider } from "@copypaste/react/shared/ui";
+import { brandStyle } from "@copypaste/ui/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { lang } from "next/root-params";
@@ -73,11 +74,13 @@ export function createRootLayout(
    */
   async function RootLayout({ children }: { children: ReactNode }) {
     const locale = await pageLocale();
+    const brand = brandStyle(config.site.brand?.() ?? {});
     return (
       // The theme script sets a class React doesn't know about.
       <html lang={locale} className={documentClassName} suppressHydrationWarning>
         <head>
           <DocumentTheme />
+          {brand && <style>{brand}</style>}
           <ManifestLink basePath={config.client().basePath} />
         </head>
         <body className="flex min-h-full flex-col font-sans">

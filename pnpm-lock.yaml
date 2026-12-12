@@ -657,6 +657,9 @@ importers:
       '@copypaste/storage':
         specifier: workspace:*
         version: link:../storage
+      '@copypaste/ui':
+        specifier: workspace:*
+        version: link:../ui
       valibot:
         specifier: 'catalog:'
         version: 1.5.0(typescript@6.0.3)

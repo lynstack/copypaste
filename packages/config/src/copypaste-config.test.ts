@@ -481,6 +481,27 @@ describe("the settings, read", () => {
     expect(appConfig.clientConfig().defaultLocale).toBe(given);
   });
 
+  it("gives the site's brand colors, each with the text on it", () => {
+    vi.stubEnv("BRAND_COLOR_LIGHT", "#00785f");
+    vi.stubEnv("BRAND_COLOR_DARK", "");
+    expect(appConfig.site.brand()).toEqual({
+      light: { primary: "#00785f", primaryForeground: "oklch(1 0 0)" },
+    });
+  });
+
+  it("brands no theme of a host whose config names no source of a brand color", () => {
+    vi.stubEnv("BRAND_COLOR_LIGHT", "#00785f");
+    const { brand: _, ...site } = HOST_SOURCES.site;
+    expect(defineCopypasteConfig({ ...HOST_SOURCES, site }).site.brand()).toEqual({});
+  });
+
+  it("refuses a brand color that doesn't read on its theme, at build too", () => {
+    vi.stubEnv("BRAND_COLOR_DARK", "#00785f");
+    const refusal = "BRAND_COLOR_DARK reads 3.5:1 on the dark theme's background";
+    expect(() => appConfig.site.brand()).toThrow(refusal);
+    expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
+  });
+
   it("refuses a language the site doesn't speak, at build too", () => {
     vi.stubEnv("DEFAULT_LANGUAGE", "fr");
     const refusal = "DEFAULT_LANGUAGE must be one of en, vi";
@@ -637,6 +658,8 @@ describe("the settings read at build", () => {
       "liveSync.copypaste.url",
       "liveSync.driver",
       "site.abuseEmail",
+      "site.brand.dark",
+      "site.brand.light",
       "site.deploymentId",
       "site.language",
       "site.name",

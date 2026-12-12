@@ -263,6 +263,8 @@ describe("readAtBuildOf", () => {
     expect(readAtBuildOf({ ...ALL, db: ["postgres"], realtime: ["copypaste"] })).toEqual([
       "SITE_NAME",
       "DEFAULT_LANGUAGE",
+      "BRAND_COLOR_LIGHT",
+      "BRAND_COLOR_DARK",
       "SITE_URL",
       "COPYPASTE_BASE_PATH",
       "ABUSE_CONTACT_EMAIL",

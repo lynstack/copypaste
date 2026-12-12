@@ -30,6 +30,16 @@ function srgb(color: string): Rgb {
   ];
 }
 
+/** Whether `color` is written in six-digit hex or in OKLCH, the forms this module reads. */
+export function isColor(color: string): boolean {
+  try {
+    srgb(color);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether two colors show the same, allowing one step per channel for the rounding of OKLCH. */
 export function sameColor(a: string, b: string): boolean {
   const [x, y] = [srgb(a), srgb(b)];

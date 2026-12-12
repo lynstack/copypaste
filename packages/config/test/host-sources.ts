@@ -9,6 +9,7 @@ export const HOST_SOURCES: CopypasteSources = {
   site: {
     name: env("SITE_NAME"),
     language: env("DEFAULT_LANGUAGE"),
+    brand: { light: env("BRAND_COLOR_LIGHT"), dark: env("BRAND_COLOR_DARK") },
     url: env("SITE_URL"),
     deploymentId: env("NEXT_DEPLOYMENT_ID"),
     abuseEmail: env("ABUSE_CONTACT_EMAIL"),

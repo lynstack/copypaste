@@ -239,6 +239,23 @@ export const APP_SECTIONS: readonly EnvSection[] = [
           readAtBuild: true,
         },
         {
+          name: "BRAND_COLOR_LIGHT",
+          comment: [
+            "Optional. Read at build. The site's color in the light theme, in hex or OKLCH, e.g. #0a7d64: its",
+            "buttons, links and focus ring. Text in it must read 4.5:1 on the theme's surfaces, or the build",
+            "fails saying by how much. Empty, the app's.",
+          ],
+          readAtBuild: true,
+        },
+        {
+          name: "BRAND_COLOR_DARK",
+          comment: [
+            "Optional. Read at build. The same in the dark theme, e.g. #5fceb3, lighter to read on its dark",
+            "surfaces. Empty, the app's.",
+          ],
+          readAtBuild: true,
+        },
+        {
           name: "SITE_URL",
           comment: [
             "Optional. Read at build. The address the site is reached at, e.g. https://paste.example.com,",

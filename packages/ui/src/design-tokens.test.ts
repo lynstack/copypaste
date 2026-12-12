@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, designTokens } from "./testing/design-tokens.ts";
+import { contrast, designTokens, TEXT_ON } from "./testing/design-tokens.ts";
 
 const THEMES = ["light", "dark"] as const;
 const SURFACES = ["background", "card"] as const;
@@ -18,22 +18,6 @@ describe("design tokens", () => {
       }
     },
   );
-
-  // Each text color, and the surfaces it is drawn on.
-  const TEXT_ON: Record<string, string[]> = {
-    foreground: ["background", "card", "muted"],
-    "muted-foreground": ["background", "card", "muted"],
-    "card-foreground": ["card"],
-    "popover-foreground": ["popover"],
-    "secondary-foreground": ["secondary"],
-    "accent-foreground": ["accent"],
-    "primary-foreground": ["primary"],
-    primary: ["background", "card", "secondary"],
-    destructive: ["background", "card"],
-    "destructive-foreground": ["destructive"],
-    "warning-foreground": ["warning", "background", "card"],
-    "success-foreground": ["success"],
-  };
 
   it.each(THEMES)("give text 4.5:1 against each surface it is drawn on (%s)", (theme) => {
     const tokens = designTokens()[theme];

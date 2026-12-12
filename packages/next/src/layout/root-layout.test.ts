@@ -82,6 +82,23 @@ describe("the root layout on its config", () => {
     expect(props(app.props.children[0]).type).toBe(HostRealtime);
   });
 
+  it.each([
+    ["a site that brands none", undefined, null],
+    ["a site that brands none of its themes", () => ({}), null],
+    [
+      "a branded site",
+      () => ({ light: { primary: "#00785f", primaryForeground: "oklch(1 0 0)" } }),
+      ":root:root{--primary:#00785f;--primary-foreground:oklch(1 0 0);--ring:#00785f}",
+    ],
+  ])("puts the brand's style in the head of %s", async (_, brand, style) => {
+    const branded = { ...config, site: { ...config.site, brand } } as AppConfig;
+    const html = await createRootLayout(branded, OPTIONS).RootLayout({ children: null });
+    const head = props(props(html).props.children[0]);
+    const tags = head.props.children.filter(isValidElement) as ReactElement<{ children: string }>[];
+    const found = tags.find((tag) => tag.type === "style");
+    expect(found?.props.children ?? null).toBe(style);
+  });
+
   it("ends the app with the footer, showing the tag of the release the code is at", async () => {
     const html = await createRootLayout(config, OPTIONS).RootLayout({ children: null });
     const body = props(props(html).props.children[1]);

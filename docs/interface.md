@@ -63,6 +63,11 @@ Styling uses Tailwind with the tokens in `packages/ui/styles.css`, named and wri
 shadcn/ui's structure (`bg-card`, `text-muted-foreground`, …). A new color is a new token, named
 for what it is for (`identity-1`), with a value for both light and dark.
 
+A site may replace the primary color in each theme (`BRAND_COLOR_LIGHT` and `BRAND_COLOR_DARK`,
+[Configuration](configuration.md#site)), which its build checks against the surfaces primary
+text is drawn on. Text in a token drawn on a new surface goes into `TEXT_ON`
+(`@copypaste/ui/testing`), which both the token test and that check read.
+
 A raw color appears only where its purpose fixes it (the QR code's quiet zone, `THEME_COLORS`, a
 scrim, the flags, the app icon, the lock page): each package's `raw-colors.test.ts` lists those in
 its files and fails on any other; the component library's allows only its tokens.

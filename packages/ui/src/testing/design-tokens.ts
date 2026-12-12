@@ -22,3 +22,22 @@ export function designTokens(): ThemeTokens {
   const css = readFileSync(path.join(import.meta.dirname, "../../styles.css"), "utf8");
   return themeTokens(css.split("@theme")[0] ?? "");
 }
+
+/**
+ * Each text color, and the surfaces it is drawn on: what its contrast is checked against, a site's
+ * brand color in place of the primary's too.
+ */
+export const TEXT_ON: Record<string, string[]> = {
+  foreground: ["background", "card", "muted"],
+  "muted-foreground": ["background", "card", "muted"],
+  "card-foreground": ["card"],
+  "popover-foreground": ["popover"],
+  "secondary-foreground": ["secondary"],
+  "accent-foreground": ["accent"],
+  "primary-foreground": ["primary"],
+  primary: ["background", "card", "secondary"],
+  destructive: ["background", "card"],
+  "destructive-foreground": ["destructive"],
+  "warning-foreground": ["warning", "background", "card"],
+  "success-foreground": ["success"],
+};

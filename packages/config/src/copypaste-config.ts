@@ -4,8 +4,10 @@ import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { CronSecret } from "@copypaste/protocol/settings";
+import type { BrandTokens } from "@copypaste/ui/brand";
 import * as v from "valibot";
 import { atBuild, type BuildDefines, writtenAtBuild } from "./at-build.ts";
+import { readBrand, type BrandSources } from "./brand-settings.ts";
 import {
   DB_DRIVER_KEY,
   type DbSettings,
@@ -80,6 +82,8 @@ export type CopypasteSources = {
     name?: Source;
     /** Read at build. The language of a reader who names none (`LOCALES`); unset, English. */
     language?: Source;
+    /** Read at build. Each theme's brand color, in place of the primary color; unset, the app's. */
+    brand?: BrandSources;
     /** Read at build. The address pages name themselves by in their metadata. */
     url: Source;
     /** Read at build. The deployment this build is; unset, none. */
@@ -116,7 +120,12 @@ export type CopypasteConfig = {
    * gets it, and its home page is at the root. `DEFAULT_LOCALE` unless the site sets one.
    */
   defaultLocale: () => Locale;
-  site: { url: () => URL; deploymentId: () => string | null };
+  site: {
+    url: () => URL;
+    deploymentId: () => string | null;
+    /** Each theme's brand color, with the text on it; a theme the site doesn't brand left out. */
+    brand: () => BrandTokens;
+  };
   /** What the pages are given, as set, each unset left out: they check each where they use it. */
   clientConfig: () => ClientConfig;
   password: () => string | null;
@@ -187,6 +196,8 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     basePath: sources.basePath,
     "site.name": sources.site.name ?? UNSET,
     "site.language": sources.site.language ?? UNSET,
+    "site.brand.light": sources.site.brand?.light ?? UNSET,
+    "site.brand.dark": sources.site.brand?.dark ?? UNSET,
     "site.url": sources.site.url,
     "site.deploymentId": sources.site.deploymentId,
     "site.abuseEmail": sources.site.abuseEmail ?? UNSET,
@@ -204,6 +215,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
   const supabase = () => readSupabase(sources.supabase, at("supabase.url"));
   const abuseEmail = () => readSettings({ email: optional(at("site.abuseEmail"), Email) }).email;
   const siteName = () => readSettings({ name: optional(at("site.name"), SiteName) }).name;
+  const brand = () => readBrand({ light: at("site.brand.light"), dark: at("site.brand.dark") });
   const language = () =>
     readSettings({ language: optional(at("site.language"), oneOf(LOCALES)) }).language;
 
@@ -213,6 +225,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     site: {
       url: () => readSettings({ url: required(at("site.url"), SiteUrl) }).url,
       deploymentId: () => readSettings({ id: optional(at("site.deploymentId"), TEXT) }).id,
+      brand,
     },
     clientConfig: () => {
       const [realtimeDriver, supabaseUrl, supabasePublishableKey, realtimeUrl] = [
@@ -264,6 +277,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
       basePath();
       siteName();
       language();
+      brand();
       abuseEmail();
       readSettings({ url: required(build["site.url"], SiteUrl) });
       return writtenAtBuild(build, PUBLIC_AT_BUILD);
