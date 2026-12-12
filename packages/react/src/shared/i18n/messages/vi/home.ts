@@ -117,4 +117,17 @@ export const home: Messages["home"] = {
       `Dán hoặc thả tệp vào để đính kèm (tối đa ${files} tệp, mỗi tệp ${eachLimit}). Mẹo: nhấn Ctrl/⌘ + Enter.`,
     hintNoFiles: "Mẹo: nhấn Ctrl/⌘ + Enter.",
   },
+  shared: {
+    title: "Được chia sẻ từ ứng dụng khác",
+    filledNote: "Chưa gửi đi cho tới khi bạn tạo clip",
+    noText: "Không có văn bản",
+    files: (n: number) => `${n} tệp`,
+    add: "Thêm vào clip",
+    discard: "Bỏ",
+    added: "Đã thêm. Chọn tuỳ chọn cho clip rồi tạo.",
+    notAdded: (why: string) => `Chưa thêm được gì. ${why}`,
+    failed: "Nội dung bạn chia sẻ chưa tới được. Hãy chia sẻ lại.",
+    tooLarge: (maxBytes: number) =>
+      `Nội dung bạn chia sẻ lớn hơn ${size(maxBytes)}. Hãy đính kèm ngay trên trang này.`,
+  },
 };

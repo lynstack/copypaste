@@ -34,6 +34,19 @@ export const DOWNLOAD_WORKER_FILE = "download-worker.js";
  */
 export const DOWNLOADS_FOLDER = "clip-downloads/";
 
+/**
+ * The service worker that keeps what another app shares with the installed app
+ * (`@copypaste/react`'s `shared/share-target`), a file below the base path.
+ */
+export const SHARE_WORKER_FILE = "share-worker.js";
+
+/**
+ * The folder below the base path the share worker alone responds in, its scope: the manifest's
+ * share target posts there. No host serves it, so it is none of `APP_PATHS`; a request the worker
+ * doesn't take, the proxy sends to the home page.
+ */
+export const SHARE_FOLDER = "clip-share/";
+
 /** The icons the app's manifest lists, files below the base path: an installed app shows them. */
 export const APP_ICON_FILES = ["icon-192.png", "icon-512.png", "icon-maskable-512.png"] as const;
 
@@ -55,6 +68,7 @@ export const APP_PATHS = [
   ROBOTS_FILE,
   SITEMAP_FILE,
   DOWNLOAD_WORKER_FILE,
+  SHARE_WORKER_FILE,
   ...APP_ICON_FILES,
 ] as const;
 

@@ -123,4 +123,21 @@ export const home = {
       `Paste or drop files to attach them (up to ${files}, ${eachLimit} each). Tip: press Ctrl/⌘ + Enter.`,
     hintNoFiles: "Tip: press Ctrl/⌘ + Enter.",
   },
+  /** What another app shared with the installed app, waiting to be added to a new clip. */
+  shared: {
+    title: "Shared from another app",
+    /** Under the title at the top of the paste box, filled with a share as the page opened. */
+    filledNote: "Nothing is sent until you create the clip",
+    noText: "No text",
+    files: (n: number) => plural(n, "file"),
+    add: "Add to clip",
+    discard: "Discard",
+    /** Said once a share was added to the form. */
+    added: "Added. Choose the clip's options, then create it.",
+    /** `why`: the file problem's own words, a sentence or more. */
+    notAdded: (why: string) => `Nothing was added. ${why}`,
+    failed: "What you shared didn't arrive. Share it again.",
+    tooLarge: (maxBytes: number) =>
+      `What you shared is over ${size(maxBytes)}. Attach it on this page instead.`,
+  },
 };

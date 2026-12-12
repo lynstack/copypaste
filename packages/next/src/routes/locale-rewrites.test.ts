@@ -119,6 +119,7 @@ describe("the app mounted under a base path", () => {
     expect(under("/paste/download-worker.js")).toBe(
       "/copypaste-app/api/app-files/download-worker.js",
     );
+    expect(under("/paste/share-worker.js")).toBe("/copypaste-app/api/app-files/share-worker.js");
   });
 
   it("matches the base path in any case, as Next.js does", () => {
@@ -172,6 +173,7 @@ describe("mountRewrites", () => {
       "/api/health",
       "/manifest.webmanifest",
       "/download-worker.js",
+      "/share-worker.js",
     ]);
   });
 });

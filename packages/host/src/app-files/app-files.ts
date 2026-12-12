@@ -4,11 +4,14 @@ import {
   DOWNLOAD_WORKER_FILE,
   MANIFEST_FILE,
   ROBOTS_FILE,
+  SHARE_FOLDER,
+  SHARE_WORKER_FILE,
   SITEMAP_FILE,
 } from "@copypaste/core/paths";
 import { defaultLocaleOf, siteNameOf, siteRoot } from "@copypaste/react/shared/config";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
 import { homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
+import { SHARE_FIELDS, shareWorkerSource } from "@copypaste/react/shared/share-target";
 import type { SiteConfig } from "../config";
 import { ICON_192 } from "./icons/icon-192";
 import { ICON_512 } from "./icons/icon-512";
@@ -28,7 +31,12 @@ const APP_ICONS: Record<AppIconName, AppIcon> = {
   "icon-maskable-512.png": { sizes: "512x512", purpose: "maskable", base64: ICON_MASKABLE_512 },
 };
 
-/** The manifest on `config`: the installed app opens at its home and shows its icons. */
+/**
+ * The manifest on `config`: the installed app opens at its home in a window of its own, shows its
+ * icons, and takes what other apps share (`SHARE_FOLDER`, where the share worker keeps it). Its
+ * scope and id are left to the browser, from `start_url`: setting either would change the
+ * identity of an app already installed.
+ */
 function webAppManifest(config: SiteConfig) {
   const client = config.client();
   const { basePath } = client;
@@ -37,7 +45,18 @@ function webAppManifest(config: SiteConfig) {
     name,
     short_name: name,
     start_url: siteRoot(basePath),
-    display: "browser",
+    display: "standalone",
+    share_target: {
+      action: `${basePath}/${SHARE_FOLDER}`,
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: SHARE_FIELDS.title,
+        text: SHARE_FIELDS.text,
+        url: SHARE_FIELDS.url,
+        files: [{ name: SHARE_FIELDS.files, accept: ["*/*"] }],
+      },
+    },
     icons: Object.entries(APP_ICONS).map(([name, { sizes, purpose }]) => ({
       src: `${basePath}/${name}`,
       sizes,
@@ -93,14 +112,15 @@ function sitemapXml(config: SiteConfig) {
 }
 
 /**
- * A file the app serves below its base path: its manifest, robots, sitemap, download worker, or
- * an icon.
+ * A file the app serves below its base path: its manifest, robots, sitemap, download worker,
+ * share worker, or an icon.
  */
 export type AppFile =
   | typeof MANIFEST_FILE
   | typeof ROBOTS_FILE
   | typeof SITEMAP_FILE
   | typeof DOWNLOAD_WORKER_FILE
+  | typeof SHARE_WORKER_FILE
   | AppIconName;
 
 /** The PNG bytes of the icon `name`. */
@@ -110,14 +130,15 @@ export const appIconBytes = (name: AppIconName) =>
 const isIcon = (file: string): file is AppIconName => Object.hasOwn(APP_ICONS, file);
 
 /**
- * Every file the app serves below its base path: its manifest, robots, sitemap and download
- * worker, then its icons.
+ * Every file the app serves below its base path: its manifest, robots, sitemap, download and
+ * share workers, then its icons.
  */
 export const APP_FILES: readonly AppFile[] = [
   MANIFEST_FILE,
   ROBOTS_FILE,
   SITEMAP_FILE,
   DOWNLOAD_WORKER_FILE,
+  SHARE_WORKER_FILE,
   ...Object.keys(APP_ICONS).filter(isIcon),
 ];
 
@@ -140,6 +161,10 @@ export function serveAppFile(config: SiteConfig, file: string): Response {
   }
   if (file === DOWNLOAD_WORKER_FILE) {
     return new Response(DOWNLOAD_WORKER_SOURCE, { headers: { "Content-Type": "text/javascript" } });
+  }
+  if (file === SHARE_WORKER_FILE) {
+    const source = shareWorkerSource(siteRoot(config.client().basePath));
+    return new Response(source, { headers: { "Content-Type": "text/javascript" } });
   }
   if (isIcon(file)) {
     return new Response(appIconBytes(file), { headers: { "Content-Type": "image/png" } });

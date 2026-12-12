@@ -1,6 +1,6 @@
 import type { AppConfig } from "@copypaste/host/config";
 import { RELEASE_TAG } from "@copypaste/host/release";
-import { SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
+import { ShareWorker, SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
 import { MESSAGES } from "@copypaste/react/shared/i18n";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -107,6 +107,14 @@ describe("the root layout on its config", () => {
     const footer = props(app.at(-1));
     expect(footer.type).toBe(SiteFooter);
     expect(footer.props.release).toBe(RELEASE_TAG);
+  });
+
+  it("registers the share worker on every page, inside the client's config it reads", async () => {
+    const html = await createRootLayout(config, OPTIONS).RootLayout({ children: null });
+    const body = props(props(html).props.children[1]);
+    const app = props(body.props.children[0]);
+    const children = (app.props.children as unknown[]).filter(isValidElement);
+    expect(children.map((child) => child.type)).toContain(ShareWorker);
   });
 
   it.each([

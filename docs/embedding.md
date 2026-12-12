@@ -137,7 +137,8 @@ Set `COPYPASTE_BASE_PATH=/paste` (read at build). Its first segment can't be a n
 root serves, in any case. The build fails on one (`isReservedBasePath`):
 
 - folders: `api`, `_next`, `_vercel`, `copypaste-app`;
-- the app's files: `manifest.webmanifest`, `download-worker.js`, `robots.txt`, `sitemap.xml`;
+- the app's files: `manifest.webmanifest`, `download-worker.js`, `share-worker.js`, `robots.txt`,
+  `sitemap.xml`;
 - icons: `favicon.ico`, `icon.svg`, `apple-icon.png`, `icon-192.png`, `icon-512.png`,
   `icon-maskable-512.png`.
 

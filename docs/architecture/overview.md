@@ -162,6 +162,9 @@ already holds it still gets a cheap `304 Not Modified`. A write renews it too.
   The page shows its own words for each code (`REFUSALS` in `@copypaste/core`). Two kinds of
   words stay as they come: device names, which are the user's own, and a refusal without a code
   the page knows, shown in the API's English.
+- The manifest makes the site an app a phone or computer can install, opening in a window of its
+  own, which other apps share text and files with: a share waits in the browser, and the home page
+  puts it in the new clip's form ([Shares from other apps](security.md#shares-from-other-apps)).
 - The theme follows the system by default. The header's switch picks light, dark or system; an
   inline script applies it before the page draws. Colors are design tokens in
   `packages/ui/styles.css`, in shadcn/ui's structure, with tokens of our own.

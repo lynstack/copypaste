@@ -60,15 +60,15 @@ import { RealtimeClients } from "./realtime-clients";
 
 ## Exports
 
-| Import                              | Contents                                                                                                                                     |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@copypaste/react/pages/<page>`     | `HomePage` (`home`), `ClipPage` (`clip`), `NotFoundPage` (`not-found`), `ErrorPage` (`error`)                                                |
-| `@copypaste/react/app/layout`       | The shell around every page: `SiteHeader`, `SiteFooter`, `NewVersionNotice`, and `GlobalErrorPage`, the document shown when the layout fails |
-| `@copypaste/react/app/theme`        | `DocumentTheme`, which a host renders in `<head>`, `ThemeSwitch`, and `THEME_COLORS`                                                         |
-| `@copypaste/react/shared/<segment>` | `api`, `config`, `crypto`, `download`, `i18n`, `lib`, `navigation`, `telemetry`, `ui`                                                        |
-| `@copypaste/react/locales`          | The supported languages                                                                                                                      |
-| `@copypaste/react/realtime-clients` | `createRealtimeClients`: the live-sync transports a host gives the pages                                                                     |
-| `@copypaste/react/styles.css`       | The stylesheet                                                                                                                               |
+| Import                              | Contents                                                                                                                                                                                 |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/react/pages/<page>`     | `HomePage` (`home`), `ClipPage` (`clip`), `NotFoundPage` (`not-found`), `ErrorPage` (`error`)                                                                                            |
+| `@copypaste/react/app/layout`       | The shell around every page: `SiteHeader`, `SiteFooter`, `NewVersionNotice`, `ShareWorker` (registers the share worker), and `GlobalErrorPage`, the document shown when the layout fails |
+| `@copypaste/react/app/theme`        | `DocumentTheme`, which a host renders in `<head>`, `ThemeSwitch`, and `THEME_COLORS`                                                                                                     |
+| `@copypaste/react/shared/<segment>` | `api`, `config`, `crypto`, `download`, `i18n`, `lib`, `navigation`, `share-target`, `telemetry`, `ui`                                                                                    |
+| `@copypaste/react/locales`          | The supported languages                                                                                                                                                                  |
+| `@copypaste/react/realtime-clients` | `createRealtimeClients`: the live-sync transports a host gives the pages                                                                                                                 |
+| `@copypaste/react/styles.css`       | The stylesheet                                                                                                                                                                           |
 
 The other segments (`auth`, `crdt`, `editor`, `realtime`) and `entities/clip` are internal to the
 package: its pages import them, a host doesn't.

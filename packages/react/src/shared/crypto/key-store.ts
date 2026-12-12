@@ -1,13 +1,12 @@
 "use client";
 
 import type { SlotKind } from "@copypaste/crypto/clip-keys";
-import { appStorageKey, clipStorageKey } from "#/shared/lib";
+import { appStorageKey, clipStorageKey, indexedDbStore } from "#/shared/lib";
 
 // A CryptoKey survives IndexedDB's structured clone with `extractable: false` intact, so the
 // page can use a stored key but never read its bytes; no passphrase nor link secret is stored.
 /** Where the keys are kept: the database, and the object store in it. */
 export const KEY_STORE = { db: appStorageKey("keys"), store: "keys" } as const;
-const { db: DB_NAME, store: STORE } = KEY_STORE;
 // Tells this browser's other tabs which clip's kept key changed, by its hashed record id.
 const CHANGES = appStorageKey("key-changes");
 
@@ -41,37 +40,7 @@ function isStoredKey(value: unknown): value is StoredKey {
   );
 }
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("IndexedDB unavailable"));
-  });
-}
-
-/** Whether this browser may hold a kept key; true where it can't tell. */
-async function storeMayExist(): Promise<boolean> {
-  if (typeof indexedDB.databases !== "function") return true;
-  const dbs = await indexedDB.databases();
-  return dbs.some((db) => db.name === DB_NAME);
-}
-
-/** Runs `work` in one read-write transaction; resolves its result once the transaction commits. */
-async function inStore<T>(work: (store: IDBObjectStore) => () => T): Promise<T> {
-  const db = await openDb();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const result = work(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(result());
-      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
-      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
-    });
-  } finally {
-    db.close();
-  }
-}
+const keys = indexedDbStore(KEY_STORE);
 
 /**
  * Walks every kept key, deleting those run out by `now` (and any unreadable record); resolves
@@ -82,7 +51,7 @@ function sweep(
   now: number,
   drop: (stored: StoredKey) => boolean,
 ): Promise<StoredKey | null> {
-  return inStore((store) => {
+  return keys.transact((store) => {
     let found: StoredKey | null = null;
     const cursor = store.openCursor();
     cursor.onsuccess = () => {
@@ -108,7 +77,7 @@ function announce(id: string) {
 /** Keeps the key for the clip `slug` until `stored.until` (epoch ms, this device's clock). */
 export async function storeKey(slug: string, stored: StoredKey): Promise<void> {
   const id = recordId(slug);
-  await inStore((store) => {
+  await keys.transact((store) => {
     store.put(stored, id);
     return () => undefined;
   });
@@ -120,7 +89,7 @@ export async function storeKey(slug: string, stored: StoredKey): Promise<void> {
  * `slug`, null when there is none. Opens no storage in a browser that never kept a key.
  */
 export async function loadStoredKey(slug: string, now = Date.now()): Promise<StoredKey | null> {
-  if (!(await storeMayExist())) return null;
+  if (!(await keys.mayExist())) return null;
   return await sweep(recordId(slug), now, () => false);
 }
 
@@ -141,7 +110,7 @@ export async function forgetStoredKeyIf(
   drops: (stored: StoredKey) => boolean,
   now = Date.now(),
 ): Promise<void> {
-  if (!(await storeMayExist())) return;
+  if (!(await keys.mayExist())) return;
   const id = recordId(slug);
   await sweep(id, now, drops);
   announce(id);

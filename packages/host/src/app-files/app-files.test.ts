@@ -1,5 +1,6 @@
 import { APP_PATHS } from "@copypaste/core/paths";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
+import { shareWorkerSource } from "@copypaste/react/shared/share-target";
 import { describe, expect, it } from "vitest";
 import {
   APP_FILES,
@@ -15,6 +16,10 @@ type Manifest = {
   name: string;
   short_name: string;
   start_url: string;
+  display: string;
+  scope?: string;
+  id?: string;
+  share_target: { action: string; method: string; enctype: string; params: object };
   icons: { src: string; sizes: string; type: string; purpose?: string }[];
 };
 
@@ -32,6 +37,7 @@ describe("the app's files", () => {
       "robots.txt",
       "sitemap.xml",
       "download-worker.js",
+      "share-worker.js",
       "icon-192.png",
       "icon-512.png",
       "icon-maskable-512.png",
@@ -57,6 +63,33 @@ describe("the web app manifest", () => {
     });
     expect((await manifestOf("/paste")).start_url).toBe("/paste");
   });
+
+  it("opens the installed app in a window of its own, leaving its scope and id to the browser", async () => {
+    const manifest = await manifestOf("/paste");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest).not.toHaveProperty("scope");
+    expect(manifest).not.toHaveProperty("id");
+  });
+
+  it.each([
+    ["", "/clip-share/"],
+    ["/paste", "/paste/clip-share/"],
+  ])(
+    "below %j, takes what other apps share, posted to the share worker's folder",
+    async (basePath, action) => {
+      expect((await manifestOf(basePath)).share_target).toEqual({
+        action,
+        method: "POST",
+        enctype: "multipart/form-data",
+        params: {
+          title: "title",
+          text: "text",
+          url: "url",
+          files: [{ name: "files", accept: ["*/*"] }],
+        },
+      });
+    },
+  );
 
   it("names the installed app by the name the site sets", async () => {
     const config = shellConfig({ client: { siteName: "Acme Paste" } });
@@ -93,6 +126,20 @@ describe("the download worker", () => {
     expect(response.headers.get("content-type")).toBe("text/javascript");
     expect(await response.text()).toBe(DOWNLOAD_WORKER_SOURCE);
   });
+});
+
+describe("the share worker", () => {
+  it.each([
+    ["", "/"],
+    ["/paste", "/paste"],
+  ])(
+    "below %j, is served as the script that sends shares to the home page",
+    async (basePath, home) => {
+      const response = await serveFile("share-worker.js", basePath);
+      expect(response.headers.get("content-type")).toBe("text/javascript");
+      expect(await response.text()).toBe(shareWorkerSource(home));
+    },
+  );
 });
 
 describe("robots.txt", () => {

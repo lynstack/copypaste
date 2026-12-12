@@ -8,6 +8,7 @@ export { guardLeaving } from "./browser/leave-guard";
 export { useMatchesMedia } from "./browser/media-query";
 export { answerNewClip, requestNewClip } from "./browser/new-clip-request";
 export { prefersStill, scrollToShow } from "./browser/scroll-to-show";
+export { registerServiceWorker } from "./browser/service-worker";
 export { DEVICE_NAME_SEPARATOR, deviceName } from "./format/device-name";
 export { nameScreenshot } from "./format/screenshot-name";
 export { textFile } from "./format/text-file";
@@ -19,6 +20,11 @@ export { backoffDelay } from "@copypaste/client/http";
 export { isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
 export { appStorageKey } from "./storage/app-storage-key";
 export { clipStorageKey } from "./storage/clip-storage-key";
+export {
+  INDEXED_DB_VERSION,
+  indexedDbStore,
+  type IndexedDbStoreName,
+} from "./storage/indexed-db-store";
 export { changeBetween } from "@copypaste/crdt/text-change";
 export { mergeText, type TextMerge } from "./text/merge-text";
 export { isRecord } from "./types/is-record";

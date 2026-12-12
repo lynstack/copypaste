@@ -48,6 +48,8 @@ own, can burn after one read, and can be encrypted end to end in the browser. No
   it has a file store ([File storage](docs/file-storage.md)).
 - **Formatted text.** Markdown shows formatted as you type; a raw view shows every character.
 - **QR code** to open a clip on a phone.
+- **Share from other apps.** Installed on Android, the site is in the share sheet: what you share
+  opens in the home page's paste box, ready to become a clip.
 - **Optional site password** that locks the whole site.
 - **English and Vietnamese**, light and dark themes.
 

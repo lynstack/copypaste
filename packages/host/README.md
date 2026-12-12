@@ -43,18 +43,18 @@ describeProxy({
 
 ## Exports
 
-| Import                            | Contents                                                                                 |
-| --------------------------------- | ---------------------------------------------------------------------------------------- |
-| `@copypaste/host/config`          | `SiteConfig`, `ShellConfig`, `AppConfig`                                                 |
-| `@copypaste/host/proxy`           | `decideProxy`, `pathOwner`, the security headers and the site lock's cookie and pass     |
-| `@copypaste/host/api`             | `createAppVersion`, `createLiveSync`: GET routes that read nothing from the request      |
-| `@copypaste/host/app-files`       | `serveAppFile`: the manifest, download worker and icons; `APP_FILES`, `MANIFEST_PATH`    |
-| `@copypaste/host/instrumentation` | `redactSpans`, an exporter a tracing SDK sends spans through, with no URL but its origin |
-| `@copypaste/host/tracing`         | `startConfiguredTracing`: registers OpenTelemetry's SDK on the settings, spans redacted  |
-| `@copypaste/host/log`             | The log events and request IDs                                                           |
-| `@copypaste/host/privacy`         | `reportedPath`, `reportedUrl`: a page's URL with no clip name or key, for a tracker      |
-| `@copypaste/host/release`         | `RELEASE`, `RELEASE_TAG`: the release this code is at (`0.1.0`), and its tag (`v0.1.0`)  |
-| `@copypaste/host/testing`         | `describeProxy`; `shellConfig`, `testLog` and `pngSize` for a host's tests               |
+| Import                            | Contents                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `@copypaste/host/config`          | `SiteConfig`, `ShellConfig`, `AppConfig`                                                         |
+| `@copypaste/host/proxy`           | `decideProxy`, `pathOwner`, the security headers and the site lock's cookie and pass             |
+| `@copypaste/host/api`             | `createAppVersion`, `createLiveSync`: GET routes that read nothing from the request              |
+| `@copypaste/host/app-files`       | `serveAppFile`: the manifest, download and share workers and icons; `APP_FILES`, `MANIFEST_PATH` |
+| `@copypaste/host/instrumentation` | `redactSpans`, an exporter a tracing SDK sends spans through, with no URL but its origin         |
+| `@copypaste/host/tracing`         | `startConfiguredTracing`: registers OpenTelemetry's SDK on the settings, spans redacted          |
+| `@copypaste/host/log`             | The log events and request IDs                                                                   |
+| `@copypaste/host/privacy`         | `reportedPath`, `reportedUrl`: a page's URL with no clip name or key, for a tracker              |
+| `@copypaste/host/release`         | `RELEASE`, `RELEASE_TAG`: the release this code is at (`0.1.0`), and its tag (`v0.1.0`)          |
+| `@copypaste/host/testing`         | `describeProxy`; `shellConfig`, `testLog` and `pngSize` for a host's tests                       |
 
 ## Notes
 

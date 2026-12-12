@@ -51,6 +51,28 @@ export function useAttachments({
     return admitted.length > 0;
   }
 
+  /**
+   * Attaches `list` whole, after `pastedText` as a file (with its note) when given; attaches
+   * nothing when any of them won't go, and resolves why, null once all went.
+   */
+  function attachWhole(
+    list: File[],
+    pastedText: { text: string; maxTextBytes: number } | null,
+  ): Message | null {
+    const pasted = pastedText && textFile(pastedText.text);
+    const all = pasted ? [pasted, ...list] : list;
+    const { admitted, problem } = admitFiles(all, files.length, siteLimits.get());
+    // A problem is said of each file left out.
+    if (problem) return problem;
+    setFiles((prev) => [...prev, ...admitted]);
+    setError(null);
+    if (pasted && pastedText) {
+      setNote({ words: (m) => m.clipCommon.pastedAsFile(pasted.name, pastedText.maxTextBytes) });
+    }
+    onAttach();
+    return null;
+  }
+
   /** Attaches pasted text over the site's `maxTextBytes` as a file instead. */
   function attachPastedText(pasted: string, maxTextBytes: number) {
     const file = textFile(pasted);
@@ -80,5 +102,15 @@ export function useAttachments({
     setNote(null);
   }
 
-  return { files, error, note, attach, attachPastedText, moveTextToFile, remove, clear };
+  return {
+    files,
+    error,
+    note,
+    attach,
+    attachWhole,
+    attachPastedText,
+    moveTextToFile,
+    remove,
+    clear,
+  };
 }

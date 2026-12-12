@@ -1,6 +1,6 @@
 import type { SiteConfig } from "@copypaste/host/config";
 import { RELEASE_TAG } from "@copypaste/host/release";
-import { NewVersionNotice, SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
+import { NewVersionNotice, ShareWorker, SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
 import { DocumentTheme } from "@copypaste/react/app/theme";
 import { siteNameOf, titleIn } from "@copypaste/react/shared/config";
 import {
@@ -94,6 +94,7 @@ export function createRootLayout(
                 <SiteFooter release={RELEASE_TAG} logo={logo} />
               </LocaleProvider>
             </NextNavigation>
+            <ShareWorker />
           </ClientConfigProvider>
           {bodyEnd?.()}
         </body>

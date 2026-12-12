@@ -183,6 +183,34 @@ that origin left out, instead of failing every page.
 
 `Strict-Transport-Security` is the host's job: Vercel sends it; the self-hosted Caddy does too.
 
+## Shares from other apps
+
+An installed app (its manifest's `display` is `standalone`) is offered in the system's share
+sheet, on the platforms whose browsers support it: Chrome and Edge on Android, not Safari on iOS.
+An app installed before that is only a shortcut and takes no shares until it is installed again.
+
+- **A share stays in the browser.** The manifest's share target posts to `clip-share/` below the
+  base path, a folder no page is in, which a service worker the app serves (`share-worker.js`,
+  registered by every page) alone responds in. It stores the title, text, link and files in
+  IndexedDB, and sends the browser to the home page (303). Opened with its paste box empty and one
+  share waiting, the home page fills the box with it, marked "Shared from another app" with a
+  Discard; any other share waits on a card until it is added or discarded. A share is added whole
+  or not at all, and deleted once the clip it went into is created. Nothing is sent until the
+  person creates the clip, with the options they pick, encryption included.
+- **A share is plaintext on the device until it is used**, as any file the person shared from.
+  One the home page never used is deleted unseen a day after it arrived (`SHARE_TTL_MS`), when
+  the next share arrives or the home page opens. The browser may keep its bytes on disk until it
+  compacts its storage.
+- **Any site can post to the share target**, as a form can post to any address, and the worker
+  can't tell such a post from a share. It only offers what was posted, beside the words "Shared
+  from another app", and never creates a clip by itself. What every waiting share holds together
+  is at most `SHARE_MAX_BYTES` (128 MB): the worker refuses a larger share, unread when its length
+  says so, and drops the oldest to make room for a new one.
+- **Without the worker, a share reaches the server.** A browser that never registered it, or
+  cleared it with the site's data, posts the share over HTTPS; the proxy sends the browser to the
+  home page saying the share failed (`share_error=failed`), before the site lock, without reading
+  the body. A host may refuse a body past its own limit first, with its own error page.
+
 ## Known gaps
 
 - **The site serves the code that encrypts.** Encryption keeps a clip from a server that stores

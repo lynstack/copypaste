@@ -1,6 +1,7 @@
 import { DOWNLOAD_WORKER_FILE, DOWNLOADS_FOLDER } from "@copypaste/core/paths";
 import { DOWNLOAD_MESSAGE as M } from "./download-worker";
 import { clientConfig } from "../config";
+import { registerServiceWorker } from "../lib";
 
 /** A file to save: the name to save it under, and its bytes as they arrive, `size` in all. */
 export type StreamedFile = { name: string; size: number; stream: ReadableStream<Uint8Array> };
@@ -35,36 +36,16 @@ function counted(stream: ReadableStream<Uint8Array>, onProgress: (loaded: number
   );
 }
 
-/** The worker of `registration` once it is active; null if it never gets there. */
-function activeWorker(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
-  const { active } = registration;
-  if (active) return Promise.resolve(active);
-  const coming = registration.installing ?? registration.waiting;
-  if (!coming) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    coming.addEventListener("statechange", () => {
-      if (coming.state === "activated") resolve(coming);
-      if (coming.state === "redundant") resolve(null);
-    });
-  });
-}
-
 /**
  * The download worker, registered on first use for `DOWNLOADS_FOLDER` alone; null where the
- * browser has no service workers (a private window of Firefox) or refuses this one.
+ * browser has no service workers or refuses this one (`registerServiceWorker`).
  */
-async function downloadWorker(): Promise<ServiceWorker | null> {
-  if (!("serviceWorker" in navigator)) return null;
+function downloadWorker(): Promise<ServiceWorker | null> {
   const { basePath } = clientConfig();
-  try {
-    const registration = await navigator.serviceWorker.register(
-      `${basePath}/${DOWNLOAD_WORKER_FILE}`,
-      { scope: `${basePath}/${DOWNLOADS_FOLDER}` },
-    );
-    return await activeWorker(registration);
-  } catch {
-    return null;
-  }
+  return registerServiceWorker(
+    `${basePath}/${DOWNLOAD_WORKER_FILE}`,
+    `${basePath}/${DOWNLOADS_FOLDER}`,
+  );
 }
 
 /**

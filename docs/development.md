@@ -283,7 +283,7 @@ The app's shell is spread over one app and three packages:
 **`packages/react`** ([its README](../packages/react/README.md) lists what it exports)
 
 - `src/app/`: the shell around every page, tied to no framework. `layout` holds the header,
-  footer, new-version notice and global error page. `theme` holds the light or dark theme and
+  footer, new-version notice, share worker's registration and global error page. `theme` holds the light or dark theme and
   its switch.
 - `src/pages/<page>/`: one slice per screen (`home`, `clip`, `not-found`, `error`). Each has
   `ui/`, `model/` (hooks, state) and `lib/`, grouped by job in folders once large, and `test/`
@@ -299,19 +299,20 @@ The app's shell is spread over one app and three packages:
 The clip's rules belong to `entities/clip`. A `shared` segment holds a rule only where its own
 mechanism carries the rule out:
 
-| Segment      | Holds                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------- |
-| `api`        | The API's client. It asks the limits again after a refusal over one                   |
-| `auth`       | The owner token this browser holds                                                    |
-| `crypto`     | The cipher, and the keys this browser keeps                                           |
-| `config`     | The client's config and the site's                                                    |
-| `download`   | Saving a file as the browser's own download, through the download worker              |
-| `i18n`       | Words and languages                                                                   |
-| `lib`        | Helpers by kind: async, browser, format, HTTP, storage, text                          |
-| `navigation` | The host's router and link                                                            |
-| `telemetry`  | Error reports, and URLs for a tracker                                                 |
-| `ui`         | Components the pages share, such as the copy button and notices                       |
-| `realtime`   | Client only: the live-sync channel. It keeps the device limit and checks owner proofs |
+| Segment        | Holds                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `api`          | The API's client. It asks the limits again after a refusal over one                   |
+| `auth`         | The owner token this browser holds                                                    |
+| `crypto`       | The cipher, and the keys this browser keeps                                           |
+| `config`       | The client's config and the site's                                                    |
+| `download`     | Saving a file as the browser's own download, through the download worker              |
+| `i18n`         | Words and languages                                                                   |
+| `lib`          | Helpers by kind: async, browser, format, HTTP, storage, text                          |
+| `navigation`   | The host's router and link                                                            |
+| `share-target` | What other apps share: the share worker, and the shares waiting in this browser       |
+| `telemetry`    | Error reports, and URLs for a tracker                                                 |
+| `ui`           | Components the pages share, such as the copy button and notices                       |
+| `realtime`     | Client only: the live-sync channel. It keeps the device limit and checks owner proofs |
 
 ### The generated host
 
