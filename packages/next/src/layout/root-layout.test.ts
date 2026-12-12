@@ -88,7 +88,7 @@ describe("the root layout on its config", () => {
     [
       "a branded site",
       () => ({ light: { primary: "#00785f", primaryForeground: "oklch(1 0 0)" } }),
-      ":root:root{--primary:#00785f;--primary-foreground:oklch(1 0 0);--ring:#00785f}",
+      ":root:root:not(.dark){--primary:#00785f;--primary-foreground:oklch(1 0 0);--ring:#00785f}",
     ],
   ])("puts the brand's style in the head of %s", async (_, brand, style) => {
     const branded = { ...config, site: { ...config.site, brand } } as AppConfig;

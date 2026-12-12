@@ -22,5 +22,6 @@ export function brandStyle(tokens: BrandTokens): string {
     }
     return `${selector}{--primary:${primary};--primary-foreground:${primaryForeground};--ring:${primary}}`;
   };
-  return rule(":root:root", "light") + rule(":root:root.dark", "dark");
+  // Each outranks styles.css's `:root` and `.dark`, and holds in its own theme alone.
+  return rule(":root:root:not(.dark)", "light") + rule(":root:root.dark", "dark");
 }

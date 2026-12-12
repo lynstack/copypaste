@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { brandStyle } from "./brand.ts";
 
@@ -9,7 +10,7 @@ describe("brandStyle", () => {
         dark: { primary: "#5fceb3", primaryForeground: "oklch(0.17 0.006 280)" },
       }),
     ).toBe(
-      ":root:root{--primary:#00785f;--primary-foreground:oklch(1 0 0);--ring:#00785f}" +
+      ":root:root:not(.dark){--primary:#00785f;--primary-foreground:oklch(1 0 0);--ring:#00785f}" +
         ":root:root.dark{--primary:#5fceb3;--primary-foreground:oklch(0.17 0.006 280);--ring:#5fceb3}",
     );
   });
@@ -28,5 +29,35 @@ describe("brandStyle", () => {
     expect(() => brandStyle(tokens)).toThrow(
       `A brand color of the ${theme} theme isn't a color in hex or OKLCH`,
     );
+  });
+});
+
+describe("the brand style on a page", () => {
+  // styles.css's own rules, then the brand's, as a page loads them in either order.
+  const APP = ":root{--primary:oklch(0.46 0.2 282)}.dark{--primary:oklch(0.75 0.13 285)}";
+
+  const primaryIn = (theme: "light" | "dark", css: string) => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+    document.documentElement.className = theme === "dark" ? "dark" : "";
+    try {
+      return getComputedStyle(document.documentElement).getPropertyValue("--primary").trim();
+    } finally {
+      style.remove();
+      document.documentElement.className = "";
+    }
+  };
+
+  it.each([
+    ["after", (brand: string) => APP + brand],
+    ["before", (brand: string) => brand + APP],
+  ])("brands only the theme it sets, loaded %s the app's", (_, page) => {
+    const light = brandStyle({ light: { primary: "#00785f", primaryForeground: "#ffffff" } });
+    expect(primaryIn("light", page(light))).toBe("#00785f");
+    expect(primaryIn("dark", page(light))).toBe("oklch(0.75 0.13 285)");
+    const dark = brandStyle({ dark: { primary: "#5fceb3", primaryForeground: "#000000" } });
+    expect(primaryIn("light", page(dark))).toBe("oklch(0.46 0.2 282)");
+    expect(primaryIn("dark", page(dark))).toBe("#5fceb3");
   });
 });
