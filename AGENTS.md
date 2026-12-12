@@ -30,6 +30,7 @@ to `docs/`, and never back**. No doc, README, comment or error message names an 
 | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Designing or changing a feature, any size | [copypaste-feature-design](.claude/skills/copypaste-feature-design/SKILL.md): the checklist |
 | Writing, changing or reviewing a test     | [copypaste-testing](.claude/skills/copypaste-testing/SKILL.md): how tests prove behavior    |
+| Investigating a bug or a failing test     | [copypaste-debugging](.claude/skills/copypaste-debugging/SKILL.md): reproduce, then cause   |
 | Before a commit or reporting work done    | [copypaste-finish](.claude/skills/copypaste-finish/SKILL.md): validate, review, commit      |
 
 Where each fact lives, so it is stated once:
