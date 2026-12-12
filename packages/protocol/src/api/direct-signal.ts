@@ -142,11 +142,19 @@ export type DirectBoxed = v.InferOutput<typeof DirectBoxed>;
 export const DirectControl = v.variant("t", [
   /** The sender: the file it is about to send. Over DTLS, so it is the file's true details. */
   v.object({ t: v.literal("file"), info: DirectFileInfo }),
-  /** The receiver: where to go on from, after the connection came back (bytes it holds). */
+  /**
+   * The receiver: how many bytes it has handed on to be saved, so the sender keeps no more than a
+   * window ahead of what the receiver's disk takes.
+   */
   v.object({
-    t: v.literal("resume"),
-    offset: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+    t: v.literal("ack"),
+    size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
   }),
+  /**
+   * The receiver: its presence key on the clip's channel, again after a page of its tab took over
+   * (a language switch), so the sender knows it is still there.
+   */
+  v.object({ t: v.literal("here"), presenceKey: PresenceKey }),
   /** The receiver: it saved every byte, `size` in all. */
   v.object({ t: v.literal("done"), size: v.pipe(v.number(), v.safeInteger(), v.minValue(0)) }),
   /** Either end: it stopped. */

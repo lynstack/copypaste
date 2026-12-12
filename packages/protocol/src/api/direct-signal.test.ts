@@ -94,7 +94,8 @@ describe("DirectBoxed", () => {
 describe("parseDirectControl", () => {
   it.each([
     [{ t: "file", info: { name: "a.mp4", size: 5, type: "video/mp4" } }],
-    [{ t: "resume", offset: 65536 }],
+    [{ t: "ack", size: 65536 }],
+    [{ t: "here", presenceKey: "bob" }],
     [{ t: "done", size: 5 }],
     [{ t: "cancel" }],
   ])("reads %j", (message) => {
@@ -104,7 +105,8 @@ describe("parseDirectControl", () => {
   it.each([
     ["not JSON", "{"],
     ["an unknown message", JSON.stringify({ t: "hello" })],
-    ["a negative offset", JSON.stringify({ t: "resume", offset: -1 })],
+    ["a negative ack", JSON.stringify({ t: "ack", size: -1 })],
+    ["an empty presence key", JSON.stringify({ t: "here", presenceKey: "" })],
     ["a fractional size", JSON.stringify({ t: "done", size: 1.5 })],
     ["a file with no name", JSON.stringify({ t: "file", info: { name: "", size: 1, type: "" } })],
   ])("refuses %s", (_, text) => {
