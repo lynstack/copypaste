@@ -3,7 +3,7 @@
 import { useState, type MouseEvent } from "react";
 import { ThemeChoiceRow, ThemeSwitch } from "#/app/theme";
 import { OpenClipByName } from "#/entities/clip";
-import { clientConfig, pagePath, SITE_NAME } from "#/shared/config";
+import { clientConfig, pagePath, siteName } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import { requestNewClip } from "#/shared/lib";
 import { Link, useRouter } from "#/shared/navigation";
@@ -113,7 +113,7 @@ export function SiteHeader() {
           className="mr-auto flex items-center gap-2 font-semibold tracking-tight pointer-coarse:min-h-11"
         >
           <Logo className="size-7" />
-          {SITE_NAME}
+          {siteName()}
         </Link>
         <div className="max-lg:hidden">
           <OpenClipByName layout="header" />
@@ -148,7 +148,7 @@ export function SiteFooter({ release }: { release: string }) {
       <div className="page-width flex min-h-13 items-center justify-between gap-4">
         <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
           <Logo className="size-4.5" />
-          {SITE_NAME}
+          {siteName()}
         </span>
         <div className="flex items-center gap-2 sm:gap-3">
           {abuseEmail && <ReportAbuse email={abuseEmail} />}

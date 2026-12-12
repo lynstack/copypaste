@@ -11,17 +11,17 @@ maps each setting to its variable. In this repository, the reference host's file
 The server reads a variable the first time it needs it, so a missing one breaks only the feature
 that uses it. Variables marked **build** are fixed into the build: change one and build again.
 
-| Section                       | Sets                                                    |
-| ----------------------------- | ------------------------------------------------------- |
-| [Supabase](#supabase)         | The Supabase project, for a site that runs on one       |
-| [Database](#database)         | Which database driver, and a database outside Supabase  |
-| [Live sync](#live-sync)       | What carries live sync, its keys, our realtime server   |
-| [File storage](#file-storage) | The file store's driver                                 |
-| [Cleanup](#cleanup)           | The secret the cleanup's scheduler sends                |
-| [Site](#site)                 | The address, base path, abuse contact and site password |
-| [Limits](#limits)             | What clips may hold and how long they last              |
-| [Logs](#logs)                 | The log's level, format and service name                |
-| [Traces](#traces)             | OpenTelemetry's exporter and sampler                    |
+| Section                       | Sets                                                     |
+| ----------------------------- | -------------------------------------------------------- |
+| [Supabase](#supabase)         | The Supabase project, for a site that runs on one        |
+| [Database](#database)         | Which database driver, and a database outside Supabase   |
+| [Live sync](#live-sync)       | What carries live sync, its keys, our realtime server    |
+| [File storage](#file-storage) | The file store's driver                                  |
+| [Cleanup](#cleanup)           | The secret the cleanup's scheduler sends                 |
+| [Site](#site)                 | The name, address, base path, abuse contact and password |
+| [Limits](#limits)             | What clips may hold and how long they last               |
+| [Logs](#logs)                 | The log's level, format and service name                 |
+| [Traces](#traces)             | OpenTelemetry's exporter and sampler                     |
 
 ## Supabase
 
@@ -116,13 +116,14 @@ it.
 
 Each is optional.
 
-| Variable              | What it is                                                                                                                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SITE_URL`            | **build.** The site's address, e.g. `https://paste.example.com`, which link previews, `sitemap.xml` and `robots.txt` name. On Vercel, leave it empty.      |
-| `COPYPASTE_BASE_PATH` | **build.** Mounts the app below a path, e.g. `/paste`, its scripts and styles too: a proxy in front forwards that one path. See [Embedding](embedding.md). |
-| `ABUSE_CONTACT_EMAIL` | **build.** Where to report abuse or ask for a takedown, which every page's footer offers under Report abuse.                                               |
-| `SITE_PASSWORD`       | Locks the whole site behind one password. Use a long one: wrong attempts are slowed, not limited.                                                          |
-| `NEXT_DEPLOYMENT_ID`  | **build.** Names the build, so open tabs offer a reload after a deploy. On Vercel, leave it empty.                                                         |
+| Variable              | What it is                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SITE_NAME`           | **build.** The site's name, e.g. `Acme Paste`, at most 40 characters: in the header and footer, the tab's title, link previews and the installed app. Unset, `CopyPaste`. |
+| `SITE_URL`            | **build.** The site's address, e.g. `https://paste.example.com`, which link previews, `sitemap.xml` and `robots.txt` name. On Vercel, leave it empty.                     |
+| `COPYPASTE_BASE_PATH` | **build.** Mounts the app below a path, e.g. `/paste`, its scripts and styles too: a proxy in front forwards that one path. See [Embedding](embedding.md).                |
+| `ABUSE_CONTACT_EMAIL` | **build.** Where to report abuse or ask for a takedown, which every page's footer offers under Report abuse.                                                              |
+| `SITE_PASSWORD`       | Locks the whole site behind one password. Use a long one: wrong attempts are slowed, not limited.                                                                         |
+| `NEXT_DEPLOYMENT_ID`  | **build.** Names the build, so open tabs offer a reload after a deploy. On Vercel, leave it empty.                                                                        |
 
 ## Limits
 

@@ -2,6 +2,7 @@ import type { SiteConfig } from "@copypaste/host/config";
 import { RELEASE_TAG } from "@copypaste/host/release";
 import { NewVersionNotice, SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
 import { DocumentTheme } from "@copypaste/react/app/theme";
+import { siteNameOf, titleIn } from "@copypaste/react/shared/config";
 import {
   isLocale,
   LocaleProvider,
@@ -45,14 +46,18 @@ export function createRootLayout(
   }: { documentClassName: string; realtimeClients: ComponentType; bodyEnd?: () => ReactNode },
 ) {
   /**
-   * Default title and description; pages may override them. Prerendered, before the site's
-   * settings are read, so they name no files: the home page names them once it knows the site
-   * takes them.
+   * Default title and description; pages may override them, and a page's own title is followed by
+   * the site's name. Prerendered, before the site's settings are read, so they name no files: the
+   * home page names them once it knows the site takes them.
    */
   async function generateMetadata(): Promise<Metadata> {
     const { site } = MESSAGES[await pageLocale()];
-    const title = site.title(false);
-    return { metadataBase: config.site.url(), title, description: site.description };
+    const name = siteNameOf(config.client());
+    return {
+      metadataBase: config.site.url(),
+      title: { default: site.title(name, false), template: titleIn(name, "%s") },
+      description: site.description,
+    };
   }
 
   /**

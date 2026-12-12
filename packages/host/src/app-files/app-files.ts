@@ -6,7 +6,7 @@ import {
   ROBOTS_FILE,
   SITEMAP_FILE,
 } from "@copypaste/core/paths";
-import { SITE_NAME, siteRoot } from "@copypaste/react/shared/config";
+import { siteNameOf, siteRoot } from "@copypaste/react/shared/config";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
 import { DEFAULT_LOCALE, homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
 import type { SiteConfig } from "../config";
@@ -30,10 +30,12 @@ const APP_ICONS: Record<AppIconName, AppIcon> = {
 
 /** The manifest on `config`: the installed app opens at its home and shows its icons. */
 function webAppManifest(config: SiteConfig) {
-  const { basePath } = config.client();
+  const client = config.client();
+  const { basePath } = client;
+  const name = siteNameOf(client);
   return {
-    name: SITE_NAME,
-    short_name: SITE_NAME,
+    name,
+    short_name: name,
     start_url: siteRoot(basePath),
     display: "browser",
     icons: Object.entries(APP_ICONS).map(([name, { sizes, purpose }]) => ({

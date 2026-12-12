@@ -65,7 +65,7 @@ const SAMPLES: Record<string, unknown[]> = {
   "clip.notice.fileExpired": [7],
   "home.create.tooLarge": [512 * 1024, true],
   "clip.text.tooLarge": [512 * 1024, true],
-  "site.title": [true],
+  "site.title": ["Acme Paste", true],
   "home.intro": [true],
   "home.steps.items.0.body": [{ files: true, liveSync: true }],
   "home.steps.items.1.body": [{ files: true, liveSync: true }],

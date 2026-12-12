@@ -222,6 +222,14 @@ export const APP_SECTIONS: readonly EnvSection[] = [
     blocks: [
       [
         {
+          name: "SITE_NAME",
+          comment: [
+            "Optional. Read at build. The site's name, e.g. Acme Paste, at most 40 characters: shown in",
+            "the header and footer, the tab's title, link previews and the installed app. Empty, CopyPaste.",
+          ],
+          readAtBuild: true,
+        },
+        {
           name: "SITE_URL",
           comment: [
             "Optional. Read at build. The address the site is reached at, e.g. https://paste.example.com,",

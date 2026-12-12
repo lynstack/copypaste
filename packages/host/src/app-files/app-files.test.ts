@@ -1,5 +1,4 @@
 import { APP_PATHS } from "@copypaste/core/paths";
-import { SITE_NAME } from "@copypaste/react/shared/config";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
 import { describe, expect, it } from "vitest";
 import {
@@ -52,11 +51,17 @@ describe("the web app manifest", () => {
     const response = await serveFile("manifest.webmanifest");
     expect(response.headers.get("content-type")).toBe("application/manifest+json");
     expect(await manifestOf("")).toMatchObject({
-      name: SITE_NAME,
-      short_name: SITE_NAME,
+      name: "CopyPaste",
+      short_name: "CopyPaste",
       start_url: "/",
     });
     expect((await manifestOf("/paste")).start_url).toBe("/paste");
+  });
+
+  it("names the installed app by the name the site sets", async () => {
+    const config = shellConfig({ client: { siteName: "Acme Paste" } });
+    const response = await serveAppFile(config, "manifest.webmanifest");
+    expect(await response.json()).toMatchObject({ name: "Acme Paste", short_name: "Acme Paste" });
   });
 
   it("lists icons below the app's base path that exist at the size they claim", async () => {

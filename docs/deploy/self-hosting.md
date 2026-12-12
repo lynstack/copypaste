@@ -50,7 +50,7 @@ the other options, which deploy a project of their own on the published package.
 
 ## Settings
 
-Optional settings go in the same `selfhost.env`: `SITE_PASSWORD`, `COPYPASTE_BASE_PATH`,
+Optional settings go in the same `selfhost.env`: `SITE_NAME`, `SITE_PASSWORD`, `COPYPASTE_BASE_PATH`,
 `ABUSE_CONTACT_EMAIL`, `LOG_LEVEL`, `LOG_FORMAT`, the [limits](../configuration.md#limits), and
 the realtime server's: `REALTIME_MAX_CONNECTIONS`, `REALTIME_MAX_CHANNEL_MEMBERS`,
 `REALTIME_ADDRESS_MAX_CONNECTIONS`, `REALTIME_ADDRESS_DAILY_MB` and `REALTIME_DAILY_MB`

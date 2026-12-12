@@ -52,6 +52,13 @@ const BasePath = v.pipe(
   ),
 );
 
+/** A site's name, shown in its header, its titles and its link previews. */
+const SiteName = v.pipe(
+  v.string(),
+  v.maxLength(40, "must be at most 40 characters"),
+  v.regex(/^[^\p{Cc}]*$/u, "must hold no control characters, such as a line break"),
+);
+
 const Email = v.pipe(v.string(), v.email("must be an email address such as abuse@example.com"));
 
 const SiteUrl = v.pipe(
@@ -68,6 +75,8 @@ export type CopypasteSources = {
   /** Read at build. The path the app is mounted under; unset, the root. */
   basePath: Source;
   site: {
+    /** Read at build. The site's name, the same in every language; unset, `DEFAULT_SITE_NAME`. */
+    name?: Source;
     /** Read at build. The address pages name themselves by in their metadata. */
     url: Source;
     /** Read at build. The deployment this build is; unset, none. */
@@ -167,6 +176,7 @@ const PUBLIC_AT_BUILD = ["basePath"] as const;
 export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfig {
   const build = {
     basePath: sources.basePath,
+    "site.name": sources.site.name ?? UNSET,
     "site.url": sources.site.url,
     "site.deploymentId": sources.site.deploymentId,
     "site.abuseEmail": sources.site.abuseEmail ?? UNSET,
@@ -183,6 +193,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
   const raw = (key: keyof typeof build) => at(key).read().value || undefined;
   const supabase = () => readSupabase(sources.supabase, at("supabase.url"));
   const abuseEmail = () => readSettings({ email: optional(at("site.abuseEmail"), Email) }).email;
+  const siteName = () => readSettings({ name: optional(at("site.name"), SiteName) }).name;
 
   return {
     basePath,
@@ -197,9 +208,10 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
         raw("supabase.publishableKey"),
         raw("liveSync.copypaste.url"),
       ];
-      const email = abuseEmail();
+      const [name, email] = [siteName(), abuseEmail()];
       return {
         basePath: basePath(),
+        ...(name ? { siteName: name } : {}),
         ...(email ? { abuseEmail: email } : {}),
         ...(realtimeDriver ? { realtimeDriver } : {}),
         ...(supabaseUrl ? { supabaseUrl } : {}),
@@ -236,6 +248,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     writtenAtBuild: () => {
       // Checked first, so a build with a malformed one fails there.
       basePath();
+      siteName();
       abuseEmail();
       readSettings({ url: required(build["site.url"], SiteUrl) });
       return writtenAtBuild(build, PUBLIC_AT_BUILD);

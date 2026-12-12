@@ -261,6 +261,7 @@ describe("realtimeEnvExample", () => {
 describe("readAtBuildOf", () => {
   it("names the variables read at build the host reads, in .env.example's order", () => {
     expect(readAtBuildOf({ ...ALL, db: ["postgres"], realtime: ["copypaste"] })).toEqual([
+      "SITE_NAME",
       "SITE_URL",
       "COPYPASTE_BASE_PATH",
       "ABUSE_CONTACT_EMAIL",

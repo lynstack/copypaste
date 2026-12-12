@@ -1,4 +1,3 @@
-import { SITE_NAME } from "#/shared/config";
 import { list, plural, size } from "./format";
 import { minuteSpan } from "../../minute-span";
 
@@ -11,13 +10,13 @@ export const language = {
 
 export const site = {
   /**
-   * `files`: whether the site takes files. A page prerendered for every site says it without
-   * them, which is true of each.
+   * `name`: the site's (`siteName`). `files`: whether the site takes files. A page prerendered
+   * for every site says it without them, which is true of each.
    */
-  title: (files: boolean): string =>
+  title: (name: string, files: boolean): string =>
     files
-      ? `${SITE_NAME}: online clipboard to share text and files between devices`
-      : `${SITE_NAME}: online clipboard to share text between devices`,
+      ? `${name}: online clipboard to share text and files between devices`
+      : `${name}: online clipboard to share text between devices`,
   /** Prerendered for every site, so it names no files, which only some take. */
   description:
     "A temporary online clipboard. Paste text, get a private link, open it on any device. Encrypt it in your browser, burn it after reading; it deletes itself when it expires. No account.",

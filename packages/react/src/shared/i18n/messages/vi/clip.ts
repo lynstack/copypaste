@@ -188,7 +188,7 @@ export const clip: Messages["clip"] = {
   newerLink: {
     title: "Link chưa được hỗ trợ",
     heading: "Link này cần phiên bản mới hơn của trang",
-    body: "Link được tạo bởi một phiên bản CopyPaste mới hơn. Hãy nhờ chủ trang cập nhật, hoặc xin người gửi một link thường.",
+    body: "Link được tạo bởi một phiên bản phần mềm mới hơn của trang. Hãy nhờ chủ trang cập nhật, hoặc xin người gửi một link thường.",
   },
   text: {
     tooLarge: (maxBytes: number, files: boolean) =>

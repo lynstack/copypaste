@@ -4,6 +4,7 @@ import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "#/shared/api";
+import { setClientConfig } from "#/shared/config";
 import { forgetPickedLocale, LocaleProvider, MESSAGES, useLocale } from "#/shared/i18n";
 import type * as SharedRealtime from "#/shared/realtime";
 import { HomePage } from "./home-page";
@@ -71,10 +72,10 @@ describe("HomePage", () => {
         <HomePage />
       </LocaleProvider>,
     );
-    expect(document.title).toBe(MESSAGES.en.site.title(false));
+    expect(document.title).toBe(MESSAGES.en.site.title("CopyPaste", false));
 
     act(() => pick?.("vi"));
-    expect(document.title).toBe(MESSAGES.vi.site.title(false));
+    expect(document.title).toBe("CopyPaste: clipboard online, chia sẻ văn bản giữa các thiết bị");
   });
 
   it.each([
@@ -130,6 +131,19 @@ describe("HomePage", () => {
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
       "Clipboard online: dán ở đây, mở ở bất kỳ đâu",
     ]);
+  });
+
+  it("names the tab and the web app search engines read by the name the site sets", () => {
+    setClientConfig({ basePath: "", siteName: "Acme Paste" });
+    const { container } = render(
+      <LocaleProvider locale="en">
+        <HomePage />
+      </LocaleProvider>,
+    );
+    expect(document.title).toBe(MESSAGES.en.site.title("Acme Paste", false));
+    const script = container.querySelector('script[type="application/ld+json"]');
+    const [app] = JSON.parse(script?.textContent ?? "[]") as [{ name: string }];
+    expect(app.name).toBe("Acme Paste");
   });
 
   it("tells search engines its common questions as the page shows them, in its language", () => {

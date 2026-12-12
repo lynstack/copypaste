@@ -441,6 +441,36 @@ describe("the settings, read", () => {
     expect(appConfig.clientConfig().basePath).toBe("/paste");
   });
 
+  it.each([
+    ["Acme Paste", "Acme Paste"],
+    ["Cửa hàng dán", "Cửa hàng dán"],
+    ["x".repeat(40), "x".repeat(40)],
+  ])("gives the pages the name the site sets, %j", (value, name) => {
+    vi.stubEnv("SITE_NAME", value);
+    expect(appConfig.clientConfig().siteName).toBe(name);
+  });
+
+  it("leaves the name out for a site that sets none, so the pages show their own", () => {
+    vi.stubEnv("SITE_NAME", "");
+    expect(appConfig.clientConfig()).not.toHaveProperty("siteName");
+  });
+
+  it("leaves the name out for a host whose config names no source of one", () => {
+    vi.stubEnv("SITE_NAME", "Acme Paste");
+    const { name: _, ...site } = HOST_SOURCES.site;
+    const config = defineCopypasteConfig({ ...HOST_SOURCES, site });
+    expect(config.clientConfig()).not.toHaveProperty("siteName");
+  });
+
+  it.each([
+    ["x".repeat(41), "SITE_NAME must be at most 40 characters"],
+    ["Acme\nPaste", "SITE_NAME must hold no control characters, such as a line break"],
+  ])("refuses the name %j, at build too", (value, refusal) => {
+    vi.stubEnv("SITE_NAME", value);
+    expect(() => appConfig.clientConfig()).toThrow(refusal);
+    expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
+  });
+
   it("gives the pages the address abuse is reported to, once set, and refuses one malformed", () => {
     vi.stubEnv("ABUSE_CONTACT_EMAIL", "");
     expect(appConfig.clientConfig()).not.toHaveProperty("abuseEmail");
@@ -579,6 +609,7 @@ describe("the settings read at build", () => {
       "liveSync.driver",
       "site.abuseEmail",
       "site.deploymentId",
+      "site.name",
       "site.url",
       "supabase.publishableKey",
       "supabase.url",

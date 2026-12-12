@@ -39,7 +39,7 @@ describe("home page metadata", () => {
     expect(openGraph).toEqual({
       type: "website",
       siteName: "CopyPaste",
-      title: MESSAGES.vi.site.title(false),
+      title: MESSAGES.vi.site.title("CopyPaste", false),
       description: MESSAGES.vi.site.description,
       url: "/?lang=vi",
       locale: "vi_VN",
@@ -47,8 +47,16 @@ describe("home page metadata", () => {
     });
     expect(twitter).toEqual({
       card: "summary",
-      title: MESSAGES.vi.site.title(false),
+      title: MESSAGES.vi.site.title("CopyPaste", false),
       description: MESSAGES.vi.site.description,
     });
+  });
+
+  it("previews a link to it by the name the site sets", async () => {
+    const named = createHomeMetadata(shellConfig({ client: { siteName: "Acme Paste" } }));
+    const { openGraph, twitter } = await named();
+    const title = MESSAGES.en.site.title("Acme Paste", false);
+    expect(openGraph).toMatchObject({ siteName: "Acme Paste", title });
+    expect(twitter).toMatchObject({ title });
   });
 });

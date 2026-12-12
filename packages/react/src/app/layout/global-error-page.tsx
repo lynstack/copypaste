@@ -3,7 +3,6 @@
 import { useSyncExternalStore } from "react";
 import { DocumentTheme } from "#/app/theme";
 import { ErrorPage } from "#/pages/error";
-import { pageTitle } from "#/shared/config";
 import { browserLocale, DEFAULT_LOCALE, LocaleProvider, MESSAGES } from "#/shared/i18n";
 import { ClientConfigProvider } from "#/shared/ui";
 
@@ -33,7 +32,8 @@ export function GlobalErrorPage({
         <DocumentTheme />
       </head>
       <body className="flex min-h-full flex-col font-sans">
-        <title>{pageTitle(MESSAGES[locale].common.somethingWrong)}</title>
+        {/* Without the site's name, which the layout that failed would have given. */}
+        <title>{MESSAGES[locale].common.somethingWrong}</title>
         <ClientConfigProvider config={{ basePath }}>
           <LocaleProvider key={locale} locale={locale}>
             <ErrorPage {...props} source="root" />

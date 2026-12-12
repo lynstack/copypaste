@@ -13,7 +13,7 @@ describe("GlobalErrorPage", () => {
       />,
     );
     expect(html).toMatch(/^<html lang="en" class="fonts">/);
-    expect(html).toContain("<title>Something went wrong · CopyPaste</title>");
+    expect(html).toContain("<title>Something went wrong</title>");
     // The way home below the path the app is mounted under, which the host gives.
     expect(html).toContain('href="/paste"');
     expect(html).toContain(">Try again</button>");

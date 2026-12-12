@@ -1,6 +1,6 @@
 "use client";
 
-import { SITE_NAME } from "#/shared/config";
+import { siteName } from "#/shared/config";
 import { useLocale, useMessages } from "#/shared/i18n";
 
 /** What a script holding data, not code, is typed as: no browser runs it, whatever the CSP. */
@@ -18,7 +18,7 @@ export function HomeStructuredData() {
     {
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      name: SITE_NAME,
+      name: siteName(),
       description: m.site.description,
       applicationCategory: "UtilitiesApplication",
       operatingSystem: "Any",

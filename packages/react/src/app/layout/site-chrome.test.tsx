@@ -55,6 +55,18 @@ describe("the site's header and footer", () => {
     expect(screen.getByRole("contentinfo").textContent).toBe("CopyPastev1.2.3");
   });
 
+  it("show the name the site sets, in the header and the footer", () => {
+    setClientConfig({ basePath: "", siteName: "Acme Paste" });
+    render(
+      <LocaleProvider locale="en">
+        <SiteHeader />
+        <SiteFooter release="v1.2.3" />
+      </LocaleProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Acme Paste" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("contentinfo").textContent).toBe("Acme Pastev1.2.3");
+  });
+
   it.each([
     ["en", "Report abuse"],
     ["vi", "Báo lạm dụng"],

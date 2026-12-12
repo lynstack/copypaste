@@ -1,4 +1,3 @@
-import { SITE_NAME } from "#/shared/config";
 import { minuteSpan, type SpanUnit } from "../../minute-span";
 import type { Messages } from "../en";
 import { size, list } from "./format";
@@ -11,10 +10,10 @@ export const language: Messages["language"] = {
 };
 
 export const site: Messages["site"] = {
-  title: (files: boolean): string =>
+  title: (name: string, files: boolean): string =>
     files
-      ? `${SITE_NAME}: clipboard online, chia sẻ văn bản và tệp giữa các thiết bị`
-      : `${SITE_NAME}: clipboard online, chia sẻ văn bản giữa các thiết bị`,
+      ? `${name}: clipboard online, chia sẻ văn bản và tệp giữa các thiết bị`
+      : `${name}: clipboard online, chia sẻ văn bản giữa các thiết bị`,
   description:
     "Bộ nhớ tạm trực tuyến. Dán văn bản, nhận một link riêng, mở trên thiết bị bất kỳ. Mã hoá ngay trong trình duyệt, đọc xong tự huỷ, tự xoá khi hết hạn. Không cần tài khoản.",
   newClip: "Clip mới",

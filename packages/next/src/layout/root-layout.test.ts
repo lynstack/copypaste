@@ -31,9 +31,19 @@ describe("the root layout on its config", () => {
     const metadata = await createRootLayout(config, OPTIONS).generateMetadata();
     expect(String(metadata.metadataBase)).toBe("https://copy.example/");
     // Prerendered for every site: without files, which only some take.
-    expect(metadata.title).toBe(MESSAGES.vi.site.title(false));
+    const title = MESSAGES.vi.site.title("CopyPaste", false);
+    expect(metadata.title).toEqual({ default: title, template: "%s · CopyPaste" });
     expect(metadata.description).toBe(MESSAGES.vi.site.description);
-    expect(`${String(metadata.title)} ${metadata.description}`).not.toMatch(/tệp/);
+    expect(`${title} ${metadata.description}`).not.toMatch(/tệp/);
+  });
+
+  it("titles every page with the name the site sets", async () => {
+    const named = { ...config, client: () => ({ basePath: "", siteName: "Acme Paste" }) };
+    const metadata = await createRootLayout(named, OPTIONS).generateMetadata();
+    expect(metadata.title).toEqual({
+      default: MESSAGES.vi.site.title("Acme Paste", false),
+      template: "%s · Acme Paste",
+    });
   });
 
   it("answers 404 for a language it doesn't speak", async () => {

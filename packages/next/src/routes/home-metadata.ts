@@ -1,5 +1,5 @@
 import type { SiteConfig } from "@copypaste/host/config";
-import { SITE_NAME, siteRoot } from "@copypaste/react/shared/config";
+import { siteNameOf, siteRoot } from "@copypaste/react/shared/config";
 import {
   DEFAULT_LOCALE,
   homePathIn,
@@ -21,11 +21,13 @@ const OPEN_GRAPH_LOCALE: Record<Locale, string> = { en: "en_US", vi: "vi_VN" };
  */
 export function createHomeMetadata(config: SiteConfig) {
   return async function generateMetadata(): Promise<Metadata> {
-    const home = siteRoot(config.client().basePath);
+    const client = config.client();
+    const home = siteRoot(client.basePath);
+    const name = siteNameOf(client);
     const homeIn = (locale: Locale) => homePathIn(home, locale);
     const locale = await currentLocale();
     const { site } = MESSAGES[locale];
-    const title = site.title(false);
+    const title = site.title(name, false);
     return {
       // The page renders its own, in the language it shows.
       title: null,
@@ -38,7 +40,7 @@ export function createHomeMetadata(config: SiteConfig) {
       },
       openGraph: {
         type: "website",
-        siteName: SITE_NAME,
+        siteName: name,
         title,
         description: site.description,
         url: homeIn(locale),

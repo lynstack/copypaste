@@ -29,6 +29,7 @@ const FILLED: Record<string, string> = {
   S3_SECRET_ACCESS_KEY: "secret",
   S3_FORCE_PATH_STYLE: "",
   S3_PUBLIC_URL: "",
+  SITE_NAME: "",
   SITE_URL: "",
   COPYPASTE_BASE_PATH: "",
   ABUSE_CONTACT_EMAIL: "",

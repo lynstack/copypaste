@@ -200,7 +200,7 @@ export const clip = {
   newerLink: {
     title: "Link not supported",
     heading: "This link needs a newer version of the site",
-    body: "A newer version of CopyPaste made it. Ask the site's owner to update, or ask whoever sent it for a plain link.",
+    body: "A newer version of the site's software made it. Ask the site's owner to update, or ask whoever sent it for a plain link.",
   },
   text: {
     tooLarge: (maxBytes: number, files: boolean) =>

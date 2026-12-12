@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { OpenClipByName } from "#/entities/clip";
+import { siteName } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import {
   ChevronDownIcon,
@@ -56,7 +57,7 @@ export function HomePage() {
   return (
     <main className="page-width flex flex-col gap-14 py-6 sm:gap-16 sm:py-12">
       {/* Rendered here, not in the metadata, so it follows a switch of language. */}
-      <title>{m.site.title(offers.files)}</title>
+      <title>{m.site.title(siteName(), offers.files)}</title>
       <HomeStructuredData />
       <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-5">
         <div className="flex flex-col gap-2 sm:gap-3 sm:text-center">
