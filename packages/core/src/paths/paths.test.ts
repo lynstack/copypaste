@@ -5,6 +5,7 @@ import {
   clipFileRoute,
   clipLinkRoute,
   byLinkFileRoute,
+  HOST_FIRST_FILES,
   isReservedBasePath,
   pathBelow,
 } from "./paths.ts";
@@ -34,6 +35,18 @@ describe("pathBelow", () => {
     ["/a/x", "/a/b"],
   ])("finds %s outside %j", (pathname, basePath) => {
     expect(pathBelow(pathname, basePath)).toBeNull();
+  });
+});
+
+describe("the app's files a host may serve its own of", () => {
+  it("are its robots, its sitemap and its install icons", () => {
+    expect(HOST_FIRST_FILES).toEqual([
+      "robots.txt",
+      "sitemap.xml",
+      "icon-192.png",
+      "icon-512.png",
+      "icon-maskable-512.png",
+    ]);
   });
 });
 

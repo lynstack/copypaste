@@ -1,6 +1,6 @@
 import type { AppConfig } from "@copypaste/host/config";
 import { RELEASE_TAG } from "@copypaste/host/release";
-import { SiteFooter } from "@copypaste/react/app/layout";
+import { SiteFooter, SiteHeader } from "@copypaste/react/app/layout";
 import { MESSAGES } from "@copypaste/react/shared/i18n";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -24,6 +24,7 @@ const props = (node: ReactNode) =>
     className: string;
     children: ReactNode[];
     release: string;
+    logo: unknown;
   }>;
 
 describe("the root layout on its config", () => {
@@ -89,5 +90,19 @@ describe("the root layout on its config", () => {
     const footer = props(app.at(-1));
     expect(footer.type).toBe(SiteFooter);
     expect(footer.props.release).toBe(RELEASE_TAG);
+  });
+
+  it.each([
+    ["the host's", "the host's mark"],
+    ["no", undefined],
+  ])("gives the header and the footer %s logo", async (_, logo) => {
+    const { RootLayout } = createRootLayout(config, { ...OPTIONS, logo });
+    const html = await RootLayout({ children: null });
+    const body = props(props(html).props.children[1]);
+    const navigation = props(props(body.props.children[0]).props.children[1]);
+    const app = props(navigation.props.children).props.children;
+    const [header, footer] = [props(app[0]), props(app.at(-1))];
+    expect(header.type).toBe(SiteHeader);
+    expect([header.props.logo, footer.props.logo]).toEqual([logo, logo]);
   });
 });

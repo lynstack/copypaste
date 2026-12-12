@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { ThemeChoiceRow, ThemeSwitch } from "#/app/theme";
 import { OpenClipByName } from "#/entities/clip";
 import { clientConfig, pagePath, siteName } from "#/shared/config";
@@ -100,11 +100,25 @@ function PhoneMenu() {
 }
 
 /**
- * The site's header: home by its name; opening a clip by name (a field from `lg`, a popover's
- * from `sm`, the menu's below); the language and the theme (in the menu below `sm`); New clip.
- * Every control is one height, and what each opens floats over the page.
+ * The site's mark before its name, `size` square: the host's `logo`, which fills it, else the
+ * app's. Hidden from screen readers, as the name beside it says the same.
  */
-export function SiteHeader() {
+function SiteMark({ logo, size }: { logo?: ReactNode; size: string }) {
+  if (logo === undefined) return <Logo className={size} />;
+  return (
+    <span aria-hidden="true" className={`flex shrink-0 ${size} [&>*]:size-full`}>
+      {logo}
+    </span>
+  );
+}
+
+/**
+ * The site's header: home by its mark (`logo`, the host's, else the app's) and name; opening a
+ * clip by name (a field from `lg`, a popover's from `sm`, the menu's below); the language and the
+ * theme (in the menu below `sm`); New clip. Every control is one height, and what each opens
+ * floats over the page.
+ */
+export function SiteHeader({ logo }: { logo?: ReactNode }) {
   return (
     <header className="border-b border-border">
       <div className="page-width flex h-14 items-center gap-2">
@@ -112,7 +126,7 @@ export function SiteHeader() {
           href={pagePath("/")}
           className="mr-auto flex items-center gap-2 font-semibold tracking-tight pointer-coarse:min-h-11"
         >
-          <Logo className="size-7" />
+          <SiteMark logo={logo} size="size-7" />
           {siteName()}
         </Link>
         <div className="max-lg:hidden">
@@ -138,16 +152,17 @@ export function SiteHeader() {
 }
 
 /**
- * The site's footer, one line: the site's name; Report abuse, where the site names an address; and
- * `release`, the tag of the release its code is at (`RELEASE_TAG`, such as `v0.1.0`).
+ * The site's footer, one line: the site's mark (`logo`, as the header's) and name; Report abuse,
+ * where the site names an address; and `release`, the tag of the release its code is at
+ * (`RELEASE_TAG`, such as `v0.1.0`).
  */
-export function SiteFooter({ release }: { release: string }) {
+export function SiteFooter({ release, logo }: { release: string; logo?: ReactNode }) {
   const { abuseEmail } = clientConfig();
   return (
     <footer className="border-t border-border text-xs text-muted-foreground">
       <div className="page-width flex min-h-13 items-center justify-between gap-4">
         <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
-          <Logo className="size-4.5" />
+          <SiteMark logo={logo} size="size-4.5" />
           {siteName()}
         </span>
         <div className="flex items-center gap-2 sm:gap-3">

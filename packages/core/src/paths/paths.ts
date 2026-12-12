@@ -34,12 +34,15 @@ export const DOWNLOAD_WORKER_FILE = "download-worker.js";
  */
 export const DOWNLOADS_FOLDER = "clip-downloads/";
 
+/** The icons the app's manifest lists, files below the base path: an installed app shows them. */
+export const APP_ICON_FILES = ["icon-192.png", "icon-512.png", "icon-maskable-512.png"] as const;
+
 /**
- * The app's files a host serves its own of when it has one (a site the app is embedded in): the
- * app's are rewritten to only after the host's files and routes (`appFileFallbacks` in
- * `@copypaste/next`).
+ * The app's files a host serves its own of when it has one: the robots and sitemap of a site the
+ * app is embedded in, and the icons of a site with its own mark. The app's are rewritten to only
+ * after the host's files and routes (`appFileFallbacks` in `@copypaste/next`).
  */
-export const HOST_FIRST_FILES: readonly string[] = [ROBOTS_FILE, SITEMAP_FILE];
+export const HOST_FIRST_FILES: readonly string[] = [ROBOTS_FILE, SITEMAP_FILE, ...APP_ICON_FILES];
 
 /**
  * What the app serves below the path it is mounted under (its base path) that isn't a page: a
@@ -52,9 +55,7 @@ export const APP_PATHS = [
   ROBOTS_FILE,
   SITEMAP_FILE,
   DOWNLOAD_WORKER_FILE,
-  "icon-192.png",
-  "icon-512.png",
-  "icon-maskable-512.png",
+  ...APP_ICON_FILES,
 ] as const;
 
 /**

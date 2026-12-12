@@ -79,8 +79,8 @@ const appFileRewrite = (basePath: string) => (path: string) => ({
 /**
  * What the app serves besides pages, sent to its routes in the host's `app/copypaste-app`
  * (`APP_ROUTES`): below `basePath`, its API's routes (`API_PATHS`, a folder's with one segment
- * or more) to `app/copypaste-app/api`, and each file (`APP_PATHS`: its manifest, download worker
- * and icons; not those a host may serve its own of, `appFileFallbacks`) to
+ * or more) to `app/copypaste-app/api`, and each file (`APP_PATHS`: its manifest and download
+ * worker; not those a host may serve its own of, `appFileFallbacks`) to
  * `app/copypaste-app/api/app-files/[file]` (`APP_FILES_ROUTE`); at the host's root whatever the
  * base path, the cleanup and the health check (`HOST_ROOT_PATHS`). The routes see the public URL,
  * so the API's handler takes the same base path. Any other path under `/api` is the host's.
@@ -107,9 +107,9 @@ export function mountRewrites(basePath = ""): Rewrite[] {
 
 /**
  * The app's files a host serves its own of when it has one (`HOST_FIRST_FILES`: `robots.txt`,
- * `sitemap.xml`), for a host's `afterFiles`: Next.js tries them only once neither the host's
- * `public/` nor its routes (`app/robots.ts`) served the path, so a site the app is embedded in
- * keeps its own.
+ * `sitemap.xml` and the install icons), for a host's `afterFiles`: Next.js tries them only once
+ * neither the host's `public/` nor its routes (`app/robots.ts`) served the path, so a site the
+ * app is embedded in keeps its own, and a site with its own mark shows it when installed.
  */
 export function appFileFallbacks(basePath = ""): Rewrite[] {
   return HOST_FIRST_FILES.map(appFileRewrite(basePath));

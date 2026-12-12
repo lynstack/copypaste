@@ -125,6 +125,15 @@ Each is optional.
 | `SITE_PASSWORD`       | Locks the whole site behind one password. Use a long one: wrong attempts are slowed, not limited.                                                                         |
 | `NEXT_DEPLOYMENT_ID`  | **build.** Names the build, so open tabs offer a reload after a deploy. On Vercel, leave it empty.                                                                        |
 
+A site's mark and icons are code and files, not settings:
+
+- **Its mark**, which the header and footer show before its name: pass `logo` (an `<svg>` or
+  `<img>`, sized to fill a square) to `createRootLayout` in `app/copypaste-app/[lang]/layout.tsx`.
+- **Its icons**: the tab's are the host's own `app/favicon.ico`, `app/icon.svg` and
+  `app/apple-icon.png`. An installed app's are the app's, unless `public/` holds
+  `icon-192.png`, `icon-512.png` and `icon-maskable-512.png` (below the base path, if any), which
+  then win.
+
 ## Limits
 
 What clips may hold, how long they last, and what one address and the whole site may spend.

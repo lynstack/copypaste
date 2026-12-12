@@ -35,7 +35,10 @@ describe("the site's header and footer", () => {
         <SiteFooter release="v1.2.3" />
       </LocaleProvider>,
     );
-    expect(screen.getByRole("link", { name: "CopyPaste" }).getAttribute("href")).toBe("/");
+    const home = screen.getByRole("link", { name: "CopyPaste" });
+    expect(home.getAttribute("href")).toBe("/");
+    // The app's own mark, before the name.
+    expect(home.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 32 32");
     expect(newClipLinks().map((link) => link.getAttribute("href"))).toEqual(["/", "/"]);
     screen.getByRole("button", { name: "EN · Language: English" });
     screen.getByRole("button", { name: /^Theme: / });
@@ -53,6 +56,26 @@ describe("the site's header and footer", () => {
       </LocaleProvider>,
     );
     expect(screen.getByRole("contentinfo").textContent).toBe("CopyPastev1.2.3");
+  });
+
+  it("show the site's own mark before its name, hidden from screen readers", () => {
+    const mark = <svg data-testid="mark" />;
+    render(
+      <LocaleProvider locale="en">
+        <SiteHeader logo={mark} />
+        <SiteFooter release="v1.2.3" logo={mark} />
+      </LocaleProvider>,
+    );
+    const marks = screen.getAllByTestId("mark");
+    expect(marks).toHaveLength(2);
+    const frames = marks.map((m) => m.parentElement);
+    expect(frames.map((f) => f?.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
+    expect(frames.map((f) => f?.className.match(/\bsize-[\d.]+\b/)?.[0])).toEqual([
+      "size-7",
+      "size-4.5",
+    ]);
+    // The app's own mark is gone: no other svg sits before the name.
+    expect(screen.getByRole("link", { name: "CopyPaste" }).querySelectorAll("svg")).toHaveLength(1);
   });
 
   it("show the name the site sets, in the header and the footer", () => {

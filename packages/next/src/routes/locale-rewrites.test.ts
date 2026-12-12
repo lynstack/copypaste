@@ -149,9 +149,6 @@ describe("mountRewrites", () => {
       "/copypaste-app/api/app-files/manifest.webmanifest",
     );
     expect(serve({ path: "/robots.txt" })).toBe("/copypaste-app/api/app-files/robots.txt");
-    expect(serve({ path: "/icon-maskable-512.png" })).toBe(
-      "/copypaste-app/api/app-files/icon-maskable-512.png",
-    );
     expect(mountRewrites().map((rule) => rule.source)).toEqual([
       "/api/clip",
       "/api/clip/:path+",
@@ -162,9 +159,6 @@ describe("mountRewrites", () => {
       "/api/health",
       "/manifest.webmanifest",
       "/download-worker.js",
-      "/icon-192.png",
-      "/icon-512.png",
-      "/icon-maskable-512.png",
     ]);
   });
 });
@@ -174,6 +168,9 @@ describe("appFileFallbacks", () => {
     ["", "/robots.txt"],
     ["", "/sitemap.xml"],
     ["/paste", "/paste/robots.txt"],
+    ["", "/icon-192.png"],
+    ["", "/icon-512.png"],
+    ["/paste", "/paste/icon-maskable-512.png"],
   ])("below %j serves the app's %s where the host has none of its own", (basePath, path) => {
     const file = path.slice(path.lastIndexOf("/"));
     expect(serve({ path }, {}, basePath)).toBe(`/copypaste-app/api/app-files${file}`);
@@ -182,7 +179,13 @@ describe("appFileFallbacks", () => {
 
   it("comes after the host's files, never before them", () => {
     expect(mountRewrites().map((rule) => rule.source)).not.toContain("/robots.txt");
-    expect(appFileFallbacks().map((rule) => rule.source)).toEqual(["/robots.txt", "/sitemap.xml"]);
+    expect(appFileFallbacks().map((rule) => rule.source)).toEqual([
+      "/robots.txt",
+      "/sitemap.xml",
+      "/icon-192.png",
+      "/icon-512.png",
+      "/icon-maskable-512.png",
+    ]);
   });
 });
 

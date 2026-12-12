@@ -40,6 +40,10 @@ const { RootLayout, generateMetadata, generateStaticParams } = createRootLayout(
 export { RootLayout as default, generateMetadata, generateStaticParams };
 ```
 
+Two options are yours to add: `bodyEnd`, what every page's body ends with (your analytics), and
+`logo`, your site's mark (an `<svg>` or `<img>`, sized to fill a square), which the header and
+footer show before its name in place of the app's.
+
 `realtimeClients` gives the pages the live-sync transports you install, by the name
 `NEXT_PUBLIC_REALTIME_DRIVER` gives each. Make it in a `"use client"` file, each entry an
 `import()` of its subpath, so the browser downloads only the one chosen:

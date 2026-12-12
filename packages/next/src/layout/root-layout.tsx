@@ -35,7 +35,8 @@ async function pageLocale(): Promise<Locale> {
  * its own. `realtimeClients`: the transports the host installs for live sync, the component
  * `createRealtimeClients` makes in a `"use client"` file of its own. `bodyEnd`: what the host
  * adds after the app in every page's body, such as its analytics, which takes its address from
- * `@copypaste/host/privacy`.
+ * `@copypaste/host/privacy`. `logo`: the site's mark, which the header and footer show before its
+ * name, sized to fill a square (an `<svg>` or `<img>`); absent, the app's.
  */
 export function createRootLayout(
   config: SiteConfig,
@@ -43,7 +44,13 @@ export function createRootLayout(
     documentClassName,
     realtimeClients: RealtimeClients,
     bodyEnd,
-  }: { documentClassName: string; realtimeClients: ComponentType; bodyEnd?: () => ReactNode },
+    logo,
+  }: {
+    documentClassName: string;
+    realtimeClients: ComponentType;
+    bodyEnd?: () => ReactNode;
+    logo?: ReactNode;
+  },
 ) {
   /**
    * Default title and description; pages may override them, and a page's own title is followed by
@@ -78,10 +85,10 @@ export function createRootLayout(
             <RealtimeClients />
             <NextNavigation>
               <LocaleProvider locale={locale}>
-                <SiteHeader />
+                <SiteHeader logo={logo} />
                 <NewVersionNotice version={config.site.deploymentId()} />
                 <div className="flex flex-1 flex-col">{children}</div>
-                <SiteFooter release={RELEASE_TAG} />
+                <SiteFooter release={RELEASE_TAG} logo={logo} />
               </LocaleProvider>
             </NextNavigation>
           </ClientConfigProvider>

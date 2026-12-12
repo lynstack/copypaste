@@ -61,6 +61,7 @@ read the environment themselves.
    - Without a `global-error.tsx` or root icons of your own, copy the host's. Or render
      `GlobalErrorPage` from `@lynstack/copypaste/next/error` in your own `global-error.tsx`.
    - The app's manifest and install icons are its own, below its base path: nothing to copy.
+     Icons of your own in `public/`, at the same paths, win ([Site](configuration.md#site)).
    - Its `robots.txt` and `sitemap.xml` are served only where you serve none of your own
      (step 5).
 
