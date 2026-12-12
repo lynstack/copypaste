@@ -211,6 +211,18 @@ export const DRIVER_SECTIONS: readonly EnvSection[] = [
           ],
           when: realtimeOn("copypaste"),
         },
+        {
+          name: "NEXT_PUBLIC_STUN_URLS",
+          comment: [
+            "Optional. Read at build. Up to 4 STUN servers, split by commas, that a direct transfer's",
+            "browsers ask for their public address, e.g. stun:stun.cloudflare.com:3478. Unset, a file",
+            "goes directly only between two devices on one network. The STUN server sees both devices'",
+            "addresses.",
+          ],
+          value: "stun:stun.cloudflare.com:3478",
+          readAtBuild: true,
+          when: withLiveSync,
+        },
       ],
     ],
   },

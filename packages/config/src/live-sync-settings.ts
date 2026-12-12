@@ -34,6 +34,8 @@ export type LiveSyncSources = {
    * as the app's server reaches it, when not the browsers' one (a private network's).
    */
   copypaste?: { url: Source; serverSecret: Source; internalUrl?: Source };
+  /** The STUN servers a direct transfer's browsers ask (`StunUrls`), read at build; unset, none. */
+  stunUrls?: Source;
 };
 
 /** The realtime server the app's server announces through, by its driver. */

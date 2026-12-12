@@ -5,6 +5,8 @@ import {
   CronSecret,
   RealtimeInternalUrl,
   RealtimeUrl,
+  StunUrls,
+  MAX_STUN_SERVERS,
   ServerSecret,
   PublicJwk,
   publicJwkOf,
@@ -111,5 +113,38 @@ describe("RealtimeInternalUrl", () => {
     expect(messages(RealtimeInternalUrl, url)).toEqual([
       "must be an http:// or https:// origin, e.g. http://realtime:27101",
     ]);
+  });
+});
+
+describe("StunUrls", () => {
+  it.each([
+    ["", []],
+    ["stun:stun.example.com:3478", ["stun:stun.example.com:3478"]],
+    [
+      " stun:a.example , stuns:b.example:5349\nstun:10.0.0.1 ",
+      ["stun:a.example", "stuns:b.example:5349", "stun:10.0.0.1"],
+    ],
+  ])("reads %j as %j", (text, urls) => {
+    expect(v.parse(StunUrls, text)).toEqual(urls);
+  });
+
+  it.each([
+    ["a turn: server", "turn:relay.example.com"],
+    ["an http URL", "https://stun.example.com"],
+    ["a path", "stun:stun.example.com/x"],
+    ["credentials", "stun:user@stun.example.com"],
+    ["a word before it", "xstun:stun.example.com"],
+    ["a port too long", "stun:stun.example.com:123456"],
+  ])("refuses %s, saying what it takes", (_, text) => {
+    const result = v.safeParse(StunUrls, text);
+    expect(result.issues?.[0].message).toBe(
+      "must be up to 4 stun: or stuns: URLs, e.g. stun:stun.example.com:3478",
+    );
+  });
+
+  it(`takes ${MAX_STUN_SERVERS} servers at most`, () => {
+    const urls = Array.from({ length: MAX_STUN_SERVERS }, (_, i) => `stun:s${i}.example`);
+    expect(v.parse(StunUrls, urls.join(","))).toEqual(urls);
+    expect(v.safeParse(StunUrls, [...urls, "stun:more.example"].join(",")).success).toBe(false);
   });
 });

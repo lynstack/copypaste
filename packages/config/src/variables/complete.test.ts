@@ -77,6 +77,7 @@ const FILLED: Record<string, string> = {
   NEXT_PUBLIC_REALTIME_URL: "wss://realtime.example.com",
   REALTIME_SERVER_SECRET: "s".repeat(32),
   REALTIME_INTERNAL_URL: "",
+  NEXT_PUBLIC_STUN_URLS: "stun:stun.example.com:3478",
 };
 
 const EVERY_NAME = ENV_SECTIONS.flatMap((section) => section.blocks.flat()).map((v) => v.name);

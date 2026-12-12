@@ -423,16 +423,19 @@ describe("the settings, read", () => {
     vi.stubEnv("NEXT_PUBLIC_REALTIME_URL", "wss://realtime.example.com");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://x.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "stun:stun.example.com:3478");
     expect(appConfig.clientConfig()).toStrictEqual({
       basePath: "",
       realtimeDriver: "copypaste",
       realtimeUrl: "wss://realtime.example.com",
       supabaseUrl: "https://x.supabase.co",
+      stunUrls: "stun:stun.example.com:3478",
     });
     vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "");
     vi.stubEnv("NEXT_PUBLIC_REALTIME_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_key");
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "");
     expect(appConfig.clientConfig()).toStrictEqual({
       basePath: "",
       supabasePublishableKey: "sb_publishable_key",
@@ -540,6 +543,23 @@ describe("the settings, read", () => {
     const refusal = "BRAND_COLOR_DARK reads 3.5:1 on the dark theme's background";
     expect(() => appConfig.site.brand()).toThrow(refusal);
     expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
+  });
+
+  it("gives the page no STUN servers from a host whose config names no source of them", () => {
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "stun:stun.example.com:3478");
+    const { stunUrls: _, ...liveSync } = HOST_SOURCES.liveSync;
+    const config = defineCopypasteConfig({ ...HOST_SOURCES, liveSync });
+    expect(config.clientConfig()).not.toHaveProperty("stunUrls");
+  });
+
+  it("refuses STUN servers it can't read at build, naming the setting", () => {
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "turn:relay.example.com");
+    expect(() => appConfig.writtenAtBuild()).toThrow(
+      /^NEXT_PUBLIC_STUN_URLS must be up to 4 stun: or stuns: URLs/,
+    );
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "stun:a.example stun:b.example");
+    vi.stubEnv("SITE_URL", "https://paste.example.org");
+    expect(() => appConfig.writtenAtBuild()).not.toThrow();
   });
 
   it("refuses a language the site doesn't speak, at build too", () => {
@@ -668,6 +688,7 @@ describe("the settings read at build", () => {
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
     "NEXT_PUBLIC_REALTIME_DRIVER",
     "NEXT_PUBLIC_REALTIME_URL",
+    "NEXT_PUBLIC_STUN_URLS",
     "SITE_NAME",
     "DEFAULT_LANGUAGE",
   ];
@@ -683,6 +704,7 @@ describe("the settings read at build", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_key");
     vi.stubEnv("NEXT_PUBLIC_REALTIME_DRIVER", "copypaste");
     vi.stubEnv("NEXT_PUBLIC_REALTIME_URL", "wss://realtime.example.com");
+    vi.stubEnv("NEXT_PUBLIC_STUN_URLS", "stun:stun.example.com:3478");
     vi.stubEnv("SITE_PASSWORD", "open sesame");
     vi.stubEnv("SUPABASE_SECRET_KEY", "service");
     vi.stubEnv("REALTIME_SERVER_SECRET", "s".repeat(32));
@@ -697,6 +719,7 @@ describe("the settings read at build", () => {
       "basePath",
       "liveSync.copypaste.url",
       "liveSync.driver",
+      "liveSync.stunUrls",
       "site.abuseEmail",
       "site.brand.dark",
       "site.brand.light",

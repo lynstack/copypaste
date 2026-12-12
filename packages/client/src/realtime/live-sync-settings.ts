@@ -8,6 +8,7 @@ import {
   RealtimeChoice,
   type RealtimeDriverName,
 } from "@copypaste/protocol/realtime-drivers";
+import { StunUrls } from "@copypaste/protocol/settings";
 import * as v from "valibot";
 
 /** How a host names its live sync to its page, as its settings say it; each may be unset. */
@@ -19,6 +20,8 @@ export type HostLiveSync = {
   supabasePublishableKey?: string | undefined;
   /** CopyPaste's own realtime server's (`apps/realtime-node`) `ws://` or `wss://` origin. */
   realtimeUrl?: string | undefined;
+  /** The STUN servers a direct transfer asks, as set (`StunUrls`); unset, none. */
+  stunUrls?: string | undefined;
 };
 
 /**
@@ -124,4 +127,14 @@ const PRECONNECT_ORIGIN: { [D in RealtimeDriverName]: (host: HostLiveSync) => st
 export function preconnectOrigin(host: HostLiveSync): string | null {
   const driver = realtimeDriverOf(host);
   return driver && PRECONNECT_ORIGIN[driver](host);
+}
+
+/**
+ * The STUN servers `host` sets for a direct transfer, empty when it sets none: two devices then
+ * connect only on one network. Throws `LiveSyncSetupError` for a list `StunUrls` refuses.
+ */
+export function stunServersOf(host: HostLiveSync): string[] {
+  const parsed = v.safeParse(StunUrls, host.stunUrls ?? "");
+  if (!parsed.success) throw new LiveSyncSetupError(`The STUN servers ${parsed.issues[0].message}`);
+  return parsed.output;
 }

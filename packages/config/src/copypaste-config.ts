@@ -8,7 +8,7 @@ import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/c
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
-import { CronSecret } from "@copypaste/protocol/settings";
+import { CronSecret, StunUrls } from "@copypaste/protocol/settings";
 import type { BrandTokens } from "@copypaste/ui/brand";
 import * as v from "valibot";
 import { atBuild, type BuildDefines, writtenAtBuild } from "./at-build.ts";
@@ -227,6 +227,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
     "supabase.publishableKey": sources.supabase?.publishableKey ?? UNSET,
     [REALTIME_DRIVER_KEY]: sources.liveSync.driver,
     "liveSync.copypaste.url": sources.liveSync.copypaste?.url ?? UNSET,
+    "liveSync.stunUrls": sources.liveSync.stunUrls ?? UNSET,
   };
   const at = (key: keyof typeof build) => atBuild(key, build[key]);
 
@@ -260,11 +261,12 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
       brand,
     },
     clientConfig: () => {
-      const [realtimeDriver, supabaseUrl, supabasePublishableKey, realtimeUrl] = [
+      const [realtimeDriver, supabaseUrl, supabasePublishableKey, realtimeUrl, stunUrls] = [
         raw(REALTIME_DRIVER_KEY),
         raw("supabase.url"),
         raw("supabase.publishableKey"),
         raw("liveSync.copypaste.url"),
+        raw("liveSync.stunUrls"),
       ];
       const [name, locale, email, legal] = [siteName(), language(), abuseEmail(), legalLinks()];
       return {
@@ -277,6 +279,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
         ...(supabaseUrl ? { supabaseUrl } : {}),
         ...(supabasePublishableKey ? { supabasePublishableKey } : {}),
         ...(realtimeUrl ? { realtimeUrl } : {}),
+        ...(stunUrls ? { stunUrls } : {}),
       };
     },
     password: () => readSettings({ password: optional(sources.password, TEXT) }).password,
@@ -313,6 +316,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
       brand();
       legalLinks();
       abuseEmail();
+      readSettings({ stunUrls: optional(at("liveSync.stunUrls"), StunUrls) });
       readSettings({ url: required(build["site.url"], SiteUrl) });
       return writtenAtBuild(build, PUBLIC_AT_BUILD);
     },

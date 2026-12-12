@@ -61,14 +61,15 @@ site runs without live sync: pages still save and load, and catch up when looked
 signing key and the topic secret are both required. [Live sync](architecture/live-sync.md) says
 how it works.
 
-| Variable                      | Required when              | What it is                                                                                                           |
-| ----------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_REALTIME_DRIVER` | The site has live sync     | **build.** `supabase` (the project's Realtime) or `copypaste` (our own realtime server), among those the host lists. |
-| `REALTIME_SIGNING_KEY`        | The site has live sync     | An ES256 private key (a JWK with `kid`) that signs short-lived channel tokens.                                       |
-| `REALTIME_TOPIC_SECRET`       | The site has live sync     | At least 32 random characters. Channel names are hashed with it, so they don't reveal clips.                         |
-| `NEXT_PUBLIC_REALTIME_URL`    | The driver is `copypaste`  | **build.** The realtime server as browsers reach it, e.g. `wss://realtime.example.com`.                              |
-| `REALTIME_SERVER_SECRET`      | The driver is `copypaste`  | 32+ random characters the app uses to post announcements. Same value on both servers.                                |
-| `REALTIME_INTERNAL_URL`       | Optional, with `copypaste` | The realtime server as the app's server reaches it, e.g. `http://realtime:27101`.                                    |
+| Variable                      | Required when              | What it is                                                                                                                                                                            |
+| ----------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_REALTIME_DRIVER` | The site has live sync     | **build.** `supabase` (the project's Realtime) or `copypaste` (our own realtime server), among those the host lists.                                                                  |
+| `REALTIME_SIGNING_KEY`        | The site has live sync     | An ES256 private key (a JWK with `kid`) that signs short-lived channel tokens.                                                                                                        |
+| `REALTIME_TOPIC_SECRET`       | The site has live sync     | At least 32 random characters. Channel names are hashed with it, so they don't reveal clips.                                                                                          |
+| `NEXT_PUBLIC_REALTIME_URL`    | The driver is `copypaste`  | **build.** The realtime server as browsers reach it, e.g. `wss://realtime.example.com`.                                                                                               |
+| `REALTIME_SERVER_SECRET`      | The driver is `copypaste`  | 32+ random characters the app uses to post announcements. Same value on both servers.                                                                                                 |
+| `REALTIME_INTERNAL_URL`       | Optional, with `copypaste` | The realtime server as the app's server reaches it, e.g. `http://realtime:27101`.                                                                                                     |
+| `NEXT_PUBLIC_STUN_URLS`       | Optional                   | **build.** Up to 4 STUN servers, split by commas, that a direct transfer asks, e.g. `stun:stun.cloudflare.com:3478`. Unset, a file goes directly only between devices on one network. |
 
 Generate the key with `npx supabase gen signing-key --algorithm ES256` and each secret with
 `openssl rand -base64 32`.

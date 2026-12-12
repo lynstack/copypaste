@@ -20,6 +20,7 @@ services:
         NEXT_DEPLOYMENT_ID: ${NEXT_DEPLOYMENT_ID:-}
         NEXT_PUBLIC_REALTIME_DRIVER: ${NEXT_PUBLIC_REALTIME_DRIVER:-}
         NEXT_PUBLIC_REALTIME_URL: ${NEXT_PUBLIC_REALTIME_URL:-}
+        NEXT_PUBLIC_STUN_URLS: ${NEXT_PUBLIC_STUN_URLS:-}
     env_file: .env
     # Loopback only: Docker's published ports bypass the host's firewall, so a proxy on this
     # machine is the only way in.

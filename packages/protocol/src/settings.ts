@@ -85,3 +85,20 @@ export const RealtimeInternalUrl = v.pipe(
   v.string(),
   v.check(isBareOrigin, "must be an http:// or https:// origin, e.g. http://realtime:27101"),
 );
+
+/** At most this many STUN servers: a browser asks each, so more only slow a transfer's start. */
+export const MAX_STUN_SERVERS = 4;
+const STUN_URL = /^stuns?:[A-Za-z0-9.-]+(?::\d{1,5})?$/;
+const NOT_STUN_URLS = `must be up to ${MAX_STUN_SERVERS} stun: or stuns: URLs, e.g. stun:stun.example.com:3478`;
+
+/**
+ * The STUN servers a direct transfer's browsers ask for their public address, from a list split by
+ * commas or spaces: `stun:host[:port]` or `stuns:`. An empty list has none, and a transfer then
+ * connects only two devices on one network.
+ */
+export const StunUrls = v.pipe(
+  v.string(),
+  v.transform((text) => text.split(/[\s,]/).filter((url) => url !== "")),
+  v.maxLength(MAX_STUN_SERVERS, NOT_STUN_URLS),
+  v.check((urls) => urls.every((url) => STUN_URL.test(url)), NOT_STUN_URLS),
+);

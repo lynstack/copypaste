@@ -88,5 +88,6 @@ export const HOST_SOURCES: CopypasteSources = {
       serverSecret: env("REALTIME_SERVER_SECRET"),
       internalUrl: env("REALTIME_INTERNAL_URL"),
     },
+    stunUrls: env("NEXT_PUBLIC_STUN_URLS"),
   },
 };

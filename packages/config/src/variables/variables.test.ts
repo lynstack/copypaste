@@ -273,6 +273,7 @@ describe("readAtBuildOf", () => {
       "NEXT_DEPLOYMENT_ID",
       "NEXT_PUBLIC_REALTIME_DRIVER",
       "NEXT_PUBLIC_REALTIME_URL",
+      "NEXT_PUBLIC_STUN_URLS",
     ]);
   });
 });

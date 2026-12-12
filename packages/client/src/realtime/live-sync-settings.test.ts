@@ -6,6 +6,7 @@ import {
   LiveSyncSetupError,
   preconnectOrigin,
   realtimeDriverOf,
+  stunServersOf,
   supabaseRealtimeSocketUrl,
 } from "./live-sync-settings.ts";
 
@@ -197,4 +198,22 @@ describe("realtimeDriverOf", () => {
       expect(liveSyncSettings({ ...host, supabaseUrl: "https://p.supabase.co" })).toBeNull();
     },
   );
+});
+
+describe("stunServersOf", () => {
+  it("lists the servers set, and none when none is", () => {
+    expect(stunServersOf({ stunUrls: "stun:a.example:3478, stuns:b.example" })).toEqual([
+      "stun:a.example:3478",
+      "stuns:b.example",
+    ]);
+    expect(stunServersOf({})).toEqual([]);
+    expect(stunServersOf({ stunUrls: "" })).toEqual([]);
+  });
+
+  it("throws a setup error naming the rule, never the value, for a list it can't read", () => {
+    const read = () => stunServersOf({ stunUrls: "turn:secret.example" });
+    expect(read).toThrow(LiveSyncSetupError);
+    expect(read).toThrow(/^The STUN servers must be up to 4 stun: or stuns: URLs/);
+    expect(read).not.toThrow(/secret/);
+  });
 });
