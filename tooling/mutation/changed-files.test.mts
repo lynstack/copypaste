@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { changedSince } from "./changed-files.mts";
+import { changedSince, isMutated } from "./changed-files.mts";
 
 const repos: string[] = [];
 afterEach(() => {
@@ -44,5 +44,27 @@ describe("changedSince", () => {
     writeFileSync(path.join(repo, "new.ts"), "1");
     writeFileSync(path.join(repo, "ignored.ts"), "1");
     expect(changedSince("main", repo).sort()).toEqual(["branch.ts", "edited.ts", "new.ts"]);
+  });
+});
+
+describe("isMutated", () => {
+  it.each([
+    ["packages/core/src/clip/access.ts", true],
+    ["packages/react/src/app/layout/site-chrome.tsx", true],
+    ["tooling/mutation/mutate-changed.mts", true],
+    ["packages/react/src/shared/i18n/locale.ts", true],
+    ["packages/core/src/clip/access.test.ts", false],
+    ["apps/host-next/e2e/clip.spec.ts", false],
+    ["packages/db/src/queries.contract.ts", false],
+    ["packages/db/src/queries.integration.ts", false],
+    ["packages/react/src/env.d.ts", false],
+    ["packages/protocol/src/api.types.ts", false],
+    ["packages/next/next.config.mts", false],
+    ["packages/server/src/test/fake-db.ts", false],
+    ["packages/react/src/shared/i18n/messages/en/clip.ts", false],
+    ["packages/react/src/shared/i18n/messages/vi/site.ts", false],
+    ["README.md", false],
+  ])("%s: %s", (file, mutated) => {
+    expect(isMutated(file)).toBe(mutated);
   });
 });

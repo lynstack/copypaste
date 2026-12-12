@@ -9,6 +9,9 @@ const config = {
   reporters: ["clear-text", "progress", "html"],
   htmlReporter: { fileName: "reports/mutation/index.html" },
   tempDirName: ".stryker-tmp",
+  // Each package keeps its results in `reports/` and reruns only the mutants and tests changed
+  // since; `--force` reruns all.
+  incremental: true,
   // Survivors are read, not counted: a change is done when each one is killed or explained.
   thresholds: { high: 100, low: 80, break: null },
   // Never copied into its sandbox: builds, reports, other checkouts.

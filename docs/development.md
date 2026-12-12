@@ -115,7 +115,11 @@ touches: what differs between where `HEAD` forked from `--base` (their merge bas
 `origin/main`) and the working tree, committed or not, and new files. On a branch made from
 local `main`, pass `--base main`; for the last commit alone, `--base HEAD~1`. What `--base`
 gained after the fork is left out. Each package's files run in that package, with its tests
-(`tooling/mutation`).
+(`tooling/mutation`). The word catalogs are not mutated: a mutant there changes a word, and
+reruns every test of the package.
+
+A run is incremental: each package keeps its results in `reports/stryker-incremental.json`, and
+the next run tests again only the mutants whose code or tests changed; `--force` reruns them all.
 
 ### End-to-end tests
 

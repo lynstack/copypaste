@@ -36,9 +36,9 @@ by what the change touches:
   `origin/main`; `--base main` on a branch of local `main`, `--base HEAD` for uncommitted
   work). Each surviving mutant is killed by a new test, or named in the commit body as one that
   changes no behavior. Don't also break those lines by hand.
-- **What Stryker doesn't mutate** (SQL, a test double or fixture, a template, an end-to-end or
-  integration test, a config): break the line by hand (delete the check, flip the comparison,
-  switch the fake's behavior off), run the test, see it fail, then restore the line.
+- **What Stryker doesn't mutate** (SQL, a test double or fixture, a word catalog, a template, an
+  end-to-end or integration test, a config): break the line by hand (delete the check, flip the
+  comparison, switch the fake's behavior off), run the test, see it fail, then restore the line.
 
 The commit body says what was run in a line or two, so a reviewer can repeat it, not a log of
 every mutant:

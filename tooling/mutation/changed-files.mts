@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
 
+const SOURCE = /\.(?:tsx?|mts|mjs)$/;
+// Tests, the doubles and helpers they share (in `test/`, `tests/`, `testing/`, `integration/`),
+// configs and generated types. The word catalogs too: a mutant there changes a word, not logic,
+// and each is static (module-level), so it reruns every test of its package.
+const NOT_MUTATED =
+  /(\.(?:test|spec|contract|integration)\.(?:tsx?|mts|mjs)|\.d\.ts|\.types\.ts|\.config\.m?[tj]s)$|(?:^|\/)(?:test|tests|testing|integration|e2e|node_modules|i18n\/messages)\//;
+
+/** Whether Stryker mutates `file`: source that is no test, double, config, type or catalog. */
+export const isMutated = (file: string) => SOURCE.test(file) && !NOT_MUTATED.test(file);
+
 /**
  * The files of the git repository at `cwd` that a change since `base` touches, by their paths
  * from its root: those changed between where HEAD forked from `base` (their merge base) and the
