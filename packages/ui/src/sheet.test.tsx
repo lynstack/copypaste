@@ -35,9 +35,12 @@ describe("Sheet", () => {
     render(<Example />);
     const opener = screen.getByRole("button", { name: "Menu" });
     await user.click(opener);
+    // Zag traps focus a frame after the sheet opens; until then, there is no trap to give it back.
+    await waitFor(() => expect(sheet()?.contains(document.activeElement)).toBe(true));
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(sheet()).toBeNull());
-    expect(document.activeElement).toBe(opener);
+    // And gives it back a frame after the sheet leaves.
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   it("closes on Escape", async () => {
