@@ -1,5 +1,12 @@
+import { fastestInTurn } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
 import { errorCode, errorType, stackFrames } from "./exception.ts";
+
+/**
+ * How many times slower than a stack of as many short lines a hostile one may be read: linear
+ * reads measure up to 2, quadratic ones past 100.
+ */
+const HOSTILE_SLOWER_AT_MOST = 20;
 
 class CodedError extends Error {
   override name = "DbError";
@@ -124,6 +131,30 @@ describe("stackFrames", () => {
     { case: "no message", stack: ["Error", ...V8], message: "" },
     { case: "no frame", stack: ["Error: x"], message: "x", frames: null },
     {
+      case: "a header of `: ` alone, cut before a message like a Firefox frame",
+      stack: [": a@b.js:1:2"],
+      message: "a@b.js:1:2",
+      frames: null,
+    },
+    {
+      case: "a message one past a header's start, uncut",
+      stack: [": a@b.js:1:2"],
+      message: " a@b.js:1:2",
+      frames: [": a@b.js:1:2"],
+    },
+    {
+      case: "a message that stops inside a line, uncut",
+      stack: ["E: x", "a@b.js:1:2"],
+      message: "x\na@b.js:1",
+      frames: ["a@b.js:1:2"],
+    },
+    {
+      case: "a Firefox frame past a \\r, which `.` doesn't cross",
+      stack: ["a@b:1:2 \rfn@a.js:1:2"],
+      message: "",
+      frames: ["a@b:1:2 \rfn@a.js:1:2"],
+    },
+    {
       case: "frames that hold a short message",
       stack: ["Error: a", "    at load (/app/a.js:1:2)"],
       message: "a",
@@ -131,5 +162,27 @@ describe("stackFrames", () => {
     },
   ])("keeps $case", ({ stack, message, frames = V8 }) => {
     expect(stackFrames(stack.join("\n"), message)).toBe(frames === null ? null : frames.join("\n"));
+  });
+
+  it.each([
+    { case: "a line of many @", stack: "@".repeat(20_000), message: "" },
+    {
+      case: "a first line of many `: ` the message starts at",
+      stack: ": ".repeat(20_000),
+      message: ": ".repeat(10_000),
+    },
+    {
+      case: "a first line of many `: ` over as many line ends",
+      stack: `x${": ".repeat(10_000)}${"\n".repeat(20_004)}`,
+      message: ": ".repeat(10_000),
+    },
+  ])("reads $case in linear time", ({ stack, message }) => {
+    const plain = "x\n".repeat(Math.ceil(stack.length / 2));
+    // Compared with a plain stack read in turn, so a machine busy with other tests slows both.
+    const { ms, baselineMs } = fastestInTurn(
+      () => stackFrames(stack, message),
+      () => stackFrames(plain, message),
+    );
+    expect(ms).toBeLessThan(HOSTILE_SLOWER_AT_MOST * baselineMs);
   });
 });

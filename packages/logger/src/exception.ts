@@ -44,8 +44,9 @@ export const errorType = (error: unknown): string =>
 
 // V8 writes a frame as "    at fn (url:1:2)", under a header holding the error's message.
 const V8_FRAME = /^\s+at /;
-// Firefox and Safari write one as "fn@url:1:2", with no header.
-const BARE_FRAME = /@.*:\d+:\d+$/;
+// Firefox and Safari write one as "fn@url:1:2", with no header. Tried from the first "@" past the
+// line's last \r, U+2028 or U+2029, which `.` can't cross: a line of many "@" is read once.
+const BARE_FRAME = /(?:^|[\r\u2028\u2029])[^@\r\u2028\u2029]*@.*:\d+:\d+$/;
 
 /**
  * A stack's frames alone, for what may not carry an error's message; null when none is left.
@@ -61,19 +62,22 @@ export function stackFrames(stack: string, message: unknown): string | null {
   return frames.length === 0 ? null : frames.join("\n");
 }
 
-// Each ": " of the first line, any of which can end V8's `Name: ` (a name can hold one too).
-const HEADER_SEPARATOR = /(?<=^[^\n]*): /g;
-
 /**
  * `stack` without `message` where V8's header (`Name: message`, or the message alone) holds it:
- * from the first line's start or past one of its `: `, to a line's end.
+ * from the first line's start or past one of its `: `, to a line's end. The message's first line
+ * then ends where the stack's does, so only one start is compared.
  */
 function headerCut(stack: string, message: string): string {
-  const separators = Array.from(stack.matchAll(HEADER_SEPARATOR), (match) => match.index + 2);
-  const starts = [0, ...separators];
-  const start = starts.find((at) => {
-    const end = at + message.length;
-    return stack.startsWith(message, at) && (end === stack.length || stack[end] === "\n");
-  });
-  return start === undefined ? stack : stack.slice(0, start) + stack.slice(start + message.length);
+  const start = firstLineEnd(stack) - firstLineEnd(message);
+  const end = start + message.length;
+  const afterHeader = start === 0 || (start >= 2 && stack.startsWith(": ", start - 2));
+  const endsLine = end === stack.length || stack[end] === "\n";
+  const held = afterHeader && endsLine && stack.startsWith(message, start);
+  return held ? stack.slice(0, start) + stack.slice(end) : stack;
+}
+
+/** Where `text`'s first line ends: its first `\n`, else its length. */
+function firstLineEnd(text: string): number {
+  const at = text.indexOf("\n");
+  return at === -1 ? text.length : at;
 }
