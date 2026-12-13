@@ -107,7 +107,7 @@ export class FileSender {
         while (pending.length >= CHUNK_BYTES || (done && pending.length > 0)) {
           const chunk = pending.slice(0, CHUNK_BYTES);
           await this.room(chunk.length);
-          pending = pending.slice(CHUNK_BYTES);
+          pending = pending.subarray(CHUNK_BYTES);
           this.channel.send(chunk);
           this.sentBytes += chunk.length;
           this.onSent(this.sentBytes);
