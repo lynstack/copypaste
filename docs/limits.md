@@ -272,9 +272,12 @@ fails.
 Postgres reuses the room of what expired, but seldom gives it back to the disk, so a database that
 reached the mark can stay there after its clips are gone, until it is vacuumed in full:
 
-- **With `pg_cron`, as on Supabase**, that happens [every night](operations.md#nightly-vacuum).
-  Clips are made again the next day at the latest, if what is left is under the mark.
-- **On any other Postgres**, run the same statement yourself, or give the database more room.
+- **Where a `pg_cron` job runs, as on Supabase**, that happens
+  [every night](operations.md#nightly-vacuum). Clips are made again the next day at the latest,
+  if what is left is under the mark.
+- **Where none runs** (a Postgres without pg_cron, or one given it only after its first
+  migration, [Migrations](database.md#migrations)), run the same statement yourself, or give the
+  database more room.
 
 **What to set.** The size your plan allows, or the disk you give a database of your own.
 On Supabase Free, set 500. Its 500 MB is the database's size averaged over the days of the billing

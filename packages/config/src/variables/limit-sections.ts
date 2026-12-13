@@ -136,7 +136,7 @@ export const LIMIT_SECTIONS: readonly EnvSection[] = [
         {
           name: "SITE_DAILY_READS_MB",
           comment: [
-            "What every address together may be sent of it in a day, likewise: past it no one opens a clip",
+            "What every address together may be sent of clips in a day, likewise: past it no one opens a clip",
             "until the next. 1 or more [no cap]; 120 on Supabase Free.",
           ],
         },

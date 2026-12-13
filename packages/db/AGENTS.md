@@ -7,7 +7,9 @@ a SQL function or their tests: it holds every rule, with the test that keeps eac
 - Ask the owner before any change to the schema, and before running a migration against a real
   deployment.
 - Read a function's current definition in `schema.sql`, never in the migration that first made it.
-- After an edited migration, start the stack afresh (`pnpm stack:down supabase --volumes`), run
-  `pnpm db:types`, commit what it writes, and stop the stack.
+- A schema change is a new migration. Only a migration `RELEASED_MIGRATIONS` doesn't list may be
+  edited ([Working on the schema](../../docs/database.md#working-on-the-schema)); after editing
+  one, start the stack afresh (`pnpm stack:down supabase --volumes`), run `pnpm db:types`, commit
+  what it writes, and stop the stack.
 - Prove each test by mutation, as the
   [copypaste-testing](../../.claude/skills/copypaste-testing/SKILL.md) skill says.

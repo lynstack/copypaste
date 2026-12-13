@@ -174,9 +174,10 @@ Storage, your own server) needs a driver of its own:
 
 1. A file in `packages/storage/src/` with a function that returns a `StorageDriver`.
 2. The rules for its settings in `@copypaste/storage/settings`, and its name in
-   `STORAGE_DRIVERS`.
-3. Where its settings come from in `CopypasteSources` (`packages/config/src/storage-settings.ts`),
-   the `StorageSettings` read from them, and the origins its links point at (`readFileOrigins`).
+   `STORAGE_DRIVERS` (`packages/config/src/storage-settings.ts`).
+3. Where its settings come from in `StorageSources`, beside it, which `CopypasteSources`
+   (`packages/config/src/copypaste-config.ts`) holds as `storage`; the `StorageSettings` read from
+   them, and the origins its links point at (`readFileOrigins`).
    Those are read from no secret: the Content Security Policy is built from them, on a server that
    may hold none.
 4. A subpath of `@lynstack/copypaste` that exports it (`storage/<name>`), and its variables in

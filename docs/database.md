@@ -126,8 +126,14 @@ dbmate is a program for each platform, which npm installs with the package: Linu
 arm, ia32, Alpine's musl included), macOS (x64, arm64) and Windows (x64). On another,
 `db:migrate` stops, naming the platform; run it from one of these.
 
-On plain Postgres there is no `pg_cron`, so the app's [cleanup](operations.md#cleanup) removes
-expired clips instead, and the [nightly vacuum](operations.md#nightly-vacuum) is yours to run.
+The migrations schedule two `pg_cron` jobs: reclaiming expired clips every five minutes, and the
+[nightly vacuum](operations.md#nightly-vacuum). Where the server runs `pg_cron` for the database
+(its `cron.database_name` setting names it, as on Supabase), `0007_cleanup.sql` installs the
+extension and the jobs run. Elsewhere `0000` makes a stand-in `cron` schema, which records each
+job and runs none, and which keeps `pg_cron` from being installed in that database later. So set
+up `pg_cron` before the first `db:migrate`, or its jobs never run there: the app's
+[cleanup](operations.md#cleanup) removes expired clips instead, and the nightly vacuum is yours to
+run.
 
 ## Security
 
@@ -189,22 +195,45 @@ supabase`, then `pnpm db:types`, then `pnpm stack:down supabase`). A stack keeps
   change fails until both agree.
 - **A refusal is named by its code** (raised as the error's hint, matched against `REFUSALS`).
 - **A function's name says what it writes and how it is checked.** A `find_`/`get_` function
-  writes nothing unless its name says so (`find_and_renew_clip`). One that changes a clip only as
-  the API authorized it (`p_burn_after_read`, checked after `lock_live_clip`) ends in
-  `_as_authorized` (`copypaste-schema.test.ts`), and returns one status for one condition, as
-  every such function does: `gone` (no clip, or expired; for a file's write, no such file too),
-  `changed` (what the request was authorized against moved: `burn_after_read`, and for the writes
-  that take `p_key_id` the clip's key, as a key's proof was checked against it), `encryption`
-  (what the request sends is not under the clip's key: a text, a file, a slot), and each condition
-  of its own under a status of its own (`behind` and `full` for an append, `expired` for a
-  confirmation). A key moved under a delete or a file's removal is `changed`, not `encryption`:
-  who may make it is what moved, so the API authorizes it again (`changeFreshClip`), which refuses
-  a proof of the replaced key.
+  writes only what its name or doc says, and the read budget it is passed: `find_and_renew_clip`
+  renews the clip, `find_applied_request` counts a reveal's replay (`clip_requests.replays`), and
+  each that takes `p_reads` spends the bytes of its answer from the address's reads of the day
+  (`spend_read_budget`, which writes `address_budgets` and refuses once they are spent). One that
+  changes a clip only as the API authorized it (`p_burn_after_read`, checked after
+  `lock_live_clip`) ends in `_as_authorized` (`copypaste-schema.test.ts`), and returns one status
+  for one condition. These are every status such a function returns:
+  - `ok`: the write is done.
+  - `gone`: no clip, or expired; for a file's write, no such file too.
+  - `changed`: what the request was authorized against moved: `burn_after_read`, and for the
+    writes that take `p_key_id` the clip's key, as a key's proof was checked against it.
+  - `encryption`: what the request sends is not under the clip's key (a text, a file, a slot).
+  - `replayed`: a copy of the request under the same `Idempotency-Key` committed while this one
+    waited for the clip's lock (adding a link or a key slot, registering a file, sending an entry).
+  - `full`: the clip holds all it may of what the write adds (links of the kind, key slots, its
+    update log for an append, files, entries).
+  - `storageFull`: registering the file would take the site's files past `p_max_stored_bytes`.
+  - `taken` and `missing`, adding a link: its id is another link's; the link it replaces isn't the
+    clip's.
+  - `slotTaken`, adding a key slot: its id is another slot's.
+  - `behind`, an append: the version it follows was folded into the text, or is past the clip's.
+  - `entriesChanged`, an append or dropping entries: the entries it takes are not the ones held.
+  - `stale`, `slotsChanged`, `linksChanged`, `filesChanged` and `entriesPending`, a rekey: the
+    version, the key slots, the links or the files it was built against moved, or entries wait.
+  - `expired`, confirming or copying a file: its upload's window passed.
+  - `confirmed`, copying or removing a pending file: its upload is already confirmed.
+
+  A key moved under a delete or a file's removal is `changed`, not `encryption`: who may make it
+  is what moved, so the API authorizes it again (`changeFreshClip`), which refuses a proof of the
+  replaced key.
+
 - **Every function runs in UTC** (`set timezone = 'UTC'`, beside its `set search_path = ''`;
   `copypaste-schema.test.ts`): the API reads the times a function returns as text, which a
   database's, a role's or a connection's time zone would otherwise change, and no driver can ask
   every server for one (a pooler or a host may drop it). A function returns a time inside its
   `jsonb`, never as a time, a row or a set, which the calling session would turn to text.
+- **A function the server calls returns one value**: never a set or nothing (`void`), and with
+  no OUT arguments. `createPostgresDriver` (`src/postgres-driver.ts`) refuses each, and a name
+  with overloads, as PostgREST would answer each otherwise or need a call of another shape.
 - **One function per name** (`copypaste-schema.test.ts`): a migration that changes a function's
   signature drops the old one in the same migration, then revokes and grants the new one, as a
   `create or replace` with other arguments makes a second function, still callable.

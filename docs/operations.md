@@ -6,9 +6,9 @@ tracking. [Limits and abuse](limits.md) has the rate limit and everything else t
 
 ## Cleanup
 
-Every clip expires. Any request that finds an expired clip deletes it, and a database job does
-the same every five minutes. What remains is deleting stored files, which the cleanup endpoint
-does:
+Every clip expires. Any request that finds an expired clip deletes it, and where pg_cron was set
+up before the first migration ([Migrations](database.md#migrations)), a database job does the
+same every five minutes. What remains is deleting stored files, which the cleanup endpoint does:
 
 ```
 GET /api/cron/cleanup
@@ -23,10 +23,12 @@ It sits at the site's root, whatever `COPYPASTE_BASE_PATH` is. Schedule it at le
 | [Node server](deploy/node-server.md)   | The `cleanup` container, daily at 03:00 UTC |
 | [Self-hosting](deploy/self-hosting.md) | The `cleanup` container, every five minutes |
 
-On plain Postgres there is no `pg_cron`, so the cleanup deletes expired clips too. The
-self-hosted cleanup runs every five minutes for that. A Vercel or Node server host on plain
-Postgres keeps an expired clip's row up to a day, until its daily cleanup. No request reads the
-row meanwhile.
+Each run also deletes expired clips, up to 5,000 (`reclaim_expired`, the database job's own
+call), on every host. Where the database runs no `pg_cron` job (plain Postgres, unless `pg_cron`
+was set up before its first migration, [Migrations](database.md#migrations)), the cleanup is all
+that deletes them: the self-hosted cleanup runs every five minutes for that. A Vercel or Node
+server host on such a database keeps an expired clip's row until its daily cleanup, a day or
+longer when more than 5,000 expire between two runs. No request reads the row meanwhile.
 
 How a run works:
 
@@ -41,9 +43,11 @@ Each run writes one log line, `cleanup`, with its counts:
 
 | Field                        | Counts                                                                                                                        |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `cleanup.expired_clips`      | The expired clips deleted, up to 5,000 a run.                                                                                 |
 | `cleanup.forgotten_objects`  | The files deleted and dropped from the queue. One that another write holds is deleted again next run, and isn't counted here. |
 | `cleanup.failed_objects`     | The files the store failed to delete this run.                                                                                |
 | `cleanup.pending_objects`    | The files still due when the run stopped: the backlog.                                                                        |
+| `cleanup.duration_ms`        | How long the run took, in milliseconds.                                                                                       |
 | `cleanup.database_bytes`     | The database's size on disk.                                                                                                  |
 | `cleanup.file_storage_bytes` | What the site's files take in the store, as [`FILE_STORAGE_LIMIT_MB`](limits.md#the-files) counts them.                       |
 
@@ -91,9 +95,10 @@ clips are gone.
   where jobname = 'copypaste-vacuum' order by start_time desc limit 5;
   ```
 
-On a Postgres without `pg_cron` the job never runs. Run its statement yourself when the database
-nears its limit, as the tables' owner; `select command from cron.job where name =
-'copypaste-vacuum'` gives it.
+Where the database runs no `pg_cron` job, as when `pg_cron` was set up only after its first
+migration ([Migrations](database.md#migrations)), the job never runs. Run its statement yourself
+when the database nears its limit, as the tables' owner;
+`select command from cron.job where name = 'copypaste-vacuum'` gives it.
 
 ## Logs
 

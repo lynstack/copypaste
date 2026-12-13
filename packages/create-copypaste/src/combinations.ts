@@ -9,7 +9,8 @@ import type { HostSelection } from "./selection.ts";
 /**
  * How far a combination is proven: `e2e`, the end-to-end suites run on it (the reference host in
  * the workspace, and the same choices standalone on the packed package); `build`, a project of its
- * own generated with it installs, typechecks and builds (`pnpm test:combinations`).
+ * own generated with it installs, typechecks, builds and migrates a Postgres in Docker, and on
+ * Node its Compose files pass Docker's check (`pnpm test:combinations`).
  */
 export type Proof = "e2e" | "build";
 

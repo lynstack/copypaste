@@ -52,11 +52,12 @@ export type LimitSources = {
   /** What the saves of one address may write of whole texts in a day, in MB; unset, no limit. */
   addressDailyRewritesMb?: Source;
   /**
-   * What one address may be sent of clips' text in a day, in MB; unset, no limit, or a share of
-   * the site's below when that is set.
+   * What one address may be sent of clips in a day (each answer's bytes: the clip, its file
+   * names, its history, its text), in MB; unset, no limit, or a share of the site's below when
+   * that is set.
    */
   addressDailyReadsMb?: Source;
-  /** What every address together may be sent of it in a day, in MB; unset, no cap. */
+  /** What every address together may be sent of them in a day, in MB; unset, no cap. */
   siteDailyReadsMb?: Source;
 };
 
