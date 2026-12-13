@@ -537,6 +537,10 @@ export type Database = {
         Returns: Json;
       };
       file_storage_bytes: { Args: Record<PropertyKey, never>; Returns: number };
+      find_and_count_applied_request: {
+        Args: { p_key: string; p_reads?: Json };
+        Returns: Json;
+      };
       find_and_renew_clip: {
         Args: {
           p_created_at?: string;
@@ -554,10 +558,6 @@ export type Database = {
           p_token_hash: string;
           p_with_text: boolean;
         };
-        Returns: Json;
-      };
-      find_applied_request: {
-        Args: { p_key: string; p_reads?: Json };
         Returns: Json;
       };
       find_clip_catch_up: {

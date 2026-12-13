@@ -903,6 +903,37 @@ CREATE FUNCTION copypaste.file_storage_bytes() RETURNS bigint
 $$;
 
 --
+-- Name: find_and_count_applied_request(uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.find_and_count_applied_request(p_key uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+declare
+  kept copypaste.clip_requests;
+begin
+  select * into kept from copypaste.clip_requests
+    where idempotency_key = p_key and expires_at > now();
+  if not found then
+    return null;
+  end if;
+  if kept.kind = 'reveal' and p_reads is not null then
+    update copypaste.clip_requests set replays = replays + 1
+      where idempotency_key = p_key
+      returning replays into kept.replays;
+    perform copypaste.spend_read_budget(
+      p_reads, kept.answer, case when kept.replays > 3 then 'text' else 'replay' end
+    );
+  end if;
+  return jsonb_build_object(
+    'clip_id', kept.clip_id, 'kind', kept.kind, 'version', kept.version, 'answer', kept.answer
+  );
+end;
+$$;
+
+--
 -- Name: find_and_renew_clip(text, text[], timestamp with time zone, integer, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
@@ -980,37 +1011,6 @@ begin
     p_reads, answer, case when p_with_text then 'text' else 'row' end
   );
   return answer;
-end;
-$$;
-
---
--- Name: find_applied_request(uuid, jsonb); Type: FUNCTION; Schema: copypaste; Owner: -
---
-
-CREATE FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb DEFAULT NULL::jsonb) RETURNS jsonb
-    LANGUAGE plpgsql
-    SET search_path TO ''
-    SET "TimeZone" TO 'UTC'
-    AS $$
-declare
-  kept copypaste.clip_requests;
-begin
-  select * into kept from copypaste.clip_requests
-    where idempotency_key = p_key and expires_at > now();
-  if not found then
-    return null;
-  end if;
-  if kept.kind = 'reveal' and p_reads is not null then
-    update copypaste.clip_requests set replays = replays + 1
-      where idempotency_key = p_key
-      returning replays into kept.replays;
-    perform copypaste.spend_read_budget(
-      p_reads, kept.answer, case when kept.replays > 3 then 'text' else 'replay' end
-    );
-  end if;
-  return jsonb_build_object(
-    'clip_id', kept.clip_id, 'kind', kept.kind, 'version', kept.version, 'answer', kept.answer
-  );
 end;
 $$;
 
@@ -2656,6 +2656,13 @@ REVOKE ALL ON FUNCTION copypaste.file_storage_bytes() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.file_storage_bytes() TO service_role;
 
 --
+-- Name: FUNCTION find_and_count_applied_request(p_key uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.find_and_count_applied_request(p_key uuid, p_reads jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.find_and_count_applied_request(p_key uuid, p_reads jsonb) TO service_role;
+
+--
 -- Name: FUNCTION find_and_renew_clip(p_slug text, p_write_proof_hashes text[], p_created_at timestamp with time zone, p_version integer, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
 --
 
@@ -2668,13 +2675,6 @@ GRANT ALL ON FUNCTION copypaste.find_and_renew_clip(p_slug text, p_write_proof_h
 
 REVOKE ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.find_and_renew_clip_by_link(p_token_hash text, p_renewing_kinds text[], p_with_text boolean, p_reads jsonb) TO service_role;
-
---
--- Name: FUNCTION find_applied_request(p_key uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -
---
-
-REVOKE ALL ON FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb) FROM PUBLIC;
-GRANT ALL ON FUNCTION copypaste.find_applied_request(p_key uuid, p_reads jsonb) TO service_role;
 
 --
 -- Name: FUNCTION find_clip_catch_up(p_clip_id uuid, p_reads jsonb); Type: ACL; Schema: copypaste; Owner: -

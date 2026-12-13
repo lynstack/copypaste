@@ -6,7 +6,7 @@ import {
   UPLOAD_URL_TTL_SECONDS,
 } from "@copypaste/core/limits";
 import {
-  findAppliedRequest,
+  findAndCountAppliedRequest,
   registerClipFileAsAuthorized,
   type AppliedRequest,
 } from "@copypaste/db/queries";
@@ -115,7 +115,7 @@ async function registerUpload(
     const applied =
       idempotencyKey === null
         ? null
-        : await findAppliedRequest(deps.db(), idempotencyKey, readBudgetOf(deps, req));
+        : await findAndCountAppliedRequest(deps.db(), idempotencyKey, readBudgetOf(deps, req));
     const answer =
       applied?.kind === "register_file" ? await replayUpload(deps, req, ref.slug, applied) : null;
     if (answer) return answer;

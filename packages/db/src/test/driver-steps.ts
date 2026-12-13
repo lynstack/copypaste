@@ -51,8 +51,14 @@ export async function runSteps(db: DbDriver): Promise<Step[]> {
   const createKey = key();
   const clip = await step("create_clip", newClip("a", false, createKey));
   await step("create_clip on a taken name", newClip("a", false, null));
-  await step("find_applied_request", db.call("find_applied_request", { p_key: createKey }));
-  await step("find_applied_request, none", db.call("find_applied_request", { p_key: key() }));
+  await step(
+    "find_and_count_applied_request",
+    db.call("find_and_count_applied_request", { p_key: createKey }),
+  );
+  await step(
+    "find_and_count_applied_request, none",
+    db.call("find_and_count_applied_request", { p_key: key() }),
+  );
   const find = (slug: string, held = {}) =>
     db.call("find_and_renew_clip", { p_slug: slug, p_write_proof_hashes: [], ...held });
   await step("find_and_renew_clip", find(clip.slug));

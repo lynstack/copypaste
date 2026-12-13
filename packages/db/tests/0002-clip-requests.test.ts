@@ -170,11 +170,11 @@ describe("a request kept by its Idempotency-Key", () => {
   });
 });
 
-describe("find_applied_request", () => {
+describe("find_and_count_applied_request", () => {
   const found = (key = REQUEST_KEY) =>
-    one<{ found: unknown }>("select copypaste.find_applied_request($1) as found", [key]).then(
-      (row) => row.found,
-    );
+    one<{ found: unknown }>("select copypaste.find_and_count_applied_request($1) as found", [
+      key,
+    ]).then((row) => row.found);
 
   it("reads the request its key named: the clip, the version and the answer", async () => {
     const clipId = await createClip();

@@ -335,10 +335,10 @@ describe("a refused read", () => {
   });
 });
 
-describe("find_applied_request", () => {
+describe("find_and_count_applied_request", () => {
   const applied = (reads: string) =>
     one<{ r: { answer: { content: string } } | null }>(
-      "select copypaste.find_applied_request($1, $2::jsonb) as r",
+      "select copypaste.find_and_count_applied_request($1, $2::jsonb) as r",
       [REQUEST_KEY, reads],
     ).then(({ r }) => r);
 

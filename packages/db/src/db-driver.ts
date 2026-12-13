@@ -45,7 +45,7 @@ type CalledByServer = EveryFunction<{
   file_storage_bytes: true;
   find_and_renew_clip: true;
   find_and_renew_clip_by_link: true;
-  find_applied_request: true;
+  find_and_count_applied_request: true;
   find_clip_catch_up: true;
   find_clip_entries: true;
   find_clip_without_text: true;

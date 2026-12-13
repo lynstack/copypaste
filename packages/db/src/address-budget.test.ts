@@ -12,7 +12,7 @@ import {
   findClipCatchUp,
   findClipWithoutText,
 } from "./clip-reads.ts";
-import { findAppliedRequest } from "./clip-requests.ts";
+import { findAndCountAppliedRequest } from "./clip-requests.ts";
 import { burnOnReveal, createClip, updateClipWithinBudget } from "./clip-writes.ts";
 import { ReadRefused } from "./refusable.ts";
 import { conflict, fake, fakeDb, resetFake } from "./test/fake-db.ts";
@@ -209,7 +209,7 @@ const READING: [string, (reads: ReadBudget) => Promise<unknown>][] = [
   ["find_clip_without_text", (reads) => findClipWithoutText(fakeDb, "s", reads)],
   ["find_clip_catch_up", (reads) => findClipCatchUp(fakeDb, "c1", reads)],
   ["find_clip_entries", (reads) => findClipEntries(fakeDb, "c1", reads)],
-  ["find_applied_request", (reads) => findAppliedRequest(fakeDb, "k", reads)],
+  ["find_and_count_applied_request", (reads) => findAndCountAppliedRequest(fakeDb, "k", reads)],
 ];
 /** The writes that send a clip's text back, likewise: each answers a refusal as its result. */
 const WRITING: [string, (reads: ReadBudget) => Promise<unknown>][] = [

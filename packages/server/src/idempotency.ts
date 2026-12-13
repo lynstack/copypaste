@@ -1,6 +1,6 @@
 import { ReadRefused } from "@copypaste/db/driver";
 import {
-  findAppliedRequest,
+  findAndCountAppliedRequest,
   type AppliedRequest,
   type AppliedRequestKind,
 } from "@copypaste/db/queries";
@@ -49,6 +49,6 @@ async function replayed(
   kinds: readonly AppliedRequestKind[],
   replay: (applied: AppliedRequest) => Promise<Response | null>,
 ): Promise<Response | null> {
-  const applied = await findAppliedRequest(deps.db(), key, readBudgetOf(deps, req));
+  const applied = await findAndCountAppliedRequest(deps.db(), key, readBudgetOf(deps, req));
   return applied && kinds.includes(applied.kind) ? replay(applied) : null;
 }

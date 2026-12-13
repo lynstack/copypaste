@@ -46,7 +46,7 @@ export type AppliedRequest = {
   answer: Json | null;
 };
 
-/** A record as `find_applied_request` returns it, and as `clip_requests` keeps it. */
+/** A record as `find_and_count_applied_request` returns it, and as `clip_requests` keeps it. */
 export type AppliedRow = {
   clip_id: string;
   kind: AppliedRequestKind;
@@ -55,18 +55,19 @@ export type AppliedRow = {
 };
 
 /**
- * The request `key` named when the API carried it out, while its record lasts
- * (`find_applied_request`); null when none did, or its record expired. Read it after the clip: a
- * change and its record commit together. A reveal's record holds the clip it burned, spent from
- * `reads`: throws `ReadRefused` past it from the fourth time it is read.
+ * The request `key` named when the API carried it out, while its record lasts, counting a read of
+ * a reveal's record as a replay (`find_and_count_applied_request`); null when none did, or its
+ * record expired. Read it after the clip: a change and its record commit together. A reveal's
+ * record holds the clip it burned, spent from `reads`: throws `ReadRefused` past it from the
+ * fourth time it is read. With `reads` null, nothing is counted or spent.
  */
-export async function findAppliedRequest(
+export async function findAndCountAppliedRequest(
   db: DbDriver,
   key: string,
   reads: ReadBudget,
 ): Promise<AppliedRequest | null> {
   const row = (await readOrRefused(
-    db.call("find_applied_request", { p_key: key, ...readBudgetArgs(reads) }),
+    db.call("find_and_count_applied_request", { p_key: key, ...readBudgetArgs(reads) }),
   )) as AppliedRow | null;
   return row && { clipId: row.clip_id, kind: row.kind, version: row.version, answer: row.answer };
 }

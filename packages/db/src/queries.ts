@@ -53,7 +53,7 @@ export {
 } from "./clip-reads.ts";
 export {
   APPLIED_REQUEST_KINDS,
-  findAppliedRequest,
+  findAndCountAppliedRequest,
   type AppliedRequest,
   type AppliedRequestKind,
   type UpdateRequest,

@@ -195,9 +195,9 @@ supabase`, then `pnpm db:types`, then `pnpm stack:down supabase`). A stack keeps
   change fails until both agree.
 - **A refusal is named by its code** (raised as the error's hint, matched against `REFUSALS`).
 - **A function's name says what it writes and how it is checked.** A `find_`/`get_` function
-  writes only what its name or doc says, and the read budget it is passed: `find_and_renew_clip`
-  renews the clip, `find_applied_request` counts a reveal's replay (`clip_requests.replays`), and
-  each that takes `p_reads` spends the bytes of its answer from the address's reads of the day
+  writes only what its name says, and the read budget it is passed: `find_and_renew_clip` renews
+  the clip, `find_and_count_applied_request` counts a reveal's replay (`clip_requests.replays`),
+  and each that takes `p_reads` spends the bytes of its answer from the address's reads of the day
   (`spend_read_budget`, which writes `address_budgets` and refuses once they are spent). One that
   changes a clip only as the API authorized it (`p_burn_after_read`, checked after
   `lock_live_clip`) ends in `_as_authorized` (`copypaste-schema.test.ts`), and returns one status

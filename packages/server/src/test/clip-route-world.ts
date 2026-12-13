@@ -135,7 +135,7 @@ export const dbDoubles = {
   ...keyDoubles,
   ...linkDoubles,
   ...entryDoubles,
-  findAppliedRequest: async (_db: DbDriver, key: string): Promise<AppliedRequest | null> => {
+  findAndCountAppliedRequest: async (_db: DbDriver, key: string): Promise<AppliedRequest | null> => {
     if (!world.databaseReachable) throw new Error("connect ECONNREFUSED");
     return world.appliedLookups.length > 0
       ? (world.appliedLookups.shift() ?? null)
