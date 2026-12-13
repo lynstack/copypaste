@@ -4,6 +4,10 @@ packages:
   - tooling/*
   - infra/docker
 
+# Install only releases at least a day old (docs/conventions.md, "Dependencies"); set
+# explicitly, it is strict, refusing a newer release rather than excluding it.
+minimumReleaseAge: 1440
+
 # One version of each dependency several packages share: a package names it as `catalog:`.
 catalog:
   "@codemirror/commands": 6.11.2

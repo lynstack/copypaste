@@ -123,6 +123,6 @@ host's `.env.example` (`pnpm generate:host`), and into the page of its concern h
 - Add one only when its value clearly outweighs its cost in bundle size, upkeep and attack
   surface. Prefer the platform (Web Crypto, `fetch`, `Intl`) and what is installed.
 - Add packages at their latest stable version. Update by hand (`pnpm outdated`) to releases at
-  least a day old, pnpm's default `minimumReleaseAge` (1440 minutes, which this repository leaves
-  unset). That default is not strict: where only a newer release fits, pnpm installs it and adds a
-  `minimumReleaseAgeExclude` entry itself. Never keep or add one: pick an older version instead.
+  least a day old: `pnpm-workspace.yaml` sets `minimumReleaseAge` to 1440 minutes, which makes it
+  strict, so pnpm refuses a newer release instead of installing it. Never add a
+  `minimumReleaseAgeExclude` entry: pick an older version instead.
