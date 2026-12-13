@@ -21,7 +21,7 @@ export default defineConfig({
       // Just under the coverage reached, raised as it rises (KEEP_UNDER_COVERAGE); never lowered.
       thresholds: {
         statements: 98,
-        branches: 94.9,
+        branches: 95,
         functions: 97.7,
         lines: 99.3,
         autoUpdate: KEEP_UNDER_COVERAGE,

@@ -6,6 +6,7 @@ import { fileName } from "./files/file-row";
 import { workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
+import { expiryCard } from "./panel/expiry-card";
 import { qrCode } from "./panel/share-menu";
 import { rowIcon } from "./transfer/transfer-row";
 
@@ -14,6 +15,7 @@ describe("clip page recipes", () => {
     Object.entries({
       checkWords,
       editorText,
+      expiryCard,
       fileName,
       passphraseForm,
       qrCode,

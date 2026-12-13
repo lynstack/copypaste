@@ -21,33 +21,25 @@ import {
   useFileDrop,
 } from "#/shared/ui";
 import { CheckForChanges } from "./check-for-changes";
-import { ClipName } from "./clip-name";
+import { ClipHeader } from "./clip-header";
 import { ClipSettingsPanel } from "./clip-settings-panel";
 import { ClipTextField } from "./clip-text-field";
 import { SaveIndicator } from "./controls";
 import { FilePanel } from "./files/file-panel";
 import { useFocusWhenSharingEnds } from "./focus-when-sharing-ends";
 import { useLastWords } from "./last-words";
-import {
-  BOTTOM_BAR,
-  CLIP_CONTENT,
-  CLIP_HEADER,
-  CLIP_HEADER_BODY,
-  CLIP_HEADER_LINE,
-  workspace,
-} from "./layout";
+import { BOTTOM_BAR, CLIP_CONTENT, workspace } from "./layout";
 import { useSessionLinkInAddressBar } from "./link-in-address-bar";
 import { liveSyncDown, useLiveSyncWords } from "./live-sync-status";
 import { ClipPanelButton, useClipPanel } from "./panel/clip-panel";
 import { ExpiryShort } from "./panel/expiry-card";
 import { ExpiryWatch } from "./panel/expiry-watch";
 import { PANEL_ROW } from "./panel/panel-rows";
-import { ShareCard } from "./panel/share-card";
 import { ShareMenu } from "./panel/share-menu";
 import { TypingPill } from "./panel/typing-pill";
 import { PendingEntriesStrip } from "./pending-entries-strip";
 import { ShortNameWarning } from "./short-name-warning";
-import { ClipNameMarks, RetryingStrip, StatusPills } from "./status-line";
+import { RetryingStrip } from "./status-line";
 import { SendDirectButton } from "./transfer/send-direct-button";
 import { TransferCard, useDirectFiles } from "./transfer/transfer-views";
 import { useDirectTransfers } from "./transfer/use-direct-transfers";
@@ -58,9 +50,10 @@ import type { ClipSessionHandle } from "../model/session/use-clip-session";
 import { useLinkSecret } from "../model/session/use-link-secret";
 
 /**
- * A clip open to read or edit: its name with its status on one line, the text and files, and
- * beside them its link and the panel of settings (below `lg`, a sheet, and a bottom bar to share
- * the clip and open the sheet, which shows the expiry; hidden while typing on a touch screen).
+ * A clip open to read or edit: the header (its name and status and, from `lg`, its expiry and
+ * sharing), the text and files, and beside them from `lg` the panel of settings (below `lg`, a
+ * sheet, and a bottom bar to share the clip and open the sheet, which shows the expiry; hidden
+ * while typing on a touch screen).
  */
 export function ClipWorkspace({
   slug,
@@ -148,25 +141,14 @@ export function ClipWorkspace({
         </div>
       )}
 
-      <header className={CLIP_HEADER}>
-        <div className={CLIP_HEADER_BODY}>
-          <div className={CLIP_HEADER_LINE}>
-            <ClipName slug={slug} />
-            {clipPanel.wide ? (
-              <StatusPills {...statusProps} />
-            ) : (
-              <>
-                <ClipNameMarks encrypted={!!view.held} burnOn={burnOn} />
-                {/* Whole beside a long name, which gives way first; cut short only past most of
-                    the line, where several statuses show at once. */}
-                <span className="ml-auto flex max-w-[65%] min-w-0 shrink-0 justify-end">
-                  <StatusPills {...statusProps} compact />
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+      <ClipHeader
+        slug={slug}
+        handle={handle}
+        wide={clipPanel.wide}
+        status={statusProps}
+        showsExpiry={showsPanel}
+        sharing={offersSharing ? { url: shareUrl, title } : null}
+      />
 
       {/* What is said of the whole clip: strips across the page, sliding open and closed. */}
       <ShortNameWarning
@@ -284,7 +266,6 @@ export function ClipWorkspace({
             // Beside the text from `lg`; below it the panel is a sheet, and the phone's bottom bar
             // shares the clip.
             <div className="contents lg:flex lg:flex-col lg:gap-4">
-              {offersSharing && clipPanel.wide && <ShareCard url={shareUrl} title={title} />}
               <ClipSettingsPanel
                 handle={handle}
                 panel={clipPanel}

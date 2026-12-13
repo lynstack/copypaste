@@ -12,6 +12,7 @@ import {
   isClipApiCall,
   namesClipOutsideApi,
   openClipPanel,
+  openExpiry,
   openPanelRow,
   otherDevice,
   saved,
@@ -513,33 +514,33 @@ test("changes the expiry on one device, which another shows, and keeps saving af
   const other = await otherDevice(browser, url);
   await expect(editor(other)).toHaveText("expiring");
 
-  await openClipPanel(page);
+  await openExpiry(page);
   const before = await expiryShown(page);
   await page.getByRole("button", { name: "+1d" }).click();
   await expect.poll(() => expiryShown(page)).not.toBe(before);
   const extended = await expiryShown(page);
-  await openClipPanel(other);
+  await openExpiry(other);
   await expect.poll(() => expiryShown(other)).toBe(extended);
 
   await page.getByRole("button", { name: "Change" }).click();
   await page.getByRole("button", { name: "Keep while in use" }).click();
   await expect(other.getByText("Kept while in use").first()).toBeVisible();
-  // A phone's sheet is modal: the editor behind it is hidden until it closes.
+  // A phone's sheet is modal, and the expiry's popover covers the text: both close first.
   await other.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await typeAt(page, "ControlOrMeta+End", ", still saved");
   await expect(editor(other)).toHaveText("expiring, still saved");
   await other.reload();
   await expect(editor(other)).toHaveText("expiring, still saved");
-  await openClipPanel(other);
+  await openExpiry(other);
   await expect(other.getByText("Kept while in use").first()).toBeVisible();
 });
 
 test("shares the clip with its QR code, in a panel a tap outside closes", async ({ page }) => {
   await page.goto(clipLink(clipName()));
-  // In the link's card from `lg`, in the bar along the bottom below it: one set shows.
+  // In the header from `lg`, in the bar along the bottom below it: one set shows.
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(1);
-  // From `lg` the link's card opens the QR code by its own button; below it, Share's menu has it.
+  // From `lg` the header opens the QR code by its own button; below it, Share's menu has it.
   const wide = (page.viewportSize()?.width ?? 0) >= 1024;
   const opener = wide ? "Scan to open on another device" : "Share";
   await page.getByRole("button", { name: opener, exact: true }).click();

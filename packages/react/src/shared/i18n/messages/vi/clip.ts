@@ -84,6 +84,7 @@ export const clip: Messages["clip"] = {
   expiry: {
     expiresIn: "Hết hạn sau",
     soon: "sắp hết",
+    keptShort: "Giữ khi dùng",
     soonAnnouncement: "Clip này sẽ hết hạn trong chưa đầy một phút.",
     summary: "Còn {remaining} · lúc {at}",
     addTime: "Thêm thời gian",

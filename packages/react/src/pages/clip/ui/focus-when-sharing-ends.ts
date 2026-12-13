@@ -3,9 +3,9 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
 /**
- * Gives focus to the text when the clip ends (burned or deleted) while Copy link, Share or its
- * panel held it: they leave with the clip's link, and focus would drop to the body. Only on
- * that change, so a page that opens ended doesn't take focus.
+ * Gives focus to the text when the clip ends (burned or deleted) while Copy link, Share, the
+ * header's expiry button or a panel of theirs held it: they leave with the clip's link, and focus
+ * would drop to the body. Only on that change, so a page that opens ended doesn't take focus.
  */
 export function useFocusWhenSharingEnds(
   sharing: boolean,

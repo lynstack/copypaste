@@ -55,7 +55,7 @@ export function StatusPills({
   const size = compact ? "chip" : "default";
   const devices = channel.devices.length;
   return (
-    <div className="flex min-w-0 items-center gap-2 max-lg:flex-nowrap lg:flex-wrap">
+    <div className="flex min-w-0 items-center gap-2">
       {syncs && channel.status === "live" && (
         <button
           type="button"

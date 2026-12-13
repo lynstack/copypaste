@@ -1,5 +1,6 @@
 "use client";
 
+import { cva } from "@lynstack/class-recipe";
 import { useId, useRef, useState } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { EXTEND_OPTIONS, type Lifetime } from "#/shared/config";
@@ -8,13 +9,19 @@ import { Button, ClockIcon, LockIcon, RenewIcon, Reveal } from "#/shared/ui";
 import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
 import { formatExpiry, LifetimeChoice } from "./expiry";
 
+/** The card's frame, or none where its container frames it. */
+export const expiryCard = cva({
+  base: "flex flex-col gap-3",
+  variants: { framed: { true: "rounded-2xl border border-border bg-card p-4", false: "" } },
+});
+
 /**
- * The clip's expiry, the one place it shows from `lg` (a phone's settings button shows its
- * `ExpiryShort` too): the time
- * left and the hour it is deleted at, or that it is kept while in use; time to add, for anyone, on
- * a clip that expires; and for its creator (`canChangeLifetime`), behind Change, a lifetime to
- * pick. Without the site's limits it only shows the expiry. `ExpiryWatch` confirms the expiry
- * and announces its last minute, whether this shows or not.
+ * The clip's expiry, in full: in the panel below `lg` (the phone's settings button shows its
+ * `ExpiryShort`), and from `lg` in the popover of the header's `ExpiryChip` (not `framed`). The
+ * time left and the hour it is deleted at, or that it is kept while in use; time to add, for
+ * anyone, on a clip that expires; and for its creator (`canChangeLifetime`), behind Change, a
+ * lifetime to pick. Without the site's limits it only shows the expiry. `ExpiryWatch` confirms
+ * the expiry and announces its last minute, whether this shows or not.
  */
 export function ExpiryCard({
   expiresAt,
@@ -22,6 +29,7 @@ export function ExpiryCard({
   canChangeLifetime,
   onExtend,
   onLifetime,
+  framed = true,
 }: {
   expiresAt: string | null;
   /** The days the clip is kept while in use, as the server told them; null before it says. */
@@ -29,6 +37,8 @@ export function ExpiryCard({
   canChangeLifetime: boolean;
   onExtend: (minutes: number) => void;
   onLifetime: (lifetime: Lifetime) => void;
+  /** In a card of its own; false where its container frames it. */
+  framed?: boolean;
 }) {
   const m = useMessages();
   const t = m.clip.expiry;
@@ -40,10 +50,7 @@ export function ExpiryCard({
   const changeOffered = canChangeLifetime && limits !== null;
 
   return (
-    <section
-      aria-labelledby={titleId}
-      className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4"
-    >
+    <section aria-labelledby={titleId} className={expiryCard({ framed })}>
       <div className="flex min-h-7 items-center justify-between gap-2">
         <h3 id={titleId} className="text-sm text-muted-foreground">
           {m.clip.panel.expiry}

@@ -7,6 +7,7 @@ import {
   BOTTOM_BAR,
   CLIP_CONTENT,
   CLIP_HEADER,
+  CLIP_HEADER_ACTIONS,
   CLIP_HEADER_BODY,
   CLIP_HEADER_LINE,
   CLIP_NAME,
@@ -21,6 +22,7 @@ import {
 /** A large button's height, as the bottom bar's (`buttonVariants`' `size: "lg"`). */
 const BAR_BUTTON = "min-h-12";
 const SMALL_BUTTON = CONTROL_HEIGHT.xs;
+const BUTTON = CONTROL_HEIGHT.default;
 const CHIP = CONTROL_HEIGHT.chip;
 
 /**
@@ -64,9 +66,9 @@ function NameFromUrl() {
 }
 
 /**
- * Placeholder in the clip page's layout (the header's band with the name and a status pill, the
- * text's card, from `lg` the link's card and the panel, below it the bottom bar), so content drops
- * in without a layout shift.
+ * Placeholder in the clip page's layout (the header's band with the name and a status pill and,
+ * from `lg`, the expiry and sharing; the text's card, from `lg` the panel, below it the bottom
+ * bar), so content drops in without a layout shift.
  */
 export function ClipSkeleton({ slug }: { slug?: string }) {
   const m = useMessages();
@@ -83,13 +85,19 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
             ) : (
               <NameFromUrl />
             )}
-            {/* Live sync's status, at the line's end. */}
+            {/* Live sync's status: at the line's end on phones, after the name from `lg`. */}
             <div
               className={skeletonVariants({
                 shape: "pill",
-                className: `ml-auto w-24 shrink-0 ${CHIP}`,
+                className: `ml-auto w-24 shrink-0 lg:ml-0 ${CHIP}`,
               })}
             />
+          </div>
+          {/* From `lg`: the expiry, then Copy link, the QR code and the share sheet. */}
+          <div className={`${CLIP_HEADER_ACTIONS} max-lg:hidden`}>
+            <div className={skeletonVariants({ className: `w-24 ${BUTTON}` })} />
+            <div className={skeletonVariants({ className: `w-32 ${BUTTON}` })} />
+            <div className={skeletonVariants({ className: `w-9 ${BUTTON}` })} />
           </div>
         </div>
       </header>
@@ -113,22 +121,18 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
               <div className={skeletonVariants({ className: "ml-auto h-3 w-64 max-sm:hidden" })} />
             </div>
           </div>
-          {/* The link's card, the panel's heading, the expiry's card, then a line per row. */}
-          <div className="flex flex-col gap-4 max-lg:hidden">
-            <div className={skeletonVariants({ className: "h-28" })} />
+          {/* The panel's heading, then a line per row. */}
+          <div className="flex flex-col gap-3 max-lg:hidden">
             <div className={skeletonVariants({ className: "h-3 w-24" })} />
-            <div className={skeletonVariants({ className: "h-44" })} />
             <div className={cardVariants({ className: "flex flex-col" })}>
               {PANEL_ROWS.map((row) => (
                 <div
                   key={row}
-                  className="flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
+                  className="flex items-center gap-3 border-t border-border px-3 py-2.5 first:border-t-0"
                 >
-                  <div className={skeletonVariants({ className: "size-8 shrink-0" })} />
-                  <div className="flex flex-1 flex-col gap-1 py-0.5">
-                    <div className={skeletonVariants({ className: "h-4 w-24" })} />
-                    <div className={skeletonVariants({ className: "h-4 w-32" })} />
-                  </div>
+                  <div className={skeletonVariants({ className: "size-7 shrink-0" })} />
+                  <div className={skeletonVariants({ className: "h-4 w-28" })} />
+                  <div className={skeletonVariants({ className: "ml-auto h-4 w-10" })} />
                 </div>
               ))}
             </div>

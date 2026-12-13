@@ -60,11 +60,11 @@ type SettingsProps = {
 };
 
 /**
- * The clip's settings beside the text (a sheet on narrower screens): once the clip exists, its
- * expiry's card on top; then one line each that opens its controls: encryption (removing it last
- * in its row), burn after read and, once the clip exists, its read-only and write-only links; the
- * devices on it and
- * whether this one keeps its key. Delete, once the clip exists, at the foot.
+ * The clip's settings beside the text (a sheet on narrower screens, with the clip's expiry's card
+ * on top once it exists, which the header holds from `lg`); then one line each that opens its
+ * controls: encryption (removing it last in its row), burn after read and, once the clip exists,
+ * its read-only and write-only links; the devices on it and whether this one keeps its key.
+ * Delete, once the clip exists, at the foot.
  */
 export function ClipSettingsPanel({
   panel,
@@ -137,7 +137,7 @@ function SettingsRows({
 
   return (
     <div ref={rowsRef} className="flex flex-col gap-3" {...keepsFocus}>
-      {clip && (
+      {clip && !panel.wide && (
         <ExpiryCard
           expiresAt={clip.expiresAt}
           keptDays={clip.keptDays}

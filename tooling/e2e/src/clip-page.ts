@@ -139,7 +139,20 @@ export async function expectDevices(page: Page, count: number) {
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
 
-/** The time the expiry's card says the clip is deleted at; a phone's sheet must be open. */
+/**
+ * Opens the expiry's card: in the clip's panel on phones (its sheet), under the header's expiry
+ * button from `lg`, unless it is open already.
+ */
+export async function openExpiry(page: Page) {
+  if (isPhone(page)) {
+    await openClipPanel(page);
+    return;
+  }
+  const chip = page.getByRole("button", { name: /^Expiry/ });
+  if ((await chip.getAttribute("aria-expanded")) !== "true") await chip.click();
+}
+
+/** The time the expiry's card says the clip is deleted at, once open (`openExpiry`). */
 export async function expiryShown(page: Page): Promise<string> {
   const card = page.getByRole("region", { name: "Expiry" });
   const words = (await card.getByText(/deleted at /).textContent()) ?? "";

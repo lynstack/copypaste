@@ -469,7 +469,8 @@ describe("ClipEditor creating the clip", () => {
 
     world.clip = clipFixture({ content: "first words", isOwner });
     const b = openTab();
-    await b.findText(/deleted at /);
+    // The header's expiry button: the clip loaded.
+    await b.findText(/^Expiry/);
     expect(b.queryText(SHORT_NAME) !== null).toBe(shown);
   });
 

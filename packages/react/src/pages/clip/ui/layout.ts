@@ -10,20 +10,26 @@ export const workspace = cva({
   variants: { bottomBar: { true: "pb-24 lg:pb-6", false: "pb-4 sm:pb-6" } },
 });
 
-/** The band across the page's full width that holds the clip's name and status. */
+/**
+ * The band across the page's full width that holds the clip's name and status, and from `lg` its
+ * expiry and sharing.
+ */
 export const CLIP_HEADER = "border-b border-border bg-card";
 
-/** The band's content, in the page's width. */
-export const CLIP_HEADER_BODY = "page-width py-4 sm:py-5";
-
 /**
- * The band's one line: the clip's name, cut short as it must, then its marks and status, each a
- * chip's height, so a status that changes moves nothing under it.
+ * The band's content, in the page's width, one line of a set height, so a status or a button that
+ * comes or goes moves nothing under it.
  */
-export const CLIP_HEADER_LINE = `flex ${CONTROL_HEIGHT.chip} min-w-0 items-center gap-2 sm:gap-3`;
+export const CLIP_HEADER_BODY = "page-width flex h-13 items-center gap-3 lg:h-15";
+
+/** The clip's name, cut short as it must, then its marks and status. */
+export const CLIP_HEADER_LINE = "flex min-w-0 flex-1 items-center gap-2 sm:gap-3";
+
+/** At the band's end from `lg`, never cut short: the expiry, a rule, then sharing. */
+export const CLIP_HEADER_ACTIONS = "flex shrink-0 items-center gap-3";
 
 /** The clip's name, on one line: as much as fits (`CLIP_NAME_TEXT`), never pushing its status. */
-export const CLIP_NAME = "min-w-0 text-[1.375rem] font-bold tracking-tight sm:text-[1.75rem]";
+export const CLIP_NAME = "min-w-0 text-lg font-bold tracking-tight lg:text-xl";
 
 /** The name's text, cut short with an ellipsis where the line has no room for it all. */
 export const CLIP_NAME_TEXT = "block truncate";

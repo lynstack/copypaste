@@ -11,6 +11,7 @@ import { fakeOpen, inAnotherTab, inEveryTab, isFakeSealed } from "./fake-crypto"
 import { serverContent } from "./fake-server-text";
 import { resetWorld, world } from "./fake-world";
 import { restoreVisibility } from "./page-visibility";
+import { tabExpiry } from "./tab-expiry";
 import { advance } from "./timers";
 import { clipInTab } from "../model/session/clip-in-tab";
 import { SAVE_DEBOUNCE_MS } from "../model/text/autosave";
@@ -170,13 +171,6 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
   const rowLine = (title: string) =>
     tab.queryByRole("button", { name: new RegExp(`^${title}`), expanded: false }) ??
     tab.getByRole("button", { name: new RegExp(`^${title}`), expanded: true });
-  /** The expiry's card, at the top of the clip's panel. */
-  const expiryCard = () => tab.getByRole("region", { name: "Expiry" });
-  /** Opens the lifetimes to pick in the expiry's card, unless they are open already. */
-  const openLifetimes = async () => {
-    const change = within(expiryCard()).queryByRole("button", { name: "Change", expanded: false });
-    if (change) await user.click(change);
-  };
   /** Opens the panel's row `title`, unless it is open already. */
   const openRow = async (title: string) => {
     const line = rowLine(title);
@@ -313,30 +307,7 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     },
     paste: (file: File) =>
       fireEvent.paste(field(), { clipboardData: { files: [file], types: ["Files"] } }),
-    /** Adds time from the expiry's card in the clip's panel, e.g. `addTime("+1h")`. */
-    addTime: async (label: string) => {
-      const group = tab.getByRole("group", { name: "Add time" });
-      return user.click(within(group).getByRole("button", { name: label }));
-    },
-    /** Whether the expiry's card offers time to add. */
-    offersTimeToAdd: async () => tab.queryByRole("group", { name: "Add time" }) !== null,
-    /** Picks a lifetime from now in the expiry's card, e.g. `pickLifetime("2 hours")`. */
-    pickLifetime: async (label: string) => {
-      await openLifetimes();
-      const group = tab.getByRole("group", { name: /^(Or delete after|Start over, from now)$/ });
-      return user.click(within(group).getByRole("button", { name: label }));
-    },
-    /** Keeps the clip while in use from the expiry's card, offered while it expires. */
-    keepWhileUsed: async () => {
-      await openLifetimes();
-      return user.click(tab.getByRole("button", { name: "Keep while in use" }));
-    },
-    /** Whether the expiry's card says the clip is kept while in use. */
-    showsKept: () => expiryCard().textContent.includes("Kept while in use"),
-    /** The time the expiry's card says the clip is deleted at ("02:32 PM"). */
-    expiryShown: async () =>
-      /deleted at (.+)$/.exec(within(expiryCard()).getByText(/deleted at /).textContent)?.[1] ??
-      null,
+    ...tabExpiry(tab, user),
     /** Removes the one attached file from the clip's file list. */
     removeFile: async () => {
       await user.click(tab.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);

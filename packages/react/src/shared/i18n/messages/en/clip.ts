@@ -91,6 +91,8 @@ export const clip = {
   expiry: {
     expiresIn: "Expires in",
     soon: "soon",
+    /** The header's expiry button on a clip kept while in use. */
+    keptShort: "Kept while in use",
     soonAnnouncement: "This clip expires in under a minute.",
     /** The panel row's summary: `{remaining}` is the countdown, `{at}` the time it expires. */
     summary: "{remaining} left · at {at}",

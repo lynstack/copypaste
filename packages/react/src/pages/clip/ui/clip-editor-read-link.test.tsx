@@ -210,7 +210,7 @@ describe("ClipEditor's read-only link", () => {
   it("offers none on a clip that burns after reading", async () => {
     world.clip = clipFixture({ content: "x", burnAfterRead: true });
     openTab();
-    await eventually(() => body().getByRole("region", { name: "Expiry" }));
+    await eventually(() => body().getByRole("button", { name: /^Expiry/ }));
     expect(body().queryByRole("button", { name: /^Read-only link/ })).toBeNull();
   });
 
