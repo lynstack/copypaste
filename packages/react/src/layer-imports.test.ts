@@ -1,8 +1,15 @@
 import path from "node:path";
+import { HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import { ESLint } from "eslint";
 import { expect, it } from "vitest";
 
-const eslint = new ESLint({ cwd: path.join(import.meta.dirname, "..") });
+// Only the rule under test, without type information: building the package's TypeScript program
+// took most of a minute under the full suite's load, and no-restricted-imports needs none of it.
+const eslint = new ESLint({
+  cwd: path.join(import.meta.dirname, ".."),
+  overrideConfig: { languageOptions: { parserOptions: { projectService: false } } },
+  ruleFilter: ({ ruleId }) => ruleId === "no-restricted-imports",
+});
 
 /** A file of each layer, whose path picks the layer's rules; the code linted is the case's. */
 const IN_LAYER = {
@@ -35,5 +42,5 @@ it.each([
       .map((message) => message.message);
     expect(messages).toEqual(refused === null ? [] : [expect.stringContaining(refused)]);
   },
-  60_000,
+  HEAVY_TEST_TIMEOUT_MS,
 );
