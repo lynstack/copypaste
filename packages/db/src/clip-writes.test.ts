@@ -242,16 +242,15 @@ describe("burnOnReveal", () => {
     ]);
   });
 
-  it("names no key for a request that named none, and finds none already gone", async () => {
-    expect(await burnOnReveal(fakeDb, "c1", null, new Date(0), null, null)).toEqual({
+  it("finds none already gone", async () => {
+    expect(await burnOnReveal(fakeDb, "c1", null, new Date(0), KEY, null)).toEqual({
       status: "gone",
     });
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
   it("answers the database's refusal by its code", async () => {
     fake.answer = conflict("PT409", "key changed", "encryption");
-    expect(await burnOnReveal(fakeDb, "c1", "keyid", new Date(0), null, null)).toEqual({
+    expect(await burnOnReveal(fakeDb, "c1", "keyid", new Date(0), KEY, null)).toEqual({
       status: "refused",
       reason: "key changed",
       code: "encryption",
@@ -260,7 +259,7 @@ describe("burnOnReveal", () => {
 
   it("throws the database's other errors", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(burnOnReveal(fakeDb, "c1", null, new Date(0), null, null)).rejects.toMatchObject({
+    await expect(burnOnReveal(fakeDb, "c1", null, new Date(0), KEY, null)).rejects.toMatchObject({
       message: "boom",
     });
   });
@@ -298,15 +297,9 @@ describe("deleteClipAsAuthorized", () => {
     ]);
   });
 
-  it("names no key for a request that named none", async () => {
-    fake.answer = { data: deleted, error: null };
-    await deleteClipAsAuthorized(fakeDb, clip, null);
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
-  });
-
   it.each(["gone", "changed"] as const)("passes on the outcome %s", async (status) => {
     fake.answer = { data: { status }, error: null };
-    expect(await deleteClipAsAuthorized(fakeDb, clip, null)).toEqual({ status });
+    expect(await deleteClipAsAuthorized(fakeDb, clip, KEY)).toEqual({ status });
   });
 
   it.each([
@@ -314,14 +307,14 @@ describe("deleteClipAsAuthorized", () => {
     ["ok without the channels its devices are on", { status: "ok" }],
   ])("throws on %s, instead of acting on it", async (_, data) => {
     fake.answer = { data, error: null };
-    await expect(deleteClipAsAuthorized(fakeDb, clip, null)).rejects.toMatchObject({
+    await expect(deleteClipAsAuthorized(fakeDb, clip, KEY)).rejects.toMatchObject({
       name: "ValiError",
     });
   });
 
   it("throws the database's error", async () => {
     fake.answer = conflict("XX000", "boom");
-    await expect(deleteClipAsAuthorized(fakeDb, clip, null)).rejects.toMatchObject({
+    await expect(deleteClipAsAuthorized(fakeDb, clip, KEY)).rejects.toMatchObject({
       message: "boom",
     });
   });

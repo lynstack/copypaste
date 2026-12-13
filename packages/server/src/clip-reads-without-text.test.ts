@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, fileRow, pendingFileRow } from "./test/clip-fixtures.ts";
+import { callRoute, clipRow, fileRow, keyed, pendingFileRow } from "./test/clip-fixtures.ts";
 import { queueAsRegistered, resetWorld, world } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 import { testDeps, testLiveSync } from "./test/test-deps.ts";
@@ -58,13 +58,17 @@ const WITHOUT_TEXT: [string, () => Promise<Response>, number][] = [
   ["a setting change", () => putClip({ ...at, burnAfterRead: true, baseBurnVersion: 0 }), 200],
   // What the device lacks is read alone: the snapshot and the updates on top of the state.
   ["a whole save behind the clip", () => putClip({ ...at, content: "x", baseVersion: 2 }), 409],
-  ["a deletion", () => callRoute(removeClip, slug, { method: "DELETE", headers: SHOWN }), 200],
+  [
+    "a deletion",
+    () => callRoute(removeClip, slug, { method: "DELETE", headers: keyed(SHOWN) }),
+    200,
+  ],
   [
     "an expiry change",
     () =>
       callRoute(changeClipExpiry, slug, {
         body: { minutes: 15, baseExpiryVersion: 0 },
-        headers: SHOWN,
+        headers: keyed(SHOWN),
       }),
     200,
   ],
@@ -74,7 +78,7 @@ const WITHOUT_TEXT: [string, () => Promise<Response>, number][] = [
     () =>
       callRoute(startFileUpload, slug, {
         body: { name: "a.txt", mime: "text/plain", size: 5, keyId: null },
-        headers: SHOWN,
+        headers: keyed(SHOWN),
       }),
     201,
   ],
@@ -107,7 +111,7 @@ describe("a request answering with the text", () => {
     ["a load", () => callRoute(getClip, slug, { method: "GET" })],
     [
       "a reveal",
-      () => callRoute(revealClip, slug, { body: { expectKeyId: null }, headers: SHOWN }),
+      () => callRoute(revealClip, slug, { body: { expectKeyId: null }, headers: keyed(SHOWN) }),
     ],
   ])("%s reads the clip whole, once", async (_request, send) => {
     world.current = clipRow({ content: "words" });

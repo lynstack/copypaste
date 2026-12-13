@@ -1,6 +1,6 @@
 import { uploadPathOf } from "@copypaste/core/files";
 import type * as DbModule from "@copypaste/db/queries";
-import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
+import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { SAVE_CASE } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
@@ -14,8 +14,10 @@ import {
   expectRefusal,
   fileRow,
   IN_SLOTS,
+  keyed,
   pendingFileRow,
   proofHeaders,
+  SENT_KEY,
 } from "./test/clip-fixtures.ts";
 import {
   queueAsRegistered,
@@ -50,20 +52,20 @@ const SHOWN = { [CLIP_CREATED_AT_HEADER]: clipRow().created_at };
 beforeEach(resetWorld);
 
 describe("DELETE /api/clip", () => {
-  const remove = () => callRoute(removeClip, route, { method: "DELETE", headers: SHOWN });
+  const remove = () => callRoute(removeClip, route, { method: "DELETE", headers: keyed(SHOWN) });
 
   it("deletes nothing for a key's proof its creator replaced while the delete was checked", async () => {
     world.current = clipRow(IN_SLOTS);
     // The creator's new key is applied between the delete's check and its write.
     world.beforeWrite = () =>
       writeConcurrently({ key_id: SAVE_CASE.newKeyId, write_proof_hash: hashSecret("new") });
-    const headers = { ...SHOWN, ...proofHeaders(true) };
+    const headers = keyed({ ...SHOWN, ...proofHeaders(true) });
     await expectRefusal(
       callRoute(removeClip, route, { method: "DELETE", headers }),
       403,
       "keyRequired",
     );
-    expect(world.authorized).toEqual([{ write: "delete", burn: false, key: null }]);
+    expect(world.authorized).toEqual([{ write: "delete", burn: false, key: SENT_KEY }]);
     expect(world.current).toMatchObject({ key_id: SAVE_CASE.newKeyId });
     expect(world.announced).toEqual([]);
   });
@@ -100,7 +102,7 @@ describe("DELETE /api/clip", () => {
   it("authorizes again when the clip changed, refusing a stranger once it burns", async () => {
     world.beforeWrite = () => writeConcurrently({ burn_after_read: true }); // the creator did
     await expectRefusal(remove(), 403, "deniedDelete");
-    expect(world.authorized).toEqual([{ write: "delete", burn: false, key: null }]);
+    expect(world.authorized).toEqual([{ write: "delete", burn: false, key: SENT_KEY }]);
     expect(world.current).toMatchObject({ burn_after_read: true });
     expect(world.announced).toEqual([]);
   });
@@ -119,16 +121,24 @@ describe("DELETE /api/clip", () => {
   });
 
   it("refuses a clip named by something that isn't a time, deleting nothing", async () => {
-    const headers = { [CLIP_CREATED_AT_HEADER]: "yesterday" };
+    const headers = keyed({ [CLIP_CREATED_AT_HEADER]: "yesterday" });
     expect((await callRoute(removeClip, route, { method: "DELETE", headers })).status).toBe(400);
     expect(world.authorized).toEqual([]);
   });
 
   it("refuses a delete that names no clip, deleting nothing", async () => {
-    const res = await callRoute(removeClip, route, { method: "DELETE" });
+    const res = await callRoute(removeClip, route, { method: "DELETE", headers: keyed() });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: `${CLIP_CREATED_AT_HEADER} is required` });
     expect(world.authorized).toEqual([]);
+  });
+
+  it("refuses a delete sent with no Idempotency-Key with 400, deleting nothing", async () => {
+    const res = await callRoute(removeClip, route, { method: "DELETE", headers: SHOWN });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(world.authorized).toEqual([]);
+    expect(world.current).toEqual(clipRow());
   });
 
   it("says the clip is gone when another request deleted it first", async () => {

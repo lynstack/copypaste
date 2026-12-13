@@ -21,6 +21,8 @@ beforeEach(resetFake);
 
 const clip = { id: "c1", burn_after_read: false, key_id: null, version: 4 };
 const text = { content: "", crdt_state: null, crdt_snapshot: null, last_save_id: "s1" };
+/** The `Idempotency-Key` each keyed write is sent under. */
+const KEY = "66666666-6666-4666-8666-666666666666";
 
 const BUDGET = { address: "203.0.113.7", dailyBytes: 500, dailyRewriteBytes: 900 };
 
@@ -69,11 +71,11 @@ const SPENDING: Record<string, (budget: WholeSaveBudget) => Promise<unknown>> = 
       fakeDb,
       clip,
       { linkId: "l1", keyId: null, entry: "ZQ==", maxEntries: 10, maxBytes: 1_000 },
-      null,
+      KEY,
       budget,
     ),
   rekey_clip_as_authorized: (budget) =>
-    rekeyClipAsAuthorized(fakeDb, clip, { keyId: null, slotIds: [] }, text, null, [], null, budget),
+    rekeyClipAsAuthorized(fakeDb, clip, { keyId: null, slotIds: [] }, text, null, [], KEY, budget),
   register_clip_file_as_authorized: (budget) =>
     registerClipFileAsAuthorized(
       fakeDb,
@@ -90,7 +92,7 @@ const SPENDING: Record<string, (budget: WholeSaveBudget) => Promise<unknown>> = 
         confirmBy: new Date("2026-01-01T00:30:00.000Z"),
         keyId: null,
         wrappedKey: null,
-        idempotencyKey: null,
+        idempotencyKey: KEY,
       },
       budget && {
         address: budget.address,
@@ -127,7 +129,7 @@ describe("registerClipFileAsAuthorized", () => {
         confirmBy: new Date("2026-01-01T00:30:00.000Z"),
         keyId: null,
         wrappedKey: null,
-        idempotencyKey: null,
+        idempotencyKey: KEY,
       },
       { address: "203.0.113.7", dailyFileBytes: 500, dailyClipBytes: null },
     );
@@ -215,7 +217,7 @@ const READING: [string, (reads: ReadBudget) => Promise<unknown>][] = [
 const WRITING: [string, (reads: ReadBudget) => Promise<unknown>][] = [
   [
     "burn_on_reveal",
-    (reads) => burnOnReveal(fakeDb, "c1", null, new Date("2026-01-01T00:00:00Z"), null, reads),
+    (reads) => burnOnReveal(fakeDb, "c1", null, new Date("2026-01-01T00:00:00Z"), KEY, reads),
   ],
   [
     "append_clip_update_as_authorized",

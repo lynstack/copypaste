@@ -3,6 +3,7 @@ import type { ClipFileRow, ClipKeySlotRow, WholeClip } from "@copypaste/db/rows"
 import {
   CLIP_KEY_PROOF_HEADER,
   CLIP_NAME_HEADER,
+  IDEMPOTENCY_KEY_HEADER,
   OWNER_TOKEN_HEADER,
 } from "@copypaste/protocol/api";
 import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
@@ -125,6 +126,23 @@ export const SHOWN_FILE = {
   expiresAt: "2099-01-01T00:00:00.000Z",
   wrappedKey: null,
 } as const;
+
+/** The `Idempotency-Key` `keyed` sends by default, which no record a test sets up is kept under. */
+export const SENT_KEY = "abababab-abab-4bab-8bab-abababababab";
+
+let keysMinted = 0;
+
+/** An `Idempotency-Key` no other request of the run sends, for a write that is not a retry. */
+export function freshKey(): string {
+  keysMinted += 1;
+  return `00000000-0000-4000-8000-${String(keysMinted).padStart(12, "0")}`;
+}
+
+/** `headers` with an `Idempotency-Key`, `key`, without which a keyed write is refused. */
+export const keyed = (
+  headers: Record<string, string> = {},
+  key: string = SENT_KEY,
+): Record<string, string> => ({ ...headers, [IDEMPOTENCY_KEY_HEADER]: key });
 
 /** The template a route called by a test, not through the router, is logged under. */
 export const TEST_ROUTE = "/api/test";

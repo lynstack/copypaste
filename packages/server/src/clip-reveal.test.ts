@@ -1,6 +1,6 @@
 import { BURN_FILE_GRACE_MINUTES } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
+import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { LINK_SLOT, PASSPHRASE_SLOT, SAVE_CASE } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +14,9 @@ import {
   fileRow,
   expectRefusal,
   IN_SLOTS,
+  keyed,
   proofHeaders,
+  SENT_KEY,
 } from "./test/clip-fixtures.ts";
 import { resetWorld, world, writeConcurrently } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
@@ -41,8 +43,9 @@ const sealed = clipRow({ burn_after_read: true, clip_files: [fileRow()] });
 const fileLink = `https://store.test/${fileRow().storage_path}`;
 
 /**
- * Reveals as the page does, naming the clip it shows unless `headers` name another, under the key
- * it was shown (`expectKeyId`, null by default, as `sealed`, a burn-after-read clip, has no key).
+ * Reveals as the page does, naming the clip it shows under `SENT_KEY` unless `headers` name
+ * others, under the key it was shown (`expectKeyId`, null by default, as `sealed`, a
+ * burn-after-read clip, has no key).
  */
 const reveal = (headers: Record<string, string> = {}, expectKeyId: string | null = null) =>
   callRoute(
@@ -50,7 +53,7 @@ const reveal = (headers: Record<string, string> = {}, expectKeyId: string | null
     { slug: "my-clip" },
     {
       body: { expectKeyId },
-      headers: { [CLIP_CREATED_AT_HEADER]: sealed.created_at, ...headers },
+      headers: { ...keyed({ [CLIP_CREATED_AT_HEADER]: sealed.created_at }), ...headers },
     },
   );
 
@@ -72,7 +75,7 @@ describe("POST /api/clip/reveal", () => {
     // File objects outlive the clip for the download grace period.
     const filesUntil = new Date(now + BURN_FILE_GRACE_MINUTES * 60_000);
     expect(world.burns).toEqual([
-      { clipId: sealed.id, expectKeyId: null, deleteAfter: filesUntil, key: null },
+      { clipId: sealed.id, expectKeyId: null, deleteAfter: filesUntil, key: SENT_KEY },
     ]);
     expect(world.current).toBeNull();
     // Queued, not deleted: the reader downloads the files after the clip is gone.
@@ -103,16 +106,28 @@ describe("POST /api/clip/reveal", () => {
   });
 
   it("burns nothing for a reveal that names no clip", async () => {
-    const res = await callRoute(revealClip, { slug: "my-clip" });
+    const res = await callRoute(revealClip, { slug: "my-clip" }, { headers: keyed() });
     expect(res.status).toBe(400);
     expect(world.burns).toEqual([]);
+  });
+
+  it("burns nothing for a reveal sent with no Idempotency-Key, refused with 400", async () => {
+    const res = await callRoute(
+      revealClip,
+      { slug: "my-clip" },
+      { body: { expectKeyId: null }, headers: { [CLIP_CREATED_AT_HEADER]: sealed.created_at } },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(world.burns).toEqual([]);
+    expect(world.current).toBe(sealed);
   });
 
   it("burns nothing for a reveal that names no key", async () => {
     const res = await callRoute(
       revealClip,
       { slug: "my-clip" },
-      { headers: { [CLIP_CREATED_AT_HEADER]: sealed.created_at } },
+      { headers: keyed({ [CLIP_CREATED_AT_HEADER]: sealed.created_at }) },
     );
     expect(res.status).toBe(400);
     expect(world.burns).toEqual([]);

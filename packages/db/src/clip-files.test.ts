@@ -59,12 +59,6 @@ describe("registerClipFileAsAuthorized", () => {
     ]);
   });
 
-  it("names no key for a request that named none", async () => {
-    fake.answer = { data: "ok", error: null };
-    await registerClipFileAsAuthorized(fakeDb, clip, { ...file, idempotencyKey: null }, null);
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
-  });
-
   it("names no room for a site that sets no limit on its files", async () => {
     fake.answer = { data: "ok", error: null };
     await registerClipFileAsAuthorized(fakeDb, clip, { ...file, maxStoredBytes: null }, null);

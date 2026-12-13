@@ -4,7 +4,14 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, expectRefusal, fileRow, TO_CLIP_ROW } from "./test/clip-fixtures.ts";
+import {
+  callRoute,
+  clipRow,
+  expectRefusal,
+  fileRow,
+  keyed,
+  TO_CLIP_ROW,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { putClip } from "./test/clip-saves.ts";
 import { testDeps } from "./test/test-deps.ts";
@@ -71,7 +78,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
         { slug: "my-clip" },
         {
           body: { minutes: 60, baseExpiryVersion: 0 },
-          headers: SHOWN,
+          headers: keyed(SHOWN),
         },
       ),
     status: 404,
@@ -79,7 +86,11 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
   },
   "a deletion": {
     send: () =>
-      callRoute(routes.removeClip, { slug: "my-clip" }, { method: "DELETE", headers: SHOWN }),
+      callRoute(
+        routes.removeClip,
+        { slug: "my-clip" },
+        { method: "DELETE", headers: keyed(SHOWN) },
+      ),
     status: 404,
     code: "notFound",
   },
@@ -92,7 +103,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
         { slug: "my-clip" },
         {
           body: { expectKeyId: null },
-          headers: SHOWN,
+          headers: keyed(SHOWN),
         },
       );
     },
@@ -104,7 +115,7 @@ const WRITES: Record<string, { send: () => Promise<Response>; status: number; co
       callRoute(
         routes.startFileUpload,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: SHOWN },
+        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: keyed(SHOWN) },
       ),
     status: 404,
     code: "notFound",

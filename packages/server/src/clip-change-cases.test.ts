@@ -13,7 +13,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, fileRow, IN_SLOTS, proofHeaders } from "./test/clip-fixtures.ts";
+import {
+  callRoute,
+  clipRow,
+  fileRow,
+  IN_SLOTS,
+  keyed,
+  proofHeaders,
+  SENT_KEY,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
@@ -57,15 +65,15 @@ function send({ clip, change, names }: ChangeCase): Promise<Response> {
     case "extend":
     case "setLifetime": {
       const { kind: _kind, ...body } = change;
-      return callRoute(changeClipExpiry, { slug }, { body, headers });
+      return callRoute(changeClipExpiry, { slug }, { body, headers: keyed(headers) });
     }
     case "delete":
-      return callRoute(removeClip, { slug }, { method: "DELETE", headers });
+      return callRoute(removeClip, { slug }, { method: "DELETE", headers: keyed(headers) });
     case "reveal":
       return callRoute(
         revealClip,
         { slug },
-        { body: { expectKeyId: change.expectKeyId }, headers },
+        { body: { expectKeyId: change.expectKeyId }, headers: keyed(headers) },
       );
     case "removeFile":
       return callRoute(removeFile, { slug, fileId: change.fileId }, { method: "DELETE", headers });
@@ -104,7 +112,7 @@ function expectDone({ change }: ChangeCase, found: WholeClip) {
     }
     case "delete":
       expect(world.authorized).toEqual([
-        { write: "delete", burn: found.burn_after_read, key: null },
+        { write: "delete", burn: found.burn_after_read, key: SENT_KEY },
       ]);
       expect(world.current).toBeNull();
       expect(world.announced).toEqual([{ event: "deleted", payload: {} }]);
@@ -127,7 +135,7 @@ function expectDone({ change }: ChangeCase, found: WholeClip) {
 /** Asserts the reveal burned the clip, telling its creator's tabs it was opened. */
 function expectBurned(found: WholeClip) {
   expect(world.burns).toEqual([
-    { clipId: found.id, expectKeyId: found.key_id, deleteAfter: expect.any(Date), key: null },
+    { clipId: found.id, expectKeyId: found.key_id, deleteAfter: expect.any(Date), key: SENT_KEY },
   ]);
   expect(world.current).toBeNull();
   expect(world.announced).toEqual([{ event: "deleted", payload: { revealed: true } }]);
@@ -156,7 +164,7 @@ describe("the clip routes by the change cases", () => {
               clipId: found.id,
               expectKeyId: change.expectKeyId,
               deleteAfter: expect.any(Date),
-              key: null,
+              key: SENT_KEY,
             },
           ]
         : [],

@@ -100,9 +100,9 @@ A change that needs to break one is a change of the design, agreed on before any
 - **A write whose response is lost is retried unchanged until the server responds to it for good**
   (`sendUntilAnswered` in `@copypaste/client/outbox`), and commits at most once: a write that
   would change something twice carries the `Idempotency-Key` header, which the server stores with
-  the change (`once` in `packages/server/src/idempotency.ts`). The server carries out a write
-  sent without the header as new, so only the client's header keeps it to once; giving a link
-  and sending an entry refuse a request without one. Text saves have their own
+  the change (`once` in `packages/server/src/idempotency.ts`). The server refuses each such write
+  sent without the header (400), except a save: it serves text saves too, and carries out one
+  sent without the header as new. Text saves have their own
   mechanism, and only the text savers send them (ESLint `no-restricted-properties` on `saveText`
   and `append`, `packages/react/eslint.config.mjs`). [Writes sent
   again](concurrency.md#writes-sent-again) covers each write.

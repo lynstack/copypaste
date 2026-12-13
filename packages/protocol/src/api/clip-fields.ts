@@ -44,7 +44,9 @@ export const CLIP_CREATED_AT_HEADER = "x-clip-created-at";
 /**
  * The standard header (IETF draft "The Idempotency-Key HTTP Header Field") naming a write by a
  * UUID the device makes for it, the same each time it sends it: the server carries it out once
- * and responds to a retry as it did to the first copy. Every write but a text save names one.
+ * and responds to a retry as it did to the first copy. Every write that could commit twice names
+ * one: not a text save, a link turned off, entries dropped, nor a file confirmed or removed. The
+ * server refuses each of those writes without it (400), except a save, where it is optional.
  */
 export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 

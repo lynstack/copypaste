@@ -194,7 +194,7 @@ export async function burnOnReveal(
   clipId: string,
   expectKeyId: string | null,
   deleteAfter: Date,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
   reads: ReadBudget,
 ): Promise<RevealResult> {
   const answer = await refusable(
@@ -202,7 +202,7 @@ export async function burnOnReveal(
       p_clip_id: clipId,
       p_expect_key_id: expectKeyId,
       p_delete_after: deleteAfter.toISOString(),
-      ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      p_idempotency_key: idempotencyKey,
       ...readBudgetArgs(reads),
     }),
   );
@@ -225,14 +225,14 @@ export type DeleteResult = v.InferOutput<typeof DeleteResult>;
 export async function deleteClipAsAuthorized(
   db: DbDriver,
   clip: AuthorizedClip,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ): Promise<DeleteResult> {
   const data = await db.call("delete_clip_as_authorized", {
     p_clip_id: clip.id,
     p_burn_after_read: clip.burn_after_read,
     p_key_id: clip.key_id,
     p_delete_after: new Date().toISOString(),
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+    p_idempotency_key: idempotencyKey,
   });
   return v.parse(DeleteResult, data);
 }

@@ -27,14 +27,14 @@ export async function addKeySlotAsAuthorized(
   clip: AuthorizedClip,
   expectKeyId: string,
   slot: NewKeySlot,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ): Promise<AddKeySlotResult> {
   const data = await db.call("add_key_slot_as_authorized", {
     p_clip_id: clip.id,
     p_burn_after_read: clip.burn_after_read,
     p_expect_key_id: expectKeyId,
     p_slot: slot,
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+    p_idempotency_key: idempotencyKey,
   });
   return data as AddKeySlotResult;
 }
@@ -100,7 +100,7 @@ export async function rekeyClipAsAuthorized(
   text: RekeyText,
   key: NewClipKey | null,
   links: readonly NewClipLink[],
-  idempotencyKey: string | null,
+  idempotencyKey: string,
   budget: WholeSaveBudget,
 ): Promise<RekeyResult> {
   const answer = await refusable(
@@ -117,7 +117,7 @@ export async function rekeyClipAsAuthorized(
       p_file_keys: key?.fileKeys ?? null,
       p_links: [...links],
       ...(key ? { p_entry_key: key.entryKey } : {}),
-      ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      p_idempotency_key: idempotencyKey,
       ...wholeSaveBudgetArgs(budget),
     }),
   );

@@ -38,12 +38,11 @@ describe("addKeySlotAsAuthorized", () => {
     ]);
   });
 
-  it("names no key for a request that named none, and answers a refusal's status", async () => {
+  it("answers a refusal's status", async () => {
     fake.answer = { data: { status: "full" }, error: null };
-    expect(await addKeySlotAsAuthorized(fakeDb, clip, "key-1", slot, null)).toEqual({
+    expect(await addKeySlotAsAuthorized(fakeDb, clip, "key-1", slot, KEY)).toEqual({
       status: "full",
     });
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 });
 
@@ -102,7 +101,7 @@ describe("rekeyClipAsAuthorized", () => {
     ]);
   });
 
-  it("sends no key, slots nor file keys to turn encryption off, and no request key", async () => {
+  it("sends no key, slots nor file keys to turn encryption off", async () => {
     fake.answer = { data: { status: "stale" }, error: null };
     const answer = await rekeyClipAsAuthorized(
       fakeDb,
@@ -111,7 +110,7 @@ describe("rekeyClipAsAuthorized", () => {
       text,
       null,
       [],
-      null,
+      KEY,
       null,
     );
     expect(answer).toEqual({ status: "stale" });
@@ -122,29 +121,19 @@ describe("rekeyClipAsAuthorized", () => {
       p_file_keys: null,
     });
     expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_entry_key");
-    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_idempotency_key");
   });
 
   it("answers the trigger's refusal with its code", async () => {
     fake.answer = conflict("PT409", "Remove files first", "filesBlockEncryption");
     expect(
-      await rekeyClipAsAuthorized(
-        fakeDb,
-        { ...clip, version: 4 },
-        PLAIN,
-        text,
-        key,
-        [],
-        null,
-        null,
-      ),
+      await rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], KEY, null),
     ).toEqual({ status: "refused", reason: "Remove files first", code: "filesBlockEncryption" });
   });
 
   it("throws any other error", async () => {
     fake.answer = conflict("XX000", "boom");
     await expect(
-      rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], null, null),
+      rekeyClipAsAuthorized(fakeDb, { ...clip, version: 4 }, PLAIN, text, key, [], KEY, null),
     ).rejects.toMatchObject({ message: "boom" });
   });
 });

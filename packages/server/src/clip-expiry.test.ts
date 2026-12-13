@@ -1,6 +1,11 @@
 import { longestLifetime, type SiteLimits } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import { CLIP_CREATED_AT_HEADER, CLIP_NAME_HEADER, ExpiryResponse } from "@copypaste/protocol/api";
+import {
+  CLIP_CREATED_AT_HEADER,
+  CLIP_NAME_HEADER,
+  ExpiryResponse,
+  IDEMPOTENCY_KEY_HEADER,
+} from "@copypaste/protocol/api";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import * as v from "valibot";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +14,7 @@ import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import {
   IN_SLOTS,
+  keyed,
   proofHeaders,
   TEST_ROUTE,
   clipRow,
@@ -51,11 +57,17 @@ const CLIP_CHANNEL = { slug: "my-clip", clip: { id: clipRow().id, burn: false, e
 const shownClip = (over: Parameters<typeof clipRow>[0] = {}) =>
   clipRow({ created_at: CREATED, expires_at: EXPIRES, ...over });
 
-/** Sends a change as the page does, naming the clip it shows unless `headers` name another. */
+/**
+ * Sends a change as the page does, naming the clip it shows under `SENT_KEY` unless `headers` name
+ * others.
+ */
 function call(body: unknown, headers: Record<string, string> = {}) {
   const req = new Request("http://x/api/clip/extend", {
     method: "POST",
-    headers: { [CLIP_NAME_HEADER]: "my-clip", [CLIP_CREATED_AT_HEADER]: CREATED, ...headers },
+    headers: {
+      ...keyed({ [CLIP_NAME_HEADER]: "my-clip", [CLIP_CREATED_AT_HEADER]: CREATED }),
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
   return POST(req, { params: Promise.resolve({}), route: TEST_ROUTE });
@@ -127,10 +139,27 @@ describe("POST /api/clip/extend", () => {
     expect(world.current).toMatchObject({ expires_at: EXPIRES, expiry_version: 0 });
   });
 
+  it.each([
+    ["time added", { minutes: 15, baseExpiryVersion: 0 }],
+    ["a new lifetime", { ttlMinutes: 30, baseExpiryVersion: 0 }],
+  ])("refuses %s sent with no Idempotency-Key with 400, changing nothing", async (_, body) => {
+    world.owner = true;
+    const req = new Request("http://x/api/clip/extend", {
+      method: "POST",
+      headers: { [CLIP_NAME_HEADER]: "my-clip", [CLIP_CREATED_AT_HEADER]: CREATED },
+      body: JSON.stringify(body),
+    });
+    const res = await POST(req, { params: Promise.resolve({}), route: TEST_ROUTE });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(world.updates).toEqual([]);
+    expect(world.current).toEqual(shownClip());
+  });
+
   it("refuses a change that names no clip, changing nothing", async () => {
     const req = new Request("http://x/api/clip/extend", {
       method: "POST",
-      headers: { [CLIP_NAME_HEADER]: "my-clip" },
+      headers: keyed({ [CLIP_NAME_HEADER]: "my-clip" }),
       body: JSON.stringify({ minutes: 15, baseExpiryVersion: 0 }),
     });
     const res = await POST(req, {

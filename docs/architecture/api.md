@@ -30,11 +30,12 @@ route does the same way, and the function that does it. Paths are from that pack
   which `mustExist` requires). A grant the server hands out (a link, a token) is bound to that
   clip by its id, never to the name alone.
 - **A write that could commit twice commits once per `Idempotency-Key`** (`once`,
-  `src/idempotency.ts`), when its request carries one. The SQL function that makes the write
-  stores the key with it, in the same transaction (`p_idempotency_key`, `record_clip_request`), and
-  `once` responds to a retry from that record. Without the header, `once` carries the write out
-  as sent, and a copy sent again may commit again; only giving a link (`src/clip-links.ts`) and
-  sending an entry (`src/clip-entries.ts`) refuse a request without one (400). Every kind of
+  `src/idempotency.ts`), which refuses a request without one (400). The SQL function that makes
+  the write stores the key with it, in the same transaction (`p_idempotency_key`,
+  `record_clip_request`), and `once` responds to a retry from that record. A save alone
+  (`PUT /api/clip`) takes the header as optional (`onceWhenKeyed`): a text save sends none, and
+  its own fields keep a copy sent again from committing twice (`saveId`, `createOnly`,
+  [This tab's own saves](concurrency.md#this-tabs-own-saves)). Every kind of
   record is listed in `APPLIED_REQUEST_KINDS` (`@copypaste/db/queries`), mirroring the check on
   `clip_requests.kind`; a route passes `once` the kinds it replays, and a key kept under another
   kind names no copy of its request. A new such write goes through `once`, with a migration that

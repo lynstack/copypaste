@@ -132,7 +132,7 @@ export function fakeApi(actual: typeof SharedApi): typeof SharedApi {
    * The clip moved to its next version with `expiresAt` by the change sent under `key`, returned
    * as its metadata.
    */
-  const expiring = (expiresAt: string | null, key: string | undefined) => {
+  const expiring = (expiresAt: string | null, key: string) => {
     const clip = current();
     // Like the server: every change of the expiry counts, its value new or not; one kept while in
     // use is kept for the site's days (`lifetimeChange`).

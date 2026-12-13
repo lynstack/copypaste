@@ -47,14 +47,12 @@ describe("addClipLinkAsAuthorized", () => {
     ]);
   });
 
-  it("names no link replaced nor key for a request that named none", async () => {
+  it("names no link replaced for a request that named none", async () => {
     fake.answer = { data: { status: "full" }, error: null };
-    expect(await addClipLinkAsAuthorized(fakeDb, clip, link, 3, null, null)).toEqual({
+    expect(await addClipLinkAsAuthorized(fakeDb, clip, link, 3, null, KEY)).toEqual({
       status: "full",
     });
-    const args = defined(fake.rpcCalls[0])[1];
-    expect(args).not.toHaveProperty("p_replaces");
-    expect(args).not.toHaveProperty("p_idempotency_key");
+    expect(defined(fake.rpcCalls[0])[1]).not.toHaveProperty("p_replaces");
   });
 });
 

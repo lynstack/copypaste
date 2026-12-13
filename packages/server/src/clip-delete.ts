@@ -8,10 +8,11 @@ import { parseClipRef } from "./request-parsing.ts";
 import type { ServerDeps } from "./server-deps.ts";
 
 /**
- * Deletes the clip; a delete retried under the `Idempotency-Key` it was carried out under gets
- * an ok response. The objects of the files it was read with are deleted once the response is sent
- * (`deleteQueuedObjects`), so their room is free at once; the cleanup deletes the rest. Their
- * uploads stay queued and counted until their tombstones fall due, as a link may write one again.
+ * Deletes the clip, once per `Idempotency-Key`, which it requires (400 without one): a delete
+ * retried under its key gets an ok response. The objects of the files it was read with are
+ * deleted once the response is sent (`deleteQueuedObjects`), so their room is free at once; the
+ * cleanup deletes the rest. Their uploads stay queued and counted until their tombstones fall
+ * due, as a link may write one again.
  */
 export const removeClip = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);

@@ -3,7 +3,7 @@ import type * as DbModule from "@copypaste/db/queries";
 import { IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError, json } from "./http.ts";
-import { once } from "./idempotency.ts";
+import { once, onceWhenKeyed } from "./idempotency.ts";
 import { clipRow } from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
@@ -23,13 +23,17 @@ const replayed = () => json({ replayed: true });
 beforeEach(resetWorld);
 
 describe("once", () => {
-  it("carries out a write naming no key, looking up no record", async () => {
+  it("refuses a write naming no key with 400, looking up no record and carrying out nothing", async () => {
     world.appliedLookups = [landed];
-    const carriedOut = vi.fn(async (key: string | null) => json({ key }));
-    const res = await once(deps, new Request("http://x/api"), ["save"], carriedOut, async () =>
+    const carriedOut = vi.fn(async () => json({ carriedOut: true }));
+    const res = once(deps, new Request("http://x/api"), ["delete"], carriedOut, async () =>
       replayed(),
     );
-    expect(await res.json()).toEqual({ key: null });
+    await expect(res).rejects.toMatchObject({
+      status: 400,
+      message: `Send an ${IDEMPOTENCY_KEY_HEADER} header`,
+    });
+    expect(carriedOut).not.toHaveBeenCalled();
     expect(world.appliedLookups).toEqual([landed]);
   });
 
@@ -40,6 +44,29 @@ describe("once", () => {
     expect(await own.json()).toEqual({ replayed: true });
     const other = await once(deps, req(), ["delete"], carryOut, async () => replayed());
     expect(await other.json()).toEqual({ carriedOut: true });
+  });
+});
+
+describe("onceWhenKeyed", () => {
+  it("carries out a save naming no key, looking up no record", async () => {
+    world.appliedLookups = [landed];
+    const carriedOut = vi.fn(async (key: string | null) => json({ key }));
+    const res = await onceWhenKeyed(
+      deps,
+      new Request("http://x/api"),
+      ["save"],
+      carriedOut,
+      async () => replayed(),
+    );
+    expect(await res.json()).toEqual({ key: null });
+    expect(world.appliedLookups).toEqual([landed]);
+  });
+
+  it("replays a save naming a key its record is under", async () => {
+    world.applied.set(KEY, landed);
+    const carryOut = async () => json({ carriedOut: true });
+    const res = await onceWhenKeyed(deps, req(), ["save"], carryOut, async () => replayed());
+    expect(await res.json()).toEqual({ replayed: true });
   });
 });
 

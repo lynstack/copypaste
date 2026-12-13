@@ -89,7 +89,7 @@ export const dbDoubles = {
     clipId: string,
     expectKeyId: string | null,
     deleteAfter: Date,
-    key: string | null,
+    key: string,
   ): Promise<RevealResult> => {
     runBeforeWrite();
     world.burns.push({ clipId, expectKeyId, deleteAfter, key });
@@ -121,7 +121,7 @@ export const dbDoubles = {
   deleteClipAsAuthorized: async (
     _db: DbDriver,
     clip: { id: string; burn_after_read: boolean; key_id: string | null },
-    key: string | null,
+    key: string,
   ) => {
     runBeforeWrite();
     world.authorized.push({ write: "delete", burn: clip.burn_after_read, key });
@@ -135,7 +135,10 @@ export const dbDoubles = {
   ...keyDoubles,
   ...linkDoubles,
   ...entryDoubles,
-  findAndCountAppliedRequest: async (_db: DbDriver, key: string): Promise<AppliedRequest | null> => {
+  findAndCountAppliedRequest: async (
+    _db: DbDriver,
+    key: string,
+  ): Promise<AppliedRequest | null> => {
     if (!world.databaseReachable) throw new Error("connect ECONNREFUSED");
     return world.appliedLookups.length > 0
       ? (world.appliedLookups.shift() ?? null)

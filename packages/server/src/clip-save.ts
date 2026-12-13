@@ -31,7 +31,7 @@ import { assertTextFits, checkUpdate, refusedAsBehind } from "./clip-save-checks
 import { CHANGED, changeUntilSettled } from "./fresh-clip.ts";
 import { hashSecret } from "./hashed-secret.ts";
 import { handle, json, refused, refusedByDatabase } from "./http.ts";
-import { once } from "./idempotency.ts";
+import { onceWhenKeyed } from "./idempotency.ts";
 import { newKeySlot } from "./key-slots.ts";
 import type { ChannelSubject } from "./live-sync/channel-topics.ts";
 import { creatorToken, isOwner } from "./owner-token.ts";
@@ -53,7 +53,7 @@ const fullAtBytes = (limitBytes: number | null): number | null =>
 export const saveClip = handle(async (deps: ServerDeps, req: Request) => {
   const slug = parseSlug(req);
   const body = parseSaveBody(await readJson(req));
-  return once(
+  return onceWhenKeyed(
     deps,
     req,
     ["create", "save"],

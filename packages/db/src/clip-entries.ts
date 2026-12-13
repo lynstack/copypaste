@@ -77,7 +77,7 @@ export async function sendClipEntryAsAuthorized(
     maxEntries: number;
     maxBytes: number;
   },
-  idempotencyKey: string | null,
+  idempotencyKey: string,
   budget: AddressBudget,
 ): Promise<SendClipEntryResult> {
   const answer = await refusable(
@@ -89,7 +89,7 @@ export async function sendClipEntryAsAuthorized(
       p_entry: sent.entry,
       p_max_entries: sent.maxEntries,
       p_max_bytes: sent.maxBytes,
-      ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+      p_idempotency_key: idempotencyKey,
       ...budgetArgs(budget),
     }),
   );

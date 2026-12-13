@@ -21,8 +21,8 @@ const EXPIRY_AND_LIFETIME: RefusableAction[] = ["extend", "changeLifetime"];
 
 /**
  * Adds time to a clip, or (creator only) gives it a new lifetime from now, moving its
- * version on like any other change, so a read from before it is told apart. A change retried
- * under the `Idempotency-Key` it was carried out under gets the clip as it is now.
+ * version on like any other change, so a read from before it is told apart. Carried out once per
+ * `Idempotency-Key`, which it requires (400 without one): a retry gets the clip as it is now.
  */
 export const changeClipExpiry = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
@@ -48,7 +48,7 @@ async function carryOutExpiryChange(
   req: Request,
   ref: ClipRef,
   request: ChangeExpiryRequest,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ) {
   // On a conflict, the rules and the new expiry are applied again to the clip as it is now.
   const extending = async (clip: ClipWithoutText, requester: Requester) => {
@@ -60,7 +60,7 @@ async function carryOutExpiryChange(
       deps.db(),
       clip,
       { ...lifetimeChange(expiresAt, limits), expiry_version },
-      idempotencyKey === null ? null : { key: idempotencyKey, kind: "change_expiry" },
+      { key: idempotencyKey, kind: "change_expiry" },
     );
     if (result.status === "notAtVersion") return "changed";
     // The update doesn't touch files, so the rows loaded with the clip are still current.

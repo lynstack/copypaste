@@ -64,14 +64,14 @@ function payload(clip: RevealedClip | WholeClip, owner: boolean, links: Links) {
 /**
  * Reveals a burn-after-read clip, deleting it for the one request that wins (`burned: true`;
  * later ones are refused as `alreadyRevealed`, but that request retried under its
- * `Idempotency-Key` gets the clip as it burned, while its files can be fetched). A
- * requester who may read the text unrevealed (its creator, or anyone on a clip that isn't one)
- * gets it unburned, `burned: false`, as does a reader whose clip had burn-after-read turned off
- * before the burn. An encrypted clip is revealed only to a request proving its key
- * (`keyRequired` otherwise, burning nothing). The burn is conditional on the key the reader
- * checked its passphrase against (`expectKeyId`): under another since, it is refused as
- * "encryption", deleting nothing; and on it still being live: one that expired before the burn
- * is refused as `notFound`. One holding files, on a host that runs without a file store, is
+ * `Idempotency-Key`, which a reveal requires (400 without one), gets the clip as it burned, while
+ * its files can be fetched). A requester who may read the text unrevealed (its creator, or anyone
+ * on a clip that isn't one) gets it unburned, `burned: false`, as does a reader whose clip had
+ * burn-after-read turned off before the burn. An encrypted clip is revealed only to a request
+ * proving its key (`keyRequired` otherwise, burning nothing). The burn is conditional on the key
+ * the reader checked its passphrase against (`expectKeyId`): under another since, it is refused
+ * as "encryption", deleting nothing; and on it still being live: one that expired before the
+ * burn is refused as `notFound`. One holding files, on a host that runs without a file store, is
  * refused as `filesOff`, burning nothing. A POST, so link-preview bots that only GET never burn
  * it.
  */
@@ -107,7 +107,7 @@ async function carryOutReveal(
   req: Request,
   ref: ClipRef,
   expectKeyId: string | null,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ) {
   // The reader saw a sealed clip; one made again under the name since is not the one to burn.
   const clip = await requireAndRenewWholeClip(deps, req, ref, sentKeyProofHashes(req));

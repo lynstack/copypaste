@@ -115,13 +115,14 @@ export function fakeServer(actual: typeof SharedApi) {
     if (!canDoWithKey(action, kind, requester)) throw refuse(ownDeniedCode(action, requester));
   };
   /**
-   * Like the server's `once` (`packages/server/src/idempotency.ts`): a write retried under a key
-   * it was carried out under gets the response `replay` returns, from its record, which is of
-   * one of `kinds`: the writes this route records. A key kept with a write of another kind names
-   * no copy of this one. `replay` returns null to have it carried out as new. A refusal is
-   * checked against the record again. A lost response is no refusal: it is rethrown.
+   * Like the server's `onceWhenKeyed` (`packages/server/src/idempotency.ts`), for a save alone:
+   * a write retried under a key it was carried out under gets the response `replay` returns, from
+   * its record, which is of one of `kinds`: the writes this route records. A key kept with a write
+   * of another kind names no copy of this one. `replay` returns null to have it carried out as
+   * new. A refusal is checked against the record again. A lost response is no refusal: it is
+   * rethrown. A text save names no key (`key` undefined): carried out as new.
    */
-  const once = async <T, K extends CarriedOutKind>(
+  const onceWhenKeyed = async <T, K extends CarriedOutKind>(
     key: string | undefined,
     kinds: readonly K[],
     carryOut: () => Promise<T>,
@@ -142,6 +143,19 @@ export function fakeServer(actual: typeof SharedApi) {
       throw err;
     }
   };
+  /**
+   * Like the server's `once`: `onceWhenKeyed`, refusing a write that names no key with 400 and no
+   * code, as the client receives the server's refusal.
+   */
+  const once = async <T, K extends CarriedOutKind>(
+    key: string | undefined,
+    kinds: readonly K[],
+    carryOut: () => Promise<T>,
+    replay: (done: CarriedOutAs<K>) => T | null,
+  ): Promise<T> => {
+    if (key === undefined) throw new actual.ApiError(400, "refused");
+    return onceWhenKeyed(key, kinds, carryOut, replay);
+  };
   /** Keeps the write sent under `key`, as the server does in the change's own transaction. */
   const carriedOut = (key: string | undefined, done: CarriedOut) => {
     if (key !== undefined) world.carriedOut.set(key, done);
@@ -155,6 +169,7 @@ export function fakeServer(actual: typeof SharedApi) {
     assertCan,
     assertCanWithKey,
     once,
+    onceWhenKeyed,
     carriedOut,
   };
 }

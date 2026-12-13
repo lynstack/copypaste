@@ -57,7 +57,7 @@ export async function registerClipFileAsAuthorized(
     /** The file's key wrapped under the clip's for an encrypted clip; null for any other. */
     wrappedKey: string | null;
     /** Kept with the file's id, so a retry of the request gets that id. */
-    idempotencyKey: string | null;
+    idempotencyKey: string;
   },
   budget: UploadBudget,
 ): Promise<RegisterFileResult | Refused> {
@@ -78,7 +78,7 @@ export async function registerClipFileAsAuthorized(
       p_key_id: file.keyId,
       p_wrapped_key: file.wrappedKey,
       ...(file.maxStoredBytes === null ? {} : { p_max_stored_bytes: file.maxStoredBytes }),
-      ...(file.idempotencyKey ? { p_idempotency_key: file.idempotencyKey } : {}),
+      p_idempotency_key: file.idempotencyKey,
       ...uploadBudgetArgs(budget),
     }),
   );

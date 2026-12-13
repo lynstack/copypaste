@@ -192,9 +192,8 @@ so a load shows them.
 | Its secret being in the clip's form, as written or sealed                                                                        | `409 encryption`                                                                                 |
 
 - A link given in place of another takes that link's place in the order given.
-- It requires an `Idempotency-Key` (400 without one), because its token is unique. A retry that
-  finds its first copy's record under the clip's lock gets that copy's link, and the clip's links
-  as they are now.
+- A retry that finds its first copy's record under the clip's lock gets that copy's link, and the
+  clip's links as they are now.
 - A clip that burns after reading holds no links, whatever a request was authorized against.
 
 ### Turning a link off
@@ -225,8 +224,7 @@ text (`clip_entries`) until a device that may edit the clip merges it.
 
 - It moves no version and renews nothing. So a link's holder can neither keep a clip alive nor
   make a save of its text stale.
-- It requires an `Idempotency-Key` (400 without one). A retry is answered as sent from its record,
-  by the key alone.
+- A retry is answered as sent from its record, by the key alone.
 
 ### Merging entries
 
@@ -269,9 +267,9 @@ gets links that end with the files.
 These writes carry the standard `Idempotency-Key` header, the same on every copy: a create, a
 change of burn-after-read, expiry or encryption, a key slot added, a rekey, a link given, an entry
 sent, a delete, a reveal, and a file registration. That is every write except a text save, a link
-turned off, entries dropped, and a file confirmed or removed. The server keeps a write to once only
-when its request carries the header: one sent without it is carried out as new. Giving a link and
-sending an entry refuse a request without one (400).
+turned off, entries dropped, and a file confirmed or removed. The server refuses each of these
+writes sent without the header (400), except a save (`PUT /api/clip`: a create, a change of
+burn-after-read), which serves text saves too and carries out one sent without it as new.
 
 - **Server.** It stores the key with the change, in the same transaction (`clip_requests`, for 24
   hours; a reveal's for as long as its files can be fetched), with which write it was. A route

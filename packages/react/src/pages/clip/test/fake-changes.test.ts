@@ -83,3 +83,25 @@ describe("the fake server by the change cases", () => {
     expect(await outcomeOf(send(c))).toBe(c.outcome);
   });
 });
+
+describe("the fake server, sent a keyed write without its Idempotency-Key", () => {
+  // The page's API always names one; as the server refuses a write that doesn't.
+  const unnamed = {} as { idempotencyKey: SharedApi.IdempotencyKey };
+
+  it.each([
+    ["a delete", "delete" as const],
+    ["a reveal", "reveal" as const],
+  ])("refuses %s with 400, changing nothing", async (_, kind) => {
+    const clip = clipFixture({ createdAt: CHANGE_CASE.createdAt, burnAfterRead: true });
+    world.clip = clip;
+    const { api } = fakeApi(SharedApi);
+    const ref = { slug: "my-clip", createdAt: CHANGE_CASE.createdAt };
+    const sending =
+      kind === "delete"
+        ? api.remove(ref, unnamed)
+        : api.reveal(ref, { expectKeyId: null }, unnamed);
+    expect(await outcomeOf(sending)).toBe("uncoded 400");
+    expect(world.clip).toEqual(clip);
+    expect(world.carriedOut.size).toBe(0);
+  });
+});

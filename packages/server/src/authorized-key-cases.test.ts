@@ -8,7 +8,7 @@ import {
   TEST_SITE_LIMITS,
 } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it } from "vitest";
-import { clipRow, IN_SLOTS, pendingFileRow } from "./test/clip-fixtures.ts";
+import { clipRow, IN_SLOTS, pendingFileRow, SENT_KEY } from "./test/clip-fixtures.ts";
 import { dbDoubles, resetWorld, world } from "./test/clip-route-world.ts";
 
 // The route tests' doubles of the writes made only under the key they were authorized under
@@ -35,7 +35,7 @@ const WRITES: Record<
   KeyedWrite,
   (clip: { id: string; burn_after_read: boolean; key_id: string | null }) => Promise<string>
 > = {
-  delete: async (clip) => (await dbDoubles.deleteClipAsAuthorized(db, clip, null)).status,
+  delete: async (clip) => (await dbDoubles.deleteClipAsAuthorized(db, clip, SENT_KEY)).status,
   removeFile: async (clip) =>
     (await dbDoubles.removeClipFileAsAuthorized(db, clip, file.id)).status,
   removePendingFile: (clip) => dbDoubles.removePendingClipFileAsAuthorized(db, clip, file.id),

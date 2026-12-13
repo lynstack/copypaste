@@ -13,7 +13,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
 import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
-import { callRoute, clipRow, fileRow, IN_SLOTS, proofHeaders } from "./test/clip-fixtures.ts";
+import {
+  callRoute,
+  clipRow,
+  fileRow,
+  IN_SLOTS,
+  keyed,
+  proofHeaders,
+  SENT_KEY,
+} from "./test/clip-fixtures.ts";
 import { resetWorld, world } from "./test/clip-route-world.ts";
 import { testDeps } from "./test/test-deps.ts";
 
@@ -70,7 +78,7 @@ function expectRegistered(
     uploadHeaders: { "x-store-header": "yes" },
   });
   expect(world.authorized).toEqual([
-    { write: "registerFile", burn: found.burn_after_read, key: null, keyId },
+    { write: "registerFile", burn: found.burn_after_read, key: SENT_KEY, keyId },
   ]);
   const pending = fileRow({
     id: fileId,
@@ -114,7 +122,7 @@ describe("POST /api/clip/files by the upload cases", () => {
         { slug: "my-clip" },
         {
           body: { ...FILE, keyId, wrappedKey },
-          headers: { [CLIP_CREATED_AT_HEADER]: createdAt, ...proofHeaders(clip?.provesKey) },
+          headers: keyed({ [CLIP_CREATED_AT_HEADER]: createdAt, ...proofHeaders(clip?.provesKey) }),
         },
       );
       const answer = (await res.json()) as { code?: string };

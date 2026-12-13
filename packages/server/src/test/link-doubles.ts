@@ -35,7 +35,7 @@ export const linkDoubles = {
     if (typeof row === "string") return { status: row };
     // A clip that burns after reading holds no link, whatever the write was authorized against.
     if (row.burn_after_read) return { status: "changed" };
-    const applied = key === null ? undefined : world.applied.get(key);
+    const applied = world.applied.get(key);
     if (applied?.clipId === row.id && applied.kind === "add_link") {
       const { link_id } = applied.answer as { link_id: string };
       return { status: "replayed", link_id, links: row.clip_links };
@@ -60,14 +60,12 @@ export const linkDoubles = {
         ? [...links, given]
         : links.map((l) => (l.link_id === replaces ? given : l));
     const moved = moveOn(row, { clip_links });
-    if (key !== null) {
-      world.applied.set(key, {
-        clipId: row.id,
-        kind: "add_link",
-        version: moved.version,
-        answer: { link_id: given.link_id },
-      });
-    }
+    world.applied.set(key, {
+      clipId: row.id,
+      kind: "add_link",
+      version: moved.version,
+      answer: { link_id: given.link_id },
+    });
     world.linkTokens.set(link.token_hash, given.link_id);
     if (link.read_slot !== null) world.readSlots.set(given.link_id, link.read_slot);
     if (link.entry_key_mac !== null) world.entryKeyMacs.set(given.link_id, link.entry_key_mac);

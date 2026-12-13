@@ -10,7 +10,6 @@ import {
   type ClipLink,
   type ClipRef,
   type NewClipLink,
-  IDEMPOTENCY_KEY_HEADER,
   linkFitsClip,
 } from "@copypaste/protocol/api";
 import { findActiveClipWithoutText, requireActiveClipWithoutText } from "./active-clip.ts";
@@ -18,7 +17,7 @@ import { announce } from "./announce.ts";
 import { assertCan, requireRequesterWhoCan, requesterOf } from "./clip-access.ts";
 import { CHANGED, changeFreshClip } from "./fresh-clip.ts";
 import { hashSecret } from "./hashed-secret.ts";
-import { handle, HttpError, json, type LinkParams, refused } from "./http.ts";
+import { handle, json, type LinkParams, refused } from "./http.ts";
 import { once } from "./idempotency.ts";
 import {
   parseAddLinkBody,
@@ -85,9 +84,6 @@ export const addClipLink = handle(async (deps: ServerDeps, req: Request) => {
     req,
     ["add_link"],
     async (idempotencyKey) => {
-      // Its token is unique: a copy sent again with no key would meet its own first copy's link.
-      if (idempotencyKey === null)
-        throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
       const { outcome } = await changeFreshClip(deps, req, ref, "manageLinks", async (clip) => {
         if (!linkFitsClip(clip.key_id !== null, body)) throw refused("encryption");
         const maxLinks = maxLinksOfKind(deps.siteLimits(), body.kind);

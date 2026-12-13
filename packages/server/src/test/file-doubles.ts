@@ -42,7 +42,7 @@ export const fileDoubles = {
     world.authorized.push({ write: "registerFile", burn: clip.burn_after_read, key, keyId });
     const row = locked(clip);
     if (typeof row === "string") return row;
-    const first = key === null ? undefined : world.applied.get(key);
+    const first = world.applied.get(key);
     const answer = first?.kind === "register_file" ? first.answer : null;
     const firstFileId = (answer as { file_id?: string } | null)?.file_id;
     const windowStart = Date.now() - file.linkWindowSeconds * 1000;
@@ -85,14 +85,12 @@ export const fileDoubles = {
     const registered = { ...pending, seq, created_at, confirm_by, expires_at: null };
     world.current = { ...row, clip_files: [...row.clip_files, registered] };
     world.queuedObjects.set(uploadPathOf(storage_path), uploadObjectDue(registered));
-    if (key !== null) {
-      world.applied.set(key, {
-        clipId: clip.id,
-        kind: "register_file",
-        version: null,
-        answer: { file_id: id },
-      });
-    }
+    world.applied.set(key, {
+      clipId: clip.id,
+      kind: "register_file",
+      version: null,
+      answer: { file_id: id },
+    });
     return "ok";
   },
   // Like `begin_clip_file_copy_as_authorized`, under the key it was authorized under

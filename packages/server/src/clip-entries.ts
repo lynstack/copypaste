@@ -7,7 +7,6 @@ import {
 import {
   type ClipEntriesResponse,
   type ClipInbox,
-  IDEMPOTENCY_KEY_HEADER,
   type ServerClipMessage,
 } from "@copypaste/protocol/api";
 import { requireActiveClipWithoutText } from "./active-clip.ts";
@@ -17,7 +16,7 @@ import { requireLinkedClip } from "./by-link.ts";
 import { assertCan, requesterOf } from "./clip-access.ts";
 import { toLinks } from "./clip-links.ts";
 import { CHANGED, changeFreshClip, changeUntilSettled } from "./fresh-clip.ts";
-import { handle, HttpError, json, refused, refusedByDatabase } from "./http.ts";
+import { handle, json, refused, refusedByDatabase } from "./http.ts";
 import { once } from "./idempotency.ts";
 import {
   parseClipRef,
@@ -63,9 +62,6 @@ export const sendEntryByLink = handle(async (deps: ServerDeps, req: Request) => 
     req,
     ["send_entry"],
     async (idempotencyKey) => {
-      // An entry has no id of its own: a copy sent again with no key would be sent twice.
-      if (idempotencyKey === null)
-        throw new HttpError(400, `Send an ${IDEMPOTENCY_KEY_HEADER} header`);
       const read = () => requireLinkedClip(deps, req, "sendEntries", "check");
       const { outcome } = await changeUntilSettled(await read(), read, async ({ link, clip }) => {
         const sent = {

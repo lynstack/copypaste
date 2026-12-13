@@ -60,15 +60,18 @@ const REQUESTERS = {
 } as const;
 type Who = keyof typeof REQUESTERS;
 
-/** Sends `body` to `route` as `who`, about the clip under the name, once under `KEY`. */
+/**
+ * Sends `body` to `route` as `who`, about the clip under the name, once under `key` (`KEY`, or
+ * none for null).
+ */
 function send(
   route: typeof addKeySlot,
   body: unknown,
-  { proves = true, createdAt = SAVE_CASE.createdAt as string } = {},
+  { proves = true, createdAt = SAVE_CASE.createdAt as string, key = KEY as string | null } = {},
 ) {
   const headers = {
     [CLIP_CREATED_AT_HEADER]: createdAt,
-    [IDEMPOTENCY_KEY_HEADER]: KEY,
+    ...(key === null ? {} : { [IDEMPOTENCY_KEY_HEADER]: key }),
     ...proofHeaders(proves),
   };
   return callRoute(route, { slug: "my-clip" }, { body, headers });
@@ -109,6 +112,15 @@ describe("POST /api/clip/key-slots", () => {
       expect(world.current).toEqual(found);
       expect(world.announced).toEqual([]);
     }
+  });
+
+  it("refuses a slot sent with no Idempotency-Key with 400, adding none", async () => {
+    world.current = clipRow(IN_SLOTS);
+    const res = await send(addKeySlot, adding, { key: null });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(world.authorized).toEqual([]);
+    expect(world.current).toEqual(clipRow(IN_SLOTS));
   });
 
   it("adds the slot under the clip's key, moves its version on and tells its devices", async () => {
@@ -339,6 +351,15 @@ describe("POST /api/clip/key", () => {
     expect(res.status).toBe(409);
     expect(await outcomeOf(res)).toBe("slotsChanged");
     expect(world.current).toEqual(found);
+    expect(world.announced).toEqual([]);
+  });
+
+  it("refuses a rekey sent with no Idempotency-Key with 400, storing nothing", async () => {
+    world.current = inSlotsWithFile();
+    const res = await send(rekeyClip, rekeying, { key: null });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(world.current).toEqual(inSlotsWithFile());
     expect(world.announced).toEqual([]);
   });
 

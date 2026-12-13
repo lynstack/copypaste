@@ -21,7 +21,7 @@ import { clipFixture, holdLinks, type SentSaveBody, world } from "./fake-world";
 
 /** Saves and appends of the clip's text, backed by `world`, as the server takes them. */
 export function fakeSaves(actual: typeof SharedApi) {
-  const { current, refuse, failWith, assertCan, once, carriedOut } = fakeServer(actual);
+  const { current, refuse, failWith, assertCan, onceWhenKeyed, carriedOut } = fakeServer(actual);
   /**
    * Like the server: a save behind the clip, refused with what it lacks when this tab may read the
    * text, of this clip, under the key it saves with.
@@ -315,7 +315,7 @@ export function fakeSaves(actual: typeof SharedApi) {
       if (world.failSave && world.failSave >= 500) {
         throw failWith(world.failSave, world.failSaveRetryAfterMs);
       }
-      return await once(
+      return await onceWhenKeyed(
         key,
         ["create", "save"],
         () => saveOnServer(sent, key),

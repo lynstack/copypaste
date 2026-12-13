@@ -63,7 +63,7 @@ export async function addClipLinkAsAuthorized(
   link: NewClipLink,
   maxLinks: number,
   replaces: string | null,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ): Promise<AddClipLinkResult> {
   const data = await db.call("add_clip_link_as_authorized", {
     p_clip_id: clip.id,
@@ -72,7 +72,7 @@ export async function addClipLinkAsAuthorized(
     p_link: link,
     p_max_links: maxLinks,
     ...(replaces ? { p_replaces: replaces } : {}),
-    ...(idempotencyKey ? { p_idempotency_key: idempotencyKey } : {}),
+    p_idempotency_key: idempotencyKey,
   });
   return data as AddClipLinkResult;
 }

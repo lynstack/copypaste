@@ -55,10 +55,8 @@ describe("sendClipEntryAsAuthorized", () => {
   });
 
   it("sends an entry as written under no key, whatever key the clip was read under", async () => {
-    await sendClipEntryAsAuthorized(fakeDb, clip, { ...sent, keyId: null }, null, null);
-    const args = defined(fake.rpcCalls[0])[1];
-    expect(args).toMatchObject({ p_key_id: null });
-    expect(args).not.toHaveProperty("p_idempotency_key");
+    await sendClipEntryAsAuthorized(fakeDb, clip, { ...sent, keyId: null }, KEY, null);
+    expect(defined(fake.rpcCalls[0])[1]).toMatchObject({ p_key_id: null });
   });
 
   it("throws the database's error", async () => {

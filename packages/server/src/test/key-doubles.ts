@@ -7,8 +7,8 @@ import { metaOf } from "./clip-read-shapes.ts";
 import { locked, moveOn, runBeforeWrite, spendOnWholeSave, world } from "./clip-route-state.ts";
 
 /** Keeps `key` with the change that moved the clip `clipId` to `version`, as the writes do. */
-function keep(key: string | null, clipId: string, kind: AppliedRequestKind, version: number) {
-  if (key !== null) world.applied.set(key, { clipId, kind, version, answer: null });
+function keep(key: string, clipId: string, kind: AppliedRequestKind, version: number) {
+  world.applied.set(key, { clipId, kind, version, answer: null });
 }
 
 /** The doubles of a clip's key writes, reading and recording `world` as `dbDoubles` do. */
@@ -25,7 +25,7 @@ export const keyDoubles = {
     world.authorized.push({ write: "addKeySlot", burn: clip.burn_after_read, key });
     const row = locked(clip);
     if (typeof row === "string") return { status: row };
-    const applied = key === null ? undefined : world.applied.get(key);
+    const applied = world.applied.get(key);
     if (applied?.clipId === row.id && applied.kind === "add_key_slot") {
       return { status: "replayed" };
     }

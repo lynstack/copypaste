@@ -6,7 +6,7 @@ import {
   UPLOAD_URL_TTL_SECONDS,
 } from "@copypaste/core/limits";
 import type * as DbModule from "@copypaste/db/queries";
-import { CLIP_CREATED_AT_HEADER } from "@copypaste/protocol/api";
+import { CLIP_CREATED_AT_HEADER, IDEMPOTENCY_KEY_HEADER } from "@copypaste/protocol/api";
 import { REGISTER_AGAIN_CASES, SAVE_CASE, TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ActiveClipModule from "./active-clip.ts";
@@ -14,13 +14,16 @@ import { createApiRoutes } from "./api-routes.ts";
 import type * as OwnerTokenModule from "./owner-token.ts";
 import { FAILED_DELETE_DELAY_S } from "./queued-objects.ts";
 import {
+  freshKey,
   IN_SLOTS,
+  keyed,
   proofHeaders,
   callRoute,
   clipRow,
   expectRefusal,
   fileRow,
   pendingFileRow,
+  SENT_KEY,
 } from "./test/clip-fixtures.ts";
 import {
   queueAsRegistered,
@@ -74,7 +77,7 @@ beforeEach(() => {
 
 describe("POST /api/clip/files", () => {
   // A file's key, wrapped, goes with a key id, as a device sends it.
-  const start = (keyId: string | null = null, size = 5) =>
+  const start = (keyId: string | null = null, size = 5, key = SENT_KEY) =>
     callRoute(
       startFileUpload,
       { slug: "my-clip" },
@@ -86,16 +89,16 @@ describe("POST /api/clip/files", () => {
           keyId,
           wrappedKey: keyId === null ? null : SAVE_CASE.wrappedKey,
         },
-        headers: shown(),
+        headers: keyed(shown(), key),
       },
     );
 
   it("takes as many files as the site allows, and no more", async () => {
     const files = (n: number) => Array.from({ length: n }, (_, i) => fileRow({ id: `${i}` }));
     world.current = clipRow({ clip_files: files(TEST_SITE_LIMITS.maxFiles - 1) });
-    expect((await start()).status).toBe(201);
+    expect((await start(null, 5, freshKey())).status).toBe(201);
     expect(world.current.clip_files).toHaveLength(TEST_SITE_LIMITS.maxFiles);
-    await expectRefusal(start(), 409, "filesFull");
+    await expectRefusal(start(null, 5, freshKey()), 409, "filesFull");
     expect(world.uploadLinks).toHaveLength(1);
   });
 
@@ -110,7 +113,10 @@ describe("POST /api/clip/files", () => {
       callRoute(
         startOnSite,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
+        {
+          body: { name: "a", mime: "", size: 5, keyId: null },
+          headers: keyed(shown(), freshKey()),
+        },
       );
     expect((await startHere()).status).toBe(201);
     expect((await startHere()).status).toBe(201);
@@ -127,7 +133,7 @@ describe("POST /api/clip/files", () => {
     const res = await callRoute(
       startOnSite,
       { slug: "my-clip" },
-      { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
+      { body: { name: "a", mime: "", size: 5, keyId: null }, headers: keyed(shown()) },
     );
     expect(res.status).toBe(201);
   });
@@ -143,7 +149,10 @@ describe("POST /api/clip/files", () => {
       callRoute(
         startOnSite,
         { slug: "my-clip" },
-        { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
+        {
+          body: { name: "a", mime: "", size: 5, keyId: null },
+          headers: keyed(shown(), freshKey()),
+        },
       );
     expect((await startHere()).status).toBe(201);
     await expectRefusal(startHere(), 409, "storageFull");
@@ -160,9 +169,21 @@ describe("POST /api/clip/files", () => {
     expect(world.uploadLinks).toEqual([]);
   });
 
+  it("refuses a file sent with no Idempotency-Key with 400, registering nothing", async () => {
+    const res = await callRoute(
+      startFileUpload,
+      { slug: "my-clip" },
+      { body: { name: "a", mime: "", size: 5, keyId: null }, headers: shown() },
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: `Send an ${IDEMPOTENCY_KEY_HEADER} header` });
+    expect(registered()).toEqual([]);
+    expect(world.uploadLinks).toEqual([]);
+  });
+
   it("takes a file of the largest size the site stores, and refuses one larger", async () => {
-    expect((await start(null, LARGEST_STORED)).status).toBe(201);
-    await expectRefusal(start(null, LARGEST_STORED + 1), 413, "fileTooLarge");
+    expect((await start(null, LARGEST_STORED, freshKey())).status).toBe(201);
+    await expectRefusal(start(null, LARGEST_STORED + 1, freshKey()), 413, "fileTooLarge");
     expect(registered()).toHaveLength(1);
   });
 
@@ -178,7 +199,7 @@ describe("POST /api/clip/files", () => {
     world.beforeWrite = () => writeConcurrently({ burn_after_read: true });
     await expectRefusal(start(), 403, "deniedAttachFiles");
     expect(world.authorized).toEqual([
-      { write: "registerFile", burn: false, key: null, keyId: null },
+      { write: "registerFile", burn: false, key: SENT_KEY, keyId: null },
     ]);
     expect(world.uploadLinks).toEqual([]);
   });
@@ -347,7 +368,7 @@ describe("POST /api/clip/files", () => {
     world.registerResults = ["encryption"];
     await expectRefusal(start(KEY_ID), 409, "fileEncryptionChanged");
     expect(registered()).toEqual([
-      { write: "registerFile", burn: false, key: null, keyId: KEY_ID },
+      { write: "registerFile", burn: false, key: SENT_KEY, keyId: KEY_ID },
     ]);
   });
 });
@@ -787,7 +808,8 @@ describe("a host that runs without a file store", () => {
   it.each([
     [
       "an upload, registering nothing",
-      () => callRoute(startFileUpload, { slug: "my-clip" }, { body: file5, headers: shown() }),
+      () =>
+        callRoute(startFileUpload, { slug: "my-clip" }, { body: file5, headers: keyed(shown()) }),
     ],
     [
       "a confirmation, asking the store nothing",
@@ -819,7 +841,10 @@ describe("a change to a file that names no clip", () => {
   const body = { name: "a", mime: "", size: 5, keyId: null };
 
   it.each([
-    ["registers", () => callRoute(startFileUpload, { slug: "my-clip" }, { body })],
+    [
+      "registers",
+      () => callRoute(startFileUpload, { slug: "my-clip" }, { body, headers: keyed() }),
+    ],
     ["confirms", () => callRoute(confirmFileUpload, fileRoute)],
     ["removes", () => callRoute(removeFile, fileRoute, { method: "DELETE" })],
   ])("%s nothing", async (_, send) => {

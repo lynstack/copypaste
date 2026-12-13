@@ -12,6 +12,7 @@ import {
   clipRow,
   fileRow,
   IN_SLOTS,
+  keyed,
   pendingFileRow,
   proofHeaders,
 } from "./test/clip-fixtures.ts";
@@ -68,7 +69,7 @@ describe("a write's announcement", () => {
   it.each<[string, () => Promise<Response>]>([
     [
       "a delete",
-      () => callRoute(removeClip, { slug: "my-clip" }, { method: "DELETE", headers: SHOWN }),
+      () => callRoute(removeClip, { slug: "my-clip" }, { method: "DELETE", headers: keyed(SHOWN) }),
     ],
     [
       "a file removed",

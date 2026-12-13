@@ -49,7 +49,7 @@ export const entryDoubles = {
     const held = row.clip_links.some((l) => l.link_id === sent.linkId && l.kind === "write");
     if (!held) return { status: "changed" };
     if (row.key_id !== sent.keyId) return { status: "encryption" };
-    const applied = key === null ? undefined : world.applied.get(key);
+    const applied = world.applied.get(key);
     if (applied?.clipId === row.id && applied.kind === "send_entry") {
       return { status: "replayed" };
     }
@@ -63,14 +63,12 @@ export const entryDoubles = {
     if (refusal) return refusal;
     const seq = ++world.entrySeq;
     holdEntries([...world.entries, { seq, key_id: row.key_id, entry: sent.entry }]);
-    if (key !== null) {
-      world.applied.set(key, {
-        clipId: row.id,
-        kind: "send_entry",
-        version: row.version,
-        answer: { entry: seq },
-      });
-    }
+    world.applied.set(key, {
+      clipId: row.id,
+      kind: "send_entry",
+      version: row.version,
+      answer: { entry: seq },
+    });
     return { status: "ok", seq, slug: row.slug, announce_on: channelSubjectOf(row) };
   },
   // Like `find_clip_entries`: an encrypted clip's key id and entry key pair, its entries,

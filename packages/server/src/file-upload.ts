@@ -24,9 +24,9 @@ import type { ServerDeps } from "./server-deps.ts";
 /**
  * Step 1 of an upload: registers the file and returns an upload link bound to the declared size,
  * to a key of the upload's own (`uploadPathOf`). The browser uploads straight to storage, then
- * confirms with POST /files/[fileId], which copies the upload to the file's own key. A request
- * retried under the `Idempotency-Key` it registered the file under gets that file's id and a
- * link again, while the first link would still be valid. Refused as `filesOff` on a host that
+ * confirms with POST /files/[fileId], which copies the upload to the file's own key. Carried out
+ * once per `Idempotency-Key`, which it requires (400 without one): a retry gets that file's id
+ * and a link again, while the first link would still be valid. Refused as `filesOff` on a host that
  * runs without a file store.
  */
 export const startFileUpload = handle(async (deps: ServerDeps, req: Request) => {
@@ -73,7 +73,7 @@ async function registerUpload(
   req: Request,
   ref: ClipRef,
   file: NewFileRequest,
-  idempotencyKey: string | null,
+  idempotencyKey: string,
 ) {
   const { name, mime, size, keyId } = file;
   const store = requireFileStore(deps);
@@ -112,10 +112,11 @@ async function registerUpload(
   });
   // Another copy of this request registered its file while this one waited for the lock.
   if (result === "replayed") {
-    const applied =
-      idempotencyKey === null
-        ? null
-        : await findAndCountAppliedRequest(deps.db(), idempotencyKey, readBudgetOf(deps, req));
+    const applied = await findAndCountAppliedRequest(
+      deps.db(),
+      idempotencyKey,
+      readBudgetOf(deps, req),
+    );
     const answer =
       applied?.kind === "register_file" ? await replayUpload(deps, req, ref.slug, applied) : null;
     if (answer) return answer;
