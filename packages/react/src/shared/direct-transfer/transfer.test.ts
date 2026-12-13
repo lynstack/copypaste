@@ -1,6 +1,6 @@
 import { parseDirectSignal, type DirectSignal } from "@copypaste/protocol/api";
 import { defined } from "@copypaste/vitest-config";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CHUNK_BYTES, WINDOW_BYTES } from "./file-wire";
 import { GATHER_MS } from "./peer";
 import { receiveDirect, type FileSaving, type ReceivingTransfer } from "./receive-transfer";
@@ -12,9 +12,43 @@ import { CONNECT_MS, RECOVER_MS, type TransferState } from "./transfer-state";
 const FILE = Uint8Array.from({ length: 3 * CHUNK_BYTES + 7 }, (_, i) => i % 251);
 const INFO = { name: "film.mp4", size: FILE.length, type: "video/mp4" };
 
-/** Lets every queued step of both ends run: messages, crypto, timers of 0. */
+/** The Web Crypto calls of both ends not answered yet, which take real time, however long. */
+const cryptoInFlight = new Set<Promise<unknown>>();
+const CRYPTO_CALLS = [
+  "decrypt",
+  "deriveBits",
+  "digest",
+  "encrypt",
+  "exportKey",
+  "generateKey",
+  "importKey",
+  "sign",
+  "verify",
+] as const;
+beforeEach(() => {
+  for (const name of CRYPTO_CALLS) {
+    const call = crypto.subtle[name].bind(crypto.subtle) as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    vi.spyOn(crypto.subtle, name).mockImplementation(((...args: unknown[]) => {
+      const answer = call(...args);
+      cryptoInFlight.add(answer);
+      const done = () => void cryptoInFlight.delete(answer);
+      answer.then(done, done);
+      return answer;
+    }) as never);
+  }
+});
+
+/**
+ * Lets every queued step of both ends run: messages and timers of 0, and the crypto calls each
+ * makes, waited for until none is left, as a loaded machine answers them later.
+ */
 const settled = async () => {
-  for (let i = 0; i < 30; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  do {
+    await Promise.allSettled(cryptoInFlight);
+    for (let i = 0; i < 30; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  } while (cryptoInFlight.size > 0);
 };
 
 /**
