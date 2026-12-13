@@ -173,6 +173,12 @@ export function realtimeToPreconnect(): string | null {
 }
 
 /**
+ * Joins the clip's channel and its events channel under a token from `grant`, publishes this
+ * device's presence, and leaves as "full" once the presence lists it past `maxDevices`
+ * (`isPastDeviceLimit`); sends nothing until it is let in. A grant naming no channel of the
+ * clip's (`topic` null) only listens to the events channel (`listenToEvents`): `onDevices` is
+ * then never called, and nothing is sent.
+ *
  * Rejects as `connectHostRealtime` does (a host without live sync, settings missing, no transport
  * installed for them), or if the first `grant` fails.
  */

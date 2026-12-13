@@ -11,8 +11,8 @@ below are from the page's folder, unless they start at the repository's root.
 
 ## Terms
 
-- **Tab**: one browser tab. Everything the tab holds for a clip lives in one `ClipInTab` (per
-  clip name) and in `TabKeys` (the keys the tab holds).
+- **Tab**: one browser tab. What the tab holds for a clip lives in one `ClipInTab` (per clip
+  name) and in `TabKeys` (the keys the tab holds), but for the exceptions [Model](#model) names.
 - **Page**: one mounted clip page. A tab can hold two pages of the same clip at once: a language
   switch mounts a new page while Next.js keeps the old one, whose saves are still in flight.
 - **Session**: a page's `ClipSession`, which loads the clip, autosaves and syncs it. "The
@@ -29,18 +29,31 @@ below are from the page's folder, unless they start at the repository's root.
 - `model/session/` holds what the page knows about the clip: the session, its loads, actions,
   the live-sync channel (`use-clip-channel.ts`), and `ClipInTab` (with `TabKeys` in
   `shared/crypto`). `model/text/` holds the text: the Yjs doc, saves and appends, drafts kept in
-  the tab, and rescued text. `model/files/` holds uploads.
+  the tab, and rescued text. `model/files/` holds the files and their uploads. `model/reader/`
+  holds a read-only link's page, `model/sender/` a write-only link's, and `model/transfer/` the
+  files sent straight between devices and the list a browser keeps of them.
 - A write that other writes or the page wait on (burn-after-read, the expiry, encryption,
   deleting, revealing) goes through `ClipInTab.send`, tagged as a `TabWrite` (one lane per kind).
   Code that depends on one that may still commit asks the outbox (`TabBurn.isOrMayBecomeBurn`,
-  `turnOnAnswerLost`, `stuckWrite`). A new kind of such write is a new `TabWrite` entry, never a
+  `newKeyRetried`, `stuckWrite`). A new kind of such write is a new `TabWrite` entry, never a
   list of its own. One entry is not a write: after a burn change refused as `settingChanged`,
   the load that settles it goes through the burn lane too, so the next change waits for it.
-- What the outbox can't hold lives beside it in `ClipInTab`, and nowhere else:
-  `turningEncryptionOn` (`whileEncrypting`), as a turn-on holds text back from the moment it is
-  asked for, while its key is derived and while its save waits in the session's queue, and also
-  on a clip not created yet, which sends no write at all; and `TabBurn`'s record of which burn
-  choice is the tab's newest and which clip a reveal here burned.
+- What the outbox can't hold lives beside it in `ClipInTab`:
+  - `turningEncryptionOn` (`whileEncrypting`), as a turn-on holds text back from the moment it is
+    asked for, while its key is derived and while its save waits in the session's queue, and also
+    on a clip not created yet, which sends no write at all;
+  - `lastEncryption`, the key a session in this tab encrypted the clip under, until the tab's key
+    changes;
+  - `burn` (`TabBurn`), its record of which burn choice is the tab's newest, and the clip a reveal
+    here burned and what it showed (`shareRevealed`, `noteRevealBurned`);
+  - `expiry` (`TabSetting`), the newest expiry version in the sessions' responses;
+  - the rescued text a closed editor hands to the next (`handOverWords`, `claimWords`);
+  - news held for the page that next shows a clip (`holdNewsFor`);
+  - `transfers` (`TabTransfers`), below.
+- Three things a tab holds live outside `ClipInTab`: the keys (`TabKeys`); the text a write-only
+  link's holder hasn't sent, which names no clip (`model/sender/unsent-text.ts`, below); and
+  uploads, each page's own (`useUploads`): a page mounted by a language switch doesn't list the
+  old page's, which stop when that page's effects are cleaned up.
 - Burn-after-read chosen on a name with no clip yet belongs to the tab (`TabBurn.forNewClip`).
   Every page shows it, and the create that makes the clip carries it. `TabBurn` settles the
   choice in these steps:
@@ -60,7 +73,10 @@ below are from the page's folder, unless they start at the repository's root.
     clip doesn't have it.
 - Writes nothing waits on are retried through `sendUntilAnswered` alone: uploads, file removals,
   a link given or turned off (`use-holder-link.ts`) and what a write-only link's holder sends
-  (`use-sender.ts`).
+  (`use-sender.ts`). Dropping entries unmerged (`api.dropEntries`, `EntryMerger.discard`) is sent
+  once, neither retried nor keyed: it names the entries it takes, so the person may ask again
+  after a failure, and a copy sent after one that committed is refused as `entriesChanged`, which
+  the page takes as done.
 - What write-only links' holders send into the clip (its entries) is merged by the session's
   `EntryMerger` (`model/text/entry-merger.ts`): the append that merges them is built apart from
   the doc (`ClipText.toAppendMerging`) and takes them from the clip in the same write, and the doc
@@ -74,9 +90,12 @@ below are from the page's folder, unless they start at the repository's root.
   language switch tells the other end the new page's presence key
   ([Direct transfer](direct-transfer.md)).
 - What may leave the browser is decided by one method, `keptBack`, for text saves, appends, the
-  broadcast and uploads alike. Whether the tab may take an action on a clip it shows is decided
-  by `canDo` (through `tabMay`); a phase only says whether there is a clip to ask it of
-  (`EntryMerger.mayMerge`).
+  broadcast and uploads alike, but for two saves that seal without asking it
+  (`sealWithoutKeptBack`): an empty start (`empty-clip.ts`), which holds no text, and a change of
+  key (`save-under-key.ts`), which `keptBack` would refuse until it commits. What may reach the
+  tab's storage is decided apart, by `wordsStorable` and `plainWordsStorable`. Whether the tab
+  may take an action on a clip it shows is decided by `canDo` (through `tabMay`); a phase only
+  says whether there is a clip to ask it of (`EntryMerger.mayMerge`).
 
 ## Tests
 

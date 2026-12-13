@@ -69,9 +69,9 @@ its clip:
   there without its text (`noticeOf`), for the devices proving none of its key.
 
 The HMAC is keyed by `REALTIME_TOPIC_SECRET` over the clip's ID, its burn-after-read setting, its
-key's ID (or that it has none) and its name; the notice channel's over its ID and name alone, the
-same whether it burns and under every key. A name with no clip yet has a channel of its own, keyed
-by the name alone.
+key's ID (or that it has none), the sorted IDs of its read-only links, and its name
+(`clipTopics`); the notice channel's over its ID and name alone, the same whether it burns and
+under every key. A name with no clip yet has a channel of its own, keyed by the name alone.
 
 `POST /api/clip/realtime` grants a one-hour ES256 token, signed with
 `REALTIME_SIGNING_KEY`, whose claims name the one channel it may talk on and the one events
@@ -169,8 +169,10 @@ A presence key held by two connections never shows as owner.
 
 ## Device limit
 
-At most `LIVE_SYNC_MAX_DEVICES` devices stay, ordered by the join time the server stamps into
-their tokens.
+At most `LIVE_SYNC_MAX_DEVICES` devices stay, ordered by when each was granted its token: the
+grant's response says when it was issued (`issuedAt`), and each device publishes that time in its
+presence, which every device sorts by (`isPastDeviceLimit`). The time is the device's own
+report, not a signed claim, so a device that lies can put itself first.
 
 - **Who leaves.** On every sync, the newest device past the limit leaves. It shows "Live sync
   full", sends nothing, and loads the clip when its tab is looked at.

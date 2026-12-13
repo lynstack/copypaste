@@ -1,7 +1,8 @@
 /**
- * Whether this device comes after the first `max` on the channel, ordered by who joined first.
- * Every device sees the same payloads, so all agree on who is past the limit. Null until this
- * device's own presence is listed.
+ * Whether this device comes after the first `max` on the channel, ordered by the `joinedAt` each
+ * device publishes in its presence (its grant's `issuedAt`, reported by the device itself, not a
+ * signed claim), then by presence key. Every device sees the same payloads, so all agree on who
+ * is past the limit. Null until this device's own presence is listed.
  */
 export function isPastDeviceLimit(
   devices: { key: string; joinedAt: number }[],

@@ -91,15 +91,22 @@ same.
 
 The cipher is AES-256-GCM. Everything sealed is bound, as associated data, to what it is:
 
-| What is sealed                         | Bound to                                                                                                               |
-| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Each thing sealed under the clip's key | What it is (the text, the doc's state or an update, a snapshot of it, a caret, a draft the tab keeps) and the key's id |
-| A file's name, and its bytes           | Each to its own label, under a key of the file's own, which the clip keeps wrapped under the content key               |
-| A slot                                 | The clip's name, the key's id, the slot's own id and its kind                                                          |
-| A link's sealed secret                 | The key's id, and either its slot's id (a secret link) or the link's id and kind (a read-only or write-only link)      |
+| What is sealed                                                                                            | Bound to                                                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Under the content key: the text, the doc's state or an update, a snapshot, a caret, a draft the tab keeps | What it is and the key's id                                                                                       |
+| Under the content key: the entry private key                                                              | Its label, the key's id and the entry public key                                                                  |
+| Under the content key: a direct transfer's invite, the file's name, size and type the channel relays      | Its label and the transfer's id (`copypaste direct invite <id>`)                                                  |
+| Under the content key: the direct transfers a browser keeps listed for the clip                           | Its label and the clip's `createdAt` (`copypaste transfers <createdAt>`)                                          |
+| A file's name, and its bytes                                                                              | Each to its own label, under a key of the file's own, which the clip keeps wrapped under the content key          |
+| A slot                                                                                                    | The clip's name, the key's id, the slot's own id and its kind                                                     |
+| A read-only link's read slot, the content key wrapped                                                     | The key's id alone: the link's holder knows no clip name nor slot id, and its key opens no other link's slot      |
+| A link's sealed secret                                                                                    | The key's id, and either its slot's id (a secret link) or the link's id and kind (a read-only or write-only link) |
 
-So no ciphertext the server holds or relays opens as another kind of thing, for another clip,
-nor under another key, and no link's secret opens as another link's.
+Every label is the UTF-8 of a JSON array (`associatedData`), except two plain strings kept
+beside the code that seals them, outside `CONTENT_ITEM`: the invite's (`invite-info.ts`) and the
+transfer list's (`transfer-history.ts`). A plain string never equals a JSON array, so no two labels
+match. So no ciphertext the server holds or relays opens as another kind of thing, for another
+clip, nor under another key, and no link's secret opens as another link's.
 
 A file's bytes are sealed in chunks of 64 KiB. Each chunk is sealed under an IV of its own, and
 bound to its place in the file and to whether it is the last. So a file is encrypted and
@@ -124,9 +131,13 @@ holds, in the `x-clip-key-proof` header. Only a device holding the key can send 
 | Action on an encrypted clip                                                                     | Needs                              |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------- |
 | The creator extends the expiry, picks its lifetime, turns burn-after-read on or off, deletes it | The owner token alone              |
-| The creator changes its key                                                                     | Both the owner token and the proof |
-| Anyone reveals it, its creator included                                                         | The proof                          |
-| Every other action, by anyone                                                                   | The proof                          |
+| The creator changes its key, or gives, replaces or turns off its read-only and write-only links | Both the owner token and the proof |
+| Anyone holding its name reveals it, its creator included                                        | The proof                          |
+| Every other action, by anyone holding its name                                                  | The proof                          |
+| A read-only or write-only link's holder, what the link grants (`LINK_GRANTS`)                   | The link alone                     |
+
+A link stands for the proof: a read-only link's holder can't make it, and a write-only link's has
+no use for it, as what it sends is sealed to the clip, not under its key ([Links](links.md)).
 
 A request refused only for want of the proof is refused `403 keyRequired`. A request the proof
 would not let through either keeps its own refusal.
@@ -212,9 +223,12 @@ address bar.
   non-extractable `CryptoKey` that can only unwrap. The page can open the slot with it, but can
   never read it nor seal into the slot. The page never stores the passphrase or the link's
   secret. The remembered key opens the clip through new keys that keep that slot.
-- **Forgetting keys.** A kept key is forgotten when the clip's encryption changes, the clip
-  ends, or a load finds the clip unencrypted or under a key without its slot. A remembered key
-  past its 7 days is never used, and is deleted the next time the browser opens a clip.
+- **Forgetting keys.** Both kinds are forgotten when the clip ends, or when a load shows the key
+  opens nothing: the clip is unencrypted, or under a key without its slot. A tab also forgets its
+  key when the tab's key changes (another key, or encryption turned off); a remembered key
+  outlives that, and is forgotten only once the tab's new key no longer opens through its slot.
+  A remembered key past its 7 days is never used, and is deleted the next time the browser opens
+  a clip.
 - **Changes in flight.** While a tab turns encryption on, nothing it holds leaves as plaintext,
   to the server or the live-sync channel, until the server confirms. An upload names the key id
   it was encrypted with, and is refused unless that matches the clip. So a device that missed an
