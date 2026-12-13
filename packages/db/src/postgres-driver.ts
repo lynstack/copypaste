@@ -17,9 +17,11 @@ const NEEDS_SERVICE_ROLE = "DATABASE_URL's user needs that role, on a connection
 const INSUFFICIENT_PRIVILEGE = "42501";
 
 const SIGNATURES = `
-  select coalesce(p.proargnames[1:p.pronargs], '{}') as names,
-    array(select format_type(t, null) from unnest(p.proargtypes::oid[]) with ordinality as u(t, i)
-      order by i) as types,
+  select coalesce(
+      (select jsonb_object_agg(u.name, format_type(u.type, null))
+        from unnest(p.proargnames[1:p.pronargs], p.proargtypes::oid[]) as u(name, type)
+        where u.name is not null),
+      '{}') as arguments,
     p.proretset as returns_set,
     p.prorettype = 'void'::regtype as returns_void,
     p.proallargtypes is not null as has_out_arguments
@@ -27,8 +29,8 @@ const SIGNATURES = `
   where n.nspname = $1 and p.proname = $2`;
 
 type SignatureRow = {
-  names: string[];
-  types: string[];
+  /** Each named argument's type, as its cast is written. */
+  arguments: Record<string, string>;
   returns_set: boolean;
   returns_void: boolean;
   has_out_arguments: boolean;
@@ -101,7 +103,7 @@ export function createPostgresDriver(query: PostgresQuery): DbDriver {
     if (row.has_out_arguments) {
       throw new LoggableError(`${DB_SCHEMA}.${fn} has OUT arguments, which calls don't read`);
     }
-    return new Map(row.names.map((name, i) => [name, row.types[i] ?? ""]));
+    return new Map(Object.entries(row.arguments));
   }
 
   function signatureOf(fn: string): Promise<Signature> {

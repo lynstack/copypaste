@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { connectionOptions, connectPostgres, postgresDb } from "./connect-postgres.ts";
 
 it("sends each call through its pool, which `end` closes for good", async () => {
@@ -24,6 +24,13 @@ it.each([
     connection,
   });
   expect(connectionOptions({ poolMax: 7, pooler }).connection).toStrictEqual(connection);
+});
+
+it("drops the notices Postgres sends, which postgres.js would print to the console", () => {
+  const log = vi.spyOn(console, "log");
+  const { onnotice } = connectionOptions({ poolMax: 1, pooler: "session" });
+  expect(onnotice()).toBeUndefined();
+  expect(log).not.toHaveBeenCalled();
 });
 
 it("gives a server the driver on a pool to the Postgres at its URL", async () => {
