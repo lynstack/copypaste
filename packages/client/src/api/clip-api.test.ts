@@ -155,6 +155,20 @@ describe("ApiError", () => {
     for (const status of [400, 404, 409, 413, 429]) expect(committed(status)).toBe(false);
   });
 
+  it.each([
+    ["busy", new ApiError(503, "refused", { code: "busy" }), false],
+    [
+      "a refusal this client doesn't know",
+      new ApiError(502, "refused", { codeGiven: true }),
+      false,
+    ],
+    ["a timeout naming a refusal", new ApiError(408, "refused", { codeGiven: true }), false],
+    ["a gateway error naming none", new ApiError(503, "refused"), true],
+    ["an unreadable 2xx", new ApiError(200, "unreadable", { codeGiven: true }), true],
+  ])("tells a server error's refusal, which committed nothing, by its code: %s", (_, err, may) => {
+    expect(err.mayHaveCommitted).toBe(may);
+  });
+
   const failWith = (
     status: number,
     headers: Record<string, string> = {},

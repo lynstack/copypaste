@@ -2,6 +2,7 @@ import { longestResendWait } from "@copypaste/client/outbox";
 import { createSealing, SEAL_LIMITS } from "@copypaste/client/sealing";
 import { KDF_ITERATIONS, maxCrdtStateBytes } from "@copypaste/core/limits";
 import { API_PATHS } from "@copypaste/core/paths";
+import { REFUSALS } from "@copypaste/core/refusals";
 import {
   applyStored,
   docOfStored,
@@ -441,15 +442,23 @@ describe("appendText", () => {
     },
   );
 
-  it("adds the words afresh when the clip was re-keyed after the site got too many requests", async () => {
+  const BUSY_REFUSAL: Fault = () =>
+    Response.json({ error: REFUSALS.busy.error, code: "busy" }, { status: REFUSALS.busy.status });
+  const BUSY = "Someone else is changing this clip. Trying again…\n";
+
+  // Each refused before anything committed.
+  it.each<[string, Fault, string]>([
+    ["the site got too many requests", respondWith(429), TOO_MANY],
+    ["the site was busy with another change", BUSY_REFUSAL, BUSY],
+  ])("adds the words afresh when the clip was re-keyed after %s", async (_, fault, words) => {
     const { by } = await seedClip("old");
     fakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(1); // each wait its longest
-    failNext("PUT", CLIP_ROUTE, respondWith(429)); // refused before anything committed
+    failNext("PUT", CLIP_ROUTE, fault);
     onNext("PUT", CLIP_ROUTE, () => rekeyAs(by, PASSPHRASE));
     const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: PASSPHRASE } });
     const appending = appendText(cliOnSite(io), SLUG, "+new", PLAIN);
-    await vi.waitFor(() => expect(written.stderr).toBe(TOO_MANY));
+    await vi.waitFor(() => expect(written.stderr).toBe(words));
     await advanceSettled(settled)(longestResendWait(0));
     expect(await appending).toBe(false);
     expect(sentToClip().filter((r) => r === PUT)).toHaveLength(3);

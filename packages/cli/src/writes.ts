@@ -157,8 +157,9 @@ async function saveWhole(cli: Cli, clip: ClipPayload, key: HeldKey | null, text:
  * The text an append adds, across every try of the command. `update` is the Yjs update that
  * added it on `madeFor` (a clip's `createdAt`); `mayHaveLanded` once a try of it was retried
  * after a failure that may have committed (`mayHaveCommitted`: no response, a timeout or a server
- * error, not a 429), so only merging that same update in, never inserting the text again, is
- * safe. It stays set through later retries of the same update, whatever they fail with.
+ * error naming no refusal, not a 429 or `busy`), so only merging that same update in, never
+ * inserting the text again, is safe. It stays set through later retries of the same update,
+ * whatever they fail with.
  */
 export type Appending = {
   added: string;
