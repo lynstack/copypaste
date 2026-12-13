@@ -24,7 +24,7 @@ export const clip = {
     saveAsNew: "Save as a new clip",
     removeFilesToEncrypt: "Remove attached files to change encryption",
     delete: "Delete clip",
-    /** Under Delete clip: whom it is deleted for. */
+    /** At the end of Delete clip's line: whom it is deleted for. */
     deleteFor: "For everyone with the link",
     /** What Delete clip opens on, above Cancel and Delete clip. */
     deleteConfirm: "The clip and its files are deleted right away. This can't be undone.",
@@ -85,6 +85,8 @@ export const clip = {
     encryption: "Encryption",
     expiry: "Expiry",
     devices: "Devices",
+    /** A row's summary while its setting is on. */
+    on: "On",
   },
   expiry: {
     expiresIn: "Expires in",

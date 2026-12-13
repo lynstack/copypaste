@@ -79,6 +79,7 @@ export const clip: Messages["clip"] = {
     encryption: "Mã hoá",
     expiry: "Thời hạn",
     devices: "Thiết bị",
+    on: "Bật",
   },
   expiry: {
     expiresIn: "Hết hạn sau",

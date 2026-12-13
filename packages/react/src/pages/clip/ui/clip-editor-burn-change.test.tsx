@@ -622,15 +622,21 @@ describe("ClipEditor changing burn-after-read", () => {
     });
   });
 
-  it("says burn after read is off, and once on what it does, which the switch reads either way", async () => {
+  it("says burn after read is off, then on, reading what it does with the switch either way", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
-    const hint = MESSAGES.en.clipCommon.burn.hint;
-    // Shown under its title, beside the one only read with the switch.
-    const shownHint = () => within(document.body).queryByText(hint, { ignore: "[hidden]" });
-    expect(shownHint()).toBeNull();
-    within(document.body).getByRole("switch", { name: /burn after read/i, description: hint });
+    const { hint } = MESSAGES.en.clipCommon.burn;
+    const burnSwitch = () =>
+      within(document.body).getByRole<HTMLInputElement>("switch", {
+        name: /burn after read/i,
+        description: hint,
+      });
+    // The summary at the end of the switch's line; what it does is only read with the switch.
+    const summary = () => burnSwitch().closest("label")?.textContent;
+    expect(within(document.body).queryByText(hint, { ignore: "[hidden]" })).toBeNull();
+    expect(summary()).toContain(MESSAGES.en.clip.encryption.off);
     a.toggleBurn();
-    await eventually(() => expect(shownHint()).not.toBeNull());
+    await eventually(() => expect(summary()).toContain(MESSAGES.en.clip.panel.on));
+    expect(burnSwitch().checked).toBe(true);
   });
 });

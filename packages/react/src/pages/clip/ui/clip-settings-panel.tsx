@@ -206,7 +206,7 @@ function SettingsRows({
             onCheckedChange={(on) => void setBurn(on)}
             icon={<FlameIcon />}
             title={m.clipCommon.burn.label}
-            summary={burnOn ? m.clipCommon.burn.hint : t.encryption.off}
+            summary={burnOn ? t.panel.on : t.encryption.off}
             description={m.clipCommon.burn.hint}
           />
         )}
@@ -242,7 +242,7 @@ function SettingsRows({
             icon={<MonitorIcon />}
             title={t.panel.devices}
             summary={
-              <span className="flex items-center gap-2">
+              <span className="flex items-center justify-end gap-2">
                 {channel.devices.length > 1 && <DeviceStack devices={channel.devices} />}
                 {devicesSummary.join(" · ")}
               </span>

@@ -8,13 +8,14 @@ import { ChevronRightIcon } from "./icons.tsx";
 import { Reveal } from "./reveal.tsx";
 import { switchThumb, switchTrack } from "./switch.tsx";
 
-// A list of settings, each one line: an icon, its name and a summary of its state. A row with
+// A list of settings, each one line: an icon, its name and, at the line's end, a summary of its
+// state. A row with
 // controls opens below its line, one row at a time (a disclosure, WAI-ARIA's pattern, in React's
 // state so a change renders at once); a switch row toggles in place.
 
 /** A row's line, the row's whole width; at least 44 px tall on touch screens. */
 export const summaryRowLine = cva({
-  base: "flex w-full items-center gap-3 px-3.5 py-3 text-left pointer-coarse:min-h-14",
+  base: "flex w-full items-center gap-3 px-3 py-2.5 text-left pointer-coarse:min-h-14",
   variants: {
     // What the line is: a button (with no hover of its own while its row is open, the row's block
     // showing it), the label of a switch (its input, visually hidden, focused inside it), or text.
@@ -32,7 +33,7 @@ export const summaryRowLine = cva({
 
 /** The icon's tile, in primary while its row is open; in the destructive color for a danger row. */
 export const summaryRowIcon = cva({
-  base: "inline-flex size-8 shrink-0 items-center justify-center rounded-lg",
+  base: "inline-flex size-7 shrink-0 items-center justify-center rounded-lg",
   variants: {
     open: {
       true: "",
@@ -47,9 +48,9 @@ export const summaryRowIcon = cva({
   defaultVariants: { open: false, tone: "default" },
 });
 
-/** A row's title, in the destructive color for a danger row. */
+/** A row's title, whole on its line; in the destructive color for a danger row. */
 export const summaryRowTitle = cva({
-  base: "text-sm font-medium",
+  base: "shrink-0 text-sm font-medium whitespace-nowrap",
   variants: { tone: { default: "", danger: "text-destructive" } },
   defaultVariants: { tone: "default" },
 });
@@ -77,6 +78,12 @@ export const summaryRowChevron = cva({
   defaultVariants: { open: false },
 });
 
+/**
+ * A row's summary, filling the line up to its end (empty, it pushes the chevron or switch there),
+ * cut short where the line has no room for it all.
+ */
+const SUMMARY = "min-w-0 flex-1 truncate text-right text-sm text-muted-foreground";
+
 /** The icon, name and summary every row shows on its line. */
 function RowText({
   icon,
@@ -96,10 +103,8 @@ function RowText({
       <span aria-hidden className={summaryRowIcon({ open, tone })}>
         {icon}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className={summaryRowTitle({ tone })}>{title}</span>
-        {summary && <span className="text-sm text-muted-foreground">{summary}</span>}
-      </span>
+      <span className={summaryRowTitle({ tone })}>{title}</span>
+      <span className={SUMMARY}>{summary}</span>
     </>
   );
 }
@@ -221,7 +226,7 @@ export function SummarySwitchRow({
   onCheckedChange: (checked: boolean) => void;
   icon: ReactNode;
   title: ReactNode;
-  /** Its state or what it does, shown under its title; read with the switch unless described. */
+  /** Its state or what it does, before the switch; read with the switch unless described. */
   summary?: string;
   /** What turning it on does, read with the switch where the summary doesn't say. */
   description?: string;
@@ -238,13 +243,9 @@ export function SummarySwitchRow({
         <span aria-hidden className={summaryRowIcon()}>
           {icon}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <ArkSwitch.Label className="text-sm font-medium">{title}</ArkSwitch.Label>
-          {summary && (
-            <span id={summaryId} className="text-sm text-muted-foreground">
-              {summary}
-            </span>
-          )}
+        <ArkSwitch.Label className={summaryRowTitle()}>{title}</ArkSwitch.Label>
+        <span id={summaryId} className={SUMMARY}>
+          {summary}
         </span>
         <ArkSwitch.Control className={switchTrack({ checked })}>
           <ArkSwitch.Thumb className={switchThumb({ checked })} />
