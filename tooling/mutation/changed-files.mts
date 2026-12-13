@@ -1,13 +1,18 @@
 import { execFileSync } from "node:child_process";
 
 const SOURCE = /\.(?:tsx?|mts|mjs)$/;
-// Tests, the doubles and helpers they share (in `test/`, `tests/`, `testing/`, `integration/`),
-// configs and generated types. The word catalogs too: a mutant there changes a word, not logic,
-// and each is static (module-level), so it reruns every test of its package.
+// Tests, the doubles, fixtures and helpers they share (in `test/`, `tests/`, `testing/`,
+// `integration/`, `test-site/`, `lint-fixtures/`), configs and generated types. The generator's
+// templates too: `apps/host-next` tests its copies, so no test of their own package runs them.
+// And the word catalogs: a mutant there changes a word, not logic, and each is static
+// (module-level), so it reruns every test of its package.
 const NOT_MUTATED =
-  /(\.(?:test|spec|contract|integration)\.(?:tsx?|mts|mjs)|\.d\.ts|\.types\.ts|\.config\.m?[tj]s)$|(?:^|\/)(?:test|tests|testing|integration|e2e|node_modules|i18n\/messages)\//;
+  /(\.(?:test|spec|contract|integration)\.(?:tsx?|mts|mjs)|\.d\.ts|\.types\.ts|\.config\.m?[tj]s)$|(?:^|\/)(?:test|tests|testing|integration|e2e|test-site|lint-fixtures|templates|node_modules|i18n\/messages)\//;
 
-/** Whether Stryker mutates `file`: source that is no test, double, config, type or catalog. */
+/**
+ * Whether Stryker mutates `file`: source that is no test, double, fixture, config, type,
+ * template or catalog.
+ */
 export const isMutated = (file: string) => SOURCE.test(file) && !NOT_MUTATED.test(file);
 
 /**
