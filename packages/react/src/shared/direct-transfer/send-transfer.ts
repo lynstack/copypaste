@@ -88,7 +88,7 @@ export function sendDirect(options: {
   onState: (state: TransferState) => void;
 }): SendingTransfer {
   const { id, file, peers, link } = options;
-  /** The receiver's presence key, and its tab's address once it accepted. */
+  /** The receiver's presence key, and its tab's id once it accepted. */
   let to = options.to;
   let receiver: string | null = null;
   let connection: RTCPeerConnection | null = null;

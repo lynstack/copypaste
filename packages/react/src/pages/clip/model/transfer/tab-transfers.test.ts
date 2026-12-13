@@ -181,7 +181,7 @@ describe("TabTransfers", () => {
     ]);
     const offer = {
       event: "direct-end",
-      payload: { id: "t-1", from: "tab-other", to: transfers.address, reason: "canceled" },
+      payload: { id: "t-1", from: "tab-other", to: transfers.tabId, reason: "canceled" },
     } as const;
     transfers.heard(offer);
     transfers.heard({ ...offer, payload: { ...offer.payload, id: "t-9" } });

@@ -12,7 +12,7 @@ const PresenceKey = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
  * The id a tab draws for its transfers, kept by each page of the tab (a language switch mounts a
  * new page under a new presence key); any device may claim any, so it only addresses a message.
  */
-const Address = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const TabId = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 /** A transfer's id, which the sender draws at random. */
 const TransferId = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
 /** Base64url of at most `maxLength` characters; what is refused is never read, so no message. */
@@ -31,10 +31,10 @@ export const MAX_DIRECT_INFO_BYTES = 2 * 1024;
 export const MAX_DIRECT_BOX_BYTES = 16 * 1024;
 
 /**
- * Every message names its transfer, the address of the tab that sends it, and that of the tab it
- * is for; the invite, sent before the sender knows the receiver's address, names its presence key.
+ * Every message names its transfer, the id of the tab that sends it, and that of the tab it is
+ * for; the invite, sent before the sender knows the receiver's tab id, names its presence key.
  */
-const Addressed = { id: TransferId, from: Address, to: Address };
+const Envelope = { id: TransferId, from: TabId, to: TabId };
 
 /** Why a transfer ended, as the end that ended it says. */
 export const DIRECT_END_REASONS = [
@@ -56,7 +56,7 @@ const DirectSignal = v.variant("event", [
   v.object({
     event: v.literal("direct-invite"),
     payload: v.object({
-      ...Addressed,
+      ...Envelope,
       to: PresenceKey,
       presenceKey: PresenceKey,
       encrypted: v.boolean(),
@@ -69,22 +69,22 @@ const DirectSignal = v.variant("event", [
    */
   v.object({
     event: v.literal("direct-accept"),
-    payload: v.object({ ...Addressed, presenceKey: PresenceKey, commitment: Digest }),
+    payload: v.object({ ...Envelope, presenceKey: PresenceKey, commitment: Digest }),
   }),
   /** The sender's session description and key share. */
   v.object({
     event: v.literal("direct-offer"),
-    payload: v.object({ ...Addressed, sdp: Sdp, publicKey: PublicKey }),
+    payload: v.object({ ...Envelope, sdp: Sdp, publicKey: PublicKey }),
   }),
   /** The receiver's, with the nonce that opens its commitment. */
   v.object({
     event: v.literal("direct-answer"),
-    payload: v.object({ ...Addressed, sdp: Sdp, publicKey: PublicKey, nonce: Digest }),
+    payload: v.object({ ...Envelope, sdp: Sdp, publicKey: PublicKey, nonce: Digest }),
   }),
   /** What follows a confirmed code, sealed under the transfer's key (`DirectBoxed`). */
   v.object({
     event: v.literal("direct-sealed"),
-    payload: v.object({ ...Addressed, box: base64url(MAX_DIRECT_BOX_BYTES) }),
+    payload: v.object({ ...Envelope, box: base64url(MAX_DIRECT_BOX_BYTES) }),
   }),
   /**
    * One end stopped the transfer. Unsealed: anyone may claim it, so it ends only one whose person
@@ -92,7 +92,7 @@ const DirectSignal = v.variant("event", [
    */
   v.object({
     event: v.literal("direct-end"),
-    payload: v.object({ ...Addressed, reason: v.picklist(DIRECT_END_REASONS) }),
+    payload: v.object({ ...Envelope, reason: v.picklist(DIRECT_END_REASONS) }),
   }),
 ]);
 export type DirectSignal = v.InferOutput<typeof DirectSignal>;

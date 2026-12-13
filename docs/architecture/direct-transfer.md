@@ -62,7 +62,7 @@ server is trusted with the transfer: the two people compare a code instead. The 
 `@copypaste/crypto/direct-handshake` holds the commitment, the code and the box, with known
 answers in its tests: the two ends of a transfer may run different versions of the page.
 
-Messages are addressed by an address each tab draws once and keeps across its pages, as a
+Messages are addressed by an id each tab draws once and keeps across its pages, as a
 language switch mounts a new page under a new presence key. Each end tells the other its new
 presence key in a sealed `here` box, so the sender knows whether the receiver is still on the
 clip ([The clip page](clip-page.md): `TabTransfers` in `ClipInTab`).

@@ -13,7 +13,7 @@ function life({ peer = "bob" as string | null, sealed = false } = {}) {
     id: "t-1",
     peer: () => current,
     to: () => current ?? "p-bob",
-    link: { address: "alice", presenceKey: () => "p-alice", send: (s) => sent.push(s) > 0 },
+    link: { tabId: "alice", presenceKey: () => "p-alice", send: (s) => sent.push(s) > 0 },
     onState: (state) => states.push(state),
     stop: (tell) => stops.push(tell),
     farewell: (reason) => (sealed ? Promise.resolve(`sealed-${reason}`) : null),
@@ -40,7 +40,7 @@ describe("transferLife", () => {
     expect(transfer.state).toEqual({ phase: "connecting" });
   });
 
-  it("sends signals from this tab's address to the peer's, as it is now", () => {
+  it("sends signals from this tab's id to the peer's, as it is now", () => {
     const { it: transfer, sent, movePeer } = life();
     transfer.signal("direct-offer", { sdp: "v=0" });
     movePeer("bob-2");
@@ -51,7 +51,7 @@ describe("transferLife", () => {
     ]);
   });
 
-  it("takes a signal from any address while it knows no peer, and addresses none", () => {
+  it("takes a signal from any tab while it knows no peer, and addresses none", () => {
     const { it: transfer, sent } = life({ peer: null });
     expect(transfer.isFor(heard({ from: "carol" }))).toBe(true);
     transfer.signal("direct-offer", { sdp: "v=0" });

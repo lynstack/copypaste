@@ -56,7 +56,7 @@ describe("parseDirectSignal", () => {
       "direct-accept",
       { ...TO, presenceKey: "", commitment: DIGEST },
     ],
-    ["a long address", "direct-end", { ...TO, to: "x".repeat(65), reason: "declined" }],
+    ["a long tab id", "direct-end", { ...TO, to: "x".repeat(65), reason: "declined" }],
     [
       "info past its size",
       "direct-invite",

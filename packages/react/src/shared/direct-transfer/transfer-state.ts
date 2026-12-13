@@ -2,8 +2,8 @@ import type { DirectEndReason, DirectSignal } from "@copypaste/protocol/api";
 
 /** How a transfer reaches the other end outside their connection: the clip's channel. */
 export type SignalLink = {
-  /** This tab's address, the same on each of its pages, which the other end addresses it by. */
-  address: string;
+  /** This tab's id, the same on each of its pages, which the other end addresses it by. */
+  tabId: string;
   /** The presence key of the page of this tab that shows the clip now. */
   presenceKey: () => string;
   /** Sends a signal; false when it couldn't go, the channel being down. */

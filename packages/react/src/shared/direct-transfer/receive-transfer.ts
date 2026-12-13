@@ -69,14 +69,14 @@ function fingerprintsOfCertificate(certificate: RTCCertificate): string[] {
 }
 
 /**
- * Takes the invite `id` that the tab at address `sender.address`, on presence key
+ * Takes the invite `id` that the tab with id `sender.tabId`, on presence key
  * `sender.presenceKey`, sent; the invite describes its file as `info` (opened by the caller,
  * under the clip's key if sealed). Waits for the person, and goes on as each signal, the person's
  * answers and the connection allow, telling `onState`.
  */
 export function receiveDirect(options: {
   id: string;
-  sender: { address: string; presenceKey: string };
+  sender: { tabId: string; presenceKey: string };
   info: DirectFileInfo;
   link: SignalLink;
   peers: PeerFactory;
@@ -106,8 +106,8 @@ export function receiveDirect(options: {
   };
   const life = transferLife({
     id,
-    peer: () => options.sender.address,
-    to: () => options.sender.address,
+    peer: () => options.sender.tabId,
+    to: () => options.sender.tabId,
     link,
     onState: options.onState,
     stop(tell) {

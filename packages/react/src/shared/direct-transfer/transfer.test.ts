@@ -104,9 +104,9 @@ function twoDevices(
       if (parsed.event === "direct-invite" && parsed.payload.to === presence.receiver) {
         receiver = receiveDirect({
           id: parsed.payload.id,
-          sender: { address: parsed.payload.from, presenceKey: parsed.payload.presenceKey },
+          sender: { tabId: parsed.payload.from, presenceKey: parsed.payload.presenceKey },
           info: options.info ?? INFO,
-          link: { address: "tab-b", presenceKey: () => presence.receiver, send: deliver },
+          link: { tabId: "tab-b", presenceKey: () => presence.receiver, send: deliver },
           peers: network.peers(),
           stunUrls: options.stunUrls ?? [],
           saving,
@@ -129,7 +129,7 @@ function twoDevices(
         options.file instanceof File
           ? options.file
           : new File([options.file ?? FILE], INFO.name, { type: INFO.type }),
-      link: { address: "tab-a", presenceKey: () => presence.sender, send: deliver },
+      link: { tabId: "tab-a", presenceKey: () => presence.sender, send: deliver },
       peers: network.peers(),
       stunUrls: options.stunUrls ?? [],
       invite: { encrypted: false, info: "e30=" },

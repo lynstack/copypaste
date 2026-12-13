@@ -79,8 +79,8 @@ const isActive = (state: TransferState) => state.phase !== "done" && state.phase
  * under the name. While one is active, leaving the tab asks first.
  */
 export class TabTransfers {
-  /** This tab's address, the same on each of its pages (`SignalLink.address`). */
-  readonly address: string;
+  /** This tab's id, the same on each of its pages (`SignalLink.tabId`). */
+  readonly tabId: string;
   private page: ShowingPage | null = null;
   /** The presence key the tab last showed the clip under, even once no page shows it. */
   private shownAs: string | null = null;
@@ -101,9 +101,9 @@ export class TabTransfers {
     private readonly devices: TransferDevices,
   ) {
     this.past = new TabHistory(devices.history, () => this.notify());
-    this.address = devices.newId();
+    this.tabId = devices.newId();
     this.link = {
-      address: this.address,
+      tabId: this.tabId,
       presenceKey: () => this.page?.presenceKey ?? "",
       send: (signal) => this.page?.send(signal) ?? false,
     };
@@ -257,7 +257,7 @@ export class TabTransfers {
     };
     const transfer = receiveDirect({
       id,
-      sender: { address: from, presenceKey },
+      sender: { tabId: from, presenceKey },
       info,
       link: this.link,
       peers: this.devices.peers,

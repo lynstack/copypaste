@@ -1,5 +1,5 @@
 // What both ends of a transfer keep alike: where it is, the signals it sends from this tab's
-// address, the timers that stop with it, and how it ends.
+// id, the timers that stop with it, and how it ends.
 
 import type { DirectEndReason, DirectSignal } from "@copypaste/protocol/api";
 import type { SignalLink, StateOf, TransferEnd, TransferState } from "./transfer-state";
@@ -36,7 +36,7 @@ export type TransferTimers = ReturnType<typeof transferTimers>;
 const FOUND_HERE: readonly TransferEnd[] = ["noRoute", "lost", "peerLeft"];
 
 /**
- * The life of transfer `id` with the tab at address `peer()` (null until known: a sender learns
+ * The life of transfer `id` with the tab whose id is `peer()` (null until known: a sender learns
  * it from the first accept, and addresses the invited presence key, `to()`, till then): tells
  * `onState` each state from the first (`waiting`) on. Once it ended or is done, it changes state
  * no more and sends no signal but its sealed `farewell`. Ending it (`end`) tells the other end
@@ -45,7 +45,7 @@ const FOUND_HERE: readonly TransferEnd[] = ["noRoute", "lost", "peerLeft"];
 export function transferLife(options: {
   id: string;
   peer: () => string | null;
-  /** Whom the signals go to: the peer's address, once known. */
+  /** Whom the signals go to: the peer's tab id, once known. */
   to: () => string;
   link: SignalLink;
   onState: (state: TransferState) => void;
@@ -65,7 +65,7 @@ export function transferLife(options: {
   const send = (event: DirectSignal["event"], payload: object) =>
     link.send({
       event,
-      payload: { id, from: link.address, to: options.to(), ...payload },
+      payload: { id, from: link.tabId, to: options.to(), ...payload },
     } as never);
   const signal = (event: DirectSignal["event"], payload: object) => {
     if (!ended()) send(event, payload);
@@ -116,7 +116,7 @@ export function transferLife(options: {
     /** Tells `onState` the state again: what it shows, the other end's presence say, changed. */
     told: () => options.onState(state),
     /**
-     * Whether `heard` is a signal of this transfer, from its other end to this tab: to its address,
+     * Whether `heard` is a signal of this transfer, from its other end to this tab: to its tab id,
      * or, from a sender that doesn't know it yet, to the presence key it invited.
      */
     isFor(heard: DirectSignal) {
@@ -126,7 +126,7 @@ export function transferLife(options: {
         !ended() &&
         heard.payload.id === id &&
         (peer === null || heard.payload.from === peer) &&
-        (to === link.address || to === link.presenceKey())
+        (to === link.tabId || to === link.presenceKey())
       );
     },
     /** Ends it for `reason`, given by the other end (`byPeer`) or this one; once. */
