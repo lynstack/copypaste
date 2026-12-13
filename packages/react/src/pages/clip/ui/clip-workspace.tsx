@@ -40,6 +40,7 @@ import { useSessionLinkInAddressBar } from "./link-in-address-bar";
 import { liveSyncDown, useLiveSyncWords } from "./live-sync-status";
 import { ClipPanelButton, useClipPanel } from "./panel/clip-panel";
 import { ExpiryShort } from "./panel/expiry-card";
+import { ExpiryWatch } from "./panel/expiry-watch";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { ShareCard } from "./panel/share-card";
 import { ShareMenu } from "./panel/share-menu";
@@ -319,6 +320,9 @@ export function ClipWorkspace({
             </ClipPanelButton>
           )}
         </div>
+      )}
+      {clip && showsPanel && (
+        <ExpiryWatch expiresAt={clip.expiresAt} onExpire={() => void session.expiry.confirm()} />
       )}
       <TransferCard direct={direct} channel={channel} url={shareUrl} panel={clipPanel} />
     </main>

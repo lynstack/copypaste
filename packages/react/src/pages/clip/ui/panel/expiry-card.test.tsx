@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { announcedLines } from "@copypaste/ui/live-announcer";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -19,7 +18,7 @@ type CardProps = { expiresAt: string | null; keptDays?: number | null; canChange
 /** The card, its handlers spied on, with the test site's limits (which offer keeping) or not. */
 async function card({ keptDays = null, ...props }: CardProps, { limits = true } = {}) {
   if (limits) await siteLimits.load();
-  const handlers = { onExtend: vi.fn(), onLifetime: vi.fn(), onExpire: vi.fn() };
+  const handlers = { onExtend: vi.fn(), onLifetime: vi.fn() };
   const view = render(<ExpiryCard {...props} keptDays={keptDays} {...handlers} />);
   const user = userEvent.setup(vi.isFakeTimers() ? { advanceTimers: vi.advanceTimersByTime } : {});
   return {
@@ -67,19 +66,6 @@ describe("ExpiryCard's expiry", () => {
     await card({ expiresAt: null, keptDays: null, canChangeLifetime: false });
     screen.getByText(KEPT_HINT);
   });
-
-  it("confirms the expiry when its countdown reaches zero", async () => {
-    vi.useFakeTimers({ now: Date.parse("2026-01-01T12:00:00.000Z") });
-    // On the server's clock, which an earlier load may have set apart from this one.
-    const expiresAt = new Date(serverNow() + 2_000).toISOString();
-    const { onExpire } = await card({ expiresAt, canChangeLifetime: false }, { limits: false });
-    // A tick at a time, as each renders and sets the next one's timer.
-    act(() => vi.advanceTimersByTime(1_000));
-    act(() => vi.advanceTimersByTime(999));
-    expect(onExpire).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(onExpire).toHaveBeenCalled();
-  });
 });
 
 describe("ExpiryCard's phases", () => {
@@ -100,7 +86,7 @@ describe("ExpiryCard's phases", () => {
   it("says soon exactly SOON_MS before the expiry, and follows a new one", async () => {
     vi.useFakeTimers({ now: NOW });
     const soon = () => screen.queryByText(/^soon · /);
-    const handlers = { onExtend: vi.fn(), onLifetime: vi.fn(), onExpire: vi.fn() };
+    const handlers = { onExtend: vi.fn(), onLifetime: vi.fn() };
     const shown = (expiresAt: string) => (
       <ExpiryCard expiresAt={expiresAt} keptDays={null} canChangeLifetime={false} {...handlers} />
     );
@@ -113,18 +99,6 @@ describe("ExpiryCard's phases", () => {
     expect(soon()).toBeNull();
     act(() => vi.advanceTimersByTime(2 * SOON_MS));
     expect(soon()).not.toBeNull();
-  });
-
-  it("announces the last minute once", async () => {
-    await card({
-      expiresAt: new Date(Date.now() + 30_000).toISOString(),
-      canChangeLifetime: false,
-    });
-    await screen.findByText(/^soon · /);
-    // Read through the announcer, which a sheet over the page doesn't hide.
-    await waitFor(() =>
-      expect(announcedLines("polite")).toEqual(["This clip expires in under a minute."]),
-    );
   });
 });
 

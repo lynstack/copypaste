@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { EXTEND_OPTIONS, type Lifetime } from "#/shared/config";
 import { useLocale, useMessages } from "#/shared/i18n";
-import { Button, ClockIcon, LockIcon, RenewIcon, Reveal, useAnnouncement } from "#/shared/ui";
+import { Button, ClockIcon, LockIcon, RenewIcon, Reveal } from "#/shared/ui";
 import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
 import { formatExpiry, LifetimeChoice } from "./expiry";
 
@@ -13,8 +13,8 @@ import { formatExpiry, LifetimeChoice } from "./expiry";
  * `ExpiryShort` too): the time
  * left and the hour it is deleted at, or that it is kept while in use; time to add, for anyone, on
  * a clip that expires; and for its creator (`canChangeLifetime`), behind Change, a lifetime to
- * pick. Its countdown confirms the expiry when it reaches zero (`onExpire`), and the last minute
- * is announced. Without the site's limits it only shows the expiry.
+ * pick. Without the site's limits it only shows the expiry. `ExpiryWatch` confirms the expiry
+ * and announces its last minute, whether this shows or not.
  */
 export function ExpiryCard({
   expiresAt,
@@ -22,7 +22,6 @@ export function ExpiryCard({
   canChangeLifetime,
   onExtend,
   onLifetime,
-  onExpire,
 }: {
   expiresAt: string | null;
   /** The days the clip is kept while in use, as the server told them; null before it says. */
@@ -30,8 +29,6 @@ export function ExpiryCard({
   canChangeLifetime: boolean;
   onExtend: (minutes: number) => void;
   onLifetime: (lifetime: Lifetime) => void;
-  /** Its countdown reached zero: on every tick from then, until the page ends the clip. */
-  onExpire: () => void;
 }) {
   const m = useMessages();
   const t = m.clip.expiry;
@@ -40,8 +37,6 @@ export function ExpiryCard({
   const choicesId = useId();
   const [changing, setChanging] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const phase = useExpiryPhase(expiresAt);
-  useAnnouncement(phase === "soon" ? t.soonAnnouncement : "");
   const changeOffered = canChangeLifetime && limits !== null;
 
   return (
@@ -76,7 +71,7 @@ export function ExpiryCard({
       {expiresAt === null ? (
         <KeptWhileUsed days={keptDays ?? limits?.keptWhileUsedDays ?? null} />
       ) : (
-        <TimeLeft expiresAt={expiresAt} onExpire={onExpire} />
+        <TimeLeft expiresAt={expiresAt} />
       )}
       {expiresAt !== null && limits !== null && (
         <div role="group" aria-label={t.addTime} className="grid grid-cols-3 gap-1.5">
@@ -113,15 +108,18 @@ export function ExpiryCard({
   );
 }
 
+/** `ExpiryWatch` confirms the expiry: a countdown only shows it. */
+const ignoreExpiry = () => {};
+
 /** The time left, large, and the hour the clip is deleted at, in the phase's color. */
-function TimeLeft({ expiresAt, onExpire }: { expiresAt: string; onExpire: () => void }) {
+function TimeLeft({ expiresAt }: { expiresAt: string }) {
   const t = useMessages().clip.expiry;
   const { locale } = useLocale();
   const phase = useExpiryPhase(expiresAt);
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-[2.125rem]/tight font-bold tracking-tight">
-        <Countdown expiresAt={expiresAt} onExpire={onExpire} />
+        <Countdown expiresAt={expiresAt} onExpire={ignoreExpiry} />
       </span>
       <span className={remainingTime({ phase, className: "text-sm" })}>
         {phase === "soon" && `${t.soon} · `}
@@ -152,12 +150,9 @@ function KeptWhileUsed({ days }: { days: number | null }) {
   );
 }
 
-const ignoreExpiry = () => {};
-
 /**
  * The expiry in few words, for the phone's settings button: the time left in its largest unit and
  * its phase's color, or that the clip is kept, as an icon. Each named for screen readers.
- * `ExpiryCard`'s countdown, in the panel, confirms the expiry.
  */
 export function ExpiryShort({ expiresAt }: { expiresAt: string | null }) {
   const m = useMessages();

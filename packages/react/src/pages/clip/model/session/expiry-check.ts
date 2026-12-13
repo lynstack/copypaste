@@ -1,19 +1,19 @@
 import { api, ApiError } from "#/shared/api";
 import type { ClipSession } from "./clip-session";
 
-/** How long to wait before asking again whether a clip whose countdown ended is gone. */
+/** How long to wait before asking again whether a clip past its expiry is gone. */
 const EXPIRY_RECHECK_MS = 5_000;
 
-/** Ends the clip when its countdown reaches zero, once the server confirms it is gone. */
+/** Ends the clip when its expiry passes (`ExpiryWatch`), once the server confirms it is gone. */
 export class ExpiryCheck {
-  /** The expiry being checked with the server; the countdown repeats while the check runs. */
+  /** The expiry being checked with the server; the watch repeats while the check runs. */
   private checking: string | null = null;
   private recheck: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly session: ClipSession) {}
 
   /**
-   * The countdown reached zero: ends the clip once the server says it is gone. The device's clock
+   * The expiry passed: ends the clip once the server says it is gone. The device's clock
    * may be off, or another device may have just extended it.
    */
   async confirm() {
@@ -41,7 +41,7 @@ export class ExpiryCheck {
         return;
       }
     }
-    // Still there (or unreachable): look again in a moment, if the countdown still says zero.
+    // Still there (or unreachable): look again in a moment, if the watch still says it passed.
     this.recheck = setTimeout(() => {
       if (this.checking === at) this.checking = null;
     }, EXPIRY_RECHECK_MS);

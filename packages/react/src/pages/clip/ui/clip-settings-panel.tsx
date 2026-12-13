@@ -144,7 +144,6 @@ function SettingsRows({
           canChangeLifetime={tabMay("changeLifetime", clip, held)}
           onExtend={extend}
           onLifetime={setLifetime}
-          onExpire={() => void session.expiry.confirm()}
         />
       )}
       <SummaryRows
