@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { clipStorageKey } from "#/shared/lib";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { clipStorageKey, noteServerDate } from "#/shared/lib";
 import {
   loadHistory,
   MAX_HISTORY,
-  saveHistory,
+  updateHistory,
   watchHistory,
   type HistoryClip,
   type HistoryItem,
@@ -19,18 +19,37 @@ const item = (id: string, role: HistoryItem["role"] = "sending"): HistoryItem =>
   at: 1,
   outcome: "done",
 });
+const UNTIL = Date.parse("2100-01-01T00:00:00.000Z");
 const plain: HistoryClip = {
   slug: "name",
   createdAt: "2025-12-01T00:00:00.000Z",
-  until: null,
+  until: UNTIL,
   encrypted: false,
   key: null,
 };
-const UNTIL = Date.parse("2026-01-01T00:00:00.000Z");
+/** Keeps `items` as `clip`'s history, whatever is kept, at a time no history went by. */
+const saveHistory = (clip: HistoryClip, items: HistoryItem[]) =>
+  updateHistory(clip, () => items, 0);
 const stored = () => localStorage.getItem(clipStorageKey("transfers", "name"));
 const newKey = () =>
   crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 
+/** Web Locks, which jsdom lacks: each name's callbacks run one after another. */
+function locks() {
+  const held = new Map<string, Promise<unknown>>();
+  return {
+    request: (name: string, run: () => Promise<unknown>) => {
+      const result = (held.get(name) ?? Promise.resolve()).then(run);
+      held.set(
+        name,
+        result.catch(() => undefined),
+      );
+      return result;
+    },
+  };
+}
+
+beforeEach(() => vi.stubGlobal("navigator", { ...navigator, locks: locks() }));
 afterEach(() => localStorage.clear());
 
 describe("the transfers' history", () => {
@@ -78,7 +97,7 @@ describe("the transfers' history", () => {
   });
 
   it("keeps the history until it goes", async () => {
-    await saveHistory({ ...plain, until: UNTIL }, [item("t-1")]);
+    await saveHistory(plain, [item("t-1")]);
     expect(await loadHistory(plain, UNTIL - 1)).toEqual([item("t-1")]);
   });
 
@@ -86,7 +105,7 @@ describe("the transfers' history", () => {
     ["an older clip under the name", { ...plain, createdAt: "2025-12-02T00:00:00.000Z" }, 1],
     ["at the time it goes", plain, UNTIL],
   ])("drops the history of %s", async (_, asked, now) => {
-    await saveHistory({ ...plain, until: UNTIL }, [item("t-1")]);
+    await saveHistory(plain, [item("t-1")]);
     expect(await loadHistory(asked, now)).toEqual([]);
     expect(stored()).toBeNull();
   });
@@ -102,17 +121,19 @@ describe("the transfers' history", () => {
     expect(stored()).toBeNull();
   });
 
-  it("writes over no newer clip's history kept while it sealed an older one's", async () => {
+  it("has a newer clip's tab wait while an older one's seals, then keep its own", async () => {
     const key = { keyId: "k1", key: await newKey() };
     const newer = { ...plain, createdAt: "2025-12-02T00:00:00.000Z" };
     const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    let newerKept: Promise<boolean> = Promise.resolve(false);
     const sealing = vi.spyOn(crypto.subtle, "encrypt").mockImplementation(async (...args) => {
       // Another tab, on the newer clip, keeps its history meanwhile.
-      await saveHistory(newer, [item("newer")]);
+      newerKept = saveHistory(newer, [item("newer")]);
       return encrypt(...args);
     });
     onTestFinished(() => sealing.mockRestore());
-    expect(await saveHistory({ ...plain, encrypted: true, key }, [item("older")])).toBe(false);
+    expect(await saveHistory({ ...plain, encrypted: true, key }, [item("older")])).toBe(true);
+    expect(await newerKept).toBe(true);
     expect(await loadHistory(newer)).toEqual([item("newer")]);
   });
 
@@ -127,17 +148,49 @@ describe("the transfers' history", () => {
 
   it("removes the history of every clip that went, whatever name is opened", async () => {
     const other = { ...plain, slug: "other" };
-    await saveHistory({ ...other, until: UNTIL }, [item("t-1")]);
+    await saveHistory(other, [item("t-1")]);
     await saveHistory({ ...plain, slug: "lasting", until: UNTIL + 1 }, [item("t-2")]);
-    await saveHistory({ ...plain, slug: "unknown" }, [item("t-3")]);
     localStorage.setItem(clipStorageKey("transfers", "broken"), "{");
     localStorage.setItem("unrelated", "{");
     await loadHistory(plain, UNTIL);
     expect(localStorage.getItem(clipStorageKey("transfers", "other"))).toBeNull();
     expect(localStorage.getItem(clipStorageKey("transfers", "broken"))).toBeNull();
     expect(await loadHistory({ ...plain, slug: "lasting" }, UNTIL)).toEqual([item("t-2")]);
-    expect(await loadHistory({ ...plain, slug: "unknown" }, UNTIL)).toEqual([item("t-3")]);
     expect(localStorage.getItem("unrelated")).toBe("{");
+  });
+
+  it("keeps no history before it knows when it goes, yet removes one", async () => {
+    await saveHistory(plain, [item("t-1")]);
+    const unknown = { ...plain, until: null };
+    expect(await saveHistory(unknown, [item("t-1"), item("t-2")])).toBe(false);
+    expect(await loadHistory(plain)).toEqual([item("t-1")]);
+    expect(await saveHistory(unknown, [])).toBe(true);
+    expect(stored()).toBeNull();
+  });
+
+  it("weighs when a history goes on the server's clock, not this device's", async () => {
+    await saveHistory(plain, [item("t-1")]);
+    // This device's clock is a minute behind the server's, which a response's Date header said.
+    vi.useFakeTimers({ now: UNTIL - 30_000, toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    noteServerDate(new Date(UNTIL + 30_000).toUTCString(), Date.now(), Date.now());
+    onTestFinished(() => noteServerDate(new Date().toUTCString(), Date.now(), Date.now()));
+    expect(await loadHistory(plain)).toEqual([]);
+  });
+
+  it("adds each tab's change to what another kept meanwhile, never over it", async () => {
+    const key = { keyId: "k1", key: await newKey() };
+    const sealed = { ...plain, encrypted: true, key };
+    // Each reads what is kept, which yields as it opens it, before either keeps its change.
+    const adding = (id: string) => updateHistory(sealed, (kept) => [...kept, item(id)]);
+    await Promise.all([adding("a"), adding("b")]);
+    expect(await loadHistory(sealed)).toEqual([item("a"), item("b")]);
+  });
+
+  it("leaves what is kept as it is for a change to none", async () => {
+    await saveHistory(plain, [item("t-1")]);
+    expect(await updateHistory(plain, () => null)).toBe(false);
+    expect(await loadHistory(plain)).toEqual([item("t-1")]);
   });
 
   it("tells each change another tab makes to the clip's history, until stopped", () => {

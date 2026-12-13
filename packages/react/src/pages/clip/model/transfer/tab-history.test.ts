@@ -32,6 +32,8 @@ function history() {
     cleared: 0,
     /** Storage refuses every save, as when full or unavailable. */
     full: false,
+    /** Each change of what is kept rejects. */
+    broken: false,
     watching: 0,
   };
   const waiting: ((items: HistoryItem[]) => void)[] = [];
@@ -39,17 +41,21 @@ function history() {
   let held = 0;
   let changes = 0;
   let otherTab = () => {};
+  const load = (shown: HistoryClip): Promise<HistoryItem[]> => {
+    loaded.push(shown);
+    if (held === 0) return Promise.resolve([...store.kept]);
+    held--;
+    return new Promise((resolve) => waiting.push(resolve));
+  };
   const past = new TabHistory(
     {
-      load: (shown) => {
-        loaded.push(shown);
-        if (held === 0) return Promise.resolve([...store.kept]);
-        held--;
-        return new Promise((resolve) => waiting.push(resolve));
-      },
-      save: async (shown, items) => {
-        if (store.full) return false;
+      load,
+      update: async (shown, change) => {
+        if (store.broken) throw new Error("Storage broke");
+        const items = change(await load(shown));
+        if (items === null || store.full) return false;
         if (items.length === 0) store.cleared++;
+        else if (shown.until === null) return false;
         store.kept = [...items];
         store.until = shown.until;
         return true;
@@ -141,6 +147,40 @@ describe("TabHistory", () => {
     otherTab();
     await settled();
     expect(past.list).toEqual([]);
+  });
+
+  it("keeps a transfer once it knows when the history goes, not before", async () => {
+    const { past, store } = history();
+    await past.showing(clip("c1", { until: null }));
+    past.record(item("a"), "c1");
+    await settled();
+    expect([past.list, store.kept]).toEqual([[item("a")], []]);
+    await past.showing(clip("c1", { until: 5000 }));
+    await settled();
+    expect(store).toMatchObject({ kept: [item("a")], until: 5000 });
+  });
+
+  it("keeps on writing after a write that failed, which leaves its transfer in this tab", async () => {
+    const { past, store } = history();
+    await past.showing(clip("c1"));
+    store.broken = true;
+    past.record(item("a"), "c1");
+    await settled();
+    store.broken = false;
+    past.record(item("b"), "c1");
+    await settled();
+    expect([past.list, store.kept]).toEqual([
+      [item("a"), item("b")],
+      [item("a"), item("b")],
+    ]);
+  });
+
+  it("removes nothing when the clip's end moves and it has nothing to keep", async () => {
+    const { past, store } = history();
+    await past.showing(clip("c1"));
+    await past.showing(clip("c1", { until: 5000 }));
+    await settled();
+    expect([store.kept, store.cleared, store.until]).toEqual([[], 0, null]);
   });
 
   it("follows another tab's changes only while a page shows the clip", async () => {

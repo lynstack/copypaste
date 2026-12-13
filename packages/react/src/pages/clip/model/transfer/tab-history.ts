@@ -6,10 +6,14 @@ import { MAX_HISTORY, type HistoryClip, type HistoryItem } from "./transfer-hist
 export type HistoryStore = {
   load: (clip: HistoryClip) => Promise<HistoryItem[]>;
   /**
-   * Resolves whether it kept them (none: the history removed); what it didn't lives in this tab
-   * alone.
+   * Keeps `change` of what is kept as the history (none: removes it; null: leaves it as it is),
+   * with no other tab's write between its read and its write, and resolves whether it kept them;
+   * what it didn't lives in this tab alone.
    */
-  save: (clip: HistoryClip, items: readonly HistoryItem[]) => Promise<boolean>;
+  update: (
+    clip: HistoryClip,
+    change: (kept: HistoryItem[]) => HistoryItem[] | null,
+  ) => Promise<boolean>;
   /** Calls `changed` each time another tab changes what is kept for `slug`; returns a stop. */
   watch: (slug: string, changed: () => void) => () => void;
 };
@@ -60,7 +64,7 @@ export class TabHistory {
     const missed = this.unwatch === null;
     this.unwatch ??= this.store.watch(clip.slug, () => void this.reload());
     if (same) {
-      if (before.until !== clip.until) this.keep(clip, null);
+      if (before.until !== clip.until) this.keep(clip);
       if (missed) await this.reload();
       return;
     }
@@ -85,7 +89,7 @@ export class TabHistory {
     this.recorded.add(item.id);
     this.unkept.add(item.id);
     this.items = newest([...this.items, item]);
-    this.keep(clip, item);
+    this.keep(clip);
     this.changed();
   }
 
@@ -95,7 +99,7 @@ export class TabHistory {
     this.items = [];
     const clip = this.clip;
     // Kept as none, which removes nothing a newer clip under the name keeps.
-    if (clip) this.write(async () => void (await this.store.save(clip, [])));
+    if (clip) this.write(async () => void (await this.store.update(clip, () => [])));
     this.changed();
   }
 
@@ -114,22 +118,30 @@ export class TabHistory {
   }
 
   /**
-   * Keeps `clip`'s history as kept now, with `item` added (null: none), until `clip.until`; then,
-   * after the writes queued meanwhile, loads it again: a load begun before read what was kept.
+   * Keeps `clip`'s history as kept now, with what was recorded here and isn't kept yet added,
+   * until `clip.until`; then, after the writes queued meanwhile, loads it again: a load begun
+   * before read what was kept.
    */
-  private keep(clip: HistoryClip, item: HistoryItem | null) {
+  private keep(clip: HistoryClip) {
+    // Read now: by the time the write runs, the tab may show another clip's history.
+    const adding = this.items.filter((item) => this.unkept.has(item.id));
     this.write(async () => {
-      const kept = await this.store.load(clip);
-      const items = item && !kept.some((k) => k.id === item.id) ? [...kept, item] : kept;
-      const saved = items.length > 0 && (await this.store.save(clip, items));
-      // Not kept: it lives in this tab alone, still shown.
-      if (!item || !saved) return;
-      this.unkept.delete(item.id);
+      const kept = (items: HistoryItem[]) => {
+        const ids = new Set(items.map((k) => k.id));
+        const added = [...items, ...adding.filter((item) => !ids.has(item.id))];
+        // Read as none (another key's, say): what is kept stays.
+        return added.length > 0 ? added : null;
+      };
+      const saved = await this.store.update(clip, kept);
+      // Not kept: it lives in this tab alone, still shown, and is kept with the next write.
+      if (!saved || adding.length === 0) return;
+      for (const item of adding) this.unkept.delete(item.id);
       this.write(() => this.reload());
     });
   }
 
   private write(change: () => Promise<void>) {
-    this.writes = this.writes.then(change);
+    // A write that fails leaves what it would have kept in this tab alone; the next still runs.
+    this.writes = this.writes.then(change).catch(() => undefined);
   }
 }

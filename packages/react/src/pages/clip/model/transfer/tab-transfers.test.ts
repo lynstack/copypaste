@@ -73,17 +73,20 @@ function tab() {
   started.receiving.length = 0;
   const kept = new Map<string, { clip: HistoryClip; items: HistoryItem[] }>();
   const watching = { count: 0 };
+  const keptFor = (clip: HistoryClip) => {
+    const found = kept.get(clip.slug);
+    return found?.clip.createdAt === clip.createdAt ? [...found.items] : [];
+  };
   const transfers = new TabTransfers("name", {
     peers: { certificate: async () => ({}) as RTCCertificate, connection: () => ({}) as never },
     stunUrls: () => ["stun:stun.example"],
     saving: { possible: async () => true, save: async () => {} },
     newId: () => `id-${++ids}`,
     history: {
-      load: async (clip) => {
-        const found = kept.get(clip.slug);
-        return found?.clip.createdAt === clip.createdAt ? found.items : [];
-      },
-      save: async (clip, items) => {
+      load: async (clip) => keptFor(clip),
+      update: async (clip, change) => {
+        const items = change(keptFor(clip));
+        if (items === null) return false;
         if (items.length === 0) kept.delete(clip.slug);
         else kept.set(clip.slug, { clip, items: [...items] });
         return true;

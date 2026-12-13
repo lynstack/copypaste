@@ -5,7 +5,13 @@
 
 import { decryptBytes, encryptBytes } from "@copypaste/crypto/cipher";
 import * as v from "valibot";
-import { clipStorageKey, clipStorageKeyPrefix, fromBase64, toBase64 } from "#/shared/lib";
+import {
+  clipStorageKey,
+  clipStorageKeyPrefix,
+  fromBase64,
+  serverNow,
+  toBase64,
+} from "#/shared/lib";
 
 /** How many transfers a clip's history keeps, the newest. */
 export const MAX_HISTORY = 50;
@@ -31,8 +37,8 @@ const Stored = v.object({
   v: v.literal(FORMAT),
   /** The clip it is for, by its `createdAt`: another clip under the name starts afresh. */
   clip: v.string(),
-  /** When it goes, epoch ms (`HistoryClip.until`); null: not known yet, kept until it is. */
-  until: v.nullable(v.number()),
+  /** When it goes, epoch ms on the server's clock (`HistoryClip.until`). */
+  until: v.number(),
   /** The id of the key the items are sealed under; null for an unencrypted clip's. */
   keyId: v.nullable(v.string()),
   items: v.string(),
@@ -43,8 +49,9 @@ export type HistoryClip = {
   slug: string;
   createdAt: string;
   /**
-   * When its history goes, epoch ms: the clip's expiry, or for a clip kept while in use, as long
-   * after it was last shown as such a clip lasts; null while neither is known.
+   * When its history goes, epoch ms on the server's clock (`serverNow`): the clip's expiry, or
+   * for a clip kept while in use, as long after it was last shown as such a clip lasts; null
+   * while neither is known, when nothing is kept.
    */
   until: number | null;
   encrypted: boolean;
@@ -66,7 +73,7 @@ function sweep(now: number) {
     if (key === null || !key.startsWith(prefix)) continue;
     const stored = v.safeParse(Stored, parsedJson(localStorage.getItem(key)));
     const until = stored.success ? stored.output.until : 0;
-    if (until !== null && until <= now) localStorage.removeItem(key);
+    if (until <= now) localStorage.removeItem(key);
   }
 }
 
@@ -92,12 +99,13 @@ function storedFor(slug: string) {
 }
 
 /**
- * The history kept for `clip`, having removed every history that went (`sweep`); empty where
+ * The history kept for `clip`, having removed every history that went by `now` (`sweep`, on the
+ * server's clock, as `until` is); empty where
  * none is, where it is an older clip's, which it removes, or a newer one's, which it keeps, or
  * where this tab can't open it: sealed under another key, kept for a tab that holds it, or the
  * clip encrypted and its key not held here. Storage unavailable reads as empty.
  */
-export async function loadHistory(clip: HistoryClip, now = Date.now()): Promise<HistoryItem[]> {
+export async function loadHistory(clip: HistoryClip, now = serverNow()): Promise<HistoryItem[]> {
   try {
     sweep(now);
     const raw = localStorage.getItem(storageKey(clip.slug));
@@ -123,15 +131,12 @@ export async function loadHistory(clip: HistoryClip, now = Date.now()): Promise<
 /**
  * Keeps `items` (the newest `MAX_HISTORY`) as `clip`'s history, until `clip.until`, and resolves
  * whether it did: not where storage fails, where the clip is encrypted and this tab doesn't hold
- * its key, or where a newer clip under the name has a history kept.
+ * its key, where a newer clip under the name has a history kept, or, for items, where
+ * `clip.until` isn't known yet. None removes it.
  */
-export async function saveHistory(
-  clip: HistoryClip,
-  items: readonly HistoryItem[],
-): Promise<boolean> {
+async function saveHistory(clip: HistoryClip, items: readonly HistoryItem[]): Promise<boolean> {
   try {
     if (!sealable(clip)) return false;
-    // Read again after sealing, which yields: another tab may have written meanwhile.
     const newerKept = () => {
       const kept = storedFor(clip.slug);
       return kept !== null && newerThan(kept, clip);
@@ -141,6 +146,8 @@ export async function saveHistory(
       clearHistory(clip.slug);
       return true;
     }
+    const until = clip.until;
+    if (until === null) return false;
     const json = JSON.stringify(items.slice(-MAX_HISTORY));
     const sealed = clip.key
       ? toBase64(await encryptBytes(clip.key.key, new TextEncoder().encode(json), aadOf(clip)))
@@ -148,7 +155,7 @@ export async function saveHistory(
     const stored = {
       v: FORMAT,
       clip: clip.createdAt,
-      until: clip.until,
+      until,
       keyId: clip.key?.keyId ?? null,
       items: sealed,
     };
@@ -159,6 +166,24 @@ export async function saveHistory(
     // Full or unavailable: the history lives in this tab alone.
     return false;
   }
+}
+
+/**
+ * Keeps `change` of the history kept for `clip` as its history (`saveHistory`), and resolves
+ * whether it did; a change to null leaves it as it is, and resolves false. The tabs of this
+ * browser change one clip name's history one after another (Web Locks), so none writes over what
+ * another kept meanwhile.
+ */
+export function updateHistory(
+  clip: HistoryClip,
+  change: (kept: HistoryItem[]) => HistoryItem[] | null,
+  now = serverNow(),
+): Promise<boolean> {
+  // Named as stored, by a hash: a lock's name names no clip either.
+  return navigator.locks.request(storageKey(clip.slug), async () => {
+    const items = change(await loadHistory(clip, now));
+    return items !== null && saveHistory(clip, items);
+  });
 }
 
 /** Forgets the history kept for the clip `slug`, whatever clip it is for. */

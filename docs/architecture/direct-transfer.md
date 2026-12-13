@@ -93,12 +93,15 @@ the attached files, and a screen reader hears each transfer that ends while the 
 kept in local storage under a key that names no clip (`clipStorageKey`), sealed under an encrypted
 clip's key as its text is; a tab that doesn't hold the key neither keeps nor shows it. It goes at
 the clip's expiry, or for a clip kept while in use as long after it was last shown as such a clip
-lasts: each load of a history removes every one that went, whatever clip it was for. An older clip
+lasts, both on the server's clock (`serverNow`): each load of a history removes every one that
+went, whatever clip it was for. Until the page knows when it goes, nothing is kept: what ended
+stays in the tab, and is kept once it knows. An older clip
 under the name, or Clear history, removes it too (a tab still on an older clip neither removes nor
 writes over a newer one's), and under a new key the history starts afresh (one under the old key
 stays for a tab that holds it, until a transfer ends under the new one). The tabs of one browser
-share it: each adds what it records to what is kept, one write after another, and loads it again as
-another tab changes it while it shows the clip. What storage can't keep stays in the tab that
+share it: each adds what it records to what is kept, one tab's read and write after another
+(Web Locks, under the history's hashed key), and loads it again as another tab changes it while it
+shows the clip. What storage can't keep stays in the tab that
 recorded it. It keeps the newest 50 (`MAX_HISTORY`).
 
 ## The connection
