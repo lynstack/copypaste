@@ -240,7 +240,8 @@ no password until the pass expires. A wrong password exits 6 with code `sitePass
   again…"; the site carries it out once. Then
   the command exits 7, and the change may still have committed: read the clip before running
   an `append` again, which would add its text a second time. An `append` also exits 7 (code
-  `mayHaveLanded`) when a copy of it was retried and then nothing tells whether its text
+  `mayHaveLanded`) when a copy of it was retried after the site didn't answer or had a problem
+  (not after it only got too many requests), and then nothing tells whether its text
   committed: the clip was re-keyed or rebuilt since, or kept changing past its last try.
 - On a terminal, a clip's text shows each control character but line breaks and tabs as `?`, so
   no escape sequence in it reaches the terminal. Into a pipe or a file it is written as it is.

@@ -155,9 +155,10 @@ async function saveWhole(cli: Cli, clip: ClipPayload, key: HeldKey | null, text:
 
 /**
  * The text an append adds, across every try of the command. `update` is the Yjs update that
- * added it on `madeFor` (a clip's `createdAt`); `mayHaveLanded` once a try of it failed in a way
- * that is retried (`retrying`), so only merging that same update in, never inserting the text
- * again, is safe.
+ * added it on `madeFor` (a clip's `createdAt`); `mayHaveLanded` once a try of it was retried
+ * after a failure that may have committed (`mayHaveCommitted`: no response, a timeout or a server
+ * error, not a 429), so only merging that same update in, never inserting the text again, is
+ * safe. It stays set through later retries of the same update, whatever they fail with.
  */
 export type Appending = {
   added: string;
@@ -202,9 +203,11 @@ export function addWordsTo(doc: Y.Doc, createdAt: string, appending: Appending) 
 
 /**
  * Appends `appending`'s text to `clip`'s text as one update, as the page appends what it types,
- * retried while its response may be lost (`untilAnswered`): a copy of an update merges into
- * the text once. Past what an update may hold, or once the clip's log is full (`needsFold`),
- * saves the whole text instead. Sends nothing when the clip already holds the update.
+ * retried while its response may be lost or the site is busy (`untilAnswered`): a copy of an
+ * update merges into the text once. A retry after a failure that may have committed marks
+ * `appending` `mayHaveLanded`. Past what an update may hold, or once the clip's log is full
+ * (`needsFold`), saves the whole text instead. Sends nothing when the clip already holds the
+ * update.
  */
 async function appendTo(cli: Cli, clip: ClipPayload, key: HeldKey | null, appending: Appending) {
   const { doc } = await readClip(cli, clip, key);
@@ -221,8 +224,8 @@ async function appendTo(cli: Cli, clip: ClipPayload, key: HeldKey | null, append
     });
     const body = { ...sealed, saveId: randomUuid() };
     await untilAnswered(cli, () => cli.api.append(clip.slug, body), {
-      retrying: (waiting) => {
-        if (waiting) appending.mayHaveLanded = true;
+      retrying: (waiting, cause) => {
+        if (waiting && cause.mayHaveCommitted) appending.mayHaveLanded = true;
       },
     });
   } catch (err) {

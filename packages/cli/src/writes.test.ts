@@ -14,7 +14,12 @@ import * as cipher from "@copypaste/crypto/cipher";
 import type * as ClipKeys from "@copypaste/crypto/clip-keys";
 import { passphraseSlotKeys } from "@copypaste/crypto/clip-keys";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { memoryOwnerTokens, setupTestSite, SITE_ORIGIN } from "@copypaste/server/test-site";
+import {
+  type Fault,
+  memoryOwnerTokens,
+  setupTestSite,
+  SITE_ORIGIN,
+} from "@copypaste/server/test-site";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { NO_ANSWER_TRYING_AGAIN, REFUSAL_WORDS } from "./failure-words.ts";
@@ -392,22 +397,62 @@ describe("appendText", () => {
     expect(await textOn(by)).toBe("again+new");
   });
 
-  it("says the words may have landed when the clip was re-keyed after their answer was lost", async () => {
+  /** A fault the site responds to a request with: `status`, as no route of its would. */
+  function respondWith(status: number): Fault {
+    return () => new Response(null, { status });
+  }
+  const TOO_MANY = "The site is getting too many requests. Trying again…\n";
+  const HAD_A_PROBLEM = "The site had a problem (error 503). Trying again…\n";
+
+  it.each<[string, [Fault, string][], string]>([
+    ["its answer was lost", [["answerLost", NO_ANSWER_TRYING_AGAIN]], "old+new"],
+    ["the site had a problem", [[respondWith(503), HAD_A_PROBLEM]], "old"],
+    [
+      "its answer was lost and then the site got too many requests",
+      [
+        ["answerLost", NO_ANSWER_TRYING_AGAIN],
+        [respondWith(429), TOO_MANY],
+      ],
+      "old+new",
+    ],
+  ])(
+    "says the words may have landed when the clip was re-keyed after %s",
+    async (_, faults, text) => {
+      const { by } = await seedClip("old");
+      fakeTimers();
+      vi.spyOn(Math, "random").mockReturnValue(1); // each wait its longest
+      for (const [fault] of faults) failNext("PUT", CLIP_ROUTE, fault);
+      onNext("PUT", CLIP_ROUTE, () => rekeyAs(by, PASSPHRASE));
+      const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: PASSPHRASE } });
+      const appending = appendText(cliOnSite(io), SLUG, "+new", PLAIN);
+      const failed = expect(appending).rejects.toMatchObject({
+        kind: "offline",
+        code: "mayHaveLanded",
+        message: APPEND_MAY_HAVE_LANDED,
+      });
+      let said = "";
+      for (const [attempt, [, words]] of faults.entries()) {
+        said += words;
+        await vi.waitFor(() => expect(written.stderr).toBe(said));
+        await advanceSettled(settled)(longestResendWait(attempt));
+      }
+      await failed;
+      expect(await textOn(cliOnSite(passphraseIo()))).toBe(text);
+    },
+  );
+
+  it("adds the words afresh when the clip was re-keyed after the site got too many requests", async () => {
     const { by } = await seedClip("old");
     fakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(1); // each wait its longest
-    failNext("PUT", CLIP_ROUTE, "answerLost");
+    failNext("PUT", CLIP_ROUTE, respondWith(429)); // refused before anything committed
     onNext("PUT", CLIP_ROUTE, () => rekeyAs(by, PASSPHRASE));
     const { io, written } = ioDouble({ env: { [PASSPHRASE_ENV]: PASSPHRASE } });
     const appending = appendText(cliOnSite(io), SLUG, "+new", PLAIN);
-    const failed = expect(appending).rejects.toMatchObject({
-      kind: "offline",
-      code: "mayHaveLanded",
-      message: APPEND_MAY_HAVE_LANDED,
-    });
-    await vi.waitFor(() => expect(written.stderr).toBe(NO_ANSWER_TRYING_AGAIN));
+    await vi.waitFor(() => expect(written.stderr).toBe(TOO_MANY));
     await advanceSettled(settled)(longestResendWait(0));
-    await failed;
+    expect(await appending).toBe(false);
+    expect(sentToClip().filter((r) => r === PUT)).toHaveLength(3);
     expect(await textOn(cliOnSite(passphraseIo()))).toBe("old+new");
   });
 
