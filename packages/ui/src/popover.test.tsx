@@ -4,10 +4,22 @@ import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Popover } from "./popover.tsx";
 
-function Example({ onOpenChange }: { onOpenChange?: (open: boolean) => void }) {
+function Example({
+  onOpenChange,
+  onEscapeKeyDown,
+}: {
+  onOpenChange?: (open: boolean) => void;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
+}) {
   return (
     <>
-      <Popover label="Options" trigger="Open" triggerClassName="button" onOpenChange={onOpenChange}>
+      <Popover
+        label="Options"
+        trigger="Open"
+        triggerClassName="button"
+        onOpenChange={onOpenChange}
+        onEscapeKeyDown={onEscapeKeyDown}
+      >
         <p>Panel words</p>
         <button type="button">Inside</button>
       </Popover>
@@ -36,6 +48,23 @@ describe("Popover", () => {
     expect(button.getAttribute("aria-expanded")).toBe("true");
     expect(button.getAttribute("aria-controls")).toBe(panel()?.id);
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each([
+    ["stays open on Escape that its handler keeps for itself", true],
+    ["closes on Escape its handler lets through", false],
+  ])("%s", async (_, keeps) => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onEscapeKeyDown = vi.fn((event: KeyboardEvent) => {
+      if (keeps) event.preventDefault();
+    });
+    render(<Example onOpenChange={onOpenChange} onEscapeKeyDown={onEscapeKeyDown} />);
+    await openPanel(user);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(onEscapeKeyDown).toHaveBeenCalledOnce());
+    // Ark asks to close in the same keydown that called the handler, or never.
+    expect(onOpenChange.mock.calls.some(([open]) => open === false)).toBe(!keeps);
   });
 
   it("stays open on a press inside it", async () => {

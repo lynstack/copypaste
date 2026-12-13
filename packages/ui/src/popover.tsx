@@ -22,6 +22,7 @@ export function Popover({
   className,
   open,
   onOpenChange,
+  onEscapeKeyDown,
   children,
 }: {
   /** What the button shows. */
@@ -45,6 +46,8 @@ export function Popover({
   /** Set to control it, e.g. to close it from outside; left out, it opens and closes itself. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Sees Escape before the panel closes on it; its `preventDefault` keeps the panel open. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
   children: ReactNode;
 }) {
   const positioner = (
@@ -61,6 +64,7 @@ export function Popover({
       open={open}
       positioning={{ placement: `${side}-${align}`, gutter: 6 }}
       onOpenChange={(details) => onOpenChange?.(details.open)}
+      onEscapeKeyDown={onEscapeKeyDown}
     >
       <ArkPopover.Trigger className={triggerClassName} aria-label={triggerLabel}>
         {trigger}

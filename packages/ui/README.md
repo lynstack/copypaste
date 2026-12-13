@@ -31,8 +31,8 @@ Each component has its own path, `@copypaste/ui/<name>`:
 
 | Group    | Names                                                                                                                                                          |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch`, `segmented-control`, `choice-card`                      |
-| Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `notices`, `skeleton`, `status-screen`, `summary-rows`, `reveal`                                                 |
+| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch`, `segmented-control`, `choice-card`, `toolbar`           |
+| Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `format-icons`, `notices`, `skeleton`, `status-screen`, `summary-rows`, `reveal`                                 |
 | Overlays | `popover`, `radio-menu`, `sheet`, `floating-panel` (a panel's classes), `layers` (z-index layers)                                                              |
 | Behavior | `error-boundary`, `use-file-drop`, `focus-fallback`, `live-announcer` (words read to screen readers, past a modal)                                             |
 | Styles   | `styles.css`: the tokens and base styles                                                                                                                       |

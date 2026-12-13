@@ -30,6 +30,7 @@
     "./error-boundary": "./src/error-boundary.tsx",
     "./floating-panel": "./src/floating-panel.ts",
     "./focus-fallback": "./src/focus-fallback.ts",
+    "./format-icons": "./src/format-icons.tsx",
     "./icons": "./src/icons.tsx",
     "./input": "./src/input.ts",
     "./layers": "./src/layers.ts",
@@ -48,6 +49,7 @@
     "./summary-rows": "./src/summary-rows.tsx",
     "./switch": "./src/switch.tsx",
     "./testing": "./src/testing/index.ts",
+    "./toolbar": "./src/toolbar.tsx",
     "./use-file-drop": "./src/use-file-drop.ts"
   },
   "scripts": {

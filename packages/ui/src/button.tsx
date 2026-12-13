@@ -42,6 +42,9 @@ export const buttonVariants = cva({
       warning: "bg-warning-foreground text-warning hover:bg-warning-foreground/90",
       // An action that reads as a link: in primary, filled only on hover.
       link: "text-primary hover:bg-primary/10",
+      // One of joined choices on a muted track (a view, a mode): the pressed one raised on a card.
+      segment:
+        "text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm",
     },
     // Each at least 44 px on touch screens. Extra-small buttons may shrink to truncate a label;
     // icon buttons never shrink below their size.
@@ -57,7 +60,14 @@ export const buttonVariants = cva({
       lg: "min-h-12 px-4 py-2 text-[0.9375rem]",
     },
     // Its corners: a control's, a pill's (a chip), or a large button's.
-    shape: { default: "rounded-md", pill: "rounded-full", large: "rounded-xl" },
+    // Two buttons joined as one (a split button) take the start's corners and the end's.
+    shape: {
+      default: "rounded-md",
+      pill: "rounded-full",
+      large: "rounded-xl",
+      joinedStart: "rounded-l-md",
+      joinedEnd: "rounded-r-md",
+    },
   },
   defaultVariants: { variant: "default", size: "default", shape: "default" },
 });
