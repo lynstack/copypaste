@@ -216,36 +216,41 @@ describe("a fence none closes", () => {
     expect(edited).toBe(parsedAfresh(state));
   });
 
-  it("reads as a fresh parse does after random edits to random text, its parses cut short", () => {
-    // A seeded generator, so a failure repeats.
-    let seed = 7;
-    const random = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-    };
-    const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)] as T;
-    const parts = ["```", "````", "~~~", "```js", " ```", "**a** b", "- item", "> q", "", "x"];
-    const typed = ["`", "~", "\n", "x", "```\n", "\n\n", " "];
-    for (let doc = 0; doc < 300; doc++) {
-      const lines = Array.from({ length: 3 + Math.floor(random() * 60) }, () => pick(parts));
-      const step = 1 + (doc % 25);
-      let clock = stepClockBy(step);
-      let state = stateOf(lines.join("\n"));
-      for (let edit = 0; edit < 10; edit++) {
-        const from = Math.floor(random() * (state.doc.length + 1));
-        const remove = random() < 0.4 ? Math.min(3, state.doc.length - from) : 0;
-        const insert = remove > 0 && random() < 0.5 ? "" : pick(typed);
-        state = state.update({ changes: { from, to: from + remove, insert } }).state;
-        const edited = nodesOf(state);
+  // Six thousand parses: under the full suite's load they take seconds.
+  it(
+    "reads as a fresh parse does after random edits to random text, its parses cut short",
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    () => {
+      // A seeded generator, so a failure repeats.
+      let seed = 7;
+      const random = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+      };
+      const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)] as T;
+      const parts = ["```", "````", "~~~", "```js", " ```", "**a** b", "- item", "> q", "", "x"];
+      const typed = ["`", "~", "\n", "x", "```\n", "\n\n", " "];
+      for (let doc = 0; doc < 300; doc++) {
+        const lines = Array.from({ length: 3 + Math.floor(random() * 60) }, () => pick(parts));
+        const step = 1 + (doc % 25);
+        let clock = stepClockBy(step);
+        let state = stateOf(lines.join("\n"));
+        for (let edit = 0; edit < 10; edit++) {
+          const from = Math.floor(random() * (state.doc.length + 1));
+          const remove = random() < 0.4 ? Math.min(3, state.doc.length - from) : 0;
+          const insert = remove > 0 && random() < 0.5 ? "" : pick(typed);
+          state = state.update({ changes: { from, to: from + remove, insert } }).state;
+          const edited = nodesOf(state);
+          clock.mockRestore();
+          expect(edited).toBe(parsedAfresh(state));
+          clock = stepClockBy(step);
+        }
         clock.mockRestore();
-        expect(edited).toBe(parsedAfresh(state));
-        clock = stepClockBy(step);
       }
-      clock.mockRestore();
-    }
-  });
+    },
+  );
 
   it("keeps a fence in a list item running to the item's end", () => {
     expect(names(stateOf("- ```\n  **a**"))).not.toContain("StrongEmphasis");

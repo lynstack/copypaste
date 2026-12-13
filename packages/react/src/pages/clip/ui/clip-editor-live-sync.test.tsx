@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { defined, docOneLine } from "@copypaste/vitest-config";
+import { defined, docOneLine, HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import "../test/mock-clip-modules";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -631,19 +631,25 @@ describe("ClipEditor live sync", () => {
     },
   );
 
-  it("brings the other devices to the text the user went back to while a save ran", async () => {
-    siteTells(BROADCASTS_PAST_LIMIT);
-    const big = "BIG" + OVER_BROADCAST;
-    world.slow = { marker: "BIG", ms: 300 };
-    const { a, b } = await openTwoTabs();
-    a.type(big);
-    await eventually(() => expect(world.saves).toBe(1));
-    a.type(big + "!"); // while the save is in flight
-    await eventually(() => expect(world.savesInFlight).toBe(0)); // the edit still waits
-    a.type(big); // undone: the next save has nothing to write
+  // Three texts past BROADCAST_MAX_BYTES typed into the editor: under the full suite's load they
+  // take seconds.
+  it(
+    "brings the other devices to the text the user went back to while a save ran",
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    async () => {
+      siteTells(BROADCASTS_PAST_LIMIT);
+      const big = "BIG" + OVER_BROADCAST;
+      world.slow = { marker: "BIG", ms: 300 };
+      const { a, b } = await openTwoTabs();
+      a.type(big);
+      await eventually(() => expect(world.saves).toBe(1));
+      a.type(big + "!"); // while the save is in flight
+      await eventually(() => expect(world.savesInFlight).toBe(0)); // the edit still waits
+      a.type(big); // undone: the next save has nothing to write
 
-    await expectConverged(big, a, b);
-  });
+      await expectConverged(big, a, b);
+    },
+  );
 
   it("shows a clip another device creates while this one waits on the unused name", async () => {
     world.clip = null;
