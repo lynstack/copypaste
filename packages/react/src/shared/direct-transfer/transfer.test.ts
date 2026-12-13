@@ -9,7 +9,15 @@ import { FakeNetwork } from "./test/fake-peers";
 import { RESTART_EVERY_MS } from "./transfer-core";
 import { CONNECT_MS, RECOVER_MS, type TransferState } from "./transfer-state";
 
-const FILE = Uint8Array.from({ length: 3 * CHUNK_BYTES + 7 }, (_, i) => i % 251);
+/** `length` bytes counting up modulo 251, so a chunk out of place shows; built a row at a time. */
+function patterned(length: number): Uint8Array<ArrayBuffer> {
+  const row = Uint8Array.from({ length: 251 }, (_, i) => i);
+  const bytes = new Uint8Array(length);
+  for (let at = 0; at < length; at += row.length) bytes.set(row.subarray(0, length - at), at);
+  return bytes;
+}
+
+const FILE = patterned(3 * CHUNK_BYTES + 7);
 const INFO = { name: "film.mp4", size: FILE.length, type: "video/mp4" };
 
 /** The Web Crypto calls of both ends not answered yet, which take real time, however long. */
@@ -804,7 +812,7 @@ describe("a direct transfer", () => {
   });
 
   it("moves a file larger than the sender may run ahead, as the receiver acknowledges", async () => {
-    const big = Uint8Array.from({ length: WINDOW_BYTES + CHUNK_BYTES }, (_, i) => i % 251);
+    const big = patterned(WINDOW_BYTES + CHUNK_BYTES);
     const devices = twoDevices({ info: { ...INFO, size: big.length }, file: big });
     const sender = devices.start();
     await settled();
@@ -812,8 +820,10 @@ describe("a direct transfer", () => {
     const { senderCode } = await devices.comparing();
     sender.choose(senderCode);
     devices.receiver.confirm();
-    for (let i = 0; i < 10; i++) await settled();
-    expect(devices.last("sender")).toEqual({ phase: "done", total: big.length });
+    await vi.waitFor(
+      () => expect(devices.last("sender")).toEqual({ phase: "done", total: big.length }),
+      { interval: 0, timeout: 5_000 },
+    );
   });
 
   it("ends as failed when the file can't be read", async () => {
