@@ -238,6 +238,14 @@ export const ShareIcon = () => (
   </Icon>
 );
 
+/** Two arrows, one each way: something sent straight between two devices. */
+export const TransferIcon = () => (
+  <Icon>
+    <path d="M4 8h15M15 4l4 4-4 4" />
+    <path d="M20 16H5M9 12l-4 4 4 4" />
+  </Icon>
+);
+
 const TRAY = "M4 14h4.5a3.5 3.5 0 0 0 7 0H20v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z";
 export const InboxIcon = () => (
   <Icon tint={<path d={TRAY} />}>

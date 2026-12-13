@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, ShareIcon } from "#/shared/ui";
+import { Button, TransferIcon } from "#/shared/ui";
 import type { DirectTransfers } from "./use-direct-transfers";
 
 /**
@@ -17,7 +17,7 @@ export function SendDirectButton({ direct }: { direct: Pick<DirectTransfers, "pi
   return (
     <>
       <Button variant="ghost" size="xs" onClick={() => inputRef.current?.click()}>
-        <ShareIcon />
+        <TransferIcon />
         <span className="max-sm:sr-only">{t.sendDirectly}</span>
       </Button>
       <input

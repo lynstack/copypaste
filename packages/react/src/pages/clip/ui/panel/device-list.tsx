@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useMessages, type Locale, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button, buttonVariants, HelpIcon, Popover, ShareIcon } from "#/shared/ui";
+import { Button, buttonVariants, HelpIcon, Popover, TransferIcon } from "#/shared/ui";
 import { DeviceAvatar } from "./device-avatar";
 import { ClipQrCode } from "./share-menu";
 
@@ -118,7 +118,7 @@ export function DeviceList({
                     pickRef.current?.click();
                   }}
                 >
-                  <ShareIcon />
+                  <TransferIcon />
                   {m.clip.transfer.send}
                 </Button>
               )}

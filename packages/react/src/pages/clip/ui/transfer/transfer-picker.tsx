@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { formatSize, useLocale, useMessages } from "#/shared/i18n";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button, FileIcon, ShareIcon } from "#/shared/ui";
+import { Button, FileIcon, TransferIcon } from "#/shared/ui";
 import { FLOATING_CARD } from "./transfer-prompt";
 import { useCardFocus } from "./use-card-focus";
 import type { Picking } from "./use-direct-transfers";
@@ -109,7 +109,7 @@ export function TransferPicker({
           {t.cancel}
         </Button>
         <Button disabled={shown === null} onClick={() => onPicked(shown)}>
-          <ShareIcon />
+          <TransferIcon />
           {picking.tooLarge ? t.sendDirectly : t.sendInvite}
         </Button>
       </div>
