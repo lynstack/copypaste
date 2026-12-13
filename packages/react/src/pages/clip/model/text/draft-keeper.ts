@@ -238,8 +238,8 @@ export class DraftKeeper {
     // What is kept, and under which key, follows encryption turned on by any of the tab's sessions.
     this.leaveTab = this.session.inTab.join({
       changed: this.sync,
-      encryptedHere: (key, landed) => {
-        this.session.adoptTabEncryption(key, landed);
+      encryptedHere: (key, committed) => {
+        this.session.adoptTabEncryption(key, committed);
         // Kept sealed under it from now on, though this session takes it only later.
         void this.sealer.now();
       },

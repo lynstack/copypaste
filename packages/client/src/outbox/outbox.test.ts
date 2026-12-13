@@ -275,11 +275,11 @@ describe("Outbox", () => {
     outbox.subscribe(() => told.push(outbox.pending));
     const first = pendingWrite<string>();
     const a = outbox.send("lane", "a", () => first.send);
-    const entry = (sent: boolean, retrying: boolean, answerLost: boolean) => ({
+    const entry = (sent: boolean, retrying: boolean, retried: boolean) => ({
       tag: "a",
       sent,
       retrying,
-      answerLost,
+      retried,
     });
     expect(outbox.pending).toEqual([entry(false, false, false)]);
     await vi.advanceTimersByTimeAsync(0);

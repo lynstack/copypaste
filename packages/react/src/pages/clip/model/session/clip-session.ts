@@ -4,7 +4,7 @@ import type { Message } from "#/shared/i18n";
 import { guardLeaving } from "#/shared/lib";
 import { ClipActions } from "./clip-actions";
 import { ClipDisplay } from "./clip-display";
-import { clipInTab, type LandedEncryption } from "./clip-in-tab";
+import { clipInTab, type CommittedEncryption } from "./clip-in-tab";
 import { ClipLoader } from "./clip-loader";
 import { ClipState } from "./clip-state";
 import { ExpiryCheck } from "./expiry-check";
@@ -156,28 +156,28 @@ export class ClipSession {
 
   /**
    * Adopts `key`, under which a session in this tab, this one included, encrypted the clip, as
-   * `landed`: seals text rescued here under it, then takes it or loads the clip, so text held
+   * `committed`: seals text rescued here under it, then takes it or loads the clip, so text held
    * here is saved and kept only under it from then on, a closed editor's too. `DraftKeeper` calls
    * it while it listens to the tab: from open until closed and holding no text.
    */
-  adoptTabEncryption(key: CryptoKey, landed: LandedEncryption) {
+  adoptTabEncryption(key: CryptoKey, committed: CommittedEncryption) {
     const { state } = this;
     // At once, though the clip shown here may be another made under the name: text rescued so
     // far was typed under that name, which the user meant to encrypt.
-    this.words.sealEarlier(key, lockOfHeld(landed.held));
+    this.words.sealEarlier(key, lockOfHeld(committed.held));
     // In the queue: a save in flight commits first, so the clip it made is the one checked. Until
     // the key is taken, or a load shows the clip, nothing leaves as plaintext (`keptBack`).
     void state.serialize(async () => {
       const { clip } = state;
-      const sameClip = (clip?.createdAt ?? null) === landed.createdAt;
+      const sameClip = (clip?.createdAt ?? null) === committed.createdAt;
       const alreadyTaken = state.key === key;
       // Saved over since it committed: this session has the clip as it is now.
-      const movedPast = clip !== null && sameClip && clip.version > landed.version;
+      const movedPast = clip !== null && sameClip && clip.version > committed.version;
       if (alreadyTaken || movedPast) return;
       const takeNow = sameClip && this.inTab.lastEncryption?.key === key;
       // Showing an older clip under the name, text held back from it until the key is taken.
       const heldBack = state.encryption.untakenTabEncryption !== null;
-      if (takeNow) state.takeTabEncryption(landed.held);
+      if (takeNow) state.takeTabEncryption(committed.held);
       // The load shows the clip as it is now, opened with the key the tab holds if that opens it.
       if (takeNow || heldBack) void this.loader.reload();
     });

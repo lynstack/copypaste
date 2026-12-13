@@ -16,7 +16,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
    * The encryption a session in this tab gave the clip made at `createdAt` under `key`, at
    * version 2.
    */
-  const landedOn = (key: CryptoKey, keyId: string, createdAt: string | null) => ({
+  const committedOn = (key: CryptoKey, keyId: string, createdAt: string | null) => ({
     held: heldOf(key, keyId),
     createdAt,
     version: 2,
@@ -24,14 +24,14 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
 
   afterEach(() => tabKeys().forget("my-clip", "keyidkeyidkeyid0"));
 
-  /** A session in this tab other than `session` encrypted the clip under `key`, as `landed`. */
+  /** A session in this tab other than `session` encrypted the clip under `key`, as `committed`. */
   function encryptedInTab(
     session: ClipSession,
     key: CryptoKey,
-    landed: ReturnType<typeof landedOn>,
+    committed: ReturnType<typeof committedOn>,
   ) {
-    session.inTab.encryptedHere(key, landed);
-    session.adoptTabEncryption(key, landed);
+    session.inTab.encryptedHere(key, committed);
+    session.adoptTabEncryption(key, committed);
   }
 
   /** Resolves once the work queued in `session` so far has run. */
@@ -51,7 +51,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
     const { session, reload } = sessionOn("2026-01-01T00:00:00.000Z");
     const words = rescue("held words", verbatim("r"), "plain");
     session.state.setRescued(words);
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
     await settled(session);
     expect(session.state.key).toBe(key);
     expect(words.pieces[0]?.storedAs).toMatchObject({ filled: expect.anything() });
@@ -62,7 +62,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
     const { key, keyId } = await encrypted();
     const { session } = sessionOn("2026-01-01T00:00:00.000Z");
     session.edit("unsaved words");
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
     await settled(session);
     const sealed = await sealForClip(session.state, session.state.doc.toSave());
     expect(sealed).toMatchObject({ encrypted: true, expectKeyId: keyId });
@@ -73,18 +73,18 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
     const { session, reload } = sessionOn("2026-01-01T00:00:00.000Z");
     const words = rescue("held words", verbatim("r"), "plain");
     session.state.setRescued(words);
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-02-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-02-01T00:00:00.000Z"));
     await settled(session);
     expect(words.pieces[0]?.storedAs).not.toBe("plain");
     expect(session.state.key).toBeNull();
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("takes nothing once it showed the clip past the version the encryption landed at", async () => {
+  it("takes nothing once it showed the clip past the version the encryption committed at", async () => {
     const { key, keyId } = await encrypted();
     const { session, reload } = sessionOn("2026-01-01T00:00:00.000Z");
     session.state.patchClip({ version: 3 });
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
     await settled(session);
     expect(session.state.key).toBeNull();
     expect(reload).not.toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
       await answered;
       session.state.takeWholeClip(clipFixture());
     });
-    encryptedInTab(session, key, landedOn(key, keyId, null));
+    encryptedInTab(session, key, committedOn(key, keyId, null));
     answer();
     await settled(session);
     expect(session.state.key).toBeNull();
@@ -112,7 +112,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
     void session.state.serialize(() => answered);
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
     // Turned off in another page of the tab meanwhile.
     tabKeys().forget("my-clip", keyId);
     answer();
@@ -124,7 +124,7 @@ describe("ClipSession, once another session of the tab encrypted the clip", () =
     const { key, keyId } = await encrypted();
     const { session, reload } = sessionOn("2026-01-01T00:00:00.000Z");
     session.state.setKey(heldOf(key, keyId));
-    encryptedInTab(session, key, landedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
+    encryptedInTab(session, key, committedOn(key, keyId, "2026-01-01T00:00:00.000Z"));
     await settled(session);
     expect(reload).not.toHaveBeenCalled();
   });

@@ -112,7 +112,7 @@ export async function saveUnderKey(session: ClipSession, plan: KeyPlan) {
       try {
         const { res, sealed } = await sendWithinStateCap(made, ({ state: doc, snapshot }) =>
           inTab.send(
-            { kind: "encryption", turnsOn: held !== null },
+            { kind: "encryption", toNewKey: held !== null },
             () => (idempotencyKey) =>
               api.rekey(ref, { ...body, state: doc, snapshot }, { idempotencyKey }),
           ),
@@ -120,7 +120,7 @@ export async function saveUnderKey(session: ClipSession, plan: KeyPlan) {
         // Committed before, with text or changes committed since: the clip is loaded under it.
         if (!writtenBy(res.clip, sent)) {
           state.setKey(held);
-          state.encryption.landedUnder(held);
+          state.encryption.committedUnder(held);
           await loader.reloadHoldingQueue();
           return;
         }

@@ -136,7 +136,7 @@ export function fakeServer(actual: typeof SharedApi) {
     try {
       return await carryOut();
     } catch (err) {
-      if (!(err instanceof actual.ApiError) || err.mayHaveLanded) throw err;
+      if (!(err instanceof actual.ApiError) || err.mayHaveCommitted) throw err;
       const raced = replayed();
       if (raced) return raced;
       throw err;

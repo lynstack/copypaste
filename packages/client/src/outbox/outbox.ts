@@ -31,7 +31,7 @@ export const RESEND_FOR_MS = (IDEMPOTENCY_KEY_TTL_HOURS - 1) * 3_600_000;
 function goesAgain(err: unknown): err is ApiError {
   if (!(err instanceof ApiError)) return false;
   const unreadable = err.status >= 200 && err.status < 300;
-  return !unreadable && (err.mayHaveLanded || err.transient);
+  return !unreadable && (err.mayHaveCommitted || err.transient);
 }
 
 /** Resolves after `ms`, or rejects with the abort's reason once `signal` aborts. */
@@ -103,14 +103,14 @@ export async function sendUntilAnswered<T>(
 
 /**
  * A write in an `Outbox`, described by its `tag`: waiting its turn, or `sent`; `retrying` while it
- * waits to be retried, and `answerLost` from the first attempt whose response was lost or turned
- * away.
+ * waits to be retried, and `retried` once a request of it was retried: its response was lost or
+ * the server turned it away for now.
  */
 export type OutboxEntry<Tag> = {
   readonly tag: Tag;
   readonly sent: boolean;
   readonly retrying: boolean;
-  readonly answerLost: boolean;
+  readonly retried: boolean;
 };
 
 type Slot<Tag> = { -readonly [K in keyof OutboxEntry<Tag>]: OutboxEntry<Tag>[K] };
@@ -138,7 +138,7 @@ export class Outbox<Tag> {
     build: () => (idempotencyKey: IdempotencyKey) => Promise<T>,
     { forMs }: Pick<Resending, "forMs"> = {},
   ): Promise<T> {
-    const slot: Slot<Tag> = { tag, sent: false, retrying: false, answerLost: false };
+    const slot: Slot<Tag> = { tag, sent: false, retrying: false, retried: false };
     this.slots.push(slot);
     this.tell();
     const before = this.lanes.get(lane) ?? Promise.resolve();
@@ -150,7 +150,7 @@ export class Outbox<Tag> {
           forMs,
           retrying: (waiting) => {
             slot.retrying = waiting;
-            if (waiting) slot.answerLost = true;
+            if (waiting) slot.retried = true;
             this.tell();
           },
         });
@@ -168,11 +168,11 @@ export class Outbox<Tag> {
 
   /** The writes queued or sent with no final response yet, oldest first. */
   get pending(): readonly OutboxEntry<Tag>[] {
-    return this.slots.map(({ tag, sent, retrying, answerLost }) => ({
+    return this.slots.map(({ tag, sent, retrying, retried }) => ({
       tag,
       sent,
       retrying,
-      answerLost,
+      retried,
     }));
   }
 

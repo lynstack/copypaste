@@ -87,13 +87,13 @@ describe("ClipInTab, encryption turned on", () => {
     expect(member.changed).toHaveBeenCalledTimes(2);
   });
 
-  it("holds the key its own encryption landed under, until the tab forgets it, and says so", () => {
+  it("holds the key its own encryption committed under, until the tab forgets it, and says so", () => {
     const { keys, clip, member } = clipWithMember();
-    const landed = { held: heldOf(key, "new"), createdAt, version: 2 };
-    clip.encryptedHere(key, landed);
+    const committed = { held: heldOf(key, "new"), createdAt, version: 2 };
+    clip.encryptedHere(key, committed);
     expect(keys.held("my-clip")?.key).toBe(key);
-    expect(clip.lastEncryption).toEqual({ key, landed });
-    expect(member.encryptedHere).toHaveBeenCalledWith(key, landed);
+    expect(clip.lastEncryption).toEqual({ key, committed });
+    expect(member.encryptedHere).toHaveBeenCalledWith(key, committed);
     keys.forget("my-clip", "new");
     expect(clip.lastEncryption).toBeNull();
     expect(member.changed).toHaveBeenCalledTimes(1);
@@ -153,24 +153,23 @@ describe("ClipInTab, the writes its sessions send", () => {
     expect(clip.stuckWrite).toBeNull();
   });
 
-  it("says a turn of encryption on lost an answer until it is answered, and never a turn off", async () => {
+  it("says a change to a new key was retried until it is answered, and never a turn off", async () => {
     const clip = new ClipInTab("my-clip", newTabKeys());
-    const on = pendingWrite(clip, { kind: "encryption", turnsOn: true });
+    const on = pendingWrite(clip, { kind: "encryption", toNewKey: true });
     await flushPending();
-    expect(clip.turnOnAnswerLost).toBe(false);
+    expect(clip.newKeyRetried).toBe(false);
     on.sends[0]?.fail(lost());
     await vi.advanceTimersByTimeAsync(longestResendWait(0)); // retried
-    // Retried: it may have committed all the same.
-    expect(clip.turnOnAnswerLost).toBe(true);
+    expect(clip.newKeyRetried).toBe(true);
     on.sends[1]?.answer();
     await on.done;
-    expect(clip.turnOnAnswerLost).toBe(false);
+    expect(clip.newKeyRetried).toBe(false);
 
-    const off = pendingWrite(clip, { kind: "encryption", turnsOn: false });
+    const off = pendingWrite(clip, { kind: "encryption", toNewKey: false });
     await flushPending();
     off.sends[0]?.fail(lost());
     await flushPending();
-    expect(clip.turnOnAnswerLost).toBe(false);
+    expect(clip.newKeyRetried).toBe(false);
   });
 
   it("shows a burn-after-read change on its way, and keeps text off the channel while it may turn it on", async () => {

@@ -149,10 +149,10 @@ describe("ApiError", () => {
     expect(err.clipMovedOn).toBe(movedOn);
   });
 
-  it("tells a request that may have landed from one the server refused", () => {
-    const landed = (status: number) => new ApiError(status, "refused").mayHaveLanded;
-    for (const status of [0, 200, 408, 500, 504]) expect(landed(status)).toBe(true);
-    for (const status of [400, 404, 409, 413, 429]) expect(landed(status)).toBe(false);
+  it("tells a request that may have committed from one the server refused", () => {
+    const committed = (status: number) => new ApiError(status, "refused").mayHaveCommitted;
+    for (const status of [0, 200, 408, 500, 504]) expect(committed(status)).toBe(true);
+    for (const status of [400, 404, 409, 413, 429]) expect(committed(status)).toBe(false);
   });
 
   const failWith = (

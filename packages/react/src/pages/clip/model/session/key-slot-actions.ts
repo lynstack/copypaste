@@ -115,7 +115,7 @@ function addSlot(
       const body = { expectKeyId: held.keyId, slot };
       const res = await inTab
         .send(
-          { kind: "encryption", turnsOn: false },
+          { kind: "encryption", toNewKey: false },
           () => (idempotencyKey) => api.addKeySlot(ref, body, { idempotencyKey }),
         )
         .catch(async (err: unknown) => {

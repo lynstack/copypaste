@@ -22,14 +22,14 @@ import { TabTransfers } from "../transfer/tab-transfers";
  * The encryption a session in this tab gave the clip made at `createdAt` (null: not created
  * yet): its key as the session held it, and the clip's version once the change committed.
  */
-export type LandedEncryption = {
+export type CommittedEncryption = {
   held: HeldKey;
   createdAt: string | null;
   version: number;
 };
 
 /** A key a session in this tab encrypted the clip under, and the encryption it gave it. */
-export type TabEncryption = { key: CryptoKey; landed: LandedEncryption };
+export type TabEncryption = { key: CryptoKey; committed: CommittedEncryption };
 
 /**
  * A burn-after-read clip a session in this tab revealed, and so burned: `clip` from the server's
@@ -41,7 +41,7 @@ export type RevealedInTab = { clip: ClipPayload; key: HeldKey | null; burnedAt: 
 /** A session on the clip, as the tab's other sessions reach it. */
 type ClipTabMember = {
   /** A session in this tab turned encryption on, or re-keyed it, under `key`; it committed. */
-  encryptedHere(key: CryptoKey, landed: LandedEncryption): void;
+  encryptedHere(key: CryptoKey, committed: CommittedEncryption): void;
   /**
    * What `turningEncryptionOn`, `lastEncryption`, `outbox` or `burn` says may have changed.
    */
@@ -130,12 +130,12 @@ export class ClipInTab {
   }
 
   /**
-   * Whether a change turning encryption on lost a response and is being retried: it may have
-   * committed or not, for as long as the server can't be reached.
+   * Whether a change of encryption to a new key (turning it on, or re-keying) is being retried:
+   * a request of it was retried, its response lost or the server turning it away for now.
    */
-  get turnOnAnswerLost(): boolean {
+  get newKeyRetried(): boolean {
     return this.outbox.pending.some(
-      (entry) => entry.tag.kind === "encryption" && entry.tag.turnsOn && entry.answerLost,
+      (entry) => entry.tag.kind === "encryption" && entry.tag.toNewKey && entry.retried,
     );
   }
 
@@ -243,13 +243,13 @@ export class ClipInTab {
   }
 
   /** A session's own encryption of the clip committed under `key`, which the tab then holds. */
-  encryptedHere(key: CryptoKey, landed: LandedEncryption) {
-    this.last = { key, landed };
+  encryptedHere(key: CryptoKey, committed: CommittedEncryption) {
+    this.last = { key, committed };
     if (this.keys.held(this.slug)?.key !== key) {
-      const { held, createdAt } = landed;
+      const { held, createdAt } = committed;
       this.keys.hold(this.slug, { ...held, createdAt, keptAt: Date.now() });
     }
-    this.tell((m) => m.encryptedHere(key, landed));
+    this.tell((m) => m.encryptedHere(key, committed));
   }
 
   /**

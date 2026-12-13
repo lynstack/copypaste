@@ -84,7 +84,8 @@ export class ApiError extends Error {
 
   /**
    * Whether the same request may succeed if retried (`isTransientStatus`): no response, none in
-   * time, rate limited or a server error.
+   * time, rate limited or a server error. Unlike `mayHaveCommitted`, true for 429, which didn't
+   * commit, and false for a 2xx response this client can't read.
    */
   get transient(): boolean {
     return isTransientStatus(this.status);
@@ -92,9 +93,10 @@ export class ApiError extends Error {
 
   /**
    * Whether the request may have committed though no response said so: none came, it timed out,
-   * a server or gateway error, or a response this client can't read.
+   * a server or gateway error, or a response this client can't read. Unlike `transient`, false
+   * for 429, and true for a 2xx response this client can't read, which a retry reads the same.
    */
-  get mayHaveLanded(): boolean {
+  get mayHaveCommitted(): boolean {
     return this.status < 300 || this.status === 408 || this.status >= 500;
   }
 
