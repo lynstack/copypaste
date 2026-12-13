@@ -9,5 +9,6 @@
   "0007_cleanup.sql": "82968e715d62b3b87744445f5b21ed34385052ac0b9720195cf678f7c5e3b50d",
   "0008_live_sync.sql": "ea03c3cf60d5f89c6126d4cb26890c58b4c415393167b91ae6b32396c8da5f1b",
   "0009_address_budgets.sql": "6b7b29a2778b5cffbb74849077377da1e8ed155f9ba100a920169ec324a34b6a",
-  "0010_nightly_vacuum.sql": "0679c35c4feb05e9a3d0de56bcc1cdecc040abd1a359a9754e8cda0f631fdd33"
+  "0010_nightly_vacuum.sql": "0679c35c4feb05e9a3d0de56bcc1cdecc040abd1a359a9754e8cda0f631fdd33",
+  "0011_find_and_count_applied_request.sql": "c46fc457a2e5526d61b52bc064bc06efc504350c4dfeffc9cd88771a1f8f04e5"
 }

@@ -1,5 +1,54 @@
 # @lynstack/copypaste
 
+## 0.3.0
+
+### Minor Changes
+
+- 430b8c4: **Breaking** A new migration renames the database function that looks up a retried write's record
+  (`find_applied_request` to `find_and_count_applied_request`), as it counts a reveal sent again.
+
+  Update your host: run `pnpm db:migrate`, then deploy at once. Between the two, the server you run
+  fails every write sent with an `Idempotency-Key` (a delete, a reveal, a link, a file, …) and
+  `/api/health` answers 503.
+
+- 6b7a75d: **Breaking** The API refuses with 400 a delete, a reveal, a change of a clip's expiry or lifetime,
+  a rekey, a key slot added and a file registered when the request carries no `Idempotency-Key`
+  header, as it already refused a link given or an entry sent without one: a copy sent again could
+  otherwise commit twice. A save (`PUT /api/clip`) takes the header as before, optional. The page
+  and the CLI send it on each of these writes, so only a client of your own that calls the API
+  directly needs to send it.
+- 40c831b: The clip page's header is one slim line. From a wide screen up it holds the clip's expiry, a
+  button with the time left that opens the expiry's card, and Copy link with the QR code and the
+  share sheet beside it. The panel beside the text keeps only the clip's settings, each on one line.
+  Phones keep their bottom bar.
+- 701451a: Send a file of any size straight to another device on a clip: Send directly, beside Attach,
+  asks which device on the clip to send it to, and a file too large to attach offers it at once
+  (or, where it can't go directly, says why).
+  The device asked takes it or not, both people compare a six-digit code, and the file goes over a
+  direct connection between the two browsers, saved to the receiver's Downloads as it arrives. Each
+  device keeps a history of what it sent and took on the clip, until the clip goes. Nothing is stored, and neither device learns the other's IP address
+  before both confirmed the code. It needs live sync, and isn't offered on a clip that burns after reading.
+
+  Two devices on different networks connect only through a STUN server: set
+  `NEXT_PUBLIC_STUN_URLS` (e.g. `stun:stun.cloudflare.com:3478`) and build again. Unset, a file goes
+  directly only between devices on one network, which the page says.
+
+- 846f8c4: The site installs as an app of its own window, and other apps can share text and files with it:
+  on Android, it appears in the share sheet once installed, and what is shared opens in the home
+  page's paste box. Nothing is sent until the clip is created.
+
+  An app installed from your site before is a shortcut and takes no shares: installing it again
+  does.
+
+### Patch Changes
+
+- 349e7b2: The `database_near_limit` warning says what the site does next: at 90% of `DATABASE_SIZE_LIMIT_MB`
+  no new clip is made. The docs say what Supabase Free does past its 500 MB: it counts the daily
+  average over the billing cycle and may answer 402 to every project of the organization, while
+  read-only comes only at 95% of its 2 GB disk.
+- aabfc16: On CopyPaste's own realtime server, a tab the browser put to sleep resumes live sync as soon as it
+  is shown again, instead of a second or two later.
+
 ## 0.2.0
 
 ### Minor Changes
