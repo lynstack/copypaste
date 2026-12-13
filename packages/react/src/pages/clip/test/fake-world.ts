@@ -1,4 +1,5 @@
 import { channelLinks } from "@copypaste/core/access";
+import type { DirectSignal } from "@copypaste/protocol/api";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import type * as v from "valibot";
 import type {
@@ -42,6 +43,7 @@ export type Member = {
   channel: string;
   typing: boolean;
   onMessage: (m: ClipMessage) => void;
+  onDirect: (signal: DirectSignal) => void;
   onDevices: (devices: ChannelDevice[]) => void;
   onStatus: (status: SharedRealtime.ChannelStatus) => void;
 };
@@ -198,6 +200,8 @@ function freshWorld() {
     gets: 0,
     /** Every message a tab sent on the channel. */
     sent: [] as ClipMessage[],
+    /** Every direct transfer's signal a page sent, as it sent it. */
+    directSent: [] as DirectSignal[],
     members: new Set<Member>(),
     /** The devices on a clip's events channel alone, granted no channel of its own. */
     eventListeners: new Set<Pick<Member, "channel" | "onMessage">>(),

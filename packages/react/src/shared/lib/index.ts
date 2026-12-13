@@ -20,7 +20,7 @@ export { noteServerDate, serverNow } from "./http/server-clock";
 export { backoffDelay } from "@copypaste/client/http";
 export { isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
 export { appStorageKey } from "./storage/app-storage-key";
-export { clipStorageKey } from "./storage/clip-storage-key";
+export { clipStorageKey, clipStorageKeyPrefix } from "./storage/clip-storage-key";
 export {
   INDEXED_DB_VERSION,
   indexedDbStore,

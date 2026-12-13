@@ -1,5 +1,6 @@
 "use client";
 
+import type { DirectSignal } from "@copypaste/protocol/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, useSiteLimits, type ClipMessage } from "#/shared/api";
 import { backoffDelay, deviceName } from "#/shared/lib";
@@ -52,6 +53,8 @@ export function useClipChannel(options: {
   /** Whether this device created the clip; once true, its presence carries an owner badge. */
   isOwner: boolean;
   onMessage: (message: ClipMessage) => void;
+  /** Each direct transfer's signal heard on the clip's channel. */
+  onDirect: (signal: DirectSignal) => void;
   /**
    * Called whenever this device may have missed changes: on every join of the channel the server
    * announces on, including rejoins, and,
@@ -79,9 +82,11 @@ export function useClipChannel(options: {
   const rejoins = useRef(0);
 
   const onMessageRef = useRef(options.onMessage);
+  const onDirectRef = useRef(options.onDirect);
   const onCatchUpRef = useRef(options.onCatchUp);
   useEffect(() => {
     onMessageRef.current = options.onMessage;
+    onDirectRef.current = options.onDirect;
     onCatchUpRef.current = options.onCatchUp;
   });
 
@@ -103,6 +108,7 @@ export function useClipChannel(options: {
       device: deviceName(navigator.userAgent),
       maxDevices,
       onMessage: whileCurrent((message) => onMessageRef.current(message)),
+      onDirect: whileCurrent((signal) => onDirectRef.current(signal)),
       onEventsJoined: whileCurrent(() => onCatchUpRef.current()),
       onDevices: whileCurrent(setDevices),
       onStatus: whileCurrent((next) => {
@@ -165,6 +171,11 @@ export function useClipChannel(options: {
     [],
   );
 
+  const sendDirect = useCallback(
+    (signal: DirectSignal) => channelRef.current?.sendDirect(signal) ?? false,
+    [],
+  );
+
   /** Lets the other devices show this one as typing. */
   const noteTyping = useCallback(() => channelRef.current?.noteTyping(), []);
 
@@ -190,6 +201,8 @@ export function useClipChannel(options: {
     /** Joins again now, as the person asked; a failure waits as long as the tries before it. */
     rejoinNow: () => setJoinAttempt((n) => n + 1),
     send,
+    /** Sends a direct transfer's signal on the clip's channel; false when it didn't go. */
+    sendDirect,
     noteTyping,
   };
 }

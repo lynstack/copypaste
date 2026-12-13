@@ -1,4 +1,4 @@
-import { noticeOf } from "@copypaste/protocol/api";
+import { noticeOf, type DirectSignal } from "@copypaste/protocol/api";
 import type { ClipMessage, ClipPayload, ServerClipMessage } from "#/shared/api";
 import type { ChannelDevice } from "#/shared/realtime";
 import type * as SharedRealtime from "#/shared/realtime";
@@ -111,6 +111,7 @@ function listenToEvents(
     forClip,
     noticesAlone: true,
     send: () => false,
+    sendDirect: () => false,
     noteTyping: () => {},
     ensureOwnerBadge: async () => {},
     close: () => void world.eventListeners.delete(listener),
@@ -129,6 +130,7 @@ export function fakeRealtime(actual: typeof SharedRealtime): typeof SharedRealti
       grant: (deviceKey: typeof FAKE_DEVICE_KEY) => Promise<unknown>;
       presenceKey: string;
       onMessage: (m: ClipMessage) => void;
+      onDirect: (signal: DirectSignal) => void;
       onDevices: (devices: ChannelDevice[]) => void;
       onStatus: (s: SharedRealtime.ChannelStatus) => void;
       onEventsJoined: () => void;
@@ -168,6 +170,7 @@ export function fakeRealtime(actual: typeof SharedRealtime): typeof SharedRealti
           forClip: forClipOf(world.clip),
           noticesAlone: false,
           send: () => false,
+          sendDirect: () => false,
           noteTyping: () => {},
           ensureOwnerBadge: async () => {},
           close: () => {},
@@ -180,6 +183,7 @@ export function fakeRealtime(actual: typeof SharedRealtime): typeof SharedRealti
         channel: channelOf(joinedFor),
         typing: false,
         onMessage: options.onMessage,
+        onDirect: options.onDirect,
         onDevices: options.onDevices,
         onStatus: options.onStatus,
       };
@@ -197,6 +201,14 @@ export function fakeRealtime(actual: typeof SharedRealtime): typeof SharedRealti
           if (!actual.PEER_EVENTS.includes(message.event)) return true;
           for (const m of membersOn(self.channel)) {
             if (m !== self) setTimeout(() => m.onMessage(message), 0);
+          }
+          return true;
+        },
+        sendDirect: (signal) => {
+          world.directSent.push(signal);
+          // Like Realtime: every other device on the channel hears it.
+          for (const m of membersOn(self.channel)) {
+            if (m !== self) setTimeout(() => m.onDirect(signal), 0);
           }
           return true;
         },

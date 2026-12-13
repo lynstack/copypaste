@@ -6,6 +6,7 @@ import {
   realtimeDriverOf,
 } from "@copypaste/client/live-sync-settings";
 import { grantRunsLow, type JoinStatus } from "@copypaste/client/realtime";
+import { DIRECT_EVENTS, parseDirectSignal, type DirectSignal } from "@copypaste/protocol/api";
 import type { LiveSyncLimit } from "@copypaste/protocol/wire";
 import {
   PEER_EVENTS,
@@ -15,6 +16,7 @@ import {
   type RealtimeGrant,
 } from "#/shared/api";
 import { clientConfig } from "#/shared/config";
+import { sendingCap } from "#/shared/lib";
 import { generateDeviceKey } from "./device-key";
 import { isPastDeviceLimit } from "./device-limit";
 import { createDeviceTracker, DEVICE_EVENTS, type ChannelDevice } from "./device-tracker";
@@ -60,6 +62,11 @@ export type ClipChannel = {
    * presence listed within `maxDevices`, again after every rejoin.
    */
   send: (message: ClipMessage) => boolean;
+  /**
+   * Sends a direct transfer's signal as `send` sends a message, `MAX_DIRECT_SIGNALS_PER_SECOND`
+   * at most; false when it didn't go.
+   */
+  sendDirect: (signal: DirectSignal) => boolean;
   /** Called on each keystroke, so the other devices show this one as typing. */
   noteTyping: () => void;
   /** Fetches a grant with an owner badge, e.g. after this device created the clip. */
@@ -100,6 +107,7 @@ async function listenToEvents(
     forClip: first.forClip,
     noticesAlone: true,
     send: () => false,
+    sendDirect: () => false,
     noteTyping: () => {},
     ensureOwnerBadge: async () => {},
     close() {
@@ -108,6 +116,13 @@ async function listenToEvents(
     },
   };
 }
+
+/**
+ * Caps the direct transfers' signals this device sends: a transfer sends a few, but one
+ * restarting ICE again and again must not send past what a realtime server takes of one
+ * connection (`FRAME_BUDGET`), which would close it.
+ */
+export const MAX_DIRECT_SIGNALS_PER_SECOND = 10;
 
 /** After the server refuses this device's presence, publish it again this much later. */
 export const TRACK_RETRY_MS = 2_000;
@@ -173,6 +188,8 @@ export async function connectClipChannel(options: {
   onMessage: (message: ClipMessage) => void;
   /** The events channel joined, again too: what the server announced before it went unheard. */
   onEventsJoined: () => void;
+  /** Each direct transfer's signal the other devices send on the clip's channel. */
+  onDirect: (signal: DirectSignal) => void;
   onDevices: (devices: ChannelDevice[]) => void;
   onStatus: (status: ChannelStatus) => void;
 }): Promise<ClipChannel> {
@@ -265,6 +282,13 @@ export async function connectClipChannel(options: {
   for (const event of DEVICE_EVENTS) {
     channel.onBroadcast(event, (payload) => devices.receive(event, payload));
   }
+  for (const event of DIRECT_EVENTS) {
+    channel.onBroadcast(event, (payload) => {
+      const signal = parseDirectSignal(event, payload);
+      if (signal) options.onDirect(signal);
+    });
+  }
+  const mayDirect = sendingCap(MAX_DIRECT_SIGNALS_PER_SECOND, Date.now);
   // Returns the check, so a test can await the sync it started.
   channel.onPresenceSync((state) => devices.sync(state));
 
@@ -313,6 +337,7 @@ export async function connectClipChannel(options: {
     noticesAlone: false,
     // Clip messages wait until this device is let in, so one past the limit never sends text.
     send: (message) => admitted && broadcast(message.event, message.payload),
+    sendDirect: (signal) => admitted && mayDirect() && broadcast(signal.event, signal.payload),
     noteTyping: () => devices.noteTyping(),
     async ensureOwnerBadge() {
       if (!ended && !grant.ownerBadge) adoptGrant(await requestGrant());

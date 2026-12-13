@@ -15,6 +15,8 @@ import { TabBurn } from "./tab-burn";
 import { TabSetting } from "./tab-setting";
 import type { TabWrite } from "./tab-write";
 import { type Rescued, joinWords } from "../text/rescued";
+import { browserDevices } from "../transfer/browser-devices";
+import { TabTransfers } from "../transfer/tab-transfers";
 
 /**
  * The encryption a session in this tab gave the clip made at `createdAt` (null: not created
@@ -91,6 +93,12 @@ export class ClipInTab {
     (why) => this.writeFailed(why),
   );
 
+  /**
+   * The files sent straight between this tab and another device on the clip, which every page
+   * shows, and which go on through a language switch.
+   */
+  readonly transfers: TabTransfers;
+
   /** The expiry changes the sessions send, and the newest version in their responses. */
   readonly expiry = new TabSetting(
     this.outbox,
@@ -103,6 +111,7 @@ export class ClipInTab {
     private readonly slug: string,
     private readonly keys: TabKeys,
   ) {
+    this.transfers = new TabTransfers(slug, browserDevices);
     this.outbox.subscribe(() => this.tell((m) => m.changed()));
     // Lives as long as the tab's keys: one per clip name, for the tab's life.
     keys.watch(slug, () => {

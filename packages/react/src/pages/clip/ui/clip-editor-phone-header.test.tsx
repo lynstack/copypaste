@@ -31,6 +31,7 @@ describe("ClipEditor's header on a phone", () => {
       channel: channelOf(world.clip),
       typing: false,
       onMessage: () => {},
+      onDirect: () => {},
       onDevices: () => {},
       onStatus: () => {},
     });

@@ -2,13 +2,14 @@
 
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { clipAddressPath } from "#/entities/clip";
-import type { ClipPayload } from "#/shared/api";
+import { useSiteLimits, type ClipPayload } from "#/shared/api";
 import { pagePath } from "#/shared/config";
 import { pushLocation } from "#/shared/navigation";
 import { ClipSession } from "./clip-session";
 import type { Phase } from "./clip-state.types";
 import { useCaretOnJoin } from "./use-caret-on-join";
 import { useClipChannel } from "./use-clip-channel";
+import { useTabTransfers } from "../transfer/use-tab-transfers";
 
 /**
  * Whether the clip, in each phase, joins its live-sync channel: once it exists, and on an unused
@@ -111,6 +112,7 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
     enabled: !readOnly && JOINS_CHANNEL[phase.kind](clip),
     isOwner: clip?.isOwner ?? false,
     onMessage: (msg) => void session.live.receive(msg),
+    onDirect: (signal) => session.inTab.transfers.heard(signal),
     // Saves made while this device wasn't on the channel were missed.
     onCatchUp: () => void catchUp(),
   });
@@ -121,11 +123,26 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
     session.setChannel({ send, noteTyping, presenceKey, live, othersListening, joinedFor });
   });
   useCaretOnJoin(session, devices, joinedFor);
+  const limits = useSiteLimits();
+  const transfers = useTabTransfers(session.inTab.transfers, {
+    clip: joinedFor?.createdAt ?? null,
+    presenceKey,
+    send: channel.sendDirect,
+    key: view.held,
+    expiresAt: clip?.expiresAt ?? null,
+    keptDays: limits?.keptWhileUsedDays ?? null,
+    encrypted: clip?.encrypted ?? false,
+    deviceName: (key) => devices.find((d) => d.key === key)?.device ?? null,
+    live: status === "live",
+    present: status === "live" ? devices.map((d) => d.key) : [],
+  });
 
   return {
     session,
     view,
     channel,
+    /** The files sent straight between this tab and another device on the clip. */
+    transfers,
     /**
      * Catches up now, as the person asked where live sync brings no change: whether the server
      * found the clip as this tab holds it (`same`), brought what changed, or couldn't be reached,

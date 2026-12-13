@@ -46,6 +46,7 @@ describe("ClipEditor live sync channel", () => {
       channel: channelOf(next),
       typing: false,
       onMessage: () => {},
+      onDirect: () => {},
       onDevices: () => {},
       onStatus: () => {},
     });

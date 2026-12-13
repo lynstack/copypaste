@@ -9,6 +9,7 @@ import { generateDeviceKey } from "./device-key";
 import {
   connectClipChannel,
   hostRunsLiveSync,
+  MAX_DIRECT_SIGNALS_PER_SECOND,
   preloadRealtime,
   TOKEN_REFRESH_MARGIN_SECONDS,
   TRACK_RETRY_MS,
@@ -148,6 +149,7 @@ async function connect(grants: RealtimeGrant[], { join = true, eventsJoin = true
   const onStatus = vi.fn();
   const onMessage = vi.fn();
   const onEventsJoined = vi.fn();
+  const onDirect = vi.fn();
   const channel = await connectClipChannel({
     grant: async (deviceKey) => {
       requested.push(deviceKey);
@@ -158,12 +160,13 @@ async function connect(grants: RealtimeGrant[], { join = true, eventsJoin = true
     maxDevices: 2,
     onMessage,
     onEventsJoined,
+    onDirect,
     onDevices,
     onStatus,
   });
   if (join) fake.join?.("joined");
   if (eventsJoin) fake.joined["clip-events-abc"]?.("joined");
-  return { channel, requested, onDevices, onStatus, onMessage, onEventsJoined };
+  return { channel, requested, onDevices, onStatus, onMessage, onEventsJoined, onDirect };
 }
 
 beforeEach(() => {
@@ -280,6 +283,7 @@ describe("connectClipChannel", () => {
           maxDevices: 2,
           onMessage: vi.fn(),
           onEventsJoined: vi.fn(),
+          onDirect: vi.fn(),
           onDevices: vi.fn(),
           onStatus: vi.fn(),
         }),
@@ -383,6 +387,37 @@ async function live(grants: RealtimeGrant[] = [grant(null)]) {
   return connected;
 }
 
+/** A direct transfer's signal, as a device sends one. */
+const END = {
+  event: "direct-end",
+  payload: { id: "t-1", from: "a", to: "me", reason: "declined" },
+} as const;
+
+describe("connectClipChannel, for a direct transfer", () => {
+  it("passes on the signals heard on the clip's channel that it can read", async () => {
+    const { onDirect } = await live();
+    fake.heard["clip-abc"]?.["direct-end"]?.(END.payload);
+    fake.heard["clip-abc"]?.["direct-end"]?.({ ...END.payload, reason: "anything" });
+    expect(onDirect.mock.calls).toEqual([[END]]);
+    expect(Object.keys(fake.heard["clip-events-abc"] ?? {})).not.toContain("direct-end");
+  });
+
+  it("sends signals once let in, MAX_DIRECT_SIGNALS_PER_SECOND in any second", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { channel } = await connect([grant(null)]);
+    expect(channel.sendDirect(END)).toBe(false);
+    fake.presence = { me: meta(5) };
+    await fake.sync?.();
+    await vi.waitFor(() => expect(channel.sendDirect(END)).toBe(true));
+    for (let i = 1; i < MAX_DIRECT_SIGNALS_PER_SECOND; i++)
+      expect(channel.sendDirect(END)).toBe(true);
+    expect(channel.sendDirect(END)).toBe(false);
+    expect(fake.sent.filter((e) => e === "direct-end")).toHaveLength(MAX_DIRECT_SIGNALS_PER_SECOND);
+    vi.advanceTimersByTime(1_000);
+    expect(channel.sendDirect(END)).toBe(true);
+  });
+});
+
 const statusCount = (onStatus: ReturnType<typeof vi.fn>, status: string) =>
   onStatus.mock.calls.filter(([reported]) => reported === status).length;
 
@@ -403,6 +438,7 @@ describe("connectClipChannel granted the events channel alone", () => {
     fake.heard["clip-events-abc"]?.deleted?.({});
     expect(onMessage).toHaveBeenCalledWith({ event: "deleted", payload: {} });
     expect(channel.send({ event: "changed", payload: {} })).toBe(false);
+    expect(channel.sendDirect(END)).toBe(false);
     // No device on the clip's channel: no typing to show, no badge to ask a grant for.
     channel.noteTyping();
     await channel.ensureOwnerBadge();
@@ -451,6 +487,7 @@ describe("connectClipChannel's transport", () => {
       maxDevices: 2,
       onMessage: vi.fn(),
       onEventsJoined: vi.fn(),
+      onDirect: vi.fn(),
       onDevices: vi.fn(),
       onStatus: vi.fn(),
     });
@@ -482,6 +519,7 @@ describe("the transport NEXT_PUBLIC_REALTIME_DRIVER picks", () => {
       maxDevices: 2,
       onMessage: vi.fn(),
       onEventsJoined: vi.fn(),
+      onDirect: vi.fn(),
       onDevices: vi.fn(),
       onStatus: vi.fn(),
     });
@@ -613,6 +651,7 @@ describe("the transport NEXT_PUBLIC_REALTIME_DRIVER picks", () => {
       maxDevices: 2,
       onMessage: vi.fn(),
       onEventsJoined: vi.fn(),
+      onDirect: vi.fn(),
       onDevices: vi.fn(),
       onStatus: vi.fn(),
     });
