@@ -43,7 +43,8 @@ const itself = <C extends ExpiringClip>(clip: C) => clip;
 /**
  * Deletes the clip if it expired; otherwise renews it if kept while in use, for a request proving
  * its key if it has one (`renewedBy.proofHashes`, `sentKeyProofHashes`), and returns it whole,
- * text included (`findAndRenewWholeClip`). Null when the name is free.
+ * text included (`findAndRenewWholeClip`). Null when the name is free. Spends what it returns from
+ * the request's day of reads (`readBudgetOf`), throwing `ReadRefused` past it.
  */
 export function findAndRenewActiveClip(
   deps: ServerDeps,
@@ -59,7 +60,8 @@ export function findAndRenewActiveClip(
 /**
  * Deletes the clip if it expired; otherwise returns it without its text, for a request whose
  * response doesn't carry the text, which may be megabytes. Never renews it. Null when the name is
- * free.
+ * free. Spends what it returns from the request's day of reads (`readBudgetOf`), as a row without
+ * text, throwing `ReadRefused` past it.
  */
 export function findActiveClipWithoutText(
   deps: ServerDeps,
@@ -74,7 +76,8 @@ export function findActiveClipWithoutText(
 /**
  * Deletes the clip if it expired; otherwise renews it as `findAndRenewActiveClip` does, and
  * returns its row alone, `held: true`, while it is still as `held`, or whole, `held: false`
- * (`findAndRenewClip`). Null when the name is free.
+ * (`findAndRenewClip`). Null when the name is free. Spends what it returns from the request's day
+ * of reads (`readBudgetOf`), throwing `ReadRefused` past it.
  */
 export function findAndRenewActiveClipOrHeldRow(
   deps: ServerDeps,
@@ -89,8 +92,8 @@ export function findAndRenewActiveClipOrHeldRow(
 }
 
 /**
- * Deletes the clip if it expired, as `findActiveClipWithoutText` does, and returns it otherwise;
- * throws HttpError(404) instead of returning null.
+ * Deletes the clip if it expired, as `findActiveClipWithoutText` does, and returns it otherwise,
+ * spending from the day of reads as it does; throws HttpError(404) instead of returning null.
  */
 export async function requireActiveClipWithoutText(
   deps: ServerDeps,

@@ -47,6 +47,11 @@ expiry, and says how pages and languages are served. The pages under [More](#mor
   names no clip and grants only its kind's actions (`LINK_GRANTS`). Its **holder** reaches the
   clip by it alone (`/api/clip/by-link`, `HolderLink`, `LinkedClip`); a read-only link's holder is
   the clip's **reader** (`ReaderView`).
+- **Client address**: the IP address a request or a live-sync connection came from, as the
+  host's proxy writes it in the header `CLIENT_ADDRESS_HEADER` names (`clientAddress`). What one
+  address may store, read or hold open is counted by it (`addressOf`, `budgetOf`, the realtime
+  server's `addressFull`), an IPv6 address by its /64 (`address_budget_subject`, `usage.ts` in
+  `apps/realtime-node`). Never a clip address.
 - **Refusal**: an error a person can meet, named by a code in `REFUSALS`.
 
 ## Principles
@@ -67,10 +72,11 @@ A change that needs to break one is a change of the design, agreed on before any
   `clipStorageKey`, which hashes it); never render clip data on the server: the clip page is one
   static shell, and the browser loads the clip from the API ([Security](security.md)).
 - **One table decides who may do what**: `canDo` in `packages/core/src/clip/access.ts`. Route
-  Handlers call `assertCan` (`packages/server/src/clip-access.ts`), built on it, and never check
-  ownership inline. A grant that outlives the request (a link, a token) is bound to the clip it
-  was granted for, never to its name alone, which another clip can take
-  ([Security](security.md)).
+  Handlers ask it through `assertCan` and `assertCanWithKey`
+  (`packages/server/src/clip-access.ts`), or for a link's holder `requireLinkedClip`
+  (`packages/server/src/by-link.ts`), all built on it, and never check ownership inline. A grant
+  that outlives the request (a link, a token) is bound to the clip it was granted for, by its id,
+  never to its name alone, which another clip can take ([Security](security.md)).
 - **Reading never consumes a clip.** A burn-after-read clip is burned only by an explicit
   `POST /api/clip/reveal`, which exactly one request can win (its creator may still delete it, and
   it still expires). A `GET` never changes what a live clip shows: it only renews a clip kept
@@ -94,7 +100,9 @@ A change that needs to break one is a change of the design, agreed on before any
 - **A write whose response is lost is retried unchanged until the server responds to it for good**
   (`sendUntilAnswered` in `@copypaste/client/outbox`), and commits at most once: a write that
   would change something twice carries the `Idempotency-Key` header, which the server stores with
-  the change (`once` in `packages/server/src/idempotency.ts`). Text saves have their own
+  the change (`once` in `packages/server/src/idempotency.ts`). The server carries out a write
+  sent without the header as new, so only the client's header keeps it to once; giving a link
+  and sending an entry refuse a request without one. Text saves have their own
   mechanism, and only the text savers send them (ESLint `no-restricted-properties` on `saveText`
   and `append`, `packages/react/eslint.config.mjs`). [Writes sent
   again](concurrency.md#writes-sent-again) covers each write.

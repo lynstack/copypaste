@@ -52,8 +52,11 @@ A save is one of two kinds:
   than the clip's (`append_clip_update_as_authorized`).
 - **Whole save.** A save that deletes text the server holds sends the whole text and state
   instead, so deleted text never stays readable in an old update. So do a change of encryption,
-  and a fold once the updates pile up (50, or 256 KB). A whole save folds the updates in and is
-  conditional on the version.
+  and a fold once the updates pile up (50, or 256 KB). A whole save folds the updates in, and is
+  conditional on the version it names (`baseVersion`), which one with a state must name. Text
+  sent without it replaces whatever the clip holds (last write wins). A create that finds the
+  name taken is such a save of its text alone (`textSaveFromCreate`), unless it sends a state
+  (`409 stale`: its device merges and saves again) or `createOnly` (`409 nameTaken`).
 
 The server refuses an append past 500 updates, or past the site's cap on a state (2 MB on the
 default site, `maxCrdtStateBytes`) with the updates together (`409 logFull`). The device folds
@@ -76,9 +79,13 @@ Burn-after-read and the expiry each keep their own change count (`burn_version`,
 | A change of burn-after-read | The setting's count as the tab last saw it (`baseBurnVersion`)   | `409 settingChanged` if that setting changed since. The tab loads the clip: it is done if the clip already has the value, and otherwise says another device changed it. |
 | A change of the expiry      | The setting's count as the tab last saw it (`baseExpiryVersion`) | `409 settingChanged` if that setting changed since. The tab says another device changed it.                                                                             |
 
-The API requires both fields. Because each change is conditional on its own count alone:
+The API requires both fields on a clip that exists. The route compares the count with the clip as
+it read it (`checkUpdate`, `assertExpiryUnchanged`), and the write is conditional on the clip's
+whole version (`update_clip_at_version`). So:
 
-- text saved meanwhile never blocks it;
+- text saved meanwhile moves the version: the change is read and checked again
+  (`changeUntilSettled`), and is never refused `settingChanged` for it, though under writes that
+  keep moving the version it ends `503 busy` after `MAX_CHANGE_ATTEMPTS`;
 - an older change can't commit after a newer one;
 - a retry while the first copy commits can't apply twice.
 
@@ -104,15 +111,17 @@ saves don't hold them back.
 
 ## Announcing a write
 
-A write is announced on the channels the clip's devices are on as it commits. A change of the
-clip's read-only links moves those channels ([Live sync](live-sync.md#channels)), whatever the
-write was conditional on. So each write is announced on a clip read under the lock:
+A write is announced on the channels the clip's devices are on once it commits, after the
+response and at best effort: a failure is logged (`announce_error`), and the request still
+succeeds. A change of the clip's read-only links moves those channels
+([Live sync](live-sync.md#channels)), whatever the write was conditional on. So each write is
+announced on a clip read under the lock:
 
-| Write                                                             | Announced on                                                                                                 |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| One conditional on the clip's version                             | The clip it was checked against: every write of the clip's links moves the version                           |
-| A delete, a file confirmed or removed, a link given or turned off | The clip as the write found it under the lock, which the write returns (`announce_on`, `channel_subject_of`) |
-| An append, a slot added, a reveal                                 | The clip its SQL function returns, read under the lock                                                       |
+| Write                                                                                             | Announced on                                                                                                 |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| One conditional on the clip's version                                                             | The clip it was checked against: every write of the clip's links moves the version                           |
+| A delete, a file confirmed or removed, a link given or turned off, an entry sent, entries dropped | The clip as the write found it under the lock, which the write returns (`announce_on`, `channel_subject_of`) |
+| An append, a slot added, a reveal                                                                 | The clip its SQL function returns, read under the lock                                                       |
 
 A device that hasn't joined the new channels yet hears of the write at its next load, as it joins
 them.
@@ -142,15 +151,16 @@ response.
 `POST /api/clip/key` gives the clip a new key, keys an unencrypted clip, or turns an encrypted one
 unencrypted. It sends the clip's whole text sealed under the new key.
 
-| Conditional on                                            | Field                                                     | Refusal                                                         | What the device does next                               |
-| --------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
-| The key it replaces                                       | `expectKeyId`                                             | `409 encryption`                                                | See [Refusals](#refusals)                               |
-| The slots it replaces                                     | `expectSlotIds`                                           | `409 slotsChanged` once a slot was added or revoked since       | Loads the clip and decides again what the new key keeps |
-| The version the text was sealed at                        | `baseVersion`                                             | `409 stale`, with no catch-up                                   | Loads the clip and seals it again                       |
-| The clip's live files, pending ones included              | Each one's key wrapped again under the new key            | `409 filesChanged` unless the new key names exactly those files |                                                         |
-| The clip's read-only and write-only links at that version | `links`: one new link in place of each, of the same kinds | `409 linksChanged` otherwise                                    | Loads the clip and gives its links new ones again       |
-| The clip holding no entry a write-only link sent into it  |                                                           | `409 entriesPending`                                            | Merges or drops the entries first                       |
-| Burn-after-read                                           |                                                           |                                                                 |                                                         |
+| Conditional on                                                          | Field                                                     | Refusal                                                                                           | What the device does next                               |
+| ----------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| The key it replaces                                                     | `expectKeyId`                                             | `409 encryption`                                                                                  | See [Refusals](#refusals)                               |
+| The slots it replaces                                                   | `expectSlotIds`                                           | `409 slotsChanged` once a slot was added or revoked since                                         | Loads the clip and decides again what the new key keeps |
+| The version the text was sealed at                                      | `baseVersion`                                             | `409 stale`, with no catch-up                                                                     | Loads the clip and seals it again                       |
+| The clip's live files, pending ones included                            | Each one's key wrapped again under the new key            | `409 filesChanged` unless the new key names exactly those files                                   |                                                         |
+| The clip's read-only and write-only links at that version               | `links`: one new link in place of each, of the same kinds | `409 linksChanged` otherwise                                                                      | Loads the clip and gives its links new ones again       |
+| The clip holding no entry a write-only link sent into it                |                                                           | `409 entriesPending`                                                                              | Merges or drops the entries first                       |
+| When it turns encryption on or off: no live file, pending ones included |                                                           | `409 filesBlockEncryption`, whatever the request sends (`clips_encryption_changes_without_files`) | Removes the files first                                 |
+| Burn-after-read                                                         |                                                           |                                                                                                   |                                                         |
 
 - The slots are asked before the version, because adding or revoking a slot moved the version too.
 - An entry sealed to the old key's entry key would open under no key after the rekey. That is why
@@ -160,7 +170,8 @@ unencrypted. It sends the clip's whole text sealed under the new key.
 No other write changes a clip's key (`update_clip_at_version` refuses its columns):
 
 - A save that names an existing clip (`mustExist`) and sends `encrypted` is refused (400).
-- A create that sends a key and finds the name taken saves its text alone. Under another key that
+- A create that sends a key and finds the name taken saves its text alone, over no version, as any
+  create that finds the name taken does ([Text: merging](#text-merging)). Under another key that
   save is refused: `409 encryption`, or `403 keyRequired` without the proof of that clip's key.
 
 ## Links
@@ -258,7 +269,9 @@ gets links that end with the files.
 These writes carry the standard `Idempotency-Key` header, the same on every copy: a create, a
 change of burn-after-read, expiry or encryption, a key slot added, a rekey, a link given, an entry
 sent, a delete, a reveal, and a file registration. That is every write except a text save, a link
-turned off and entries dropped.
+turned off, entries dropped, and a file confirmed or removed. The server keeps a write to once only
+when its request carries the header: one sent without it is carried out as new. Giving a link and
+sending an entry refuse a request without one (400).
 
 - **Server.** It stores the key with the change, in the same transaction (`clip_requests`, for 24
   hours; a reveal's for as long as its files can be fetched), with which write it was. A route

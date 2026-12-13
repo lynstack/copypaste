@@ -51,9 +51,10 @@ async function replayKeyChange(
 
 /**
  * Adds a slot to an encrypted clip under the key it wraps (`AddKeySlotRequest`), its creator
- * proving that key, and tells its devices to load it. Carried out once per `Idempotency-Key`: a
- * retry, or a copy that finds the slot added by its first copy, gets the clip as it is now; a
- * slot whose id another request gave the clip is refused (409).
+ * proving that key, and tells its devices to load it. Carried out once per `Idempotency-Key`, when
+ * the request carries one (without it, each copy is a new request): a retry, or a copy that finds
+ * the slot added by its first copy, gets the clip as it is now; a slot whose id another request
+ * gave the clip is refused (409).
  */
 export const addKeySlot = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);
@@ -125,8 +126,9 @@ function filesRekeyed(clip: ClipWithoutText, key: NewClipKey | null) {
 /**
  * Gives the clip a new key, or none, with its whole text sealed under it (`RekeyClipRequest`), its
  * creator proving the current key when it is encrypted, and tells its devices to load it. Its
- * text is held to the site's limit as a whole save's is. Carried out once per `Idempotency-Key`:
- * a retry gets the clip as it is now.
+ * text is held to the site's limit as a whole save's is. Carried out once per `Idempotency-Key`,
+ * when the request carries one (without it, each copy is a new request): a retry gets the clip as
+ * it is now.
  */
 export const rekeyClip = handle(async (deps: ServerDeps, req: Request) => {
   const ref = parseClipRef(req);

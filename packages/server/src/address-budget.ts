@@ -54,7 +54,9 @@ export function uploadBudgetOf(deps: ServerDeps, req: Request): UploadBudget {
 }
 
 /**
- * Whose day of reads a response's clip text spends from, and the site's; null as `budgetOf`. An
+ * Whose day of reads what a read sends spends from (`spend_read_budget`): a clip with its text, a
+ * row without it (held to four times the day), a catch-up, an append's missed updates, entries,
+ * a reveal, a write's record replayed; and the site's day, for text alone. Null as `budgetOf`. An
  * address is held to a day of reads whenever the site is (`readAddressBudgets`).
  */
 export function readBudgetOf(deps: ServerDeps, req: Request): ReadBudget {

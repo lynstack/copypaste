@@ -44,8 +44,10 @@ const fullAtBytes = (limitBytes: number | null): number | null =>
 
 /**
  * Saves the clip, as `SaveClipRequest` describes: creates it (201, with the owner token), updates
- * it, or appends a CRDT update to its text (returning `missed` and `log`). A create that finds the
- * name taken meanwhile replaces only its text (`textSaveFromCreate`). A save naming an
+ * it, or appends a CRDT update to its text (returning `missed` and `log`). A save that must find
+ * the clip and doesn't is refused `notFound`. A create that finds the name taken, at first or
+ * meanwhile, is refused `nameTaken` with `createOnly`, `stale` with a CRDT state, and otherwise
+ * replaces only the clip's text, over no version (`textSaveFromCreate`). A save naming an
  * `Idempotency-Key` it was carried out under is responded to from its record (`replaySave`).
  */
 export const saveClip = handle(async (deps: ServerDeps, req: Request) => {

@@ -33,8 +33,8 @@ vi.mock("@copypaste/db/queries", async (importOriginal) => ({
 vi.mock("./announce.ts", async () => (await import("./test/clip-route-world.ts")).announceDoubles);
 
 // A clip's read links name its channels (`clipTopics`): a write not conditional on the clip's
-// version announces on the channels its devices are on as it commits, which its SQL function reads
-// under the clip's lock (`announce_on`), never on the clip as the route read it before, whose
+// version announces, after it commits, on the channels its devices are on, which its SQL function
+// reads under the clip's lock (`announce_on`), never on the clip as the route read it before, whose
 // read link may have been turned off since. Its holder then hears nothing of the write.
 
 const deps = testDeps();

@@ -54,9 +54,10 @@ clip that must stay private whatever its name needs a
 
 ## Who may do what
 
-One table decides it: `canDo` in `@copypaste/core`. The API's routes refuse through `assertCan`,
-which is built on it. `assertCan` decides for the requester that `requesterOf` makes of the
-request. A route never checks ownership or the key's proof inline.
+One table decides it: `canDo` in `@copypaste/core`. The API's routes refuse through functions
+built on it: `assertCan` and `assertCanWithKey`, for the requester that `requesterOf` makes of a
+request that names the clip, and `requireLinkedClip`, for the requester a link makes its holder
+([API routes](api.md)). A route never checks ownership or the key's proof inline.
 
 | Action                                                       | The creator                              | Anyone else with the URL                 |
 | ------------------------------------------------------------ | ---------------------------------------- | ---------------------------------------- |
@@ -81,14 +82,16 @@ Three things change who may do what:
 - **A site password** stands in front of everything ([Site password](#site-password)).
 
 **The creator** is the browser holding the clip's owner token. The creating browser makes the
-token and sends it with the create, so a retried create still owns the clip. The server stores
-only the token's hash and compares in constant time. Live sync shows which device is the
-creator, and [Live sync](live-sync.md#presence-and-the-owner) says how the other devices check
-it.
+token and sends it with the create, so a retried create still owns the clip; a create that sends
+none gets one the server makes, in its response. The server stores only the token's hash and
+compares in constant time. Live sync shows which device is the creator, and
+[Live sync](live-sync.md#presence-and-the-owner) says how the other devices check it.
 
 **A grant is bound to its clip.** A grant that outlives its request (a file link, a live-sync
-token) is bound to the clip it was granted for, by its creation time, never to the name alone. A
-clip deleted and made again under the same name is another clip.
+token) is bound to the clip it was granted for, by the clip's id (its live-sync channels, its
+files' storage paths), never to the name alone. A clip deleted and made again under the same name
+is another clip, with another id. A request names a clip by its name and creation time
+(`ClipRef`).
 
 ## Burn after read
 
@@ -249,13 +252,13 @@ An app installed before that is only a shortcut and takes no shares until it is 
   counts per IP, so devices behind one address share it, and the self-hosted stack has none until
   its operator adds one ([Limits and abuse](../limits.md#rate-limit)).
 - The app bounds what one address stores in a day only by the amounts its host sets, each read by
-  the header its proxy writes the address in (`CLIENT_ADDRESS_HEADER`, read by `clientAddress`).
-  Each SQL function that stores bytes spends them from that address's budgets before it writes (`spend_address_budget`): a
-  save of a whole text spends what it adds to the clip, and all it writes, as the version it
-  replaces stays on the disk until a vacuum. Each that sends a clip spends what it returns first the
-  same way, from the address's day of reads and the site's (`spend_read_budget`). Devices behind one
-  address share its budgets, and someone with many addresses has many. The table holds a hash of
-  each address and day, for that day
+  the header its proxy writes the address in, which `CLIENT_ADDRESS_HEADER` names (read by
+  `clientAddress`). Each SQL function that stores bytes spends them from that address's budgets
+  before it writes (`spend_address_budget`): a save of a whole text spends what it adds to the
+  clip, and all it writes, as the version it replaces stays on the disk until a vacuum. Each that
+  sends a clip spends what it returns first the same way, from the address's day of reads and the
+  site's (`spend_read_budget`). Devices behind one address share its budgets, and someone with
+  many addresses has many. The table holds a hash of each address and day, for that day
   ([Limits and abuse](../limits.md#what-one-address-may-store-in-a-day)).
 - What a server can still do with a write-only link's entries, and with a read-only link it was
   told to turn off, is listed with the links
