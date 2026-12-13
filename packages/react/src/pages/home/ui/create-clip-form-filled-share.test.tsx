@@ -31,9 +31,6 @@ vi.mock("#/shared/api", async (importOriginal) =>
 
 const browser = sharesInBrowser();
 
-/** Lets the shares be found and every effect they set off run, as a negative check needs. */
-const effectsSettled = () => act(() => new Promise((resolve) => setTimeout(resolve, 10)));
-
 afterEach(() => {
   resetCreates();
 });
@@ -140,9 +137,10 @@ describe("CreateClipForm opened with one share waiting", () => {
     );
     await browser.share({ text: "late limits" });
     render(<CreateClipForm />);
-    // The share is found while the limits are still asked for.
-    await waitFor(() => expect(screen.queryByText(/Paste or drop files/)).toBeNull());
-    await effectsSettled();
+    // The share is found while the limits are still asked for, and the effects of the render
+    // that listed it ran: React runs them after the commit `waitFor` may see first.
+    await waitFor(() => expect(offered()).toHaveLength(1));
+    await act(async () => {});
     expect(field().value).toBe("");
     answer({ limits: TEST_SITE_LIMITS });
     await waitFor(() => expect(field().value).toBe("late limits"));
