@@ -5,28 +5,36 @@ import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { ShowingPage, TabTransfers, TransferEntry } from "./tab-transfers";
 import type { HistoryItem } from "./transfer-history";
 
+/** What the page shows of a clip: the clip itself, by its `createdAt`, its expiry and kind. */
+type ShownClip = { createdAt: string; expiresAt: string | null; encrypted: boolean };
+
 /**
- * Has this page carry the tab's transfers while it shows the clip `clip` (null: none, or a free
- * name) and its channel is `live`, which it then sends on, and holds the bytes of those sent to a
- * device not `present` on it. Returns the transfers, and those kept as the clip's history, as
- * every page of the tab shows them.
+ * Has this page carry the tab's transfers while it shows the clip `shown` (null: none, or a free
+ * name), its channel was `joined` for that clip (its `createdAt`; null: none) and is `live`,
+ * which it then sends on; and holds the bytes of those sent to a device not `present` on it.
+ * Returns the transfers, and those kept as the clip's history, as every page of the tab shows
+ * them.
  */
 export function useTabTransfers(
   transfers: TabTransfers,
   page: {
-    clip: string | null;
+    joined: string | null;
+    shown: ShownClip | null;
     presenceKey: string;
     send: (signal: DirectSignal) => boolean;
     key: ShowingPage["key"];
-    expiresAt: string | null;
     keptDays: number | null;
-    encrypted: boolean;
     deviceName: ShowingPage["deviceName"];
     live: boolean;
     present: readonly string[];
   },
 ): { entries: TransferEntry[]; history: readonly HistoryItem[] } {
-  const { clip, presenceKey, send, key, expiresAt, keptDays, encrypted, live } = page;
+  const { presenceKey, send, key, keptDays, live } = page;
+  // While one clip replaces another, the channel is still the old one's: neither is carried.
+  const shown = page.shown?.createdAt === page.joined ? page.shown : null;
+  const clip = shown?.createdAt ?? null;
+  const expiresAt = shown?.expiresAt ?? null;
+  const encrypted = shown?.encrypted ?? false;
   // Read when a transfer starts or changes, so the latest list names each device.
   const deviceName = useEffectEvent(page.deviceName);
   useEffect(() => {

@@ -125,13 +125,12 @@ export function useClipSession(slug: string, linkSecret: string | null, reopen: 
   useCaretOnJoin(session, devices, joinedFor);
   const limits = useSiteLimits();
   const transfers = useTabTransfers(session.inTab.transfers, {
-    clip: joinedFor?.createdAt ?? null,
+    joined: joinedFor?.createdAt ?? null,
+    shown: clip,
     presenceKey,
     send: channel.sendDirect,
     key: view.held,
-    expiresAt: clip?.expiresAt ?? null,
     keptDays: limits?.keptWhileUsedDays ?? null,
-    encrypted: clip?.encrypted ?? false,
     deviceName: (key) => devices.find((d) => d.key === key)?.device ?? null,
     live: status === "live",
     present: status === "live" ? devices.map((d) => d.key) : [],
