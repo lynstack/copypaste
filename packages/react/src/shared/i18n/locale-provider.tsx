@@ -2,7 +2,7 @@
 
 import { createContext, use, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { clientConfig, siteRoot } from "#/shared/config";
-import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, LOCALE_PARAM, type Locale } from "./locale";
+import { FALLBACK_LOCALE, isLocale, LOCALE_COOKIE, LOCALE_PARAM, type Locale } from "./locale";
 import { say as resolve, type Message } from "./message";
 import { MESSAGES, type Messages } from "./messages";
 
@@ -27,7 +27,7 @@ function setLocale(next: Locale) {
   for (const listener of listeners) listener();
 }
 
-const LocaleContext = createContext<LocaleState>({ locale: DEFAULT_LOCALE, setLocale });
+const LocaleContext = createContext<LocaleState>({ locale: FALLBACK_LOCALE, setLocale });
 
 /**
  * The page's language, from the server's choice until the reader picks one. Picking changes every

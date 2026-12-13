@@ -5,7 +5,7 @@ import {
   type LegalLinks,
 } from "@copypaste/client/client-config";
 import { type AddressBudgets, type SiteLimits, withoutFiles } from "@copypaste/core/limits";
-import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
+import { FALLBACK_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 import { isReservedBasePath } from "@copypaste/core/paths";
 import type { LogSettings } from "@copypaste/logger/settings";
 import { CronSecret, StunUrls } from "@copypaste/protocol/settings";
@@ -137,7 +137,7 @@ export type CopypasteConfig = {
   basePath: () => string;
   /**
    * The site's language: a reader who names none and whose browser's the site doesn't speak
-   * gets it, and its home page is at the root. `DEFAULT_LOCALE` unless the site sets one.
+   * gets it, and its home page is at the root. `FALLBACK_LOCALE` unless the site sets one.
    */
   defaultLocale: () => Locale;
   site: {
@@ -254,7 +254,7 @@ export function defineCopypasteConfig(sources: CopypasteSources): CopypasteConfi
 
   return {
     basePath,
-    defaultLocale: () => language() ?? DEFAULT_LOCALE,
+    defaultLocale: () => language() ?? FALLBACK_LOCALE,
     site: {
       url: () => readSettings({ url: required(at("site.url"), SiteUrl) }).url,
       deploymentId: () => readSettings({ id: optional(at("site.deploymentId"), TEXT) }).id,

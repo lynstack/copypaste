@@ -1,6 +1,6 @@
 export {
   browserLocale,
-  DEFAULT_LOCALE,
+  FALLBACK_LOCALE,
   homePathIn,
   isLocale,
   LOCALE_COOKIE,

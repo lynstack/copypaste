@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, type Locale } from "@copypaste/core/locales";
+import { FALLBACK_LOCALE, type Locale } from "@copypaste/core/locales";
 import type { HostLiveSync } from "./realtime/live-sync-settings.ts";
 
 /**
@@ -16,7 +16,7 @@ export type ClientConfig = HostLiveSync & {
   siteName?: string;
   /**
    * The language a reader gets who names none and whose browser's the site doesn't speak, and
-   * whose home page is at the site's root; absent, `DEFAULT_LOCALE`.
+   * whose home page is at the site's root; absent, `FALLBACK_LOCALE`.
    */
   defaultLocale?: Locale;
   /** Where to report abuse or ask for a takedown, offered by every page's footer; absent, none. */
@@ -38,6 +38,6 @@ export const DEFAULT_SITE_NAME = "CopyPaste";
 /** The name `config`'s site shows: its own, else `DEFAULT_SITE_NAME`. */
 export const siteNameOf = (config: ClientConfig): string => config.siteName ?? DEFAULT_SITE_NAME;
 
-/** The language `config`'s site falls back to: its own, else `DEFAULT_LOCALE`. */
+/** The language `config`'s site falls back to: its own, else `FALLBACK_LOCALE`. */
 export const defaultLocaleOf = (config: ClientConfig): Locale =>
-  config.defaultLocale ?? DEFAULT_LOCALE;
+  config.defaultLocale ?? FALLBACK_LOCALE;

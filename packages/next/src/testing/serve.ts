@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, type Locale } from "@copypaste/react/locales";
+import { FALLBACK_LOCALE, type Locale } from "@copypaste/react/locales";
 import { appFileFallbacks, localeRewrites, mountRewrites } from "../routes/locale-rewrites";
 
 export type RewrittenRequest = {
@@ -34,7 +34,7 @@ export function serve(
   { path, query = {}, cookies = {}, hostServes = [] }: RewrittenRequest,
   headers: Headers = {},
   basePath = "",
-  defaultLocale: Locale = DEFAULT_LOCALE,
+  defaultLocale: Locale = FALLBACK_LOCALE,
 ): string {
   const values = { query, cookie: cookies, header: headers };
   const holds = (c: { type: "query" | "cookie" | "header"; key: string; value: string }) => {

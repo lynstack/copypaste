@@ -1,6 +1,6 @@
-import { DEFAULT_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
+import { FALLBACK_LOCALE, LOCALES, type Locale } from "@copypaste/core/locales";
 
-export { DEFAULT_LOCALE, LOCALES, type Locale };
+export { FALLBACK_LOCALE, LOCALES, type Locale };
 /** The cookie that holds a language the user picked; without it the browser's languages decide. */
 export const LOCALE_COOKIE = "lang";
 /** The query parameter that names a page's language in its URL, for search engines. */
