@@ -2,6 +2,7 @@
 import { announcedLines } from "@copypaste/ui/live-announcer";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ClipFile } from "#/shared/api";
 import { verbatim } from "#/shared/i18n";
@@ -28,6 +29,7 @@ function panel(props: {
   clipExpiresAt?: string | null;
   uploads?: Upload[];
   onRetryUpload?: () => void;
+  direct?: { count: number; content: ReactNode };
 }) {
   const { files = [], expiredFiles = new Set<string>(), uploads = [] } = props;
   return (
@@ -43,6 +45,7 @@ function panel(props: {
       onRetryUpload={props.onRetryUpload ?? vi.fn()}
       onCancelUpload={vi.fn()}
       onDelete={vi.fn()}
+      direct={props.direct}
     />
   );
 }
@@ -133,5 +136,46 @@ describe("FilePanel failed uploads", () => {
   it("offers no retry while uploading", () => {
     render(panel({ uploads: [upload] }));
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+});
+
+describe("FilePanel, beside what was sent directly", () => {
+  const direct = (count: number) => ({ count, content: <p>direct transfers</p> });
+
+  it("shows the transfers alone while nothing is attached", () => {
+    render(panel({ direct: direct(1) }));
+    expect(screen.getByText("direct transfers").tagName).toBe("P");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("switches between the attached files and the transfers, showing a new transfer at once", async () => {
+    const { rerender } = render(panel({ files: [file], direct: direct(1) }));
+    expect(screen.queryByText("direct transfers")).toBeNull();
+    expect(screen.getByText("notes.txt").textContent).toBe("notes.txt");
+    await userEvent.click(screen.getByRole("radio", { name: "Sent directly · 1" }));
+    expect(screen.getByText("direct transfers").tagName).toBe("P");
+    expect(screen.queryByText("notes.txt")).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Attached · 1" }));
+    expect(screen.getByRole("radio", { name: "Attached · 1" })).toHaveProperty("checked", true);
+    expect(screen.queryByText("direct transfers")).toBeNull();
+    rerender(panel({ files: [file], direct: direct(2) }));
+    expect(screen.getByText("direct transfers").tagName).toBe("P");
+  });
+
+  it("hides the uploads with the files while the transfers show, and switches nothing alone", async () => {
+    const { rerender } = render(panel({ uploads: [upload], direct: direct(1) }));
+    // The uploads' list alone: no empty list of files.
+    expect(screen.getAllByRole("list")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("radio", { name: "Sent directly · 1" }));
+    expect(screen.queryByText("big.zip")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull();
+    rerender(panel({ files: [file] }));
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Uploads" })).toBeNull();
+  });
+
+  it("shows nothing with neither", () => {
+    const { container } = render(panel({}));
+    expect(container.innerHTML).toBe("");
   });
 });

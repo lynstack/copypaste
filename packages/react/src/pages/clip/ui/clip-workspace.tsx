@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
   clipAddressPath,
   clipTitle,
@@ -26,6 +26,7 @@ import { ClipSettingsPanel } from "./clip-settings-panel";
 import { ClipTextField } from "./clip-text-field";
 import { SaveIndicator } from "./controls";
 import { FilePanel } from "./files/file-panel";
+import { useFocusWhenSharingEnds } from "./focus-when-sharing-ends";
 import { useLastWords } from "./last-words";
 import {
   BOTTOM_BAR,
@@ -46,26 +47,14 @@ import { TypingPill } from "./panel/typing-pill";
 import { PendingEntriesStrip } from "./pending-entries-strip";
 import { ShortNameWarning } from "./short-name-warning";
 import { ClipNameMarks, RetryingStrip, StatusPills } from "./status-line";
+import { SendDirectButton } from "./transfer/send-direct-button";
+import { TransferCard, useDirectFiles } from "./transfer/transfer-views";
+import { useDirectTransfers } from "./transfer/use-direct-transfers";
 import { useTypingOnTouch } from "./typing-on-touch";
 import { usePeerCarets } from "./use-peer-carets";
 import type { useClipFiles } from "../model/files/use-clip-files";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
 import { useLinkSecret } from "../model/session/use-link-secret";
-
-/**
- * Gives focus to the text when the clip ends (burned or deleted) while Copy link, Share or its
- * panel held it: they leave with the clip's link, and focus would drop to the body. Only on
- * that change, so a page that opens ended doesn't take focus.
- */
-function useFocusWhenSharingEnds(sharing: boolean, editorRef: RefObject<HTMLElement | null>) {
-  const wasSharing = useRef(sharing);
-  // A layout effect, so focus moves before the browser paints the page without them.
-  useLayoutEffect(() => {
-    const ended = wasSharing.current && !sharing;
-    wasSharing.current = sharing;
-    if (ended && document.activeElement === document.body) editorRef.current?.focus();
-  }, [sharing, editorRef]);
-}
 
 /**
  * A clip open to read or edit: its name with its status on one line, the text and files, and
@@ -97,10 +86,14 @@ export function ClipWorkspace({
 
   const { session, view, channel } = handle;
   const { phase, clip, text, files, held, burned, ended, readOnly, editing } = view;
+  const direct = useDirectTransfers(handle);
+  const directFiles = useDirectFiles(direct);
+  const attach = (list: File[]) => direct.attach(list, uploadFiles);
+
   // Unknown limits offer files: the server refuses them on a site that takes none.
   const offersFiles = limits === null || takesFiles(limits);
   const { dragging, dropTarget } = useFileDrop(
-    (dropped) => void uploadFiles(dropped),
+    (dropped) => attach(dropped),
     editing && offersFiles,
   );
 
@@ -230,7 +223,8 @@ export function ClipWorkspace({
               }}
               peerCarets={peerCarets}
               onSelection={(selection) => session.live.selectionChanged(selection)}
-              onAttach={(list) => void uploadFiles(list)}
+              onAttach={attach}
+              toolbarEnd={direct.offered && <SendDirectButton direct={direct} />}
               onPasteTooLarge={(pasted, maxBytes) => void attachPastedText(pasted, maxBytes)}
               onMoveToFile={() => void moveTextToFile()}
               moving={moving}
@@ -278,6 +272,7 @@ export function ClipWorkspace({
                     onRetryUpload={uploads.retry}
                     onCancelUpload={uploads.cancel}
                     onDelete={removeFile}
+                    direct={directFiles}
                   />
                 )
               }
@@ -299,6 +294,7 @@ export function ClipWorkspace({
                 burnOn={burnOn}
                 keyChangeBlocked={clipFiles.keyChangeBlocked}
                 sharing={offersSharing ? { url: shareUrl, title } : null}
+                direct={direct}
               />
             </div>
           )}
@@ -324,6 +320,7 @@ export function ClipWorkspace({
           )}
         </div>
       )}
+      <TransferCard direct={direct} channel={channel} url={shareUrl} panel={clipPanel} />
     </main>
   );
 }

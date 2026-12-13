@@ -116,10 +116,13 @@ export function useClipFiles(session: ClipSession, view: ClipSnapshot) {
     });
   }
 
-  /** Attaches `list`, creating the clip first if needed; false if nothing was queued. */
-  async function uploadFiles(list: File[]): Promise<boolean> {
+  /**
+   * Attaches `list`, creating the clip first if needed; false if nothing was queued. Says what it
+   * skips, and of a file too large, `tooBigWhy` after.
+   */
+  async function uploadFiles(list: File[], tooBigWhy: Message | null = null): Promise<boolean> {
     if (!view.editing || list.length === 0) return false;
-    const { admitted: ok, problem } = admitFiles(list, slots.taken, siteLimits.get());
+    const { admitted: ok, problem } = admitFiles(list, slots.taken, siteLimits.get(), tooBigWhy);
     if (problem) state.notify(problem);
     if (ok.length === 0) return false;
 

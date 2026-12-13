@@ -131,6 +131,8 @@ the same under every key and set of links, so a device waiting for one hears eac
 - **Before a clip exists**, a tab on the name joins the name's channel, where the server
   announces the create. It then shows the clip at once and joins the clip's own channels.
 - **Typed changes** go over the channel as Yjs updates, encrypted like the text.
+- **Direct transfers** set up over the clip's channel, with `direct-*` events that every device
+  hears and only the two ends act on ([Direct transfer](direct-transfer.md)).
 - **Burn-after-read clips** send no text over a channel. Their tabs treat every message as a
   notice to load the clip through the API.
 - **Announcements.** After each write, the server announces it on the events channel of the clip
@@ -204,6 +206,8 @@ connections.
   such challenges a second, however often an owner's presence changes: with the text and the
   typing indicator, well within what our server takes of one connection
   ([What our server holds](#what-our-server-holds)).
+- A device sends at most 10 direct transfers' signals a second (`MAX_DIRECT_SIGNALS_PER_SECOND`);
+  a transfer sends a few, and an ICE restart one every 5 s while it lasts.
 - A tab shown again sends a heartbeat and reconnects if none gets a reply within 3 s. A hidden,
   frozen or back-forward-cached tab's connection can die silently, which Realtime alone notices
   only after 25–50 s.

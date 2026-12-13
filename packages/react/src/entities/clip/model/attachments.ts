@@ -7,12 +7,14 @@ import type { Message } from "#/shared/i18n";
  * the site's `limits` (`splitByFileLimits`) and a message naming what was skipped, or `null`
  * when nothing was. On a site that takes no files (`takesFiles`) none is admitted, and the
  * message says so alone. While the tab knows no limits, only empty files are skipped: the server
- * refuses the rest.
+ * refuses the rest. `tooBigWhy` follows what it says of files too large: why they aren't sent
+ * another way.
  */
 export function admitFiles<T extends { name: string; size: number }>(
   files: T[],
   held: number,
   limits: Pick<SiteLimits, "maxFileBytes" | "maxFiles"> | null,
+  tooBigWhy: Message | null = null,
 ): { admitted: T[]; problem: Message | null } {
   if (limits && !takesFiles(limits)) {
     return { admitted: [], problem: files.length > 0 ? (m) => m.files.filesOff : null };
@@ -23,6 +25,7 @@ export function admitFiles<T extends { name: string; size: number }>(
   if (empty.length > 0) problems.push((m) => m.files.skippedEmpty(names(empty)));
   if (tooBig.length > 0 && limits) {
     problems.push((m) => m.files.skippedTooBig(names(tooBig), limits.maxFileBytes));
+    if (tooBigWhy) problems.push(tooBigWhy);
   }
   if (overCount > 0 && limits) {
     problems.push((m) => m.files.skippedOverLimit(overCount, limits.maxFiles));

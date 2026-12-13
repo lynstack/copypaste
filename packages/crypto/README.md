@@ -123,6 +123,7 @@ const linkSlot = await linkSlotKeys(secret, newSalt()); // fast: HKDF, as the se
 
 ## See also
 
+- [Direct transfer](../../docs/architecture/direct-transfer.md)
 - [Encryption](../../docs/architecture/encryption.md)
 - [Links](../../docs/architecture/links.md)
 - [Security](../../docs/architecture/security.md)

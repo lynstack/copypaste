@@ -42,3 +42,5 @@
 - [Saving](architecture/saving.md): autosave, retries, and keeping unsaved text.
 - [Editor](architecture/editor.md): the Markdown editor.
 - [The clip page](architecture/clip-page.md): what a tab holds, its outbox, and its test doubles.
+- [Direct transfer](architecture/direct-transfer.md): a file sent straight to another device on the
+  clip, the code both people compare, and what it reveals.

@@ -25,6 +25,7 @@ import { KeySlotsControl } from "./panel/key-slots-control";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { RememberKeyToggle } from "./panel/remember-key-toggle";
 import { RemoveEncryption } from "./panel/remove-encryption";
+import type { DirectTransfers } from "./transfer/use-direct-transfers";
 import { keepsPassphraseSlot, slotOfKind } from "../model/session/key-slot-actions";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
 import { useHolderLink } from "../model/session/use-holder-link";
@@ -54,6 +55,8 @@ type SettingsProps = {
   keyChangeBlocked: boolean;
   /** The clip's link and title to open it elsewhere by; null where the page offers no sharing. */
   sharing: { url: string; title: string } | null;
+  /** The page's direct transfers (`useDirectTransfers`). */
+  direct: DirectTransfers;
 };
 
 /**
@@ -82,6 +85,7 @@ function SettingsRows({
   keyChangeBlocked,
   sharing,
   panel,
+  direct,
 }: SettingsProps & { panel: ReturnType<typeof useClipPanel> }) {
   const m = useMessages();
   const t = m.clip;
@@ -250,6 +254,14 @@ function SettingsRows({
                 devices={channel.devices}
                 selfKey={channel.presenceKey}
                 selfIsOwner={clip?.isOwner ?? false}
+                onSend={direct.offered ? direct.send : undefined}
+                sendNote={
+                  direct.noWebRtc
+                    ? t.transfer.noWebRtc
+                    : direct.offered && direct.sameNetworkOnly && channel.devices.length > 1
+                      ? t.transfer.noStunHint
+                      : null
+                }
               />
             )}
             {channel.devices.length === 1 && sharing && <AloneOnClip url={sharing.url} />}

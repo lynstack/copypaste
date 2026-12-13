@@ -1,6 +1,7 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import { status } from "./clip-status";
 import { plural, size } from "./format";
+import { transfer } from "./transfer";
 
 export const clip = {
   /** The title of every clip page's document, which names no clip. */
@@ -178,6 +179,7 @@ export const clip = {
     namesFrom: "Where device names come from",
     alone: "Open this clip on another device to edit it together. It shows up here.",
   },
+  transfer,
   share: {
     title: "Share this clip",
     toApp: "Share to an app…",

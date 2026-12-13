@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import { defined } from "@copypaste/vitest-config";
 import { act, cleanup, fireEvent, type Matcher, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, vi } from "vitest";
@@ -237,6 +238,21 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
     /** Copy link and Share, in the link's card and in the bottom bar (CSS shows one set). */
     shareButtons: () => tab.queryAllByRole("button", { name: /^(Copy link|Share)$/ }),
     openDevices: () => openRow("Devices"),
+    /** Sends `file` directly to the device named `device`, from its line in the Devices row. */
+    sendFileTo: async (device: string, file: File) => {
+      await openRow("Devices");
+      const send = await eventually(() =>
+        tab.getByRole("button", { name: `Send file to ${device}` }),
+      );
+      await user.click(send);
+      const pick = send.closest("ul")?.parentElement?.querySelector<HTMLInputElement>("input");
+      await user.upload(defined(pick ?? undefined), file);
+    },
+    /** Answers the direct transfer's card over the page with its button `name`. */
+    answerTransfer: async (name: string) => {
+      const card = await eventually(() => tab.getByRole("dialog"));
+      await user.click(within(card).getByRole("button", { name }));
+    },
     /** Whether the text's footer says the text isn't saved, and offers to save it again. */
     offersSaveRetry: () => tab.queryByRole("button", { name: "Not saved · Retry" }) !== null,
     retrySave: () => user.click(tab.getByRole("button", { name: "Not saved · Retry" })),

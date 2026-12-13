@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useMessages, type Locale, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { buttonVariants, HelpIcon, Popover } from "#/shared/ui";
+import { Button, buttonVariants, HelpIcon, Popover, ShareIcon } from "#/shared/ui";
 import { DeviceAvatar } from "./device-avatar";
 import { ClipQrCode } from "./share-menu";
 
@@ -55,17 +55,25 @@ export function DeviceList({
   devices,
   selfKey,
   selfIsOwner,
+  onSend,
+  sendNote,
 }: {
   devices: ChannelDevice[];
   selfKey: string;
   /** The server told this device it created the clip; it doesn't need to prove it to itself. */
   selfIsOwner: boolean;
+  /** Sends the file the person picks to the device at a key; absent where it isn't offered. */
+  onSend?: (key: string, file: File) => void;
+  /** Said under the list of what sending a file can't do here; null for nothing. */
+  sendNote?: string | null;
 }) {
   const m = useMessages();
   const t = m.clip.devices;
   const { locale } = useLocale();
   const [now, setNow] = useState(serverNow);
   const titleId = useId();
+  const pickRef = useRef<HTMLInputElement>(null);
+  const sendingTo = useRef<string | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(serverNow()), 30_000);
@@ -99,10 +107,43 @@ export function DeviceList({
                   {t.joined(joinedAgo(d.joinedAt, now, locale, m))}
                 </span>
               </span>
+              {onSend && !self && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  className="ml-auto"
+                  aria-label={m.clip.transfer.sendTo(d.device || t.unknown)}
+                  onClick={() => {
+                    sendingTo.current = d.key;
+                    pickRef.current?.click();
+                  }}
+                >
+                  <ShareIcon />
+                  {m.clip.transfer.send}
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
+      {onSend && (
+        <input
+          ref={pickRef}
+          type="file"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            const to = sendingTo.current;
+            e.target.value = "";
+            if (file && to) onSend(to, file);
+          }}
+        />
+      )}
+      {sendNote && (
+        <p className="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+          {sendNote}
+        </p>
+      )}
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
         {t.namesFrom}
         <Popover

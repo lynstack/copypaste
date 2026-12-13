@@ -156,9 +156,20 @@ export async function otherDevice(browser: Browser, url: string) {
   return page;
 }
 
+/** Picks `file` in the file picker the button named `button` opens, as a person does. */
+export async function pickFile(
+  page: Page,
+  button: string | RegExp,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await (await chooser).setFiles(file);
+}
+
 /** Attaches a text file and waits until it is stored and confirmed. */
 export async function attach(page: Page, name: string, text: string) {
-  await page.locator('input[type="file"]').setInputFiles({
+  await pickFile(page, "Attach files", {
     name,
     mimeType: "text/plain",
     buffer: Buffer.from(text),

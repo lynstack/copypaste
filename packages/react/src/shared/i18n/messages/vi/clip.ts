@@ -2,6 +2,7 @@ import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import type { Messages } from "../en";
 import { status } from "./clip-status";
 import { size } from "./format";
+import { transfer } from "./transfer";
 
 export const clip: Messages["clip"] = {
   title: "Trang clip",
@@ -166,6 +167,7 @@ export const clip: Messages["clip"] = {
     namesFrom: "Tên thiết bị lấy từ đâu",
     alone: "Mở clip trên máy khác để sửa cùng lúc. Thiết bị đó sẽ hiện ở đây.",
   },
+  transfer,
   share: {
     title: "Chia sẻ clip này",
     toApp: "Chia sẻ qua ứng dụng…",

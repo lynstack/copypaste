@@ -7,6 +7,7 @@ import { workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
 import { qrCode } from "./panel/share-menu";
+import { rowIcon } from "./transfer/transfer-row";
 
 describe("clip page recipes", () => {
   it.each(
@@ -17,6 +18,7 @@ describe("clip page recipes", () => {
       passphraseForm,
       qrCode,
       remainingTime,
+      rowIcon,
       workspace,
     }),
   )("%s sets each property in one place", async (_, recipe) => {

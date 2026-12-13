@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { SealKey } from "#/entities/clip";
 import { useSiteLimits, type ClipFile } from "#/shared/api";
 import { takesFiles } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay } from "#/shared/i18n";
-import { Button, useAnnouncement, useFocusFallback } from "#/shared/ui";
+import { Button, SegmentedControl, useAnnouncement, useFocusFallback } from "#/shared/ui";
 import { FileRow } from "./file-row";
 import { clipFileUrlOf } from "../../model/files/file-bytes";
 import type { FileSlots } from "../../model/files/file-expiry";
@@ -30,6 +30,11 @@ type Props = {
   onRetryUpload: (id: string) => void;
   onCancelUpload: (id: string) => void;
   onDelete: (fileId: string) => Promise<unknown>;
+  /**
+   * The files sent straight between this tab and another device, and their history: how many,
+   * and what shows of them; beside the attached files, a switch shows one or the other.
+   */
+  direct?: { count: number; content: ReactNode };
 };
 
 /**
@@ -48,15 +53,29 @@ export function FilePanel({
   onRetryUpload,
   onCancelUpload,
   onDelete,
+  direct,
 }: Props) {
   const t = useMessages().clip.files;
+  const transferWords = useMessages().clip.transfer;
+  const directCount = direct?.count ?? 0;
+  const attachedCount = files.length + uploads.length;
+  const [shown, setShown] = useState<"attached" | "direct">("attached");
+  // A transfer just added shows at once.
+  const seenDirect = useRef(directCount);
+  useEffect(() => {
+    if (directCount > seenDirect.current) setShown("direct");
+    seenDirect.current = directCount;
+  }, [directCount]);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const limits = useSiteLimits();
 
   // Removing a file or an upload takes its row, and the focus in it, away; keep focus here.
   const keepsFocus = useFocusFallback(() => headingRef.current);
 
-  if (files.length === 0 && uploads.length === 0) return null;
+  if (attachedCount === 0 && directCount === 0) return null;
+  const both = attachedCount > 0 && directCount > 0;
+  const showsDirect = directCount > 0 && (!both || shown === "direct");
+  const showsAttached = !showsDirect;
   // The newest first, where the one just added shows without scrolling.
   const newestFirst = files.toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
@@ -79,7 +98,24 @@ export function FilePanel({
         </h2>
       </div>
 
-      {uploads.length > 0 && (
+      {both && (
+        <div className="mt-3">
+          <SegmentedControl
+            label={transferWords.filesShown}
+            labelHidden
+            value={shown}
+            options={[
+              { value: "attached", label: transferWords.attachedTab(attachedCount) },
+              { value: "direct", label: transferWords.directTab(directCount) },
+            ]}
+            onValueChange={setShown}
+          />
+        </div>
+      )}
+
+      {showsDirect && direct?.content}
+
+      {showsAttached && uploads.length > 0 && (
         <ul className="mt-3 flex flex-col gap-2" aria-label={t.uploads}>
           {uploads.map((u) => (
             <UploadRow
@@ -92,7 +128,7 @@ export function FilePanel({
         </ul>
       )}
 
-      {files.length > 0 && (
+      {showsAttached && files.length > 0 && (
         <ul className="mt-3 divide-y divide-border">
           {newestFirst.map((f) => (
             <FileRow

@@ -50,6 +50,7 @@ export function ClipTextField({
   peerCarets,
   onSelection,
   onAttach,
+  toolbarEnd,
   onPasteTooLarge,
   onMoveToFile,
   moving,
@@ -72,6 +73,8 @@ export function ClipTextField({
   /** The editor's selection as it changes; null when focus leaves it. */
   onSelection?: (selection: LocalSelection | null) => void;
   onAttach: (files: File[]) => void;
+  /** At the toolbar's end, after Attach. */
+  toolbarEnd?: ReactNode;
   /** Pasted text that would take the text over the site's `maxTextBytes`; it isn't inserted. */
   onPasteTooLarge: (text: string, maxTextBytes: number) => void;
   onMoveToFile: () => void;
@@ -183,6 +186,7 @@ export function ClipTextField({
           {attach && offersFiles && (
             <AttachButton ref={attachRef} disabled={filesFull} onPick={(list) => onAttach(list)} />
           )}
+          {toolbarEnd}
         </div>
         <div className="relative flex flex-col">
           <MarkdownEditor

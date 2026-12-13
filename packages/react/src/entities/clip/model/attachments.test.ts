@@ -48,6 +48,16 @@ describe("admitFiles", () => {
     expect(problem).toBe(sizeProblem("huge"));
   });
 
+  it("says why files too large aren't sent another way, after naming them, and only then", () => {
+    const why = () => "Nor can they go directly.";
+    const huge = file("huge", MAX_FILE_BYTES + 1);
+    const { problem } = admit([huge, file("blank", 0)], 0, LIMITS, why);
+    expect(problem && say(problem, "en")).toBe(
+      `Skipped blank: empty files can't be attached. ${sizeProblem("huge")} ${why()}`,
+    );
+    expect(admit([file("ok")], 0, LIMITS, why).problem).toBeNull();
+  });
+
   it("names empty files, which can't be attached", () => {
     const { admitted, problem } = admitFiles([file("ok"), file("blank", 0)], 5);
     expect(admitted.map((f) => f.name)).toEqual(["ok"]);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { defined } from "@copypaste/vitest-config";
-import { render, renderHook, screen, within } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { ChannelDevice } from "#/shared/realtime";
@@ -101,5 +101,55 @@ describe("useDevicesCount", () => {
     expect(count([device("me"), device("a"), device("b")])).toBe("3 devices");
     expect(count([device("me")])).toBe("Only this device");
     expect(count([])).toBeNull();
+  });
+});
+
+describe("DeviceList, sending a file", () => {
+  it("offers each other device a file, sending the one picked to it", async () => {
+    const sent: [string, string][] = [];
+    render(
+      <DeviceList
+        devices={[device("me"), device("guest")]}
+        selfKey="me"
+        selfIsOwner={false}
+        onSend={(key, file) => sent.push([key, file.name])}
+        sendNote="Same network only"
+      />,
+    );
+    expect(screen.getAllByRole("button", { name: /send file to/i })).toHaveLength(1);
+    const button = screen.getByRole("button", { name: "Send file to guest browser" });
+    const input = defined(
+      document.querySelector<HTMLInputElement>('input[type="file"]') ?? undefined,
+    );
+    await userEvent.click(button);
+    await userEvent.upload(input, new File(["x"], "a.txt"));
+    expect(sent).toEqual([["guest", "a.txt"]]);
+    expect(input.value).toBe("");
+    expect(screen.getByText("Same network only").tagName).toBe("P");
+  });
+
+  it("names a nameless device, and sends nothing without both a device and a file", async () => {
+    const sent: string[] = [];
+    render(
+      <DeviceList
+        devices={[device("me"), device("guest", { device: "" })]}
+        selfKey="me"
+        selfIsOwner={false}
+        onSend={(key) => sent.push(key)}
+      />,
+    );
+    const input = defined(
+      document.querySelector<HTMLInputElement>('input[type="file"]') ?? undefined,
+    );
+    await userEvent.upload(input, new File(["x"], "a.txt"));
+    await userEvent.click(screen.getByRole("button", { name: "Send file to Unknown device" }));
+    fireEvent.change(input, { target: { files: [] } });
+    expect(sent).toEqual([]);
+  });
+
+  it("offers nothing where sending isn't offered", () => {
+    show([device("me"), device("guest")]);
+    expect(screen.queryByRole("button", { name: /send file to/i })).toBeNull();
+    expect(document.querySelector('input[type="file"]')).toBeNull();
   });
 });

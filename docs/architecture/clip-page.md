@@ -69,6 +69,10 @@ below are from the page's folder, unless they start at the repository's root.
 - The text a write-only link's holder typed and hasn't sent is the tab's (`useUnsentText`,
   `model/sender/unsent-text.ts`), one record every page of the link shows and changes, kept in
   storage through `keepDrafts` only for a link that says its clip isn't encrypted.
+- The files sent straight between this tab and another device (`TabTransfers`, `ClipInTab.transfers`)
+  are the tab's: every page shows them, the page showing the clip carries their signals, and a
+  language switch tells the other end the new page's presence key
+  ([Direct transfer](direct-transfer.md)).
 - What may leave the browser is decided by one method, `keptBack`, for text saves, appends, the
   broadcast and uploads alike. Whether the tab may take an action on a clip it shows is decided
   by `canDo` (through `tabMay`); a phase only says whether there is a clip to ask it of
