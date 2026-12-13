@@ -474,11 +474,27 @@ describe("ClipEditor creating the clip", () => {
     expect(b.queryText(SHORT_NAME) !== null).toBe(shown);
   });
 
-  it("opens the encryption row from the short name's warning, focusing its line", async () => {
+  it.each([
+    { how: "a secret link", encrypt: (tab: Tab) => tab.turnOnSecretLink() },
+    { how: "a passphrase", encrypt: (tab: Tab) => tab.encrypt("correct horse battery") },
+  ])("hides the short name's warning while encrypted by $how", async ({ encrypt }) => {
     world.clip = null;
     const a = openTab();
     await a.findText(SHORT_NAME);
-    fireEvent.click(screen.getByRole("button", { name: "Turn on Secret link" }));
+
+    await encrypt(a);
+    await eventually(() => expect(a.queryText(SHORT_NAME)).toBeNull());
+
+    await a.turnEncryptionOff();
+    await a.findText(SHORT_NAME);
+  });
+
+  it("opens the encryption row from the short name's warning, focusing its line", async () => {
+    world.clip = null;
+    const a = openTab();
+    const warning = await a.findText(SHORT_NAME);
+    expect(warning.querySelector("code")?.textContent).toBe("#my-clip");
+    fireEvent.click(screen.getByRole("button", { name: "Encrypt clip" }));
     const line = screen.getByRole("button", { name: /^Encryption/, expanded: true });
     await eventually(() => expect(document.activeElement).toBe(line));
     screen.getByRole("button", { name: "Turn on", description: /full link opens it/ });

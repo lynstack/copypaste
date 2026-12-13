@@ -224,16 +224,6 @@ describe("ClipEditor turning a secret link on", () => {
     expect(window.location.hash).toBe(`#my-clip.k1${secret}`);
   });
 
-  it("stops warning that the short name is easy to guess once a secret link is on", async () => {
-    window.history.replaceState(null, "", "/clip#my-clip");
-    world.clip = null;
-    const a = openTab();
-    await a.findText(/short names are easy to guess/i);
-    await a.turnOnSecretLink();
-    await eventually(() => expect(window.location.hash).toMatch(LINKED));
-    expect(a.queryText(/short names are easy to guess/i)).toBeNull();
-  });
-
   it("takes the secret out of the link once encryption is turned off", async () => {
     window.history.replaceState(null, "", "/clip#my-clip");
     const a = openTab();

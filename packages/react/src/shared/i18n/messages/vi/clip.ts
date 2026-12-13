@@ -14,8 +14,7 @@ export const clip: Messages["clip"] = {
     clipName: "Tên clip",
     copyName: "Sao chép tên",
     notSavedYet: "Chưa lưu · gõ để tạo clip",
-    shortName:
-      "Tên ngắn rất dễ đoán. Ai thử {name} cũng đọc được clip này, trừ khi bạn bật Link bí mật.",
+    shortName: "Tên ngắn rất dễ đoán. Ai thử {name} cũng đọc được clip này, trừ khi bạn mã hoá nó.",
     burned: "Clip này đã được mở và đã bị xoá. Hãy sao chép những gì bạn cần trước khi rời trang.",
     endedTextKept: (why: string) => `${why} Văn bản của bạn vẫn còn ở đây.`,
     saveAsNew: "Lưu thành clip mới",
@@ -23,7 +22,7 @@ export const clip: Messages["clip"] = {
     delete: "Xoá clip",
     deleteFor: "Với mọi người có link",
     deleteConfirm: "Clip và tệp đính kèm bị xoá ngay. Không khôi phục được.",
-    turnOnSecretLink: "Bật Link bí mật",
+    encrypt: "Mã hoá clip",
   },
   save: {
     copyMine: "Sao chép thay đổi của tôi",

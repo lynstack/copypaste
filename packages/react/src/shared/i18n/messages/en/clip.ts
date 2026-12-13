@@ -18,7 +18,7 @@ export const clip = {
     /** In the text's footer, where the save's state shows once it is typed. */
     notSavedYet: "Not saved yet · type to create it",
     shortName:
-      "Short names are easy to guess. Anyone who tries {name} can read this clip, unless you turn on Secret link.",
+      "Short names are easy to guess. Anyone who tries {name} can read this clip, unless you encrypt it.",
     burned: "This clip has been opened and deleted. Copy what you need before leaving this page.",
     endedTextKept: (why: string) => `${why} Your text is still here.`,
     saveAsNew: "Save as a new clip",
@@ -28,8 +28,8 @@ export const clip = {
     deleteFor: "For everyone with the link",
     /** What Delete clip opens on, above Cancel and Delete clip. */
     deleteConfirm: "The clip and its files are deleted right away. This can't be undone.",
-    /** Beside the short name's warning: opens the encryption row, where Secret link is. */
-    turnOnSecretLink: "Turn on Secret link",
+    /** Beside the short name's warning: opens the encryption row. */
+    encrypt: "Encrypt clip",
   },
   save: {
     copyMine: "Copy my changes",

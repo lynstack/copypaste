@@ -107,14 +107,11 @@ export function ClipWorkspace({
   // A burned or ended clip's link leads nowhere, so Copy link and Share leave with editing.
   const offersSharing = editing;
   // Stays once the clip exists, for its creator: the name is as guessable, and the banner leaving
-  // on the first save would move the text being typed. Gone under a secret link, which its name
-  // alone doesn't open.
-  const underSecretLink = linkSecret !== null;
+  // on the first save would move the text being typed. Gone once encrypted, by a secret link or a
+  // passphrase: its name alone then opens nothing (`canDo`).
+  const encrypted = held !== null;
   const warnsShortName =
-    editing &&
-    slug.length < SHORT_SLUG_WARNING_LENGTH &&
-    (isNew || clip.isOwner) &&
-    !underSecretLink;
+    editing && slug.length < SHORT_SLUG_WARNING_LENGTH && (isNew || clip.isOwner) && !encrypted;
   const peerCarets = usePeerCarets(handle);
   const statusProps = {
     handle,
@@ -154,7 +151,7 @@ export function ClipWorkspace({
       <ShortNameWarning
         slug={slug}
         open={warnsShortName}
-        onTurnOn={() => clipPanel.showRow(PANEL_ROW.encryption)}
+        onOpenEncryption={() => clipPanel.showRow(PANEL_ROW.encryption)}
       />
       <RetryingStrip handle={handle} />
       <PendingEntriesStrip handle={handle} />
