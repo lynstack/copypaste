@@ -28,8 +28,10 @@ regression test; an end-to-end run is slow and lets timing hide the cause.
   becomes the test.
 - **CI fails, your machine doesn't**: read the failed job's log (`gh run view <id> --log-failed`)
   and run the same command on the same stack. Look first at what differs: the Node version
-  (`nvm use`), a cached result (turbo's `--force`), the stack, a changed lockfile, a build
-  still listening from an earlier run (docs/development.md, "End-to-end tests").
+  (`nvm use`), a cached result (rerun the turbo task past its cache, as `pnpm test --force` or
+  `pnpm test:coverage --force`; `pnpm check` hands its flags to Prettier), the stack, a changed
+  lockfile, a build still listening from an earlier run (docs/development.md, "End-to-end
+  tests").
 - **The owner reports it**: restate it as steps, what was expected and what happened. Try the
   layers before asking; ask only for the step you can't infer.
 - **It won't reproduce**: don't fix it by reading alone. Report what you tried at each layer and

@@ -31,8 +31,9 @@ packages, under their paths:
 
 The host lists the drivers it runs, and loads no other.
 
-Each factory takes one config object your app builds from its own settings. The packages never
-read the environment themselves.
+Each factory takes one config object your app builds from its own settings, and reads no
+environment variable itself: a setting comes from the environment only where your config reads
+it, through `@lynstack/copypaste/config/*`.
 
 ## Mount it
 

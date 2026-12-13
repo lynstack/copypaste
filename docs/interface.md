@@ -80,6 +80,7 @@ Classes that depend on props or state come from recipes (`cva`, `sva`, `cx` from
 
 Classes are joined without tailwind-merge, so every recipe is conflict-free: each CSS property of
 an element is set in one place, and a caller's `className` only adds properties the recipe leaves
-alone (layout, margins, width). To change one it sets, add an option. Each recipe is listed in its
-slice's (or the component library's) `recipes.test.ts`, which compiles every selection with
-Tailwind and fails when two classes set one property.
+alone (layout, margins, width). To change one it sets, add an option. A new recipe goes into the
+`recipes.test.ts` of its slice (or of the component library), created beside it when the slice
+has none: the test compiles every selection with Tailwind and fails when two classes set one
+property. Nothing adds a recipe to that list for you, and one left out is never checked.

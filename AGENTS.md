@@ -14,8 +14,9 @@ docs/deploy/self-hosting.md). Nothing here deploys on its own.
 This file says how an agent works here. What is true of the project (its design, conventions,
 commands) is in `docs/`, which people read too, so references go one way: **from the agent guides
 to `docs/`, and never back**. No doc, README, comment or error message names an `AGENTS.md`, a
-`CLAUDE.md` or a skill (`tooling/vitest-config/repo-docs.test.ts`); a fact one of them needs goes in
-`docs/`, and the guide links to it.
+`CLAUDE.md` or a skill, but the few files `MAY_NAME_A_GUIDE` lists, each with its reason
+(`CONTRIBUTING.md` among them; `tooling/vitest-config/repo-docs.test.ts`); a fact one of them needs
+goes in `docs/`, and the guide links to it.
 
 ## Before you start
 

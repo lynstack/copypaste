@@ -212,14 +212,16 @@ A pnpm workspace run by Turborepo.
 | `@copypaste/ui`              | Generic components and design tokens, with no business logic or words        |
 | `@copypaste/react`           | The screens, their words, and the browser's parts of the client              |
 | `@copypaste/next`            | The Next.js shell: layout, error pages, metadata, proxy and the API's route  |
-| `@copypaste/config`          | Where each setting comes from; the only package that reads the environment   |
+| `@copypaste/config`          | Where each setting comes from, read from the environment or the config file  |
 | `@copypaste/logger`          | Structured JSON logs                                                         |
 | `@lynstack/copypaste-cli`    | The CLI                                                                      |
 | `@lynstack/create-copypaste` | The generator: a host's files from what it is made of                        |
 | `@lynstack/copypaste`        | The published package: every subpath a host imports, from the packages above |
 
 Each package has a README. Packages export by subpath (`@copypaste/core/slug`), never from one
-root.
+root. A package's code takes its settings through `@copypaste/config`, and reads the environment
+only in the files its `eslint.config.mjs` names as `environmentReaders`, such as a process's
+entry point ([Conventions](conventions.md#files-and-packages)).
 
 `apps/host-next` is written by the generator: change a host file in
 `packages/create-copypaste` and run `pnpm generate:host`, never the file in `apps/host-next`
@@ -244,7 +246,7 @@ The app's shell is spread over one app and three packages:
 | -------------------- | --------------------------------------------------------------------------------- |
 | `apps/host-next/app` | Next.js routing only                                                              |
 | `apps/host-next`     | Beside `app/`: the settings, the server's wiring, fonts and styles, test fixtures |
-| `packages/host/src`  | What happens before every request, for any framework to carry out                 |
+| `packages/host/src`  | A host's side any framework carries out: the proxy, routes, logs, tracing         |
 | `packages/next/src`  | Next.js's side of the shell: routes, proxy, hooks, layout, error pages            |
 | `packages/react/src` | The screens, in Feature-Sliced Design's layers                                    |
 
@@ -269,10 +271,22 @@ The app's shell is spread over one app and three packages:
 
 - `src/proxy/`: what happens before every request, for any framework to carry out: the request
   ID, the `SITE_PASSWORD` lock, the headers.
+- `src/api/`: the routes beside the API: the deployment's version and live sync's settings.
+- `src/app-files/`: the web app manifest, the download and share workers, and the icons.
+- `src/log/`: each event the app's server logs, and the request's ID.
+- `src/instrumentation/`: the exporter that strips a clip from spans; `src/tracing/` registers
+  OpenTelemetry's SDK on the settings, through it.
+- `src/privacy/`: a page's address with no clip name or key, for a tracker the host adds.
+- `src/release/`: the release this code is at, from the published package's version.
+- `src/config.ts`: the configs a host gives the app.
 
 **`packages/next`**
 
 - `src/routes/`: each route's Next.js glue: metadata, and `notFound()` for paths no page has.
+- `src/api/`: the API as a Next.js Route Handler.
+- `src/app-files/`: the route the app's files are served by, and the rewrites that send them
+  to it.
+- `src/analytics/`: what a tracker the host adds may report of the page shown.
 - `src/proxy/`: carries out the host package's decisions as Next.js runs a proxy (the root
   `proxy.ts`).
 - `src/instrumentation/`: Next.js's server hooks (the root `instrumentation.ts`). It logs errors
@@ -300,20 +314,21 @@ The app's shell is spread over one app and three packages:
 The clip's rules belong to `entities/clip`. A `shared` segment holds a rule only where its own
 mechanism carries the rule out:
 
-| Segment        | Holds                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `api`          | The API's client. It asks the limits again after a refusal over one                   |
-| `auth`         | The owner token this browser holds                                                    |
-| `crypto`       | The cipher, and the keys this browser keeps                                           |
-| `config`       | The client's config and the site's                                                    |
-| `download`     | Saving a file as the browser's own download, through the download worker              |
-| `i18n`         | Words and languages                                                                   |
-| `lib`          | Helpers by kind: async, browser, format, HTTP, storage, text                          |
-| `navigation`   | The host's router and link                                                            |
-| `share-target` | What other apps share: the share worker, and the shares waiting in this browser       |
-| `telemetry`    | Error reports, and URLs for a tracker                                                 |
-| `ui`           | Components the pages share, such as the copy button and notices                       |
-| `realtime`     | Client only: the live-sync channel. It keeps the device limit and checks owner proofs |
+| Segment           | Holds                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `api`             | The API's client. It asks the limits again after a refusal over one                   |
+| `auth`            | The owner token this browser holds                                                    |
+| `crypto`          | The cipher, and the keys this browser keeps                                           |
+| `config`          | The client's config and the site's                                                    |
+| `direct-transfer` | Client only: a file sent straight to another device on the clip, over WebRTC          |
+| `download`        | Saving a file as the browser's own download, through the download worker              |
+| `i18n`            | Words and languages                                                                   |
+| `lib`             | Helpers by kind: async, browser, format, HTTP, storage, text                          |
+| `navigation`      | The host's router and link                                                            |
+| `share-target`    | What other apps share: the share worker, and the shares waiting in this browser       |
+| `telemetry`       | Error reports, and URLs for a tracker                                                 |
+| `ui`              | Components the pages share, such as the copy button and notices                       |
+| `realtime`        | Client only: the live-sync channel. It keeps the device limit and checks owner proofs |
 
 ### The generated host
 
