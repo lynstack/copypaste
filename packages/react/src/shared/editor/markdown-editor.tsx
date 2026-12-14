@@ -15,8 +15,10 @@ import type * as Y from "yjs";
 import { changeBetween } from "#/shared/lib";
 import { codeBlockView } from "./code-blocks";
 import { editorTheme } from "./editor-theme";
+import { formatKeys } from "./format-keys";
 import { linkAt, openLink } from "./links";
-import { livePreview } from "./live-preview";
+import { formattedMarkdown } from "./live-preview";
+import { FORMAT_COMMANDS, formatStateAt, type Format, type FormatState } from "./markdown-format";
 import { markdownKeys } from "./markdown-keys";
 import { markdownSyntax } from "./markdown-syntax";
 import {
@@ -64,8 +66,9 @@ const opensLink = (event: MouseEvent) =>
 /** What a hidden editor keeps for when it is shown again: text, selection and scroll. */
 type Kept = { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> };
 
+// Raw text is parsed too, so formats know what the selection is in; only nothing is drawn.
 const formattingFor = (formatted: boolean) =>
-  formatted ? [markdownSyntax, livePreview, codeBlockView, markdownKeys] : [];
+  formatted ? [markdownSyntax, formattedMarkdown, codeBlockView, markdownKeys] : [markdownSyntax];
 const editableFor = (readOnly: boolean) => EditorState.readOnly.of(readOnly);
 const labelsFor = ({ readOnly, label, placeholder }: Config) => [
   EditorView.contentAttributes.of({
@@ -103,6 +106,11 @@ const keepReadOnlyHistory = Prec.highest(
     },
   }),
 );
+
+const sameSet = (a: ReadonlySet<Format>, b: ReadonlySet<Format>) =>
+  a.size === b.size && [...a].every((format) => b.has(format));
+const sameFormats = (a: FormatState, b: FormatState) =>
+  sameSet(a.pressed, b.pressed) && sameSet(a.unavailable, b.unavailable);
 
 /** Shows `value` as a change from the current text, so the selection maps through it. */
 function showText(view: EditorView, value: string, spec: TransactionSpec = {}) {
@@ -144,6 +152,9 @@ export function MarkdownEditor({
   onCaretLink,
   remoteCursors = NO_CURSORS,
   onSelection,
+  onFormats,
+  onFormatter,
+  bottomCover,
   className,
 }: {
   text: TextSource;
@@ -164,6 +175,18 @@ export function MarkdownEditor({
   remoteCursors?: readonly RemoteCursor[];
   /** This editor's selection whenever it is set while focused; null when focus leaves. */
   onSelection?: (selection: LocalSelection | null) => void;
+  /** The formats the selection is in, and those it can't take, whenever they change. */
+  onFormats?: (formats: FormatState) => void;
+  /**
+   * How to apply a format to the selection, focusing the editor, while the editor is mounted;
+   * null after.
+   */
+  onFormatter?: (apply: ((format: Format) => void) | null) => void;
+  /**
+   * How much of the window's bottom something drawn over the text covers, in px, read each time
+   * the caret is scrolled into view, which keeps it above that.
+   */
+  bottomCover?: () => number;
   className?: string;
 }) {
   const parentRef = useRef<HTMLDivElement>(null);
@@ -173,6 +196,7 @@ export function MarkdownEditor({
   /** Whether the editor has had focus: until then the caret sits where no one put it. */
   const caretPlaced = useRef(false);
   const caretLink = useRef<string | null>(null);
+  const formats = useRef<FormatState>({ pressed: new Set(), unavailable: new Set() });
 
   const config = useEffectEvent((): Config & { text: EditorText } => ({
     text: text.get(),
@@ -186,6 +210,7 @@ export function MarkdownEditor({
       onPaste?.(event, selection) ?? false,
   );
   const mounted = useEffectEvent((el: HTMLElement | null) => onContentElement?.(el));
+  const covered = useEffectEvent(() => bottomCover?.() ?? 0);
   const reportSelection = useEffectEvent((update: ViewUpdate) => {
     if (!onSelection) return;
     const focused = update.view.hasFocus;
@@ -195,8 +220,26 @@ export function MarkdownEditor({
       onSelection({ anchor, head });
     }
   });
+  const reportFormats = useEffectEvent((update: ViewUpdate) => {
+    if (!onFormats || !(update.docChanged || update.selectionSet)) return;
+    const now = formatStateAt(update.state);
+    if (sameFormats(now, formats.current)) return;
+    formats.current = now;
+    onFormats(now);
+  });
+  const formatterMounted = useEffectEvent((view: EditorView | null) =>
+    onFormatter?.(
+      view &&
+        ((format) => {
+          FORMAT_COMMANDS[format](view);
+          view.focus();
+        }),
+    ),
+  );
   const reportLink = useEffectEvent((state: EditorState) => {
-    const url = caretPlaced.current ? linkAt(state, state.selection.main.head) : null;
+    // Raw text shows a link's address as typed, with nothing to open it by.
+    const shown = caretPlaced.current && config().formatted;
+    const url = shown ? linkAt(state, state.selection.main.head) : null;
     if (url === caretLink.current) return;
     caretLink.current = url;
     onCaretLink?.(url);
@@ -222,8 +265,10 @@ export function MarkdownEditor({
             storableInput,
             sync.of(syncFor(initial.text)),
             undoKeys,
+            formatKeys,
             keymap.of([{ key: "Enter", run: newLineKeepingIndent }, ...defaultKeymap]),
             EditorView.lineWrapping,
+            EditorView.scrollMargins.of(() => ({ bottom: covered() })),
             editorTheme,
             formatting.of(formattingFor(initial.formatted)),
             editable.of(editableFor(initial.readOnly)),
@@ -253,14 +298,17 @@ export function MarkdownEditor({
             EditorView.updateListener.of((update) => {
               reportLink(update.state);
               reportSelection(update);
+              reportFormats(update);
             }),
           ],
         }),
     });
     viewRef.current = view;
     mounted(view.contentDOM);
+    formatterMounted(view);
     return () => {
       mounted(null);
+      formatterMounted(null);
       viewRef.current = null;
       kept.current = { state: view.state, scroll: scroll.current ?? view.scrollSnapshot() };
       scroll.current = null;

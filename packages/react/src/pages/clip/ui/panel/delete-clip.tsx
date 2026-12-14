@@ -11,10 +11,10 @@ import { PANEL_ROW } from "./panel-rows";
 const REVEALED_BY = "grid-template-rows";
 
 /**
- * Delete clip, the panel's last row, in a card of its own: it opens as the rows above do, at most
- * one of them all (`openRow`), on what deleting does, with Cancel and Delete clip, then scrolls
- * into view, as it is the last thing on the page. Canceled
- * (Cancel, or Escape anywhere in it), it closes and its line takes focus. While `onDelete`'s
+ * Delete clip, the settings sheet's last row, in a card of its own: it opens as the rows above
+ * do, at most one of them all (`openRow`), on what deleting does, with Cancel and Delete clip,
+ * then scrolls into view, as it is the last thing in the sheet. Canceled (Cancel, or Escape
+ * anywhere in it), it closes and its line takes focus. While `onDelete`'s
  * promise is pending both buttons are busy and the row stays as it is, so one confirm deletes
  * once; not deleted after all, it stays open to answer again.
  */

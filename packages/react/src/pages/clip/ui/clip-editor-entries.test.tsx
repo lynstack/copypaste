@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { api, ApiError } from "#/shared/api";
 import {
   eventually,
+  linkLine,
   openPanelRows,
   openTab,
   pastSaveDebounce,
@@ -165,8 +166,8 @@ describe("ClipEditor merging what a write-only link sends", () => {
         sendEntryByLink(sent);
         await eventually(() => expect(strip(a)).not.toBeNull());
       }
-      await eventually(() => body().getByRole("button", { name: /^Write-only link/ }));
-      openPanelRows("Write-only link");
+      await eventually(() => linkLine("Write-only link"));
+      await openPanelRows("Write-only link");
       const warning = () => body().queryByText(/still waiting/)?.textContent ?? null;
       for (const change of ["Turn off", "New link"]) {
         fireEvent.click(await body().findByRole("button", { name: change }));

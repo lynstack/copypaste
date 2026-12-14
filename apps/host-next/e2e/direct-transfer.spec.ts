@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import {
   clipLink,
   clipName,
-  openClipPanel,
   openPanelRow,
   otherDevice,
   pickFile,
@@ -100,7 +99,7 @@ test("says why a file too large to attach can't go directly on a burn-after-read
   page,
 }) => {
   await page.goto(clipLink(clipName()));
-  await openClipPanel(page);
+  await openPanelRow(page, "Burn after read");
   await page
     .locator("label")
     .filter({ hasText: /burn after read/i })

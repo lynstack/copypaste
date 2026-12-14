@@ -1,5 +1,6 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import { status } from "./clip-status";
+import { text } from "./clip-text";
 import { plural, size } from "./format";
 import { transfer } from "./transfer";
 
@@ -78,6 +79,15 @@ export const clip = {
     },
   },
   status,
+  header: {
+    more: "More",
+    moreSharing: "More ways to share",
+    moreSharingLinksOn: "More ways to share, links on",
+    limitedLinks: "Links with limited access",
+    burnHasNoLinks: "A clip that burns after reading has no read-only or write-only links.",
+    back: "Back",
+    deleteAsk: "Delete for everyone?",
+  },
   panel: {
     title: "Clip settings",
     /** The button that opens them on a phone, its visible words within `title`. */
@@ -155,8 +165,6 @@ export const clip = {
     hint: `Opens without its passphrase or full link for up to ${REMEMBERED_KEY_DAYS} days. Anyone using this browser can too.`,
     more: "More about remembering the key",
     details: `The key stays in this browser for up to ${REMEMBERED_KEY_DAYS} days, and stops opening the clip sooner if the passphrase or secret link it came from is removed or changed. Turn this off to forget it now.`,
-    on: "Key remembered",
-    off: "Key not remembered",
     cantRemember:
       "Couldn't remember the key in this browser. You'll need the passphrase or full link again after a reload.",
     cantForget: "Couldn't forget the key in this browser. Try again.",
@@ -208,24 +216,7 @@ export const clip = {
     heading: "This link needs a newer version of the site",
     body: "A newer version of the site's software made it. Ask the site's owner to update, or ask whoever sent it for a plain link.",
   },
-  text: {
-    tooLarge: (maxBytes: number, files: boolean) =>
-      files
-        ? `Your text is over ${size(maxBytes)}, so it isn't being saved. Shorten it, or move it into a file.`
-        : `Your text is over ${size(maxBytes)}, so it isn't being saved. Shorten it.`,
-    moving: "Moving text to a file…",
-    placeholder: (files: boolean): string =>
-      files
-        ? "Type or paste here. Screenshots and very long text are attached as files."
-        : "Type or paste here.",
-    label: "Clip content",
-    characters: (count: string, n: number) => `${count} ${n === 1 ? "character" : "characters"}`,
-    copy: "Copy text",
-    openLink: (site: string) => `Open ${site}`,
-    view: "Text view",
-    formatted: "Formatted",
-    raw: "Raw text",
-  },
+  text,
   files: {
     title: "Files",
     /** The name a file is saved under when its own name can't be read. */

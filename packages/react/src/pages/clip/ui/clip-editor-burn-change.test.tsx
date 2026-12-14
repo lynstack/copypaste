@@ -49,7 +49,7 @@ describe("ClipEditor changing burn-after-read", () => {
     it("joins the clip's channel again once burn-after-read is turned on", async () => {
       const { a, b } = await openTwoTabs();
       const before = channelOf(world.clip);
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => {
         expect(world.clip?.burnAfterRead).toBe(true);
         const burning = channelOf(world.clip);
@@ -62,7 +62,7 @@ describe("ClipEditor changing burn-after-read", () => {
     it("joins the burning clip's channel though the change lands after the switch is flipped", async () => {
       const { a } = await openTwoTabs();
       const land = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending(); // a grant asked for now would still be the normal clip's
       await land();
       await eventually(() => {
@@ -75,7 +75,7 @@ describe("ClipEditor changing burn-after-read", () => {
     it("sends no text while burn-after-read it turned on is on its way", async () => {
       const { a } = await openTwoTabs();
       const land = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       a.type("secret words");
       await pastTypingBroadcast();
       expect(sentText("secret words")).toBe(false);
@@ -85,11 +85,11 @@ describe("ClipEditor changing burn-after-read", () => {
     it("sends no text while a newer change is on its way over one turning it on that got no answer", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503; // on: a 503, not committed; it may still commit
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       world.failSave = null;
       const land = holdAt("burnGate");
-      a.toggleBurn(); // off, waiting at the server
+      await a.toggleBurn(); // off, waiting at the server
       await flushPending();
       a.type("secret words");
       await pastTypingBroadcast();
@@ -101,12 +101,12 @@ describe("ClipEditor changing burn-after-read", () => {
     it("sends text again once a load shows an unanswered change can no longer land", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503; // a 503, not committed
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       world.failSave = 403; // retried, refused: the change ends without committing
       await pastResend(0);
       world.failSave = null;
-      await eventually(() => expect(a.burnSwitch().checked).toBe(false));
+      await eventually(async () => expect((await a.burnSwitch()).checked).toBe(false));
       // Another device turns it on and off: past the version the change was sent over.
       burnSetElsewhere(true);
       burnSetElsewhere(false);
@@ -124,13 +124,13 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       world.loseNextAnswer = true;
       const answerLoads = holdAt("getGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending(); // the response is lost; the change committed
       a.type("secret words");
       await pastTypingBroadcast();
       expect(sentText("secret words")).toBe(false);
-      expect(a.burnSwitch().checked).toBe(true);
+      expect((await a.burnSwitch()).checked).toBe(true);
       await answerLoads();
       await pastResend(0);
       // Retried over the same version: refused, since it already committed (it commits only
@@ -142,7 +142,7 @@ describe("ClipEditor changing burn-after-read", () => {
         const burning = channelOf(world.clip);
         expect([...world.members].map((m) => m.channel)).toEqual([burning, burning]);
       });
-      expect(a.burnSwitch().checked).toBe(true);
+      expect((await a.burnSwitch()).checked).toBe(true);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
       expect(sentText("secret words")).toBe(false);
     });
@@ -150,7 +150,7 @@ describe("ClipEditor changing burn-after-read", () => {
     it("doesn't undo another device's change made after its own landed, and says so", async () => {
       const { a } = await openTwoTabs();
       world.loseNextAnswer = true;
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending(); // the response is lost
       burnSetElsewhere(false);
@@ -158,21 +158,21 @@ describe("ClipEditor changing burn-after-read", () => {
       await a.findText(SAID_ELSEWHERE);
       expect(burnsSent()).toEqual([true, true]);
       expect(world.clip?.burnAfterRead).toBe(false);
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
     });
 
     it("takes the user's last choice when a change of its own whose answer was lost landed first", async () => {
       const { a } = await openTwoTabs();
       world.announcementsLost = true;
       world.loseNextAnswer = true;
-      a.toggleBurn(); // on: commits, its response lost
+      await a.toggleBurn(); // on: commits, its response lost
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending();
-      a.toggleBurn(); // off, over the version before the lost change
+      await a.toggleBurn(); // off, over the version before the lost change
       await pastLongestResend();
       await eventually(() => expect(world.savesInFlight).toBe(0));
       expect(world.clip?.burnAfterRead).toBe(false);
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
     });
 
@@ -182,10 +182,10 @@ describe("ClipEditor changing burn-after-read", () => {
       await eventually(() => expect(again.text()).toBe("hello"));
       world.announcementsLost = true;
       world.loseNextAnswer = true;
-      a.toggleBurn(); // on: commits, its response lost
+      await a.toggleBurn(); // on: commits, its response lost
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending();
-      again.toggleBurn(); // off, from the other page
+      await again.toggleBurn(); // off, from the other page
       await pastLongestResend();
       await eventually(() => expect(world.savesInFlight).toBe(0));
       expect(world.clip?.burnAfterRead).toBe(false);
@@ -198,14 +198,14 @@ describe("ClipEditor changing burn-after-read", () => {
       await eventually(() => expect(again.text()).toBe("hello"));
       world.announcementsLost = true;
       world.loseNextAnswer = true;
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending(); // the response is lost; the change committed
       await pastResend(0);
       // The change is over: what the tab shows comes from the clip each page holds.
       await eventually(() => expect(world.savesInFlight).toBe(0));
       await flushPending();
-      expect(again.burnSwitch().checked).toBe(true);
+      expect((await again.burnSwitch()).checked).toBe(true);
       again.type("secret words");
       await pastTypingBroadcast();
       expect(sentText("secret words")).toBe(false);
@@ -214,7 +214,7 @@ describe("ClipEditor changing burn-after-read", () => {
     it("says, beside the switch and to screen readers, it is being sent again, until it gets through", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503;
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       for (const attempt of [0, 1, 2]) await pastResend(attempt);
       expect(burnsSent()).toEqual([true, true, true, true]);
@@ -235,11 +235,11 @@ describe("ClipEditor changing burn-after-read", () => {
       const fresh = openTab(); // the same tab, showing the clip made again
       await eventually(() => expect(fresh.text()).toBe("made again"));
       const answer = holdAt("burnAnswerGate"); // it commits, its response held
-      fresh.toggleBurn();
+      await fresh.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      expect(fresh.burnSwitch().checked).toBe(true);
+      expect((await fresh.burnSwitch()).checked).toBe(true);
       expect(old.text()).toBe("hello");
-      expect(old.burnSwitch().checked).toBe(false);
+      expect((await old.burnSwitch()).checked).toBe(false);
       await answer();
       await eventually(() => expect(world.savesInFlight).toBe(0));
     });
@@ -247,12 +247,12 @@ describe("ClipEditor changing burn-after-read", () => {
     it("shows on another page of the tab that the change is being sent again", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503;
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       a.close(); // a language switch: the change goes on
       const again = openTab();
       await eventually(() => expect(again.text()).toBe("hello"));
-      expect(again.burnSwitch().checked).toBe(true);
+      expect((await again.burnSwitch()).checked).toBe(true);
       expect(retryingShown(again)).toBe(1);
       world.failSave = null;
       await pastLongestResend();
@@ -263,10 +263,10 @@ describe("ClipEditor changing burn-after-read", () => {
     it("stops sending a change that got no answer once a newer one replaced it", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503;
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       world.failSave = null;
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(burnsSent().at(-1)).toBe(false));
       await eventually(() => expect(world.savesInFlight).toBe(0));
       const sent = burnsSent().length;
@@ -284,10 +284,10 @@ describe("ClipEditor changing burn-after-read", () => {
       const release = holdMarked("slow", "held words");
       a.type("held words");
       await eventually(() => expect(world.savesInFlight).toBe(1)); // its response held
-      a.toggleBurn(); // on, waiting behind the save
+      await a.toggleBurn(); // on, waiting behind the save
       await flushPending();
       world.loseNextAnswer = true;
-      again.toggleBurn(); // off, from the other page: it commits, its response lost
+      await again.toggleBurn(); // off, from the other page: it commits, its response lost
       await flushPending();
       await release();
       await pastLongestResend();
@@ -301,9 +301,9 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       world.announcementsLost = true; // only the tab itself tells its pages
       const answer = holdAt("burnAnswerGate");
-      a.toggleBurn(); // on: it commits, its response in flight
+      await a.toggleBurn(); // on: it commits, its response in flight
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      a.toggleBurn(); // off again at once, waiting behind it
+      await a.toggleBurn(); // off again at once, waiting behind it
       await flushPending();
       a.type("hello, secret words");
       await pastTypingBroadcast();
@@ -318,10 +318,10 @@ describe("ClipEditor changing burn-after-read", () => {
       const again = openTab(); // the same tab, as after a language switch
       await eventually(() => expect(again.text()).toBe("hello"));
       const answer = holdAt("burnAnswerGate");
-      a.toggleBurn(); // on: it commits, its response in flight
+      await a.toggleBurn(); // on: it commits, its response in flight
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       world.burnAnswerGate = null;
-      again.toggleBurn(); // off, from the other page: sent once the one before gets its response
+      await again.toggleBurn(); // off, from the other page: sent once the one before gets its response
       await flushPending();
       expect(burnsSent()).toEqual([true]);
       expect(world.clip?.burnAfterRead).toBe(true);
@@ -337,15 +337,15 @@ describe("ClipEditor changing burn-after-read", () => {
     it("sends text again once burn-after-read is off, the change that named lost ones answered", async () => {
       const { a } = await openTwoTabs();
       world.failSave = 503; // each gets a 503; neither commits
-      a.toggleBurn(); // on
+      await a.toggleBurn(); // on
       await flushPending();
-      a.toggleBurn(); // off
+      await a.toggleBurn(); // off
       await flushPending();
       world.failSave = null;
-      a.toggleBurn(); // on, naming both: gets its response
+      await a.toggleBurn(); // on, naming both: gets its response
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending();
-      a.toggleBurn(); // off: gets its response
+      await a.toggleBurn(); // off: gets its response
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(false));
       await eventually(() => expect(world.savesInFlight).toBe(0));
       await flushPending();
@@ -365,10 +365,10 @@ describe("ClipEditor changing burn-after-read", () => {
       again.type("held words");
       await eventually(() => expect(world.savesInFlight).toBe(1));
       const answer = holdAt("burnAnswerGate");
-      a.toggleBurn(); // on: it commits, its response in flight
+      await a.toggleBurn(); // on: it commits, its response in flight
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       world.burnAnswerGate = null;
-      again.toggleBurn(); // off, waiting its page's turn
+      await again.toggleBurn(); // off, waiting its page's turn
       await flushPending();
       await answer();
       await flushPending();
@@ -392,7 +392,7 @@ describe("ClipEditor changing burn-after-read", () => {
         content: "hello there",
         version: storedClip().version + 1,
       };
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       expect(burnsSent()).toEqual([true]);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
@@ -401,9 +401,9 @@ describe("ClipEditor changing burn-after-read", () => {
     it("is done, saying nothing, when another device set the same value", async () => {
       const { a } = await openTwoTabs();
       burnSetElsewhere(true);
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
-      await eventually(() => expect(a.burnSwitch().checked).toBe(true));
+      await eventually(async () => expect((await a.burnSwitch()).checked).toBe(true));
       await eventually(() => expect(world.savesInFlight).toBe(0));
       expect(burnsSent()).toEqual([true]);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
@@ -413,18 +413,18 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       burnSetElsewhere(true);
       burnSetElsewhere(false);
-      a.toggleBurn();
+      await a.toggleBurn();
       await a.findText(SAID_ELSEWHERE);
       expect(burnsSent()).toEqual([true]);
       expect(world.clip?.burnAfterRead).toBe(false);
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
     });
 
     it("loads again, sending nothing, while its load can't reach the server", async () => {
       const { a } = await openTwoTabs();
       burnSetElsewhere(true);
       world.failGet = 503;
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(retryingShown(a)).toBe(1));
       await pastLongestResend();
       expect(burnsSent()).toEqual([true]);
@@ -432,7 +432,7 @@ describe("ClipEditor changing burn-after-read", () => {
       world.failGet = null;
       await pastLongestResend();
       await eventually(() => expect(retryingShown(a)).toBe(0));
-      expect(a.burnSwitch().checked).toBe(true);
+      expect((await a.burnSwitch()).checked).toBe(true);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
     });
 
@@ -442,7 +442,7 @@ describe("ClipEditor changing burn-after-read", () => {
       burnSetElsewhere(true);
       world.failGet = 429;
       world.failGetRetryAfterMs = RETRY_AFTER_MS;
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       const gets = world.gets;
       world.failGet = null;
@@ -459,7 +459,7 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       burnSetElsewhere(true);
       world.failGet = 403;
-      a.toggleBurn();
+      await a.toggleBurn();
       await a.findText(MESSAGES.en.api.failed(403));
       await pastLongestResend();
       expect(burnsSent()).toEqual([true]);
@@ -470,7 +470,7 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       burnSetElsewhere(true);
       world.failGet = 404; // the load the refusal asks for finds no clip
-      a.toggleBurn();
+      await a.toggleBurn();
       await a.findText(/deleted/i);
       await pastLongestResend();
       expect(burnsSent()).toEqual([true]);
@@ -481,14 +481,14 @@ describe("ClipEditor changing burn-after-read", () => {
       burnSetElsewhere(true);
       burnSetElsewhere(false);
       world.failGet = 503;
-      a.toggleBurn(); // on: refused, its load can't get through
+      await a.toggleBurn(); // on: refused, its load can't get through
       await flushPending();
-      a.toggleBurn(); // off: refused too, the server holding what it asks for
+      await a.toggleBurn(); // off: refused too, the server holding what it asks for
       await flushPending();
       world.failGet = null;
       await pastLongestResend();
       await eventually(() => expect(world.savesInFlight).toBe(0));
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
       expect(retryingShown(a)).toBe(0);
     });
@@ -499,7 +499,7 @@ describe("ClipEditor changing burn-after-read", () => {
       await eventually(() => expect(again.text()).toBe("hello"));
       burnSetElsewhere(true);
       burnSetElsewhere(false);
-      a.toggleBurn();
+      await a.toggleBurn();
       await again.findText(SAID_ELSEWHERE);
     });
   });
@@ -509,11 +509,11 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       world.failSave = 403;
       const gets = world.gets;
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       // Fetched again: another device may have changed it.
       await eventually(() => expect(world.gets).toBeGreaterThan(gets));
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await await a.burnSwitch()).checked).toBe(false);
       await pastLongestResend();
       expect(burnsSent()).toEqual([true]);
     });
@@ -522,14 +522,14 @@ describe("ClipEditor changing burn-after-read", () => {
       const { a } = await openTwoTabs();
       world.announcementsLost = true;
       const land = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending();
       const again = openTab(); // the same tab, as after a language switch
       await eventually(() => expect(again.text()).toBe("hello"));
       await land();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await flushPending();
-      expect(again.burnSwitch().checked).toBe(true);
+      expect((await again.burnSwitch()).checked).toBe(true);
       again.type("secret words");
       await pastTypingBroadcast();
       expect(sentText("secret words")).toBe(false);
@@ -538,38 +538,38 @@ describe("ClipEditor changing burn-after-read", () => {
     it("keeps the newest of two pages' changes, whichever reaches the server first", async () => {
       const { a } = await openTwoTabs();
       const landFirst = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending(); // on, waiting at the server
       const again = openTab(); // the same tab, as after a language switch
-      await eventually(() => expect(again.burnSwitch().checked).toBe(true));
+      await eventually(async () => expect((await again.burnSwitch()).checked).toBe(true));
       world.burnGate = null; // the next change commits as it arrives
-      again.toggleBurn();
+      await again.toggleBurn();
       await flushPending();
       await landFirst();
       await eventually(() => expect(world.savesInFlight).toBe(0));
       // The older change, over the setting's version the newer one moved on, can't commit after it.
       expect(world.clip?.burnAfterRead).toBe(false);
-      expect(again.burnSwitch().checked).toBe(false);
+      expect((await again.burnSwitch()).checked).toBe(false);
       expect(again.queryText(SAID_ELSEWHERE)).toBeNull();
     });
 
     it("shows the newest of two quick changes until it lands, and takes both", async () => {
       const { a } = await openTwoTabs();
       const landFirst = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending(); // the first change waits at the server
-      expect(a.burnSwitch().checked).toBe(true);
-      a.toggleBurn();
+      expect((await a.burnSwitch()).checked).toBe(true);
+      await a.toggleBurn();
       await flushPending();
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
       // Read by the second change, which is sent once the first has committed.
       const landSecond = holdAt("burnGate");
       await landFirst();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
       await landSecond();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(false));
-      expect(a.burnSwitch().checked).toBe(false);
+      expect((await a.burnSwitch()).checked).toBe(false);
       // The second went over the version the first moved it to: its own, not another device's.
       expect(burnBases()).toEqual([0, 1]);
       expect(a.queryText(SAID_ELSEWHERE)).toBeNull();
@@ -580,11 +580,11 @@ describe("ClipEditor changing burn-after-read", () => {
       const again = openTab(); // the same tab, as after a language switch
       await eventually(() => expect(again.text()).toBe("hello"));
       const answer = holdAt("burnAnswerGate");
-      again.toggleBurn(); // on: it commits, its response in flight
+      await again.toggleBurn(); // on: it commits, its response in flight
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       world.burnAnswerGate = null;
-      await eventually(() => expect(a.burnSwitch().checked).toBe(true));
-      a.toggleBurn(); // off: chosen over the version a shows now, it waits its turn
+      await eventually(async () => expect((await a.burnSwitch()).checked).toBe(true));
+      await a.toggleBurn(); // off: chosen over the version a shows now, it waits its turn
       burnSetElsewhere(true); // heard by a before it goes
       const gets = world.gets;
       serverAnnounce({ event: "changed", payload: {} }, storedClip());
@@ -600,21 +600,21 @@ describe("ClipEditor changing burn-after-read", () => {
 
     it("follows another device's change once its own landed", async () => {
       const { a } = await openTwoTabs();
-      a.toggleBurn();
+      await a.toggleBurn();
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       burnSetElsewhere(false);
       serverAnnounce({ event: "changed", payload: {} }, { ...storedClip(), burnAfterRead: true });
-      await eventually(() => expect(a.burnSwitch().checked).toBe(false));
+      await eventually(async () => expect((await a.burnSwitch()).checked).toBe(false));
     });
 
     it("sends no text from another page of the tab while one turns burn-after-read on", async () => {
       const { a } = await openTwoTabs();
       const land = holdAt("burnGate");
-      a.toggleBurn();
+      await a.toggleBurn();
       await flushPending(); // the change waits at the server
       const again = openTab(); // the same tab, as after a language switch
       await eventually(() => expect(again.text()).toBe("hello"));
-      expect(again.burnSwitch().checked).toBe(true);
+      expect((await again.burnSwitch()).checked).toBe(true);
       again.type("secret words");
       await pastTypingBroadcast();
       expect(sentText("secret words")).toBe(false);
@@ -622,21 +622,19 @@ describe("ClipEditor changing burn-after-read", () => {
     });
   });
 
-  it("says burn after read is off, then on, reading what it does with the switch either way", async () => {
+  it("says burn after read is off, then on, on its button, reading what it does with the switch", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     const { hint } = MESSAGES.en.clipCommon.burn;
-    const burnSwitch = () =>
-      within(document.body).getByRole<HTMLInputElement>("switch", {
-        name: /burn after read/i,
-        description: hint,
-      });
-    // The summary at the end of the switch's line; what it does is only read with the switch.
-    const summary = () => burnSwitch().closest("label")?.textContent;
-    expect(within(document.body).queryByText(hint, { ignore: "[hidden]" })).toBeNull();
-    expect(summary()).toContain(MESSAGES.en.clip.encryption.off);
-    a.toggleBurn();
-    await eventually(() => expect(summary()).toContain(MESSAGES.en.clip.panel.on));
-    expect(burnSwitch().checked).toBe(true);
+    const button = (state: string) =>
+      within(document.body).queryByRole("button", { name: `Burn after read: ${state}` });
+    expect(button(MESSAGES.en.clip.encryption.off)).not.toBeNull();
+    const burnSwitch = await a.burnSwitch();
+    expect(
+      within(document.body).getByRole("switch", { name: /burn after read/i, description: hint }),
+    ).toBe(burnSwitch);
+    await a.toggleBurn();
+    await eventually(() => expect(button(MESSAGES.en.clip.panel.on)).not.toBeNull());
+    expect((await a.burnSwitch()).checked).toBe(true);
   });
 });

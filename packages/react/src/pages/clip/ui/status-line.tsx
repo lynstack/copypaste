@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { burnedFilesUntil } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import {
@@ -12,9 +13,12 @@ import {
   Spinner,
   useAnnouncement,
 } from "#/shared/ui";
+import { SettingPopover } from "./header-settings";
 import { useLastWords } from "./last-words";
 import { liveSyncDown } from "./live-sync-status";
+import type { useClipPanel } from "./panel/clip-panel";
 import { Countdown } from "./panel/countdown";
+import { PANEL_ROW } from "./panel/panel-rows";
 import { StatusChips } from "./status-chips";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
 
@@ -31,6 +35,8 @@ export function StatusPills({
   burnGraceOver,
   onBurnGraceOver,
   onShowDevices,
+  devicesPanel,
+  settingsShown = false,
   compact = false,
 }: {
   handle: ClipSessionHandle;
@@ -41,8 +47,12 @@ export function StatusPills({
   /** The burned clip's files no longer download (`burnedFilesUntil` passed). */
   burnGraceOver: boolean;
   onBurnGraceOver: () => void;
-  /** Shows the devices on the clip, in the panel. */
+  /** Shows the devices on the clip, in the settings' sheet. */
   onShowDevices: () => void;
+  /** Where live sync's badge opens a panel of its own on the devices, as the header's does. */
+  devicesPanel?: { panel: ReturnType<typeof useClipPanel>; content: ReactNode };
+  /** The header's buttons show encrypted and burn after read: no badges for them here. */
+  settingsShown?: boolean;
   compact?: boolean;
 }) {
   const m = useMessages();
@@ -54,21 +64,37 @@ export function StatusPills({
   const syncs = !readOnly;
   const size = compact ? "chip" : "default";
   const devices = channel.devices.length;
+  const live = (
+    <>
+      <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
+      <span className="truncate">{compact ? status.liveShort(devices) : status.live(devices)}</span>
+    </>
+  );
   return (
     <div className="flex min-w-0 items-center gap-2">
-      {syncs && channel.status === "live" && (
-        <button
-          type="button"
-          className={badgeVariants({ variant: "success", size, asButton: true })}
-          onClick={onShowDevices}
-          aria-label={compact ? status.live(devices) : undefined}
-        >
-          <span aria-hidden className="size-1.5 shrink-0 animate-pulse rounded-full bg-current" />
-          <span className="truncate">
-            {compact ? status.liveShort(devices) : status.live(devices)}
-          </span>
-        </button>
-      )}
+      {syncs &&
+        channel.status === "live" &&
+        (devicesPanel ? (
+          <SettingPopover
+            panel={devicesPanel.panel}
+            rows={[PANEL_ROW.devices]}
+            label={m.clip.panel.devices}
+            triggerClassName={badgeVariants({ variant: "success", size, asButton: true })}
+            trigger={live}
+          >
+            {devicesPanel.content}
+          </SettingPopover>
+        ) : (
+          <button
+            type="button"
+            className={badgeVariants({ variant: "success", size, asButton: true })}
+            onClick={onShowDevices}
+            // On a phone, in short words: named in full.
+            aria-label={status.live(devices)}
+          >
+            {live}
+          </button>
+        ))}
       {syncs && channel.status === "connecting" && (
         <Badge variant="muted" size={size}>
           <Spinner />
@@ -76,8 +102,8 @@ export function StatusPills({
         </Badge>
       )}
       <StatusChips
-        encrypted={!!view.held}
-        burnOn={burnOn}
+        encrypted={!settingsShown && !!view.held}
+        burnOn={!settingsShown && burnOn}
         burned={burned}
         liveSync={liveSyncDown(handle)}
         liveSyncAt={channel.statusAt}

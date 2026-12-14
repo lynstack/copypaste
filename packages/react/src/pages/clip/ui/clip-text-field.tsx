@@ -8,6 +8,8 @@ import { takesFiles } from "#/shared/config";
 import {
   MarkdownEditor,
   openLink,
+  type Format,
+  type FormatState,
   type LocalSelection,
   type RemoteCursor,
   type TextSource,
@@ -23,12 +25,17 @@ import {
   CopyIcon,
   LinkIcon,
   Spinner,
+  Toolbar,
   useFocusFallback,
 } from "#/shared/ui";
 import { AttachButton } from "./files/attach-button";
 import { FILES_HEADING_ID } from "./files/file-panel";
+import { FormatButtons, KeyboardFormatRow } from "./format-toolbar";
 import { EDITOR_HEIGHT, TEXT_FOOTER } from "./layout";
+import { useTypingOnTouch } from "./typing-on-touch";
 import { useTextView } from "../model/text/use-text-view";
+
+const NO_FORMATS: FormatState = { pressed: new Set(), unavailable: new Set() };
 
 export const editorText = cva({
   // 16 px: iOS zooms into a field whose text is smaller.
@@ -104,7 +111,15 @@ export function ClipTextField({
   const { view, choose } = useTextView(slug, text);
   const formatted = view === "formatted";
   const [link, setLink] = useState<string | null>(null);
+  const [formats, setFormats] = useState(NO_FORMATS);
+  const applyFormat = useRef<((format: Format) => void) | null>(null);
+  const [editorFocused, setEditorFocused] = useState(false);
+  const typingOnTouch = useTypingOnTouch();
+  const onFormat = (format: Format) => applyFormat.current?.(format);
+  // The row over the keyboard, where the toolbar's buttons are out of reach.
+  const showsKeyboardRow = !readOnly && editorFocused && typingOnTouch;
   const attachRef = useRef<HTMLButtonElement>(null);
+  const keyboardRow = useRef<HTMLDivElement>(null);
   // The last file removed takes the files' section, and the focus in it, away.
   const keepsFocus = useFocusFallback(() => attachRef.current);
   // Unknown limits offer files: the server refuses them on a site that takes none.
@@ -154,9 +169,13 @@ export function ClipTextField({
         {...keepsFocus}
       >
         <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
-          <div role="group" aria-label={t.view} className="flex items-center gap-0.5">
+          <div
+            role="group"
+            aria-label={t.view}
+            className="flex items-center gap-0.5 rounded-md bg-muted p-0.5"
+          >
             <Button
-              variant="ghost"
+              variant="segment"
               size="xs"
               aria-pressed={formatted}
               onClick={() => choose("formatted")}
@@ -165,7 +184,7 @@ export function ClipTextField({
               {t.formatted}
             </Button>
             <Button
-              variant="ghost"
+              variant="segment"
               size="xs"
               aria-pressed={!formatted}
               onClick={() => choose("raw")}
@@ -174,6 +193,16 @@ export function ClipTextField({
               {t.raw}
             </Button>
           </div>
+          {!readOnly && (
+            // Off a touch screen; on one they sit over the keyboard instead (`useTypingOnTouch`).
+            <Toolbar
+              label={t.formatting}
+              className="flex flex-wrap items-center pointer-coarse:hidden"
+            >
+              <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+              <FormatButtons formats={formats} onFormat={onFormat} />
+            </Toolbar>
+          )}
           <CopyButton
             label={t.copy}
             value={text}
@@ -198,13 +227,25 @@ export function ClipTextField({
             onContentElement={onEditorElement}
             onCaretLink={setLink}
             remoteCursors={peerCarets}
-            onSelection={onSelection}
+            onSelection={(selection) => {
+              setEditorFocused(selection !== null);
+              onSelection?.(selection);
+            }}
+            onFormats={setFormats}
+            onFormatter={(apply) => {
+              applyFormat.current = apply;
+            }}
             onPaste={(e, selection) => {
               if (readOnly || !e.clipboardData) return false;
               const paste = pastedAs(e.clipboardData, { text, selection }, limits);
               if (paste.as === "files") onAttach(paste.files);
               else if (paste.as === "file") onPasteTooLarge(paste.pasted, paste.maxTextBytes);
               return paste.as !== "text";
+            }}
+            // The format row over the keyboard covers the window's bottom from its top down.
+            bottomCover={() => {
+              const row = keyboardRow.current;
+              return row ? window.innerHeight - row.getBoundingClientRect().top : 0;
             }}
             className={editorText({ view })}
           />
@@ -240,6 +281,9 @@ export function ClipTextField({
         </div>
         {files}
       </div>
+      {showsKeyboardRow && (
+        <KeyboardFormatRow formats={formats} onFormat={onFormat} ref={keyboardRow} />
+      )}
     </>
   );
 }

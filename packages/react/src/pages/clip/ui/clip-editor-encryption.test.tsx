@@ -53,17 +53,17 @@ describe("ClipEditor encryption", () => {
   it("keeps focus in the panel as encryption is turned on and off, never on the body", async () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
-    const encryptionLine = () => within(document.body).getByRole("button", { name: /^Encryption/ });
+    const encryptionPanel = () => within(document.body).getByRole("dialog", { name: "Encryption" });
 
-    // The passphrase's form leaves its row for the ways the clip opens.
+    // The passphrase's form leaves the panel for the ways the clip opens.
     await a.encrypt("s3cret");
     await eventually(() => expect(a.encryptionSettled()).toBe(true));
-    expect(document.activeElement).toBe(encryptionLine());
+    expect(encryptionPanel().contains(document.activeElement)).toBe(true);
 
-    // Remove encryption leaves the encryption row with encryption.
+    // Remove encryption leaves the panel with encryption.
     await a.turnEncryptionOff();
     await eventually(() => expect(world.clip?.encrypted).toBe(false));
-    await eventually(() => expect(document.activeElement).toBe(encryptionLine()));
+    await eventually(() => expect(encryptionPanel().contains(document.activeElement)).toBe(true));
   });
 
   it("keeps focus in the panel once encryption is on for a clip not created yet", async () => {
@@ -73,7 +73,7 @@ describe("ClipEditor encryption", () => {
     // Its encryption row, nothing left to change in it, shows only how the clip will open.
     await a.encrypt("s3cret");
     await eventually(() => expect(a.encryptionSettled()).toBe(true));
-    const panel = within(document.body).getByRole("complementary", { name: "Clip settings" });
+    const panel = within(document.body).getByRole("dialog", { name: "Encryption" });
     expect(panel.contains(document.activeElement)).toBe(true);
   });
 

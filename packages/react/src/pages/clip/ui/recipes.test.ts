@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkWords } from "./check-for-changes";
 import { editorText } from "./clip-text-field";
 import { fileName } from "./files/file-row";
+import { settingChip } from "./header-settings";
 import { workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
@@ -21,6 +22,7 @@ describe("clip page recipes", () => {
       qrCode,
       remainingTime,
       rowIcon,
+      settingChip,
       workspace,
     }),
   )("%s sets each property in one place", async (_, recipe) => {

@@ -1,6 +1,7 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
 import type { Messages } from "../en";
 import { status } from "./clip-status";
+import { text } from "./clip-text";
 import { size } from "./format";
 import { transfer } from "./transfer";
 
@@ -72,6 +73,15 @@ export const clip: Messages["clip"] = {
     },
   },
   status,
+  header: {
+    more: "Thêm",
+    moreSharing: "Thêm cách chia sẻ",
+    moreSharingLinksOn: "Thêm cách chia sẻ, có link đang bật",
+    limitedLinks: "Link giới hạn quyền",
+    burnHasNoLinks: "Clip đọc xong tự huỷ không có link chỉ xem hay link nhận nội dung.",
+    back: "Quay lại",
+    deleteAsk: "Xoá khỏi mọi thiết bị?",
+  },
   panel: {
     title: "Cài đặt clip",
     open: "Cài đặt",
@@ -140,8 +150,6 @@ export const clip: Messages["clip"] = {
     hint: `Mở không cần mật khẩu hay link đầy đủ, tối đa ${REMEMBERED_KEY_DAYS} ngày. Ai dùng trình duyệt này cũng mở được.`,
     more: "Thêm về việc ghi nhớ khoá",
     details: `Khoá được giữ trong trình duyệt này tối đa ${REMEMBERED_KEY_DAYS} ngày, và thôi mở được clip sớm hơn nếu mật khẩu hoặc link bí mật tạo ra nó bị bỏ hoặc bị đổi. Tắt mục này để quên khoá ngay.`,
-    on: "Đã ghi nhớ khoá",
-    off: "Chưa ghi nhớ khoá",
     cantRemember:
       "Không ghi nhớ được khoá trong trình duyệt này. Sau khi tải lại trang, bạn sẽ cần lại mật khẩu hoặc link đầy đủ.",
     cantForget: "Không xoá được khoá đã ghi nhớ trong trình duyệt này. Hãy thử lại.",
@@ -193,24 +201,7 @@ export const clip: Messages["clip"] = {
     heading: "Link này cần phiên bản mới hơn của trang",
     body: "Link được tạo bởi một phiên bản phần mềm mới hơn của trang. Hãy nhờ chủ trang cập nhật, hoặc xin người gửi một link thường.",
   },
-  text: {
-    tooLarge: (maxBytes: number, files: boolean) =>
-      files
-        ? `Văn bản của bạn vượt quá ${size(maxBytes)}, nên chưa được lưu. Hãy rút gọn, hoặc chuyển nó vào một tệp.`
-        : `Văn bản của bạn vượt quá ${size(maxBytes)}, nên chưa được lưu. Hãy rút gọn.`,
-    moving: "Đang chuyển văn bản vào tệp…",
-    placeholder: (files: boolean): string =>
-      files
-        ? "Gõ hoặc dán vào đây. Ảnh chụp màn hình và văn bản quá dài được đính kèm thành tệp."
-        : "Gõ hoặc dán vào đây.",
-    label: "Nội dung clip",
-    characters: (count: string) => `${count} ký tự`,
-    copy: "Sao chép văn bản",
-    openLink: (site: string) => `Mở ${site}`,
-    view: "Cách hiển thị",
-    formatted: "Có định dạng",
-    raw: "Văn bản gốc",
-  },
+  text,
   files: {
     title: "Tệp",
     unnamed: "tai-xuong",

@@ -380,22 +380,37 @@ describe("ClipEditor live sync channel", () => {
     await a.findText(/^Open this clip on another device/);
   });
 
-  it("says live sync runs, with the devices on it, and shows them in the panel from there", async () => {
+  it("says live sync runs, with the devices on it, and shows them in its panel", async () => {
     const a = openTab();
     await a.findText(/^Live$/);
     const b = openTab();
     await b.findText(/Live · 2 devices/);
-    await setupUser().click(
-      within(document.body).getAllByRole("button", { name: /^Live · 2 devices/ })[1] as HTMLElement,
-    );
-    const devicesLine = within(document.body).getAllByRole("button", { name: /^Devices/ })[1];
-    expect(devicesLine?.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(devicesLine);
+    const live = within(document.body).getAllByRole("button", { name: /^Live · 2 devices/ })[1];
+    await setupUser().click(live as HTMLElement);
+    expect(live?.getAttribute("aria-expanded")).toBe("true");
+    within(document.body).getByRole("dialog", { name: "Devices" });
     await b.findText(/^You$/);
 
     act(() => defined([...world.members][1]).onStatus("offline"));
     await b.findText(/Live sync off/);
     expect(b.queryText(/^Live( ·|$)/)).toBeNull();
+  });
+
+  it("closes the devices' panel live sync takes away, focus going on, and leaves it closed", async () => {
+    const a = openTab();
+    await a.findText(/^Live$/);
+    await a.openDevices();
+    await a.findText(/^Open this clip on another device/);
+    within(document.body).getByRole("dialog", { name: "Devices" }).querySelector("button")?.focus();
+    world.joinFailures = 1;
+    act(() => defined([...world.members][0]).onStatus("offline"));
+    await a.findText(/Live sync off/);
+    expect(document.activeElement).not.toBe(document.body);
+
+    await advance(REJOIN_MS); // the longest the first try to join again waits
+    await advance(2 * REJOIN_MS); // the longest the second waits
+    await a.findText(/^Live$/);
+    expect(within(document.body).queryByRole("dialog", { name: "Devices" })).toBeNull();
   });
 
   it("hides the devices list once live sync drops, instead of showing who may have left", async () => {

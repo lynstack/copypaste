@@ -51,7 +51,7 @@ plaintext what was meant to be sealed.
 - **Every change of the clip's key replaces each link, in the same write.** Turning encryption
   on or off is such a change. The new link's secret, and a read-only link's read slot, are under
   the new key. So no link shared before opens the clip after, and a link's `.e1` part and its
-  clip never part ways. The panel says so first.
+  clip never part ways. The clip's settings say so first.
 
 ## A read-only link
 

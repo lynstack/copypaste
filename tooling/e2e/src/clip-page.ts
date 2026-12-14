@@ -77,12 +77,22 @@ export async function typeAt(page: Page, key: string, text: string) {
 }
 
 /**
- * That the clip shows as encrypted: its badge from `lg`, its mark by the name on phones, found
- * too while the panel's sheet over the page hides it from the accessibility tree.
+ * That the clip shows as encrypted: from `lg` its header button saying how it opens (named
+ * `button` and then something other than `off`), on phones its mark `name` by the clip's name,
+ * found too while the settings' sheet over the page hides it from the accessibility tree.
  */
-export const encryptedShown = (page: Page, name = "Encrypted") =>
+/** `text` as a regular expression matches it, its special characters taken as they are. */
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export const encryptedShown = (
+  page: Page,
+  name = "Encrypted",
+  button: { name: string; off: string } = { name: "Encryption", off: "Off" },
+) =>
   page
-    .getByText(name, { exact: true })
+    .getByRole("button", {
+      name: new RegExp(`^${literal(button.name)}: (?!${literal(button.off)}$)`),
+    })
     .or(page.getByRole("img", { name, exact: true, includeHidden: true }));
 
 /** Encrypts the clip with `passphrase` from its panel, which it closes after. */
@@ -104,8 +114,8 @@ async function closeClipPanel(page: Page, name = "Clip settings") {
 }
 
 /**
- * Opens the clip's panel where it is a sheet (phones), from the bottom bar's button, named for it
- * and then the expiry it shows; from `lg` it is a column, shown.
+ * Opens the clip's settings' sheet (phones), from the bottom bar's button, named for it and then
+ * the expiry it shows; from `lg` there is none, the header holding the settings.
  */
 export async function openClipPanel(page: Page, name = "Clip settings") {
   const button = page.getByRole("button", { name: new RegExp(`^${name}`) });
@@ -121,22 +131,72 @@ export async function openClipPanel(page: Page, name = "Clip settings") {
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 1024;
 
 /**
- * Opens the clip's panel and, in it, the row whose line starts with `title` ("Encryption",
- * "Devices", or the page's language's), unless it is open already.
+ * From `lg`, the header's button that opens the setting `title`, by the name it starts with: live
+ * sync's badge opens the devices, the menu beside Copy link the links, each by its English name,
+ * as the specs open them only in English. Any other setting's button starts with its own name
+ * ("Encryption", or the page's language's).
  */
-export async function openPanelRow(page: Page, title: string, panelName = "Clip settings") {
-  if (isPhone(page) && (await page.getByRole("dialog", { name: panelName }).count()) === 0) {
-    await openClipPanel(page, panelName);
-  }
-  const line = page.getByRole("button", { name: new RegExp(`^${title}`) });
-  if ((await line.getAttribute("aria-expanded")) !== "true") await line.click();
+const HEADER_BUTTONS: Record<string, RegExp> = {
+  Devices: /^Live/,
+  More: /^More$/,
+  "Read-only link": /^More ways to share/,
+  "Write-only link": /^More ways to share/,
+};
+
+/** The settings whose page the share menu holds from `lg`. */
+const LINK_TITLES = new Set(["Read-only link", "Write-only link"]);
+
+/** The sheet's settings that show on their line, with no row to open. */
+const SHEET_LINES = new Set(["More", "Burn after read"]);
+
+/** Clicks `button` unless the panel it opens shows already. */
+async function openOnce(button: ReturnType<Page["getByRole"]>) {
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
 }
 
-/** Waits until the panel's devices row counts `count` devices, closing a phone's sheet after. */
+/**
+ * Opens the clip's setting `title` ("Encryption", "Burn after read", "Devices", "Read-only link",
+ * "More", or the page's language's), unless it is open already: on phones its row in the
+ * settings' sheet; from `lg` its header button's panel and, for a link, its page of the share menu.
+ */
+export async function openPanelRow(page: Page, title: string, panelName = "Clip settings") {
+  if (isPhone(page)) {
+    if ((await page.getByRole("dialog", { name: panelName }).count()) === 0) {
+      await openClipPanel(page, panelName);
+    }
+    // The sheet's own rows that open; Delete clip, which More holds from `lg`, is its last, and
+    // burn after read is a switch on its line.
+    if (!SHEET_LINES.has(title)) {
+      await openOnce(page.getByRole("button", { name: new RegExp(`^${title}`) }));
+    }
+    return;
+  }
+  await openOnce(
+    page.getByRole("button", { name: HEADER_BUTTONS[title] ?? new RegExp(`^${title}`) }),
+  );
+  if (!LINK_TITLES.has(title)) return;
+  // A link's page of the share menu, from its first page.
+  const back = page.getByRole("button", { name: "Back" });
+  if ((await back.count()) > 0) await back.click();
+  await page.getByRole("button", { name: new RegExp(`^${title}`) }).click();
+}
+
+/**
+ * Waits until the clip counts `count` devices, two or more (one device's badge names no count):
+ * from `lg` in live sync's badge, on phones in the settings' sheet's Devices row, closing the
+ * sheet after.
+ */
 export async function expectDevices(page: Page, count: number) {
+  if (count < 2) throw new Error("expectDevices counts two devices or more");
+  // Not a count that only ends in it: 2 is not 12.
+  const counted = new RegExp(`(?<!\\d)${count} devices`);
+  if (!isPhone(page)) {
+    await expect(page.getByRole("button", { name: /^Live/ })).toContainText(counted);
+    return;
+  }
   await openClipPanel(page);
-  await expect(page.getByRole("button", { name: /^Devices/ })).toContainText(`${count} devices`);
-  if (isPhone(page)) await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /^Devices/ })).toContainText(counted);
+  await page.keyboard.press("Escape");
 }
 
 /**
@@ -216,12 +276,12 @@ export async function download(
   };
 }
 
-/** How the panel names each kind of link a clip's creator gives. */
+/** How the clip's settings name each kind of link a clip's creator gives. */
 const LINK_NAMES = { read: "Read-only link", write: "Write-only link" } as const;
 
 /**
- * Gives the clip a link of `kind` from its panel, resolving its full link as its Copy button gives
- * it: on an encrypted clip the server holds its secret sealed alone.
+ * Gives the clip a link of `kind` from its settings, resolving its full link as its Copy button
+ * gives it: on an encrypted clip the server holds its secret sealed alone.
  */
 export async function giveLink(page: Page, kind: keyof typeof LINK_NAMES): Promise<string> {
   const named = LINK_NAMES[kind];

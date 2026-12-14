@@ -19,6 +19,7 @@ import {
   setupClipEditorTests,
   setupUser,
   eventually,
+  openPanelRows,
 } from "../test/clip-editor-tabs";
 import {
   savedElsewhere,
@@ -354,6 +355,7 @@ describe("ClipEditor saving as the page hides", () => {
       const page = within(view.container);
       await eventually(() => expect(editorText(editorField(view.container))).toBe("hello"));
       const user = setupUser();
+      await openPanelRows("More", view.container);
       await user.click(page.getByRole("button", { name: /^Delete clip\s*For everyone/ }));
       await user.click(page.getByRole("button", { name: "Delete clip" }));
       await page.findByText(/you deleted this clip/i);

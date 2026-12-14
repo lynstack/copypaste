@@ -102,4 +102,17 @@ export const editorTheme = EditorView.theme({
     ".cm-peer-caret::after": { animationDuration: "0s" },
   },
   ".cm-md-list-mark": { color: "var(--muted-foreground)" },
+  ".cm-md-heading": { fontWeight: "700", letterSpacing: "-0.01em" },
+  ".cm-md-h1": { fontSize: "1.5em", lineHeight: "1.3" },
+  ".cm-md-h2": { fontSize: "1.25em", lineHeight: "1.35" },
+  ".cm-md-h3": { fontSize: "1.1em" },
+  ".cm-md-task": {
+    width: "1em",
+    height: "1em",
+    margin: "0 0.35em 0 0",
+    verticalAlign: "-0.125em",
+    accentColor: "var(--primary)",
+    cursor: "pointer",
+  },
+  ".cm-md-done": { color: "var(--muted-foreground)", textDecoration: "line-through" },
 });

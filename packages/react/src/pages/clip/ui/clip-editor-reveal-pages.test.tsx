@@ -153,7 +153,7 @@ describe("ClipEditor revealing a clip on one of a tab's pages", () => {
     const later = openPage();
     await later.page.findByText(/not saved yet/i);
     const user = setupUser();
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     await user.type(later.page.getByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
     await later.page.findByRole("button", { name: "Remove encryption" });
     await pastResend(0);

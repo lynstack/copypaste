@@ -7,8 +7,9 @@ import { MESSAGES } from "#/shared/i18n";
 import {
   broadcast,
   eventually,
-  openPanelRows,
   expectConverged,
+  linkLine,
+  openPanelRows,
   openTab,
   setupClipEditorTests,
   setupUser,
@@ -83,7 +84,7 @@ describe("ClipEditor changing a clip's key, its links", () => {
     await eventually(() => expect(a.text()).toBe("hello"));
     await untilJoinedAndCaughtUp();
     const user = setupUser();
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     // Said before the change: the link shared before stops working.
     body().getByText(MESSAGES.en.clip.encryption.linksRenewed);
     const opensWith = within(body().getByRole("group", { name: "Opens with" }));
@@ -109,7 +110,7 @@ describe("ClipEditor changing a clip's key, its links", () => {
     await a.unlock(CLIP_PASSPHRASE);
     await eventually(() => expect(a.text()).toBe("hello"));
     const user = setupUser();
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     await user.click(body().getByRole("button", { name: "Remove encryption" }));
     const confirm = body().getByRole("button", { name: "Remove" }).closest('[role="group"]');
     expect(confirm?.textContent).toContain(MESSAGES.en.clip.encryption.linksRenewed);
@@ -119,23 +120,23 @@ describe("ClipEditor changing a clip's key, its links", () => {
     world.clip = clipFixture({ content: "hello" });
     world.announcementsLost = true;
     openTab();
-    await eventually(() => body().getByRole("button", { name: /^Read-only link/ }));
-    openPanelRows("Read-only link");
+    await eventually(() => linkLine("Read-only link"));
+    await openPanelRows("Read-only link");
     fireEvent.click(await body().findByRole("button", { name: "Create read-only link" }));
     await eventually(() => body().getByRole("button", { name: "Copy" }));
     expect(storedClip().version).toBe(2);
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     body().getByText(MESSAGES.en.clip.encryption.linksRenewed);
   });
 
   it("says nothing of a link it gave once another device turned it off, as the clip loads", async () => {
     world.clip = clipFixture({ content: "hello" });
     openTab();
-    await eventually(() => body().getByRole("button", { name: /^Read-only link/ }));
-    openPanelRows("Read-only link");
+    await eventually(() => linkLine("Read-only link"));
+    await openPanelRows("Read-only link");
     fireEvent.click(await body().findByRole("button", { name: "Create read-only link" }));
     await eventually(() => body().getByRole("button", { name: "Copy" }));
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     body().getByText(MESSAGES.en.clip.encryption.linksRenewed);
     // Turned off on another device, which this tab hears of and loads.
     world.links = [];

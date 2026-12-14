@@ -467,7 +467,7 @@ describe("ClipEditor text size", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       a.paste(png("a.png"));
       await eventually(() => expect(world.uploadBodies).toHaveLength(1));
       expect(world.bodies.at(-1)).toMatchObject({ createOnly: true, burnAfterRead: true });

@@ -4,7 +4,14 @@ import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { fireEvent, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { eventually, openPanelRows, openTab, setupClipEditorTests } from "../test/clip-editor-tabs";
+import {
+  eventually,
+  linkLine,
+  openPanelRows,
+  openShareMenu,
+  openTab,
+  setupClipEditorTests,
+} from "../test/clip-editor-tabs";
 import { handOverKey } from "../test/fake-crypto";
 import {
   fakeEntryKeyMac,
@@ -22,8 +29,8 @@ const KEY_ID = "keyidkeyidkeyid0";
 
 /** The panel's write-only link row, opened. */
 async function writeLinkRow() {
-  await eventually(() => body().getByRole("button", { name: /^Write-only link/ }));
-  openPanelRows("Write-only link");
+  await eventually(() => linkLine("Write-only link"));
+  await openPanelRows("Write-only link");
   return body();
 }
 
@@ -45,9 +52,9 @@ describe("ClipEditor's write-only link", () => {
     // Its secret after an empty name, as a write-only link's part: it never names the clip.
     expect(shownLink()).toMatch(new RegExp(`/clip#\\.w1${defined(link).secret}$`));
     row.getByRole("group", { name: "Write-only link 1" });
-    expect(row.getByRole("button", { name: /^Write-only link/ }).textContent).toContain("On");
+    expect((await linkLine("Write-only link")).textContent).toContain("On");
     // The read-only links' row counts none of it.
-    expect(row.getByRole("button", { name: /^Read-only link/ }).textContent).toContain("Off");
+    expect((await linkLine("Read-only link")).textContent).toContain("Off");
     // Neither a read slot nor a code of an entry key, which an unencrypted clip has none of.
     expect([...world.readSlots, ...world.entryKeyMacs]).toEqual([]);
   });
@@ -121,8 +128,8 @@ describe("ClipEditor's write-only link", () => {
     row.getByText("Anyone with this link can no longer send into the clip.");
     fireEvent.click(row.getByRole("button", { name: "Turn off" }));
     await eventually(() => expect(world.links).toEqual([]));
-    await eventually(() =>
-      expect(row.getByRole("button", { name: /^Write-only link/ }).textContent).toContain("Off"),
+    await eventually(async () =>
+      expect((await linkLine("Write-only link")).textContent).toContain("Off"),
     );
   });
 
@@ -143,14 +150,15 @@ describe("ClipEditor's write-only link", () => {
     };
     openTab();
     await eventually(() => body().getByRole("button", { name: /^Encryption/ }));
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     await eventually(() => body().getByText(/gives each read-only and write-only link a new one/));
   });
 
   it("offers none on a clip that burns after reading", async () => {
     world.clip = clipFixture({ content: "hello", burnAfterRead: true });
     openTab();
-    await eventually(() => body().getByRole("switch", { name: /Burn after read/ }));
+    await eventually(() => body().getByRole("button", { name: /^Burn after read/ }));
+    await openShareMenu();
     expect(body().queryByRole("button", { name: /^Write-only link/ })).toBeNull();
   });
 });

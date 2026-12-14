@@ -53,7 +53,7 @@ describe("ClipEditor ending", () => {
 
   it("deletes the clip and tells the other devices, which keep the text", async () => {
     const { a, b } = await openTwoTabs();
-    // The link card's Copy link (its QR code and share sheet aside), and the bottom bar's two.
+    // The header's Copy link (its menu aside), and the bottom bar's two.
     expect(b.shareButtons()).toHaveLength(3);
     await a.deleteClip();
 

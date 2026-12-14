@@ -86,7 +86,7 @@ describe("ClipEditor words a save can't send", () => {
 
   it("stops sending the text once another device turns on burn-after-read", async () => {
     const { a, b } = await openTwoTabs();
-    a.toggleBurn();
+    await a.toggleBurn();
     await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
 
     a.type("after burn");

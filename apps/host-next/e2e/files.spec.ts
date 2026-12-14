@@ -11,7 +11,7 @@ import {
   getClipApi,
   isClipApiCall,
   keyProofOf,
-  openClipPanel,
+  openPanelRow,
   otherDevice,
   saved,
   typeInEditor,
@@ -132,7 +132,7 @@ test("stores only ciphertext for a file in an encrypted clip", async ({ page, br
 test("gives the reader of a burn-after-read clip its files", async ({ page, browser }) => {
   const url = clipLink(clipName());
   await page.goto(url);
-  await openClipPanel(page);
+  await openPanelRow(page, "Burn after read");
   // A person taps the switch's row, its label; the input itself is visually hidden.
   await page
     .locator("label")

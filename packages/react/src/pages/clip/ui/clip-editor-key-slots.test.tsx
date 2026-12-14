@@ -38,8 +38,8 @@ setupClipEditorTests();
 const KEY_ID = "keyidkeyidkeyid0";
 const body = () => within(document.body);
 /** The panel's ways to open the clip, its encryption row opened first. */
-const opensWith = () => {
-  openPanelRows("Encryption");
+const opensWith = async () => {
+  await openPanelRows("Encryption");
   return within(body().getByRole("group", { name: "Opens with" }));
 };
 const passphraseField = () => body().getByLabelText<HTMLInputElement>("Passphrase");
@@ -86,7 +86,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     world.clip = encryptedClip();
     await openByPassphrase();
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Turn on" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Turn on" }));
     await user.click(body().getByRole("button", { name: "Turn on" }));
 
     await eventually(() => expect(kinds()).toEqual(["passphrase", "link"]));
@@ -109,7 +109,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     world.clip = { ...encryptedClip(), files: [file] };
     const a = await openByPassphrase();
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     // No link to stop working: only the passphrase is said to.
     const hint = MESSAGES.en.clip.encryption.changePassphraseHint;
     expect(body().getByText(hint)).toBeInstanceOf(HTMLSpanElement);
@@ -146,13 +146,15 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     world.clip = openedBothWays();
     await openByPassphrase();
     await eventually(() => expect(secretInAddressBar()).toBe(LINK_SECRET));
+    // The header's button names both ways it opens.
+    body().getByRole("button", { name: "Encryption: Passphrase · Secret link" });
   });
 
   it("removes the passphrase under a new key, the clip opened by a secret link of a new secret alone", async () => {
     world.clip = openedBothWays();
     await openByPassphrase();
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Remove" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Remove" }));
     await user.click(body().getByRole("button", { name: "Remove" }));
 
     await eventually(() => expect(kinds()).toEqual(["link"]));
@@ -177,7 +179,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     broadcast({ event: "changed", payload: {} });
     await eventually(() => expect(world.gets).toBe(loads + 1));
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     await user.type(body().getByLabelText("Passphrase"), "a new passphrase{Enter}");
     await eventually(() => expect(storedClip().keyId).not.toBe(KEY_ID));
     await eventually(() => expect(tabKeysHere().held("my-clip")?.keyId).toBe(storedClip().keyId));
@@ -210,12 +212,14 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     // Its creator turned a secret link on from another device: the same key, a slot more.
     world.clip = { ...openedBothWays(), version: storedClip().version + 1 };
     broadcast({ event: "changed", payload: {} });
-    await eventually(() =>
-      expect(opensWith().getByRole("button", { name: "Revoke" })).toBeInstanceOf(HTMLButtonElement),
+    await eventually(async () =>
+      expect((await opensWith()).getByRole("button", { name: "Revoke" })).toBeInstanceOf(
+        HTMLButtonElement,
+      ),
     );
 
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     await user.type(body().getByLabelText("Passphrase"), "a new passphrase{Enter}");
     await eventually(() => expect(storedClip().keyId).not.toBe(KEY_ID));
     expect(kinds()).toEqual(["passphrase", "link"]);
@@ -234,7 +238,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     // Its creator turned a secret link on from another device, unannounced: a slot more.
     world.clip = { ...openedBothWays(), version: storedClip().version + 1 };
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     await user.type(body().getByLabelText("Passphrase"), "a new passphrase{Enter}");
 
     await eventually(() => expect(storedClip().keyId).not.toBe(KEY_ID));
@@ -253,7 +257,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     const a = await openByPassphrase();
     world.slotsChangedRekeys = MAX_MERGE_ATTEMPTS;
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     await user.type(body().getByLabelText("Passphrase"), "a new passphrase{Enter}");
 
     await a.findText(MESSAGES.en.api.refusals.slotsChanged);
@@ -269,7 +273,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     const a = openTab("my-clip", LINK_SECRET);
     await eventually(() => expect(a.text()).toBe("hello"));
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Revoke" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Revoke" }));
     await user.type(body().getByLabelText("Passphrase"), "not it{Enter}");
     await a.findText(/wrong passphrase/i);
     expect(world.rekeys).toEqual([]);
@@ -301,7 +305,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     // Opened by the slot key this device keeps, which opens the slot but can't seal into it.
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
-    await user.click(opensWith().getByRole("button", { name: "Revoke" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Revoke" }));
 
     await user.type(body().getByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
     await eventually(() => expect(kinds()).toEqual(["passphrase"]));
@@ -312,7 +316,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     world.clip = openedBothWays();
     await openByPassphrase();
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Revoke" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Revoke" }));
     expect(body().queryByLabelText("Passphrase")).toBeNull();
     await user.click(body().getByRole("button", { name: "Revoke" }));
 
@@ -325,7 +329,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     const a = openTab("my-clip", LINK_SECRET);
     await eventually(() => expect(a.text()).toBe("hello"));
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Set" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Set" }));
     await user.type(body().getByLabelText("Passphrase"), "a passphrase too{Enter}");
 
     await eventually(() => expect(kinds()).toEqual(["link", "passphrase"]));
@@ -339,20 +343,16 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
   it("offers to remove neither the passphrase nor the link while it is the clip's one way to open", async () => {
     world.clip = encryptedClip();
     await openByPassphrase();
-    expect(opensWith().queryByRole("button", { name: "Remove" })).toBeNull();
-    expect(opensWith().queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect((await opensWith()).queryByRole("button", { name: "Remove" })).toBeNull();
+    expect((await opensWith()).queryByRole("button", { name: "Revoke" })).toBeNull();
   });
 
   it("offers no revoking of the secret link that alone opens the clip", async () => {
     world.clip = linkClip();
     const a = openTab("my-clip", LINK_SECRET);
     await eventually(() => expect(a.text()).toBe("hello"));
-    expect(opensWith().queryByRole("button", { name: "Revoke" })).toBeNull();
-    expect(
-      opensWith()
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Set"]);
+    expect((await opensWith()).queryByRole("button", { name: "Revoke" })).toBeNull();
+    expect((await opensWith()).getAllByRole("button").map((b) => b.textContent)).toEqual(["Set"]);
   });
 
   it("changes the passphrase from a tab its link opened, the tab holding it by the new link", async () => {
@@ -361,7 +361,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     const a = openTab("my-clip", LINK_SECRET);
     await eventually(() => expect(a.text()).toBe("hello"));
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     // Said before it runs: the link shared before stops working too.
     const hint = MESSAGES.en.clip.encryption.changePassphraseHintWithLink;
     expect(body().getByText(hint)).toBeInstanceOf(HTMLSpanElement);
@@ -383,7 +383,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     const a = await openByPassphrase();
     world.failSave = 403;
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Change" }));
     await user.type(body().getByLabelText("Passphrase"), "a new passphrase{Enter}");
 
     await eventually(() => expect(world.rekeys).toHaveLength(1));
@@ -400,7 +400,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
     await eventually(() => expect(a.text()).toBe("hello"));
     world.failSave = 403;
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Revoke" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Revoke" }));
     await user.type(body().getByLabelText("Passphrase"), `${CLIP_PASSPHRASE}{Enter}`);
 
     await eventually(() => expect(world.rekeys).toHaveLength(1));
@@ -421,7 +421,7 @@ describe("ClipEditor changing the ways an encrypted clip opens", () => {
       version: storedClip().version + 1,
     };
     const user = setupUser();
-    await user.click(opensWith().getByRole("button", { name: "Turn on" }));
+    await user.click((await opensWith()).getByRole("button", { name: "Turn on" }));
     await user.click(body().getByRole("button", { name: "Turn on" }));
 
     await a.findText(/clip encryption changed on another device/i);

@@ -8,7 +8,9 @@ import { MESSAGES } from "#/shared/i18n";
 import {
   broadcast,
   eventually,
+  linkLine,
   openPanelRows,
+  openShareMenu,
   openTab,
   setupClipEditorTests,
 } from "../test/clip-editor-tabs";
@@ -32,8 +34,8 @@ const KEY_ID = "keyidkeyidkeyid0";
 
 /** The panel's read-only link row, opened. */
 async function readLinkRow() {
-  await eventually(() => body().getByRole("button", { name: /^Read-only link/ }));
-  openPanelRows("Read-only link");
+  await eventually(() => linkLine("Read-only link"));
+  await openPanelRows("Read-only link");
   return body();
 }
 
@@ -72,7 +74,7 @@ describe("ClipEditor's read-only link", () => {
     ]);
     expect(world.clip.version).toBe(2);
     // The link holds the secret after an empty name: it never names the clip.
-    expect(row.getByRole("button", { name: /^Read-only link/ }).textContent).toContain("On");
+    expect((await linkLine("Read-only link")).textContent).toContain("On");
   });
 
   it("counts the clip's links on its row before the row opens and loads them", async () => {
@@ -86,10 +88,9 @@ describe("ClipEditor's read-only link", () => {
       },
     ];
     openTab();
-    const line = await eventually(() =>
-      body().getByRole("button", { name: /^Read-only link/, expanded: false }),
+    await eventually(async () =>
+      expect((await linkLine("Read-only link")).textContent).toBe("Read-only linksOn"),
     );
-    await eventually(() => expect(line.textContent).toBe("Read-only linksOn"));
   });
 
   it("gives a new one in place of the old, saying first the old stops working, then turns it off", async () => {
@@ -211,6 +212,7 @@ describe("ClipEditor's read-only link", () => {
     world.clip = clipFixture({ content: "x", burnAfterRead: true });
     openTab();
     await eventually(() => body().getByRole("button", { name: /^Expiry/ }));
+    await openShareMenu();
     expect(body().queryByRole("button", { name: /^Read-only link/ })).toBeNull();
   });
 

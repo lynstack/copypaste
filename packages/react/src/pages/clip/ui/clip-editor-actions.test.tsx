@@ -104,10 +104,10 @@ describe("ClipEditor actions", () => {
   it("turns burn-after-read back off with the server's reason when it refuses", async () => {
     const { a } = await openTwoTabs();
     world.failSave = 403;
-    a.toggleBurn();
+    await a.toggleBurn();
 
     await a.findText(MESSAGES.en.api.failed(403));
-    expect(a.burnSwitch().checked).toBe(false);
+    expect((await a.burnSwitch()).checked).toBe(false);
   });
 
   describe("on a clip made again under the name it missed", () => {
@@ -138,7 +138,7 @@ describe("ClipEditor actions", () => {
 
     it("leaves its burn-after-read off", async () => {
       const a = await openThenReplaced();
-      a.toggleBurn();
+      await a.toggleBurn();
 
       await a.findText(REPLACED);
       expect(world.clip?.burnAfterRead).toBe(false);
@@ -180,7 +180,7 @@ describe("ClipEditor actions", () => {
       const loads = world.gets;
       broadcast({ event: "changed", payload: {} });
       await eventually(() => expect(world.gets).toBeGreaterThan(loads));
-      a.toggleBurn();
+      await a.toggleBurn();
       await answer();
 
       await flushPending();
@@ -494,7 +494,7 @@ describe("ClipEditor actions", () => {
   it("keeps the text readable when an action finds the clip gone", async () => {
     const { a } = await openTwoTabs();
     world.failSave = 404;
-    a.toggleBurn();
+    await a.toggleBurn();
 
     await a.findText(/this clip expired or was deleted/i);
     expect(a.text()).toBe("hello");
@@ -606,7 +606,7 @@ describe("ClipEditor refetching", () => {
     // Deleted and created again by another device, while this tab missed the deletion.
     world.clip = clipFixture({ burnAfterRead: true, createdAt: "2026-02-01T00:00:00.000Z" });
     broadcast({ event: "changed", payload: {} });
-    await eventually(() => expect(a.burnSwitch().checked).toBe(true));
+    await eventually(async () => expect((await a.burnSwitch()).checked).toBe(true));
   });
 
   it("ignores a load that answers after a newer save, keeping the newer settings", async () => {
@@ -617,12 +617,12 @@ describe("ClipEditor refetching", () => {
     broadcast({ event: "changed", payload: {} }); // a load starts, seeing version 1
     await eventually(() => expect(world.gets).toBeGreaterThan(2));
 
-    a.toggleBurn(); // saved as version 2 while that load waits
+    await a.toggleBurn(); // saved as version 2 while that load waits
     await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
     world.getGate = new Promise(() => {}); // the next load never gets a response
     await answerOld();
     await flushPending();
 
-    expect(a.burnSwitch().checked).toBe(true);
+    expect((await a.burnSwitch()).checked).toBe(true);
   });
 });

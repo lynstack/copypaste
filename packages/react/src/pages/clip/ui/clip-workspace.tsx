@@ -50,8 +50,8 @@ import type { ClipSessionHandle } from "../model/session/use-clip-session";
 import { useLinkSecret } from "../model/session/use-link-secret";
 
 /**
- * A clip open to read or edit: the header (its name and status and, from `lg`, its expiry and
- * sharing), the text and files, and beside them from `lg` the panel of settings (below `lg`, a
+ * A clip open to read or edit: the header (its name and status and, from `lg`, its expiry,
+ * sharing and settings), then the text and files across the page (below `lg`, the settings in a
  * sheet, and a bottom bar to share the clip and open the sheet, which shows the expiry; hidden
  * while typing on a touch screen).
  */
@@ -102,7 +102,7 @@ export function ClipWorkspace({
   // Whoever saves a new clip first creates it, and may then do everything to it.
   const mayDo = (action: ClipAction) => isNew || tabMay(action, clip, held);
   const burnOn = clip ? clip.burnAfterRead : view.burnForNewClip;
-  // Read-only once burned or ended: nothing in the panel applies then.
+  // Read-only once burned or ended: none of the clip's settings applies then.
   const showsPanel = !readOnly;
   // A burned or ended clip's link leads nowhere, so Copy link and Share leave with editing.
   const offersSharing = editing;
@@ -120,6 +120,13 @@ export function ClipWorkspace({
     burnGraceOver,
     onBurnGraceOver: () => setBurnGraceOver(true),
     onShowDevices: () => clipPanel.showRow(PANEL_ROW.devices),
+  };
+  const settingsProps = {
+    handle,
+    may: { changeEncryption: mayDo("changeEncryption"), changeBurn: mayDo("changeBurn") },
+    burnOn,
+    keyChangeBlocked: clipFiles.keyChangeBlocked,
+    sharing: offersSharing ? { url: shareUrl, title } : null,
   };
   const typingOnTouch = useTypingOnTouch();
   // Live sync down for long, by the server's setup or a limit of its own: the clip's changes come
@@ -140,11 +147,11 @@ export function ClipWorkspace({
 
       <ClipHeader
         slug={slug}
-        handle={handle}
-        wide={clipPanel.wide}
         status={statusProps}
-        showsExpiry={showsPanel}
-        sharing={offersSharing ? { url: shareUrl, title } : null}
+        showsSettings={showsPanel}
+        settings={settingsProps}
+        panel={clipPanel}
+        direct={direct}
       />
 
       {/* What is said of the whole clip: strips across the page, sliding open and closed. */}
@@ -189,97 +196,79 @@ export function ClipWorkspace({
       </Banner>
 
       <div className={CLIP_CONTENT}>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-          <div className="flex min-w-0 flex-col gap-3">
-            {rescue}
+        <div className="flex min-w-0 flex-col gap-3">
+          {rescue}
 
-            <ClipTextField
-              slug={slug}
-              text={text}
-              shared={session.state.doc.editor}
-              readOnly={readOnly}
-              onEditorElement={(el) => {
-                editorRef.current = el;
-              }}
-              peerCarets={peerCarets}
-              onSelection={(selection) => session.live.selectionChanged(selection)}
-              onAttach={attach}
-              toolbarEnd={direct.offered && <SendDirectButton direct={direct} />}
-              onPasteTooLarge={(pasted, maxBytes) => void attachPastedText(pasted, maxBytes)}
-              onMoveToFile={() => void moveTextToFile()}
-              moving={moving}
-              attach={
-                editing
-                  ? {
-                      taken: clipFiles.slots.taken,
-                      empty: files.length === 0 && uploads.uploads.length === 0,
-                    }
-                  : undefined
-              }
-              saveStatus={
-                !readOnly && (
-                  <SaveIndicator
-                    state={view.saveState}
-                    notCreated={!clip}
-                    tooLarge={textOverLimit(text, limits) !== null}
-                    onRetry={() => void session.autosave.retryNow()}
-                  />
-                )
-              }
-              checks={
-                syncsByChecking && (
-                  <CheckForChanges
-                    check={handle.checkForChanges}
-                    why={syncsByChecking.inHeader ? null : syncsByChecking}
-                    loadedAt={view.loadedAt}
-                  />
-                )
-              }
-              overlay={
-                !readOnly && <TypingPill devices={channel.devices} selfKey={channel.presenceKey} />
-              }
-              files={
-                !burnGraceOver && (
-                  <FilePanel
-                    slug={slug}
-                    files={files}
-                    expiredFiles={expiredFiles}
-                    slots={clipFiles.slots}
-                    clipExpiresAt={clip?.expiresAt ?? null}
-                    clipKey={held}
-                    canEdit={editing}
-                    uploads={uploads.uploads}
-                    onRetryUpload={uploads.retry}
-                    onCancelUpload={uploads.cancel}
-                    onDelete={removeFile}
-                    direct={directFiles}
-                  />
-                )
-              }
-            />
-          </div>
-
-          {showsPanel && (
-            // Beside the text from `lg`; below it the panel is a sheet, and the phone's bottom bar
-            // shares the clip.
-            <div className="contents lg:flex lg:flex-col lg:gap-4">
-              <ClipSettingsPanel
-                handle={handle}
-                panel={clipPanel}
-                may={{
-                  changeEncryption: mayDo("changeEncryption"),
-                  changeBurn: mayDo("changeBurn"),
-                }}
-                burnOn={burnOn}
-                keyChangeBlocked={clipFiles.keyChangeBlocked}
-                sharing={offersSharing ? { url: shareUrl, title } : null}
-                direct={direct}
-              />
-            </div>
-          )}
+          <ClipTextField
+            slug={slug}
+            text={text}
+            shared={session.state.doc.editor}
+            readOnly={readOnly}
+            onEditorElement={(el) => {
+              editorRef.current = el;
+            }}
+            peerCarets={peerCarets}
+            onSelection={(selection) => session.live.selectionChanged(selection)}
+            onAttach={attach}
+            toolbarEnd={direct.offered && <SendDirectButton direct={direct} />}
+            onPasteTooLarge={(pasted, maxBytes) => void attachPastedText(pasted, maxBytes)}
+            onMoveToFile={() => void moveTextToFile()}
+            moving={moving}
+            attach={
+              editing
+                ? {
+                    taken: clipFiles.slots.taken,
+                    empty: files.length === 0 && uploads.uploads.length === 0,
+                  }
+                : undefined
+            }
+            saveStatus={
+              !readOnly && (
+                <SaveIndicator
+                  state={view.saveState}
+                  notCreated={!clip}
+                  tooLarge={textOverLimit(text, limits) !== null}
+                  onRetry={() => void session.autosave.retryNow()}
+                />
+              )
+            }
+            checks={
+              syncsByChecking && (
+                <CheckForChanges
+                  check={handle.checkForChanges}
+                  why={syncsByChecking.inHeader ? null : syncsByChecking}
+                  loadedAt={view.loadedAt}
+                />
+              )
+            }
+            overlay={
+              !readOnly && <TypingPill devices={channel.devices} selfKey={channel.presenceKey} />
+            }
+            files={
+              !burnGraceOver && (
+                <FilePanel
+                  slug={slug}
+                  files={files}
+                  expiredFiles={expiredFiles}
+                  slots={clipFiles.slots}
+                  clipExpiresAt={clip?.expiresAt ?? null}
+                  clipKey={held}
+                  canEdit={editing}
+                  uploads={uploads.uploads}
+                  onRetryUpload={uploads.retry}
+                  onCancelUpload={uploads.cancel}
+                  onDelete={removeFile}
+                  direct={directFiles}
+                />
+              )
+            }
+          />
         </div>
       </div>
 
+      {showsPanel && !clipPanel.wide && (
+        <ClipSettingsPanel {...settingsProps} panel={clipPanel} direct={direct} />
+      )}
       {offersSharing && (
         <div className={BOTTOM_BAR} data-keyboard={typingOnTouch || undefined}>
           <CopyButton

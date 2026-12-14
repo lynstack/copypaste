@@ -3,7 +3,13 @@ import "../test/mock-clip-modules";
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { act, fireEvent, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { eventually, openPanelRows, openTab, setupClipEditorTests } from "../test/clip-editor-tabs";
+import {
+  eventually,
+  linkLine,
+  openPanelRows,
+  openTab,
+  setupClipEditorTests,
+} from "../test/clip-editor-tabs";
 import { siteTells, siteTellsNothing } from "../test/fake-api";
 import { clipFixture, world } from "../test/fake-world";
 
@@ -15,8 +21,8 @@ const FULL_NOTE = `A clip can have ${MOST} read-only links at once on this site.
 
 /** The panel's read-only links row, opened. */
 async function readLinkRow() {
-  await eventually(() => body().getByRole("button", { name: /^Read-only link/ }));
-  openPanelRows("Read-only link");
+  await eventually(() => linkLine("Read-only link"));
+  await openPanelRows("Read-only link");
   return body();
 }
 
@@ -50,9 +56,7 @@ describe("ClipEditor's read-only links, as many as the site lets a clip hold", (
     expect(groups()).toEqual(["Read-only link 1", "Read-only link 2"]);
     expect(row.queryByRole("button", { name: "Create read-only link" })).toBeNull();
     row.getByText(FULL_NOTE);
-    expect(row.getByRole("button", { name: /^Read-only link/ }).textContent).toContain(
-      `${MOST} links`,
-    );
+    expect((await linkLine("Read-only link")).textContent).toContain(`${MOST} links`);
   });
 
   it("turns off the link asked, the others kept, and offers one again", async () => {

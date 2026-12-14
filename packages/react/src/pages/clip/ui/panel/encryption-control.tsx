@@ -161,7 +161,7 @@ export function EncryptionControl({
 /**
  * Inline beside the clip's controls, or a block of its own (a screen or a banner). A container:
  * its field and buttons share a row from 22rem of its own width, not the window's: a block's
- * 24rem on a wide screen, not the panel's column nor a phone's.
+ * 24rem on a wide screen, not a header panel's nor a phone's.
  */
 export const passphraseForm = cva({
   base: "@container flex w-full flex-col gap-2",

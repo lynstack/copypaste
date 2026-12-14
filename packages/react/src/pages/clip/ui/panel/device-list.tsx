@@ -26,8 +26,8 @@ function byRelevance(selfKey: string) {
 }
 
 /**
- * How many devices are on the clip, in the panel's row: "Only this device", "3 devices"; null
- * while the tab hasn't joined live sync, which is what tells it.
+ * How many devices are on the clip, in the sheet's Devices row: "Only this device", "3 devices";
+ * null while the tab hasn't joined live sync, which is what tells it.
  */
 export function useDevicesCount(devices: ChannelDevice[]): string | null {
   const t = useMessages().clip.devices;

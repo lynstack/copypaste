@@ -12,7 +12,7 @@ export const workspace = cva({
 
 /**
  * The band across the page's full width that holds the clip's name and status, and from `lg` its
- * expiry and sharing.
+ * settings, expiry and sharing.
  */
 export const CLIP_HEADER = "border-b border-border bg-card";
 
@@ -25,8 +25,11 @@ export const CLIP_HEADER_BODY = "page-width flex h-13 items-center gap-3 lg:h-15
 /** The clip's name, cut short as it must, then its marks and status. */
 export const CLIP_HEADER_LINE = "flex min-w-0 flex-1 items-center gap-2 sm:gap-3";
 
-/** At the band's end from `lg`, never cut short: the expiry, a rule, then sharing. */
-export const CLIP_HEADER_ACTIONS = "flex shrink-0 items-center gap-3";
+/**
+ * At the band's end from `lg`, never cut short: the clip's settings, its expiry, a rule, then
+ * sharing and More.
+ */
+export const CLIP_HEADER_ACTIONS = "flex shrink-0 items-center gap-2";
 
 /** The clip's name, on one line: as much as fits (`CLIP_NAME_TEXT`), never pushing its status. */
 export const CLIP_NAME = "min-w-0 text-lg font-bold tracking-tight lg:text-xl";
@@ -34,7 +37,7 @@ export const CLIP_NAME = "min-w-0 text-lg font-bold tracking-tight lg:text-xl";
 /** The name's text, cut short with an ellipsis where the line has no room for it all. */
 export const CLIP_NAME_TEXT = "block truncate";
 
-/** Under the header and its strips: the text and, from `lg`, the panel beside it. */
+/** Under the header and its strips: the text, across the page's width. */
 export const CLIP_CONTENT = "page-width flex flex-col gap-4 pt-4 sm:pt-6";
 
 /**
@@ -50,8 +53,8 @@ export const EDITOR_HEIGHT = "h-[55svh] min-h-[35svh]";
 export const TEXT_FOOTER = `flex ${CONTROL_HEIGHT.xs} items-center gap-3 border-t border-border px-3 text-xs text-muted-foreground`;
 
 /**
- * The bar along the bottom of the screen below `lg`, where the panel holds no link: sharing, and
- * the panel's button. Hidden while a phone's keyboard is open (`data-keyboard`), whose room the
+ * The bar along the bottom of the screen below `lg`: sharing, and the button of the settings'
+ * sheet. Hidden while a phone's keyboard is open (`data-keyboard`), whose room the
  * text needs more.
  */
 export const BOTTOM_BAR =

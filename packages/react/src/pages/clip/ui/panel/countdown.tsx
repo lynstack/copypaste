@@ -80,7 +80,7 @@ export function formatRemaining(ms: number, m: Messages): string {
 
 /**
  * Remaining time in its largest unit, for a button with little room: whole days ("6 days"), whole
- * hours ("3 hours"), or under an hour "m:ss". The exact time shows in the panel.
+ * hours ("3 hours"), or under an hour "m:ss". The exact time shows in the expiry's card.
  */
 function formatRemainingShort(ms: number, m: Messages): string {
   const total = Math.max(0, Math.floor(ms / 1000));

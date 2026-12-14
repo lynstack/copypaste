@@ -64,7 +64,8 @@ function Page({
       <button type="button" onClick={panel.open}>
         Expiry chip
       </button>
-      {shown && (
+      {/* From `lg` the header's buttons hold the settings, as the clip page's do. */}
+      {shown && !panel.wide && (
         <ClipPanel state={panel}>
           <button type="button">+1h</button>
           <EncryptionControl
@@ -117,28 +118,12 @@ it("takes a wide screen to start where Tailwind's lg: classes do", () => {
 });
 
 describe("ClipPanel on a wide screen", () => {
-  it("is a column beside the text, holding its contents, with no button to open it", () => {
+  it("opens no sheet and has no button for one, the header showing the settings", async () => {
     stubScreen(true);
     render(<Page />);
-    const column = screen.getByRole("complementary", { name: "Clip settings" });
-    within(column).getByRole("button", { name: "+1h" });
     expect(screen.queryByRole("button", { name: "Clip settings" })).toBeNull();
-    expect(sheet()).toBeNull();
-  });
-
-  it("opens no sheet from elsewhere on the page, the column showing already", async () => {
-    stubScreen(true);
-    render(<Page />);
     await userEvent.setup().click(screen.getByRole("button", { name: "Expiry chip" }));
     expect(sheet()).toBeNull();
-  });
-
-  it("moves focus to the editor when the clip ends while the column holds it", () => {
-    stubScreen(true);
-    const { rerender } = render(<Page />);
-    screen.getByRole("button", { name: "+1h" }).focus();
-    rerender(<Page shown={false} />);
-    expect(document.activeElement).toBe(editor());
   });
 });
 
@@ -232,6 +217,17 @@ describe("ClipPanel on a narrow screen", () => {
     expect(sheet()).not.toBeNull();
   });
 
+  it("moves focus to the editor when the screen grows to `lg` with the sheet open", async () => {
+    stubScreen(false);
+    const user = userEvent.setup();
+    render(<Page />);
+    await openSheet(user);
+    resize(true);
+    await waitFor(() => expect(document.activeElement).toBe(editor()));
+    resize(false);
+    expect(sheet()).toBeNull();
+  });
+
   it("moves focus to the editor and resets its button when the clip ends with the sheet open", async () => {
     stubScreen(false);
     const user = userEvent.setup();
@@ -240,37 +236,6 @@ describe("ClipPanel on a narrow screen", () => {
     rerender(<Page shown={false} />);
     await waitFor(() => expect(document.activeElement).toBe(editor()));
     await waitFor(() => expect(openButton().getAttribute("aria-expanded")).toBe("false"));
-  });
-
-  it("becomes the column, with focus kept on the page, when the screen grows to `lg`", async () => {
-    stubScreen(false);
-    const user = userEvent.setup();
-    render(<Page />);
-    await openSheet(user);
-    resize(true);
-    await waitFor(() => expect(document.activeElement).toBe(editor()));
-    screen.getByRole("complementary", { name: "Clip settings" });
-    resize(false);
-    expect(sheet()).toBeNull();
-  });
-
-  it("opens as a sheet, with focus where it was, when the column becomes one while holding it", async () => {
-    stubScreen(true);
-    layOutBoxes();
-    render(<Page />);
-    screen.getByRole("button", { name: "+1h" }).focus();
-    resize(false);
-    await waitFor(() => expect(sheet()).not.toBeNull());
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "+1h" })),
-    );
-  });
-
-  it("stays closed when the column becomes a sheet while not holding focus", () => {
-    stubScreen(true);
-    render(<Page />);
-    resize(false);
-    expect(sheet()).toBeNull();
   });
 });
 
@@ -285,16 +250,19 @@ function RowsPage() {
         Show B
       </button>
       {!panel.wide && <ClipPanelButton state={panel} />}
-      <ClipPanel state={panel}>
-        <SummaryRows open={panel.openRow} onOpenChange={panel.setOpenRow}>
-          <SummaryRow value="a" icon="A" title="Alpha">
-            <button type="button">First control</button>
-          </SummaryRow>
-          <SummaryRow value="b" icon="B" title="Beta">
-            <button type="button">Second control</button>
-          </SummaryRow>
-        </SummaryRows>
-      </ClipPanel>
+      <output aria-label="Open setting">{panel.openRow}</output>
+      {!panel.wide && (
+        <ClipPanel state={panel}>
+          <SummaryRows open={panel.openRow} onOpenChange={panel.setOpenRow}>
+            <SummaryRow value="a" icon="A" title="Alpha">
+              <button type="button">First control</button>
+            </SummaryRow>
+            <SummaryRow value="b" icon="B" title="Beta">
+              <button type="button">Second control</button>
+            </SummaryRow>
+          </SummaryRows>
+        </ClipPanel>
+      )}
     </LocaleProvider>
   );
 }
@@ -302,13 +270,13 @@ function RowsPage() {
 describe("ClipPanel showing a row", () => {
   const betaLine = () => screen.getByRole("button", { name: /^Beta/ });
 
-  it("opens it in the column and focuses its line", async () => {
+  it("opens it for the header to show, opening no sheet, from `lg`", async () => {
     stubScreen(true);
     const user = userEvent.setup();
     render(<RowsPage />);
     await user.click(screen.getByRole("button", { name: "Show B" }));
-    expect(betaLine().getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(betaLine());
+    expect(screen.getByRole("status", { name: "Open setting" }).textContent).toBe("b");
+    expect(sheet()).toBeNull();
   });
 
   it("opens the sheet with it open and its line focused, all closed once the user closes it", async () => {
@@ -328,35 +296,52 @@ describe("ClipPanel showing a row", () => {
 });
 
 describe("ClipPanel crossing `lg`", () => {
-  const field = () => screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
+  // Found too while a sheet leaving the page still hides the rest from the accessibility tree.
+  const openSetting = () =>
+    screen.getByRole("status", { name: "Open setting", hidden: true }).textContent;
 
-  it("keeps a half-typed form, and its focus, when the sheet becomes the column", async () => {
-    stubScreen(false);
+  it("closes what the header showed when the screen shrinks, the sheet closed", async () => {
+    stubScreen(true);
     const user = userEvent.setup();
-    render(<Page />);
-    await openSheet(user);
-    await user.type(field(), "half typed");
-    field().setSelectionRange(4, 4);
-    resize(true);
-    expect(field().value).toBe("half typed");
-    await waitFor(() => expect(document.activeElement).toBe(field()));
-    expect([field().selectionStart, field().selectionEnd]).toEqual([4, 4]);
+    render(<RowsPage />);
+    await user.click(screen.getByRole("button", { name: "Show B" }));
+    expect(openSetting()).toBe("b");
+    resize(false);
+    expect(openSetting()).toBe("");
+    expect(sheet()).toBeNull();
   });
 
-  it("keeps a half-typed form, and its focus, when the column becomes a sheet", async () => {
-    stubScreen(true);
+  it("opens nothing in the header when the screen grows with a row of the sheet open", async () => {
+    stubScreen(false);
     layOutBoxes();
     const user = userEvent.setup();
-    render(<Page />);
-    await user.type(field(), "half typed");
-    field().setSelectionRange(4, 4);
-    resize(false);
+    render(<RowsPage />);
+    await user.click(screen.getByRole("button", { name: "Show B" }));
     await waitFor(() => expect(sheet()).not.toBeNull());
-    expect(field().value).toBe("half typed");
-    await waitFor(() => expect(document.activeElement).toBe(field()));
-    // Where the caret was, not the whole passphrase selected for the next key to replace.
-    expect([field().selectionStart, field().selectionEnd]).toEqual([4, 4]);
+    resize(true);
+    expect(openSetting()).toBe("");
   });
+
+  it("leaves focus where it is when nothing that held it left", () => {
+    stubScreen(true);
+    render(<RowsPage />);
+    const show = screen.getByRole("button", { name: "Show B" });
+    show.focus();
+    resize(false);
+    expect(document.activeElement).toBe(show);
+  });
+
+  it("moves focus on to the editor when what held it leaves with the header's buttons", () => {
+    stubScreen(true);
+    render(<RowsPage />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    resize(false);
+    expect(document.activeElement).toBe(editor());
+  });
+});
+
+describe("ClipPanel opened again", () => {
+  const field = () => screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
 
   it("starts afresh once the user closes the sheet", async () => {
     stubScreen(false);

@@ -32,7 +32,7 @@ describe("ClipEditor on a clip under a secret link's key", () => {
     await eventually(() => expect(a.text()).toBe("hello"));
     expect(body().queryByLabelText("Passphrase")).toBeNull();
     // The link's slot key may be kept on this device, as a passphrase's may.
-    openPanelRows("Devices");
+    await openPanelRows("Encryption");
     expect(body().getByRole<HTMLInputElement>("switch", { name: REMEMBER }).checked).toBe(false);
     expect(world.storedKeys.size).toBe(0);
   });

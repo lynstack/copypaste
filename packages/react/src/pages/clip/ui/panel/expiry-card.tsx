@@ -16,8 +16,8 @@ export const expiryCard = cva({
 });
 
 /**
- * The clip's expiry, in full: in the panel below `lg` (the phone's settings button shows its
- * `ExpiryShort`), and from `lg` in the popover of the header's `ExpiryChip` (not `framed`). The
+ * The clip's expiry, in full: in the settings' sheet below `lg` (the phone's settings button shows
+ * its `ExpiryShort`), and from `lg` in the popover of the header's `ExpiryChip` (not `framed`). The
  * time left and the hour it is deleted at, or that it is kept while in use; time to add, for
  * anyone, on a clip that expires; and for its creator (`canChangeLifetime`), behind Change, a
  * lifetime to pick. Without the site's limits it only shows the expiry. `ExpiryWatch` confirms

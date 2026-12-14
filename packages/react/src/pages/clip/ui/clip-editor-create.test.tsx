@@ -75,7 +75,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     await a.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     // Created elsewhere; its message is still on its way.
     world.clip = clipFixture({ content: "theirs", isOwner: false });
     a.type("mine");
@@ -92,7 +92,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     await a.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     world.clip = clipFixture({ content: "theirs", burnAfterRead: true });
     a.type("mine");
 
@@ -105,7 +105,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     await a.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     a.type("mine");
 
     await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
@@ -116,13 +116,13 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     await a.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     // The switch tells its change a microtask after the click.
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     a.close(); // a language switch
     const again = openTab(); // the same tab
     await again.findText(/not saved yet/i);
-    expect(again.burnSwitch().checked).toBe(true);
+    expect((await again.burnSwitch()).checked).toBe(true);
     again.type("mine");
 
     const created = await eventually(() => defined(world.clip ?? undefined));
@@ -136,10 +136,10 @@ describe("ClipEditor creating the clip", () => {
     const b = openTab();
     await a.findText(/not saved yet/i);
     await b.findText(/not saved yet/i);
-    a.toggleBurn();
-    await eventually(() => expect(b.burnSwitch().checked).toBe(true));
-    b.toggleBurn();
-    await eventually(() => expect(a.burnSwitch().checked).toBe(false));
+    await a.toggleBurn();
+    await eventually(async () => expect((await b.burnSwitch()).checked).toBe(true));
+    await b.toggleBurn();
+    await eventually(async () => expect((await a.burnSwitch()).checked).toBe(false));
     a.type("mine");
 
     const created = await eventually(() => defined(world.clip ?? undefined));
@@ -153,7 +153,7 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null; // deleted, the name unused again
       const again = openTab(); // the same tab
       await again.findText(/not saved yet/i);
-      expect(again.burnSwitch().checked).toBe(false);
+      expect((await again.burnSwitch()).checked).toBe(false);
       again.type("second");
       const created = await eventually(() => defined(world.clip ?? undefined));
       expect(created.content).toBe("second");
@@ -164,7 +164,7 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       a.type("first");
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       await expectNextClipWithoutBurn(a);
@@ -174,7 +174,7 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       a.paste(new File(["x"], "notes.txt", { type: "text/plain" }));
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
       expect(world.bodies.at(-1)).toMatchObject({ content: "", createOnly: true });
@@ -185,7 +185,7 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       // No load after the one finding the clip: the clip's channel isn't joined.
       const joinClipChannel = holdAt("joinGate");
       world.clip = clipFixture({ content: "theirs", isOwner: false });
@@ -204,16 +204,16 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      if (first) a.toggleBurn();
+      if (first) await a.toggleBurn();
       const answer = holdMarked("slow", "words");
       a.type("words");
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(first));
-      a.toggleBurn();
+      await a.toggleBurn();
       await answer();
 
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(then));
       expect(serverContent()).toBe("words");
-      expect(a.burnSwitch().checked).toBe(then);
+      expect((await a.burnSwitch()).checked).toBe(then);
       expect(a.queryText(/burn after read isn't on/i)).toBeNull();
     });
 
@@ -221,17 +221,17 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       const answer = holdMarked("slow", "words");
       a.type("words");
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      a.toggleBurn();
+      await a.toggleBurn();
       const b = openTab(); // the same tab, loading the clip the create made
       await eventually(() => expect(b.text()).toBe("words"));
       await answer();
 
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(false));
-      await eventually(() => expect(b.burnSwitch().checked).toBe(false));
+      await eventually(async () => expect((await b.burnSwitch()).checked).toBe(false));
       expect(b.queryText(/burn after read isn't on/i)).toBeNull();
     });
 
@@ -245,15 +245,15 @@ describe("ClipEditor creating the clip", () => {
         world.clip = null;
         const a = openTab();
         await a.findText(/not saved yet/i);
-        if (first) a.toggleBurn();
+        if (first) await a.toggleBurn();
         world.loseNextAnswer = true;
         a.type("words");
         await eventually(() => expect(world.clip?.burnAfterRead).toBe(first));
-        a.toggleBurn();
+        await a.toggleBurn();
 
         await eventually(() => expect(world.clip?.burnAfterRead).toBe(then));
         expect(serverContent()).toBe("words");
-        await eventually(() => expect(a.burnSwitch().checked).toBe(then));
+        await eventually(async () => expect((await a.burnSwitch()).checked).toBe(then));
         expect(a.queryText(/burn after read isn't on/i)).toBeNull();
       },
     );
@@ -262,27 +262,27 @@ describe("ClipEditor creating the clip", () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       const answer = holdAt("burnAnswerGate");
       a.paste(new File(["x"], "notes.txt", { type: "text/plain" }));
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      a.toggleBurn();
+      await a.toggleBurn();
       await answer();
 
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(false));
       expect(world.bodies[0]).toMatchObject({ content: "", createOnly: true });
-      await eventually(() => expect(a.burnSwitch().checked).toBe(false));
+      await eventually(async () => expect((await a.burnSwitch()).checked).toBe(false));
     });
 
     it("changes no clip made again under the name before the create's answer", async () => {
       world.clip = null;
       const a = openTab();
       await a.findText(/not saved yet/i);
-      a.toggleBurn();
+      await a.toggleBurn();
       const answer = holdMarked("slow", "words");
       a.type("words");
       await eventually(() => expect(world.clip?.burnAfterRead).toBe(true));
-      a.toggleBurn();
+      await a.toggleBurn();
       // Deleted and made again by another device, under a key: shown before the response.
       world.clip = clipFixture({
         encrypted: true,
@@ -305,7 +305,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null;
     const a = openTab();
     await a.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     world.clip = clipFixture({ content: "theirs", burnAfterRead: true, isOwner: false });
     broadcast({ event: "changed", payload: {} });
@@ -316,7 +316,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = null; // revealed elsewhere, the name unused again
     const again = openTab(); // the same tab
     await again.findText(/not saved yet/i);
-    expect(again.burnSwitch().checked).toBe(false);
+    expect((await again.burnSwitch()).checked).toBe(false);
   });
 
   it("keeps the choice from a late answer about a clip deleted before it was made", async () => {
@@ -331,11 +331,11 @@ describe("ClipEditor creating the clip", () => {
     const join = holdAt("joinGate");
     const b = openTab(); // the same tab, on the name now unused
     await b.findText(/not saved yet/i);
-    b.toggleBurn();
+    await b.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     await answer();
 
-    expect(b.burnSwitch().checked).toBe(true);
+    expect((await b.burnSwitch()).checked).toBe(true);
     expect(b.queryText(/burn after read isn't on/i)).toBeNull();
     await join();
     b.type("mine");
@@ -358,7 +358,7 @@ describe("ClipEditor creating the clip", () => {
     const gets = world.gets;
     broadcast({ event: "changed", payload: {} }); // b loads again, finding the name free
     await eventually(() => expect(world.gets).toBe(gets + 2));
-    b.toggleBurn();
+    await b.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     await answer();
 
@@ -375,7 +375,7 @@ describe("ClipEditor creating the clip", () => {
     a.close();
     const b = openTab();
     await b.findText(/not saved yet/i);
-    b.toggleBurn();
+    await b.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     // Made by another tab of this browser, which owns it as this one would.
     world.clip = clipFixture({ content: "theirs", createdAt: "2099-01-01T00:00:00.000Z" });
@@ -393,7 +393,7 @@ describe("ClipEditor creating the clip", () => {
     world.clip = clipFixture({ content: "theirs", isOwner: false }); // made elsewhere, unheard
     const a = openTab(); // the same tab, finding it
     await eventually(() => expect(a.text()).toBe("theirs"));
-    b.toggleBurn();
+    await b.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     broadcast({ event: "changed", payload: {} });
 
@@ -407,7 +407,7 @@ describe("ClipEditor creating the clip", () => {
     const b = openTab();
     await a.findText(/not saved yet/i);
     await b.findText(/not saved yet/i);
-    a.toggleBurn();
+    await a.toggleBurn();
     await eventually(() => expect(clipInTab("my-clip").burn.forNewClip).toBe(true));
     world.clip = clipFixture({ content: "theirs", isOwner: false });
     broadcast({ event: "changed", payload: {} });
@@ -489,14 +489,15 @@ describe("ClipEditor creating the clip", () => {
     await a.findText(SHORT_NAME);
   });
 
-  it("opens the encryption row from the short name's warning, focusing its line", async () => {
+  it("opens encryption's panel from the short name's warning, with focus in it", async () => {
     world.clip = null;
     const a = openTab();
     const warning = await a.findText(SHORT_NAME);
     expect(warning.querySelector("code")?.textContent).toBe("#my-clip");
     fireEvent.click(screen.getByRole("button", { name: "Encrypt clip" }));
-    const line = screen.getByRole("button", { name: /^Encryption/, expanded: true });
-    await eventually(() => expect(document.activeElement).toBe(line));
+    await eventually(() => screen.getByRole("button", { name: /^Encryption/, expanded: true }));
+    const panel = screen.getByRole("dialog", { name: "Encryption" });
+    await eventually(() => expect(panel.contains(document.activeElement)).toBe(true));
     screen.getByRole("button", { name: "Turn on", description: /full link opens it/ });
   });
 });

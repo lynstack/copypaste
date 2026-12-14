@@ -190,8 +190,8 @@ What the page offers:
 
 - It turns encryption on with one slot, a passphrase's or a link's, and turns it off. Turning it
   on or off while the clip has files is refused.
-- From the clip's panel, the creator then gives the clip a passphrase and a secret link: one of
-  each at most, and one at least.
+- From the clip's encryption settings, the creator then gives the clip a passphrase and a secret
+  link: one of each at most, and one at least.
 
 | The creator                           | The key   | The secret link, if any |
 | ------------------------------------- | --------- | ----------------------- |
@@ -209,8 +209,8 @@ A new key means three things:
 
 Changing or removing the passphrase gives the secret link a new secret because whoever learned
 the old passphrase may have opened the link's secret sealed beside it. So a link shared before
-stops working. The panel says so first. The page says so again after, with the new link in the
-address bar.
+stops working. The clip's settings say so first. The page says so again after, with the new link
+in the address bar.
 
 ## Keys on a device
 

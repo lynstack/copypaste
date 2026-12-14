@@ -11,7 +11,6 @@ import {
   getClipApi,
   isClipApiCall,
   namesClipOutsideApi,
-  openClipPanel,
   openExpiry,
   openPanelRow,
   otherDevice,
@@ -59,7 +58,7 @@ test("opens a deleted clip's name afresh from the home page", async ({ page }) =
   await page.goto(clipLink(name));
   await typeInEditor(page, "to delete");
   await expect(saved(page)).toBeVisible();
-  await openClipPanel(page);
+  await openPanelRow(page, "More");
   await page.getByRole("button", { name: /^Delete clip\s*For everyone/ }).click();
   await page.getByRole("button", { name: "Delete clip", exact: true }).click();
   await expect(page.getByText("You deleted this clip.")).toBeVisible();
@@ -255,7 +254,7 @@ test("opens an encrypted clip after a reload when this device remembers its key"
   await other.reload();
   await expect(editor(other)).toHaveText("remembered words");
 
-  await openPanelRow(other, "Devices");
+  await openPanelRow(other, "Encryption");
   await expect(remember).toBeChecked();
   await rememberRow.click();
   await expect(remember).not.toBeChecked();
@@ -458,7 +457,7 @@ test("lets one reader reveal a burn-after-read clip, and no one after", async ({
 }) => {
   const url = clipLink(clipName());
   await page.goto(url);
-  await openClipPanel(page);
+  await openPanelRow(page, "Burn after read");
   // A person taps the switch's row, its label; the input itself is visually hidden.
   await page
     .locator("label")
@@ -540,11 +539,13 @@ test("shares the clip with its QR code, in a panel a tap outside closes", async 
   await page.goto(clipLink(clipName()));
   // In the header from `lg`, in the bar along the bottom below it: one set shows.
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(1);
-  // From `lg` the header opens the QR code by its own button; below it, Share's menu has it.
+  // From `lg` the menu beside Copy link has the QR code on a page; below it, Share's menu has it.
   const wide = (page.viewportSize()?.width ?? 0) >= 1024;
-  const opener = wide ? "Scan to open on another device" : "Share";
-  await page.getByRole("button", { name: opener, exact: true }).click();
-  const panel = page.getByRole("dialog", { name: wide ? opener : "Share this clip" });
+  if (wide) {
+    await page.getByRole("button", { name: "More ways to share" }).click();
+    await page.getByRole("button", { name: /^Scan to open on another device/ }).click();
+  } else await page.getByRole("button", { name: "Share", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Share this clip" });
   await expect(panel.getByRole("img", { name: "QR code for this clip" })).toBeVisible();
   if (!wide) await expect(panel.getByRole("button", { name: "Copy link" })).toBeInViewport();
 
@@ -568,7 +569,7 @@ test("serves the reader's language, and switches it without losing an unlocked c
   await openPanelRow(page, "Mã hoá", "Cài đặt clip");
   await page.getByRole("textbox", { name: "Mật khẩu" }).fill("correct horse");
   await page.getByRole("button", { name: "Mã hoá", exact: true }).click();
-  await expect(encryptedShown(page, "Đã mã hoá")).toBeVisible();
+  await expect(encryptedShown(page, "Đã mã hoá", { name: "Mã hoá", off: "Tắt" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The key lives in memory: switching must not reload the page.
@@ -592,7 +593,7 @@ test("serves the reader's language, and switches it without losing an unlocked c
   await page.goBack();
   await page.goBack();
   // Back on the first clip in the picked language, still unlocked: the tab holds its key.
-  await expect(encryptedShown(page, "Đã mã hoá")).toBeVisible();
+  await expect(encryptedShown(page, "Đã mã hoá", { name: "Mã hoá", off: "Tắt" })).toBeVisible();
   await expect(viEditor).toHaveText("chữ bí mật");
   await expect(page.getByText("Clip này đã được mã hoá", { exact: true })).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");

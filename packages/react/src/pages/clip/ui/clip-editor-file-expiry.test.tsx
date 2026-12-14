@@ -125,7 +125,7 @@ describe("ClipEditor files at their expiry", () => {
   it("keeps the key while an upload is under way, the clip holding no file yet", async () => {
     world.clip = clipFixture({ expiresAt: null, files: [] });
     const a = await openLoaded();
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     expect(a.queryText(/Remove attached files to change encryption/)).toBeNull();
 
     // Storage never responds: the upload stays under way.
@@ -138,7 +138,7 @@ describe("ClipEditor files at their expiry", () => {
     const file = attachedNow();
     world.clip = clipFixture({ expiresAt: null, files: [file] });
     const a = await openLoaded();
-    openPanelRows("Encryption");
+    await openPanelRows("Encryption");
     expect(a.queryText(/Remove attached files to change encryption/)).not.toBeNull();
 
     await advance(untilExpiry(file));

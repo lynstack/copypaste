@@ -11,6 +11,7 @@ import { fakeOpen, inAnotherTab, inEveryTab, isFakeSealed } from "./fake-crypto"
 import { serverContent } from "./fake-server-text";
 import { resetWorld, world } from "./fake-world";
 import { restoreVisibility } from "./page-visibility";
+import { openPanelRows } from "./settings-panels";
 import { tabExpiry } from "./tab-expiry";
 import { advance } from "./timers";
 import { clipInTab } from "../model/session/clip-in-tab";
@@ -83,6 +84,7 @@ export async function closeWhileSaveFails(tab: Tab, words: string) {
 }
 
 export const setupUser = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+export { linkLine, openPanelRows, openShareMenu } from "./settings-panels";
 
 /** Every test starts with the default clip on a fake clock, and ends with no save running. */
 export function setupClipEditorTests() {
@@ -144,18 +146,6 @@ export function selectIn(field: HTMLElement, from: number, to: number) {
 const LOCKED_DRAFT = /encrypted with an earlier passphrase/i;
 
 /**
- * Opens the clip panel's row `title` ("Encryption", "Devices") on every page in `where`
- * (the whole document unless given) where it is closed, so its controls show.
- */
-export function openPanelRows(title: string, where: HTMLElement = document.body) {
-  const lines = within(where).queryAllByRole("button", {
-    name: new RegExp(`^${title}`),
-    expanded: false,
-  });
-  for (const line of lines) fireEvent.click(line);
-}
-
-/**
  * Opens the page of the clip `slug` names, `my-clip` unless given, in another tab or device, at a
  * link carrying `linkSecret` after the name (null: none).
  */
@@ -167,15 +157,8 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
   const tab = within(container);
   const user = setupUser();
   const field = () => editorField(container);
-  /** The line of the panel's row `title` ("Encryption", "Devices"), which opens it. */
-  const rowLine = (title: string) =>
-    tab.queryByRole("button", { name: new RegExp(`^${title}`), expanded: false }) ??
-    tab.getByRole("button", { name: new RegExp(`^${title}`), expanded: true });
-  /** Opens the panel's row `title`, unless it is open already. */
-  const openRow = async (title: string) => {
-    const line = rowLine(title);
-    if (line.getAttribute("aria-expanded") !== "true") await user.click(line);
-  };
+  /** Opens the clip's setting `title` (`openPanelRows`), unless it is open already. */
+  const openRow = (title: string) => openPanelRows(title, container);
   return {
     openRow,
     text: () => editorText(field()),
@@ -224,12 +207,19 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
       await user.click(tab.getByRole("button", { name: "Copy my changes" }));
       return settle(navigator.clipboard.readText());
     },
-    burnSwitch: () => tab.getByRole<HTMLInputElement>("switch", { name: /burn after read/i }),
-    toggleBurn: () => fireEvent.click(tab.getByRole("switch", { name: /burn after read/i })),
+    /** Burn after read's switch, in its header panel, which opens to show it. */
+    burnSwitch: async () => {
+      await openPanelRows("Burn after read", container);
+      return tab.getByRole<HTMLInputElement>("switch", { name: /burn after read/i });
+    },
+    toggleBurn: async () => {
+      await openPanelRows("Burn after read", container);
+      fireEvent.click(tab.getByRole("switch", { name: /burn after read/i }));
+    },
     findText: (text: Matcher) => eventually(() => tab.getByText(text)),
     queryText: (text: RegExp) => tab.queryByText(text),
     queryAllText: (text: RegExp) => tab.queryAllByText(text),
-    /** Copy link and Share, in the link's card and in the bottom bar (CSS shows one set). */
+    /** Copy link and Share, in the header and in the bottom bar (CSS shows one set). */
     shareButtons: () => tab.queryAllByRole("button", { name: /^(Copy link|Share)$/ }),
     openDevices: () => openRow("Devices"),
     /** Sends `file` directly to the device named `device`, from its line in the Devices row. */
@@ -314,6 +304,7 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
       await user.click(tab.getByRole("button", { name: "Confirm" }));
     },
     deleteClip: async () => {
+      await openRow("More");
       await user.click(tab.getByRole("button", { name: /^Delete clip\s*For everyone/ }));
       await user.click(tab.getByRole("button", { name: "Delete clip" }));
     },
