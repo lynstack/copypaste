@@ -12,30 +12,11 @@ own, can burn after one read, and can be encrypted end to end in the browser. No
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/clip-dark.png">
-    <img src="docs/images/clip-light.png" alt="A clip open on two devices: formatted text, a checklist and code, two attached files, and the other device's typing notice">
+    <img src="docs/images/clip-light.png" alt="A clip open on two devices: formatted text, a checklist and code, attached files, files sent directly between the two devices, and the other device's typing notice">
   </picture>
 </p>
 
-<table>
-  <tr>
-    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/share-dark.png"><img src="docs/images/share-light.png" width="400" alt="The share menu, showing the clip's QR code to open it on another device"></picture></td>
-    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/locked-dark.png"><img src="docs/images/locked-light.png" width="400" alt="An encrypted clip on another device, asking for its passphrase"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Scan the clip's QR code to open it on another device</td>
-    <td align="center">An encrypted clip opens only with its passphrase</td>
-  </tr>
-  <tr>
-    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sealed-dark.png"><img src="docs/images/sealed-light.png" width="400" alt="A burn-after-read clip, waiting to be revealed once"></picture></td>
-    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-settings-dark.png"><img src="docs/images/phone-settings-light.png" width="200" alt="A clip's settings on a phone: expiry, encryption, burn after read, links"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">A burn-after-read clip opens exactly once</td>
-    <td align="center">Every setting on a phone</td>
-  </tr>
-</table>
-
-<p align="center"><a href="docs/images">More screenshots</a>: the home page and a clip on a phone, in light and dark.</p>
+<p align="center"><a href="docs/images">More screenshots</a>: the home page, sharing by QR code, an encrypted clip, a burn-after-read clip and a phone, in light and dark.</p>
 
 ## What sets it apart
 

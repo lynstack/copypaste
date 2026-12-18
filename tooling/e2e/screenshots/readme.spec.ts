@@ -12,8 +12,7 @@ import { sitePath } from "../src/servers.ts";
 import { expect, test } from "../src/test.ts";
 
 // The app's screenshots, each scene in both themes, written to docs/images as
-// `<scene>-<theme>.png`. The root README shows `clip`, `share`, `locked`, `sealed` and
-// `phone-settings` in the reader's theme, and links the rest.
+// `<scene>-<theme>.png`. The root README shows `clip` in the reader's theme and links the rest.
 
 const IMAGES = path.join(import.meta.dirname, "../../../docs/images");
 const THEMES = ["light", "dark"] as const;
@@ -79,6 +78,30 @@ async function chartImage(browser: Browser, theme: Theme): Promise<Buffer> {
   return png;
 }
 
+/**
+ * Sends `file` from `sender` straight to `receiver`, the only other device on the clip, as two
+ * people do: the invite, the code each compares, the file saved on the receiver.
+ */
+async function sendDirectly(
+  sender: Page,
+  receiver: Page,
+  file: { name: string; mimeType: string; buffer: Buffer },
+) {
+  await pickFile(sender, "Send directly", file);
+  const picker = sender.getByRole("dialog");
+  await expect(picker.getByRole("radio")).toBeChecked();
+  await picker.getByRole("button", { name: "Send invite" }).click();
+  await receiver.getByRole("dialog").getByRole("button", { name: "Take it" }).click();
+  const code = receiver.getByRole("dialog").locator(".font-mono");
+  await expect(code).toHaveText(/^\d{3} \d{3}$/);
+  const shown = await code.innerText();
+  await receiver.getByRole("button", { name: "Same" }).click();
+  const saved = receiver.waitForEvent("download");
+  await sender.getByRole("dialog").getByRole("button", { name: shown }).click();
+  await saved;
+  await expect(sender.getByText(/^Sent to/)).toBeVisible();
+}
+
 const shot = (page: Page, scene: string, theme: Theme) =>
   page.screenshot({ path: path.join(IMAGES, `${scene}-${theme}.png`), animations: "disabled" });
 
@@ -108,6 +131,16 @@ for (const theme of THEMES) {
     await other.goto(page.url());
     await expect(editor(other)).toContainText("Rotate the API key");
     await expectDevices(page, 2);
+    await sendDirectly(page, other, {
+      name: "release-demo.mp4",
+      mimeType: "video/mp4",
+      buffer: Buffer.alloc(4 * 1024 * 1024, 7),
+    });
+    await sendDirectly(other, page, {
+      name: "IMG_2041.HEIC",
+      mimeType: "image/heic",
+      buffer: Buffer.alloc(3 * 1024 * 1024, 9),
+    });
     // The other device adds a line, shown as typing for a few seconds after.
     await editor(other).getByText("pnpm release:version").click();
     await other.keyboard.press("End");
