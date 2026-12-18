@@ -1,31 +1,48 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { FORMAT_KEYS, type Format, type FormatState } from "#/shared/editor";
+import type { ReactNode } from "react";
+import {
+  EDIT_KEYS,
+  FORMAT_KEYS,
+  HEADING_LEVELS,
+  type Edit,
+  type EditorCommand,
+  type Format,
+  type FormatState,
+  type HeadingLevel,
+  type MenuPoint,
+} from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
 import {
   BoldIcon,
   Button,
+  buttonVariants,
   CodeBlockIcon,
   CodeIcon,
   HeadingIcon,
+  IndentIcon,
   ItalicIcon,
   LinkIcon,
   ListIcon,
   ListOrderedIcon,
   ListTodoIcon,
+  OutdentIcon,
   QuoteIcon,
+  RadioMenu,
+  RedoIcon,
   StrikethroughIcon,
-  Toolbar,
+  TableIcon,
+  UndoIcon,
 } from "#/shared/ui";
-import { useKeyboardInset } from "./typing-on-touch";
+import { IN_MORE, MoreFormats } from "./more-formats";
+import { TableMenu } from "./table-menu";
+import { KEEPS_FOCUS, sized, ToolButton, type History, type Size } from "./tool-button";
 
-const ICONS = {
+const FORMAT_ICONS = {
   bold: <BoldIcon />,
   italic: <ItalicIcon />,
   strike: <StrikethroughIcon />,
   code: <CodeIcon />,
-  heading: <HeadingIcon />,
   quote: <QuoteIcon />,
   bulletList: <ListIcon />,
   orderedList: <ListOrderedIcon />,
@@ -34,146 +51,245 @@ const ICONS = {
   codeBlock: <CodeBlockIcon />,
 } satisfies Record<Format, ReactNode>;
 
-/** The buttons in groups, as the toolbar sets them apart. */
-const GROUPS: readonly (readonly Format[])[] = [
-  ["bold", "italic", "strike", "code"],
-  ["heading", "quote"],
-  ["bulletList", "orderedList", "taskList"],
-  ["link", "codeBlock"],
-];
-
-type Keyboard = "apple" | "other";
-const keyboardOf = (): Keyboard =>
-  /Mac|iPhone|iPad/.test(navigator.userAgent) ? "apple" : "other";
-const noop = () => () => {};
-
-/** Each modifier as shortcuts name it (`Mod-`), as each keyboard spells it and ARIA names it. */
-const MODIFIERS = {
-  "Mod-": { apple: "⌘", other: "Ctrl+", aria: { apple: "Meta+", other: "Control+" } },
-  "Alt-": { apple: "⌥", other: "Alt+", aria: { apple: "Alt+", other: "Alt+" } },
-  "Shift-": { apple: "⇧", other: "Shift+", aria: { apple: "Shift+", other: "Shift+" } },
-} as const;
-
-/** The order each keyboard's menus list modifiers in: ⌥⇧⌘ on Apple's, Ctrl+Alt+Shift+ else. */
-const ORDER: Record<Keyboard, readonly (keyof typeof MODIFIERS)[]> = {
-  apple: ["Alt-", "Shift-", "Mod-"],
-  other: ["Mod-", "Alt-", "Shift-"],
-};
+const EDIT_ICONS = {
+  undo: <UndoIcon />,
+  redo: <RedoIcon />,
+  indent: <IndentIcon />,
+  outdent: <OutdentIcon />,
+} satisfies Record<Edit, ReactNode>;
 
 /**
- * A shortcut as the person's keyboard spells it (`Mod-Shift-x` reads ⇧⌘X or Ctrl+Shift+X), and
- * as `aria-keyshortcuts` names it.
+ * A button of the toolbar: a format's, an edit's, the one that sets a heading's level, or the
+ * table's.
  */
-function useShortcut(key: string) {
-  const kind = useSyncExternalStore<Keyboard>(noop, keyboardOf, () => "other");
-  const last = key.slice(key.lastIndexOf("-") + 1);
-  const held = ORDER[kind].filter((modifier) => key.includes(modifier));
-  return {
-    words: held.map((m) => MODIFIERS[m][kind]).join("") + last.toUpperCase(),
-    aria: held.map((m) => MODIFIERS[m].aria[kind]).join("") + last,
-  };
-}
+type Item = { format: Format } | { edit: Edit } | "heading" | "table";
 
-function FormatButton({
-  format,
-  pressed,
-  unavailable,
-  onFormat,
-  size,
+const idOf = (item: Item) =>
+  typeof item === "string" ? item : "edit" in item ? item.edit : item.format;
+
+/**
+ * The buttons in groups, as the toolbar sets them apart, in the order of Obsidian's mobile
+ * toolbar, with a code block's and a table's after them.
+ */
+const GROUPS: readonly (readonly Item[])[] = [
+  [{ edit: "undo" }, { edit: "redo" }],
+  ["heading"],
+  [{ format: "bold" }, { format: "italic" }, { format: "strike" }, { format: "code" }],
+  [{ format: "quote" }, { format: "link" }],
+  [
+    { format: "bulletList" },
+    { format: "orderedList" },
+    { format: "taskList" },
+    { edit: "indent" },
+    { edit: "outdent" },
+  ],
+  [{ format: "codeBlock" }, "table"],
+];
+
+/** The choices of a heading's level: a menu's values, which are strings. */
+const LEVELS = HEADING_LEVELS.map((level) => ({ level, value: `${level}` }));
+
+/** The button that opens a menu of a heading's levels, the selection's one checked. */
+function HeadingMenu({
+  level,
+  onCommand,
+  textElement,
 }: {
-  format: Format;
-  pressed: boolean;
-  /** The selection can't take it: the button reads as disabled and keeps its focus. */
-  unavailable: boolean;
-  onFormat: (format: Format) => void;
-  size: "icon-xs" | "icon";
+  level: HeadingLevel;
+  onCommand: (command: EditorCommand) => void;
+  textElement?: () => HTMLElement | null;
 }) {
   const t = useMessages().clip.text;
-  const shortcut = useShortcut(FORMAT_KEYS[format]);
   return (
-    // The tooltip sits on a wrapper: on the button, a screen reader would read its name twice.
-    <span title={`${t.formats[format]} (${shortcut.words})`} className="flex">
-      <Button
-        variant="ghost"
-        size={size}
-        aria-pressed={pressed}
-        aria-disabled={unavailable || undefined}
-        aria-label={t.formats[format]}
-        aria-keyshortcuts={shortcut.aria}
-        // Pressing keeps focus in the text, so the selection it applies to stays, and on a phone
-        // the keyboard stays open.
-        onPointerDown={(event) => event.preventDefault()}
-        onMouseDown={(event) => event.preventDefault()}
-        // A command refuses a format its selection can't take, so a press here changes nothing.
-        onClick={() => onFormat(format)}
-      >
-        {/* At the text's size, as other toolbars draw them, in a button sized to the row. */}
-        <span className="flex text-base">{ICONS[format]}</span>
-      </Button>
-    </span>
+    <RadioMenu
+      label={t.headingLevels}
+      triggerLabel={t.heading}
+      triggerClassName={buttonVariants({
+        variant: "ghost",
+        size: "icon-xs",
+        className: level > 0 ? "bg-accent text-primary" : undefined,
+      })}
+      trigger={sized(<HeadingIcon />)}
+      value={`${level}`}
+      focusAfterChoice={textElement}
+      options={LEVELS.map(({ level: choice, value }) => ({ value, label: t.headingLevel(choice) }))}
+      onValueChange={(value) => {
+        const chosen = LEVELS.find((choice) => choice.value === value);
+        if (chosen) onCommand({ heading: chosen.level });
+      }}
+    />
   );
 }
 
 /**
- * The format buttons, in groups, each pressed while the selection is in its format and disabled
- * where the selection can't take it: in the clip's toolbar, or in the row over a phone's
- * keyboard (`size` "icon", 44 px).
+ * The toolbar's buttons, in groups, each format's pressed while the selection is in it, and an
+ * edit's disabled while it has nothing to do (nothing to undo, no line to indent): in the
+ * clip's toolbar, or in the row over a phone's keyboard (`size` "icon", 44 px). The heading's
+ * button opens a menu of levels, or with `onHeadings` calls it instead, for what shows them.
+ * The table's button inserts a table; with the caret in one, it opens the table's menu instead,
+ * its own or with `onTableMenu` the one that shows at a point. With `more`, the clip's toolbar's,
+ * the last buttons (`IN_MORE`) go into a More menu below `xl` (`MoreFormats`).
  */
 export function FormatButtons({
   formats,
-  onFormat,
+  history,
+  onCommand,
+  onHeadings,
+  onTableMenu,
+  textElement,
   size = "icon-xs",
+  more,
 }: {
   formats: FormatState;
-  onFormat: (format: Format) => void;
-  size?: "icon-xs" | "icon";
-}) {
-  return GROUPS.map((group, i) => (
-    <span key={group.join()} className="flex shrink-0 items-center gap-0.5">
-      {i > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
-      {group.map((format) => (
-        <FormatButton
-          key={format}
-          format={format}
-          pressed={formats.pressed.has(format)}
-          unavailable={formats.unavailable.has(format)}
-          onFormat={onFormat}
-          size={size}
-        />
-      ))}
-    </span>
-  ));
-}
-
-/**
- * The format buttons in a row over a touch screen's keyboard while the text holds focus, placed
- * by the keyboard's height (`useKeyboardInset`), which scrolls sideways where they don't fit.
- * `ref` is its element, which the text keeps its caret above.
- */
-export function KeyboardFormatRow({
-  formats,
-  onFormat,
-  ref,
-}: {
-  formats: FormatState;
-  onFormat: (format: Format) => void;
-  ref?: Ref<HTMLDivElement>;
+  history: History;
+  onCommand: (command: EditorCommand) => void;
+  onHeadings?: () => void;
+  /**
+   * Opens the table's menu at a point of the screen, in place of the menu the table's button
+   * holds: for a row of buttons that goes away once a menu takes focus from the text.
+   */
+  onTableMenu?: (at: MenuPoint) => void;
+  /** The text's element, which takes focus back once a level is chosen from the menu. */
+  textElement?: () => HTMLElement | null;
+  size?: Size;
+  /** Takes the last buttons into a menu below `xl`, which opens the table's menu at a point. */
+  more?: { onTableMenu: (at: MenuPoint) => void };
 }) {
   const t = useMessages().clip.text;
-  const bottom = useKeyboardInset();
-  return (
-    <div
-      ref={ref}
-      // With no keyboard open (a tablet's own), clear of the home indicator.
-      style={{ bottom, paddingBottom: bottom === 0 ? "env(safe-area-inset-bottom)" : undefined }}
-      className="fixed inset-x-0 z-40 border-t border-border bg-card"
+  const todo: Record<Edit, boolean> = {
+    undo: history.canUndo,
+    redo: history.canRedo,
+    indent: formats.canIndent,
+    outdent: formats.canOutdent,
+  };
+  const button = (item: Item) => {
+    if (item === "heading") {
+      return onHeadings ? (
+        <Button
+          key="heading"
+          variant="ghost"
+          size={size}
+          aria-pressed={formats.heading > 0}
+          aria-expanded={false}
+          aria-label={t.heading}
+          {...KEEPS_FOCUS}
+          onClick={onHeadings}
+        >
+          {sized(<HeadingIcon />)}
+        </Button>
+      ) : (
+        <HeadingMenu
+          key="heading"
+          level={formats.heading}
+          onCommand={onCommand}
+          textElement={textElement}
+        />
+      );
+    }
+    if (item === "table" && formats.table && onTableMenu) {
+      return (
+        <Button
+          key="table"
+          variant="ghost"
+          size={size}
+          aria-pressed
+          aria-haspopup="menu"
+          aria-label={t.table.menu}
+          {...KEEPS_FOCUS}
+          onClick={(event) => {
+            const { left, top } = event.currentTarget.getBoundingClientRect();
+            onTableMenu({ x: left, y: top });
+          }}
+        >
+          {sized(<TableIcon />)}
+        </Button>
+      );
+    }
+    if (item === "table") {
+      return formats.table ? (
+        <TableMenu
+          key="table"
+          table={formats.table}
+          onCommand={onCommand}
+          textElement={textElement}
+          trigger={{
+            content: sized(<TableIcon />),
+            className: buttonVariants({
+              variant: "ghost",
+              size,
+              className: "bg-accent text-primary",
+            }),
+          }}
+        />
+      ) : (
+        <Button
+          key="table"
+          variant="ghost"
+          size={size}
+          aria-label={t.table.insert}
+          title={t.table.insert}
+          {...KEEPS_FOCUS}
+          onClick={() => onCommand({ insert: "table" })}
+        >
+          {sized(<TableIcon />)}
+        </Button>
+      );
+    }
+    if ("edit" in item) {
+      return (
+        <ToolButton
+          key={item.edit}
+          label={t.edits[item.edit]}
+          keys={EDIT_KEYS[item.edit]}
+          icon={EDIT_ICONS[item.edit]}
+          disabled={!todo[item.edit]}
+          size={size}
+          onPress={() => onCommand(item)}
+        />
+      );
+    }
+    return (
+      <ToolButton
+        key={item.format}
+        label={t.formats[item.format]}
+        keys={FORMAT_KEYS[item.format]}
+        pressed={formats.pressed.has(item.format)}
+        icon={FORMAT_ICONS[item.format]}
+        size={size}
+        onPress={() => onCommand(item)}
+      />
+    );
+  };
+  const movesToMore = (item: Item) => more !== undefined && IN_MORE.has(idOf(item));
+  // Hidden by a style, not left out, so a width's change shows them again without a render.
+  const placed = (item: Item) =>
+    movesToMore(item) ? (
+      <span key={idOf(item)} className="contents max-xl:hidden">
+        {button(item)}
+      </span>
+    ) : (
+      button(item)
+    );
+  const groups = GROUPS.map((group, i) => (
+    <span
+      key={group.map(idOf).join()}
+      className={`flex shrink-0 items-center gap-0.5 ${group.every(movesToMore) ? "max-xl:hidden" : ""}`}
     >
-      <Toolbar
-        label={t.formatting}
-        className="flex [scrollbar-width:none] items-center overflow-x-auto px-1.5"
-      >
-        <FormatButtons formats={formats} onFormat={onFormat} size="icon" />
-      </Toolbar>
-    </div>
+      {i > 0 && <span aria-hidden className="mx-1 h-5 w-px bg-border" />}
+      {group.map(placed)}
+    </span>
+  ));
+  return (
+    <>
+      {groups}
+      {more && (
+        <MoreFormats
+          formats={formats}
+          onCommand={onCommand}
+          onTableMenu={more.onTableMenu}
+          textElement={textElement}
+        />
+      )}
+    </>
   );
 }

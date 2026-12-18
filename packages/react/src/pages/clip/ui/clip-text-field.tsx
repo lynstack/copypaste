@@ -1,55 +1,50 @@
 "use client";
 
-import { cva } from "@lynstack/class-recipe";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pastedAs, TextSize, textOverLimit } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
 import { takesFiles } from "#/shared/config";
 import {
   MarkdownEditor,
-  openLink,
-  type Format,
-  type FormatState,
+  NO_FORMATS,
+  useHistory,
+  type EditorCommand,
   type LocalSelection,
+  type MenuPoint,
   type RemoteCursor,
   type TextSource,
 } from "#/shared/editor";
-import { formatSize, useLocale, useMessages } from "#/shared/i18n";
+import { useLocale, useMessages } from "#/shared/i18n";
 import {
   AlertIcon,
   Banner,
   Button,
   cardVariants,
-  CheckIcon,
   CopyButton,
   CopyIcon,
-  LinkIcon,
+  SegmentedControl,
   Spinner,
   Toolbar,
-  useFocusFallback,
 } from "#/shared/ui";
-import { AttachButton } from "./files/attach-button";
-import { FILES_HEADING_ID } from "./files/file-panel";
-import { FormatButtons, KeyboardFormatRow } from "./format-toolbar";
-import { EDITOR_HEIGHT, TEXT_FOOTER } from "./layout";
+import { FILES_HEADING_ID } from "./files/attached-files";
+import { FormatButtons } from "./format-toolbar";
+import { KeyboardFormatRow } from "./keyboard-format-row";
+import { EDITOR_MIN_HEIGHT, TEXT_FOOTER, TEXT_TOOLBAR, textDock } from "./layout";
+import { TableMenu } from "./table-menu";
 import { useTypingOnTouch } from "./typing-on-touch";
-import { useTextView } from "../model/text/use-text-view";
+import { useEditMode } from "../model/text/use-edit-mode";
 
-const NO_FORMATS: FormatState = { pressed: new Set(), unavailable: new Set() };
-
-export const editorText = cva({
-  // 16 px: iOS zooms into a field whose text is smaller.
-  base: `${EDITOR_HEIGHT} resize-y overflow-hidden text-base/relaxed`,
-  variants: { view: { formatted: "font-sans", raw: "font-mono" } },
-});
+// 16 px: iOS zooms into a field whose text is smaller.
+export const EDITOR_TEXT = `${EDITOR_MIN_HEIGHT} font-sans text-base/relaxed`;
 
 /**
- * The clip's text in one card: the view, Copy and Attach on top, the editor with `overlay` at its
- * bottom left, its size and `saveStatus` (then `checks` at the footer's end), and below them
- * `files`. When the text is too large to save, a banner above says what to do.
+ * The clip's text in one card, as tall as the text is long: on top the formats (off a touch
+ * screen), the choice of Formatted or Source, and Copy, which stay at the screen's top as the
+ * page scrolls; the editor; its size and `saveStatus` (then `filesJump` and `checks` at the
+ * line's end), which stay at the screen's bottom, `overlay` floating over the text's bottom left
+ * above them. When the text is too large to save, a banner above says what to do.
  */
 export function ClipTextField({
-  slug,
   text,
   shared,
   readOnly,
@@ -57,17 +52,14 @@ export function ClipTextField({
   peerCarets,
   onSelection,
   onAttach,
-  toolbarEnd,
   onPasteTooLarge,
   onMoveToFile,
   moving,
-  files,
-  attach,
   saveStatus,
+  filesJump,
   checks,
   overlay,
 }: {
-  slug: string;
   text: string;
   /** The same text, for the editor to edit. */
   shared: TextSource;
@@ -79,23 +71,17 @@ export function ClipTextField({
   peerCarets?: readonly RemoteCursor[];
   /** The editor's selection as it changes; null when focus leaves it. */
   onSelection?: (selection: LocalSelection | null) => void;
+  /** Files pasted into the text, to attach. */
   onAttach: (files: File[]) => void;
-  /** At the toolbar's end, after Attach. */
-  toolbarEnd?: ReactNode;
   /** Pasted text that would take the text over the site's `maxTextBytes`; it isn't inserted. */
   onPasteTooLarge: (text: string, maxTextBytes: number) => void;
   onMoveToFile: () => void;
   /** The text is being moved into a file; it leaves the editor once the file is uploaded. */
   moving: boolean;
-  /** The clip's files, at the bottom of the card. */
-  files?: ReactNode;
-  /**
-   * Offers to attach files: how many of the site's slots are taken, and whether the clip holds
-   * no file and no upload, when the footer says how to attach them. Absent: nothing to attach.
-   */
-  attach?: { taken: number; empty: boolean };
   /** The save's state, after the text's size. */
   saveStatus?: ReactNode;
+  /** At the line's end, before `checks`: what the files card holds, and a way to it. */
+  filesJump?: ReactNode;
   /** At the footer's end, where live sync brings no change: checking for changes. */
   checks?: ReactNode;
   /** Shown over the text's bottom left, such as who else is typing. */
@@ -108,25 +94,23 @@ export function ClipTextField({
   const overLimit = readOnly ? null : textOverLimit(text, limits);
   const tooLarge = overLimit !== null;
   const movedFrom = useRef(false);
-  const { view, choose } = useTextView(slug, text);
-  const formatted = view === "formatted";
-  const [link, setLink] = useState<string | null>(null);
+  const { mode, choose } = useEditMode();
+  const source = mode === "source";
   const [formats, setFormats] = useState(NO_FORMATS);
-  const applyFormat = useRef<((format: Format) => void) | null>(null);
+  const [tableMenuAt, setTableMenuAt] = useState<MenuPoint | null>(null);
+  const history = useHistory(shared);
+  const runCommand = useRef<((command: EditorCommand) => void) | null>(null);
   const [editorFocused, setEditorFocused] = useState(false);
   const typingOnTouch = useTypingOnTouch();
-  const onFormat = (format: Format) => applyFormat.current?.(format);
+  const onCommand = (command: EditorCommand) => runCommand.current?.(command);
   // The row over the keyboard, where the toolbar's buttons are out of reach.
   const showsKeyboardRow = !readOnly && editorFocused && typingOnTouch;
-  const attachRef = useRef<HTMLButtonElement>(null);
+  const textElement = useRef<HTMLElement | null>(null);
   const keyboardRow = useRef<HTMLDivElement>(null);
-  // The last file removed takes the files' section, and the focus in it, away.
-  const keepsFocus = useFocusFallback(() => attachRef.current);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   // Unknown limits offer files: the server refuses them on a site that takes none.
   const offersFiles = limits === null || takesFiles(limits);
-  // Unknown limits never say full: the server refuses a file past them.
-  const filesFull = attach !== undefined && limits !== null && attach.taken >= limits.maxFiles;
-  const showsAttachHint = attach?.empty === true && limits !== null && offersFiles && !link;
 
   // The moved text takes the banner, and the focused button in it, away: focus follows the file.
   useLayoutEffect(() => {
@@ -164,76 +148,69 @@ export function ClipTextField({
         </Banner>
       )}
 
-      <div
-        className={cardVariants({ border: "editor", className: "flex flex-col" })}
-        {...keepsFocus}
-      >
-        <div className="flex flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
-          <div
-            role="group"
-            aria-label={t.view}
-            className="flex items-center gap-0.5 rounded-md bg-muted p-0.5"
-          >
-            <Button
-              variant="segment"
-              size="xs"
-              aria-pressed={formatted}
-              onClick={() => choose("formatted")}
-            >
-              {formatted && <CheckIcon />}
-              {t.formatted}
-            </Button>
-            <Button
-              variant="segment"
-              size="xs"
-              aria-pressed={!formatted}
-              onClick={() => choose("raw")}
-            >
-              {!formatted && <CheckIcon />}
-              {t.raw}
-            </Button>
-          </div>
+      <div className={cardVariants({ border: "editor", className: "flex flex-col" })}>
+        <div ref={toolbar} className={TEXT_TOOLBAR}>
           {!readOnly && (
             // Off a touch screen; on one they sit over the keyboard instead (`useTypingOnTouch`).
             <Toolbar
               label={t.formatting}
               className="flex flex-wrap items-center pointer-coarse:hidden"
             >
-              <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-              <FormatButtons formats={formats} onFormat={onFormat} />
+              <FormatButtons
+                formats={formats}
+                history={history}
+                onCommand={onCommand}
+                textElement={() => textElement.current}
+                more={{ onTableMenu: setTableMenuAt }}
+              />
             </Toolbar>
           )}
+          {/* After the formats; first on a touch screen, which shows them over its keyboard. */}
+          <span className="ml-auto pointer-coarse:ml-0">
+            <SegmentedControl
+              label={t.views.label}
+              labelHidden
+              size="sm"
+              value={source ? "source" : "live"}
+              options={[
+                { value: "live", label: t.views.live },
+                { value: "source", label: t.views.source },
+              ]}
+              onValueChange={choose}
+            />
+          </span>
+          <span aria-hidden className="mx-1 h-5 w-px bg-border pointer-coarse:hidden" />
           <CopyButton
             label={t.copy}
             value={text}
             icon={<CopyIcon />}
             variant="ghost"
             size="xs"
-            labelShown="from-sm"
-            className="ml-auto"
+            labelShown="from-xl"
+            className="pointer-coarse:ml-auto"
           />
-          {attach && offersFiles && (
-            <AttachButton ref={attachRef} disabled={filesFull} onPick={(list) => onAttach(list)} />
-          )}
-          {toolbarEnd}
         </div>
-        <div className="relative flex flex-col">
+        <div className="relative">
           <MarkdownEditor
             text={shared}
-            formatted={formatted}
+            // Text no one can edit shows no syntax at the caret, where there is nothing to edit.
+            mode={source ? "source" : readOnly ? "reading" : "live"}
             readOnly={readOnly}
             label={t.label}
             placeholder={readOnly ? "" : t.placeholder(offersFiles)}
-            onContentElement={onEditorElement}
-            onCaretLink={setLink}
+            onContentElement={(el) => {
+              textElement.current = el;
+              onEditorElement(el);
+            }}
             remoteCursors={peerCarets}
             onSelection={(selection) => {
               setEditorFocused(selection !== null);
               onSelection?.(selection);
             }}
             onFormats={setFormats}
-            onFormatter={(apply) => {
-              applyFormat.current = apply;
+            onTableMenu={setTableMenuAt}
+            onCommands={(run) => {
+              runCommand.current = run;
             }}
             onPaste={(e, selection) => {
               if (readOnly || !e.clipboardData) return false;
@@ -242,54 +219,60 @@ export function ClipTextField({
               else if (paste.as === "file") onPasteTooLarge(paste.pasted, paste.maxTextBytes);
               return paste.as !== "text";
             }}
-            // The format row over the keyboard covers the window's bottom from its top down.
-            bottomCover={() => {
+            // The toolbar covers the window's top while it sticks there. Its bottom is covered
+            // by the format row over the keyboard, from the row's top down, or else by the line
+            // under the text, up from where it sticks.
+            covers={() => {
               const row = keyboardRow.current;
-              return row ? window.innerHeight - row.getBoundingClientRect().top : 0;
+              const line = dock.current;
+              return {
+                top: toolbar.current?.offsetHeight ?? 0,
+                bottom: row
+                  ? window.innerHeight - row.getBoundingClientRect().top
+                  : line
+                    ? line.offsetHeight + (parseFloat(getComputedStyle(line).bottom) || 0)
+                    : 0,
+              };
             }}
-            className={editorText({ view })}
+            className={EDITOR_TEXT}
           />
-          {overlay && <div className="pointer-events-none absolute bottom-3 left-3">{overlay}</div>}
+          {formats.table && (
+            <TableMenu
+              table={formats.table}
+              onCommand={onCommand}
+              point={tableMenuAt}
+              onClose={() => setTableMenuAt(null)}
+              textElement={() => textElement.current}
+            />
+          )}
         </div>
-        <div className={TEXT_FOOTER}>
-          {/* Cut short first, so the save's state and the buttons at the end always fit. */}
-          <span className="min-w-0 truncate tabular-nums">
-            {t.characters(text.length.toLocaleString(locale), text.length)}
-          </span>
-          <TextSize text={text} />
-          {saveStatus}
-          <span aria-hidden className="flex-1" />
-          {showsAttachHint && (
-            <span className="min-w-0 truncate max-sm:hidden">
-              {m.clip.files.dropHint(limits.maxFiles, formatSize(limits.maxFileBytes, locale))}
+        <div ref={dock} className={textDock({ pinned: !showsKeyboardRow })}>
+          {overlay && (
+            <div className="pointer-events-none absolute bottom-full left-3 mb-3">{overlay}</div>
+          )}
+          <div className={TEXT_FOOTER}>
+            {/* Cut short first, so the save's state and the buttons at the end always fit. */}
+            <span className="min-w-0 truncate tabular-nums">
+              {t.characters(text.length.toLocaleString(locale), text.length)}
             </span>
-          )}
-          {link && (
-            <Button
-              variant="ghost"
-              size="xs"
-              title={link}
-              // Over the line's border, which its least height counts, so the line doesn't grow.
-              className="-my-px shrink-0"
-              onClick={() => openLink(link)}
-            >
-              <LinkIcon />
-              <span className="truncate">{t.openLink(siteOf(link))}</span>
-            </Button>
-          )}
-          {checks}
+            <TextSize text={text} />
+            {saveStatus}
+            <span aria-hidden className="flex-1" />
+            {filesJump}
+            {checks}
+          </div>
         </div>
-        {files}
       </div>
       {showsKeyboardRow && (
-        <KeyboardFormatRow formats={formats} onFormat={onFormat} ref={keyboardRow} />
+        <KeyboardFormatRow
+          formats={formats}
+          history={history}
+          onCommand={onCommand}
+          onTableMenu={setTableMenuAt}
+          onHide={() => textElement.current?.blur()}
+          ref={keyboardRow}
+        />
       )}
     </>
   );
-}
-
-/** Where a link goes, as a person reads it: the site, or the address mailed. */
-function siteOf(href: string) {
-  const url = new URL(href);
-  return url.protocol === "mailto:" ? url.pathname : url.host;
 }

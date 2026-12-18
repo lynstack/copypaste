@@ -1,11 +1,11 @@
 import { appStorageKey } from "./app-storage-key";
 
 /**
- * What this browser stores per clip: the owner token, a tab's unsaved text, the text view, the
+ * What this browser stores per clip: the owner token, a tab's unsaved text, the
  * key of an encrypted clip it was asked to remember, and the files sent straight to or from
  * another device on it.
  */
-export type ClipStorageKind = "owner" | "unsaved" | "view" | "key" | "transfers";
+export type ClipStorageKind = "owner" | "unsaved" | "key" | "transfers";
 
 /** 53-bit cyrb53 hash of `text`, in base 36. */
 function nameHash(text: string): string {

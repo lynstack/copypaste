@@ -14,18 +14,18 @@ import {
   useSay,
   type ShownWords,
 } from "#/shared/i18n";
-import { errorMessage } from "#/shared/lib";
+import { errorMessage, fileKind, type FileKind } from "#/shared/lib";
 import {
   Button,
   ConfirmDeleteButton,
   DownloadIcon,
   EyeIcon,
   EyeOffIcon,
-  FileIcon,
   Spinner,
   useAnnouncement,
 } from "#/shared/ui";
 import { FilePreviewPane } from "./file-preview";
+import { FileTile } from "./file-tile";
 import { previewKind } from "../../lib/preview";
 import {
   openFile,
@@ -157,17 +157,13 @@ export function FileRow({
     undecryptable: t.undecryptable,
   }[shown.kind];
   const kind = previewKind(mime);
+  const kindWords = ({ kind: named, ext }: FileKind) => t.kinds[named](ext);
 
   return (
     <li className="py-2">
-      {/* One line on phones too: there the actions show their icons alone, their names read. */}
+      {/* One line in a narrow column too: there the actions show their icons alone, still read. */}
       <div className="flex items-center gap-3">
-        <span
-          aria-hidden
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-        >
-          <FileIcon />
-        </span>
+        <FileTile file={fileKind(meta?.name ?? "", mime)} />
         <div className="min-w-0 flex-1">
           <p id={nameId} className={fileName({ expired })}>
             {nameShown}
@@ -178,7 +174,7 @@ export function FileRow({
             ) : (
               <>
                 {formatSize(file.size, locale)}
-                {mime && ` · ${mime}`}
+                {` · ${kindWords(fileKind(meta?.name ?? "", mime))}`}
                 {showsExpiry && (
                   <>
                     {" · "}
@@ -213,7 +209,7 @@ export function FileRow({
                 }
               >
                 {preview ? <EyeOffIcon /> : <EyeIcon />}
-                <span className="max-sm:sr-only">{preview ? t.hide : t.preview}</span>
+                <span className="@max-xl:sr-only">{preview ? t.hide : t.preview}</span>
               </Button>
             )}
             {opens && (
@@ -226,7 +222,7 @@ export function FileRow({
                 onClick={() => run(() => download(meta?.name || t.unnamed))}
               >
                 <DownloadIcon />
-                <span className="max-sm:sr-only">{t.download}</span>
+                <span className="@max-xl:sr-only">{t.download}</span>
               </Button>
             )}
             {canEdit && (
@@ -237,6 +233,7 @@ export function FileRow({
                 confirmLabel={t.confirmRemove}
                 onConfirm={onDelete}
                 describedBy={nameId}
+                labelClassName="@max-xl:sr-only"
               />
             )}
           </div>

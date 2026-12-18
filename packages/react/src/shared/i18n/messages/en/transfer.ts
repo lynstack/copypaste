@@ -1,7 +1,7 @@
 // What a page says of a file sent straight to another device on the clip.
 
 export const transfer = {
-  /** The editor's toolbar, then the card that asks which device to send the file to. */
+  /** The files card's column and its button, then the card that asks which device to send to. */
   sendDirectly: "Send directly",
   pickTitle: "Send to which device?",
   notUploaded: (size: string) => `${size} · not uploaded anywhere`,
@@ -12,11 +12,16 @@ export const transfer = {
   sendInvite: "Send invite",
   aloneTitle: "No other device has this clip open",
   aloneBody: "Scan the code or open the clip's link on the device to send to. It shows up here.",
-  /** The clip's files card: its attached files, or what was sent directly. */
-  filesShown: "Files shown",
-  attachedTab: (count: number) => `Attached · ${count}`,
-  directTab: (count: number) => `Sent directly · ${count}`,
-  finished: "Finished",
+  /** The files card's column of what was sent directly, while it holds none. */
+  emptyHint:
+    "Send a large file straight to another device open on this clip: no server in between, no size limit.",
+  aloneHint:
+    "No other device has this clip open. Press Send directly for a code that opens it on the other device.",
+  /** Why sending directly waits, where the page offers it. */
+  blocked: {
+    notSaved: "Sending directly starts once the clip is saved.",
+    offline: "Sending directly waits for live sync to connect.",
+  },
   clearHistory: "Clear history",
   historyNote:
     "Only this device keeps this history: names and sizes, never the files. It goes with the clip.",

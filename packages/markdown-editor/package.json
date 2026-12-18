@@ -1,0 +1,57 @@
+{
+  "name": "@copypaste/markdown-editor",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Tim Phan",
+    "email": "timphan.dev@gmail.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lynstack/copypaste.git",
+    "directory": "packages/markdown-editor"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./format": "./src/markdown-format.ts",
+    "./format-keys": "./src/format-keys.ts",
+    "./keys": "./src/markdown-keys.ts",
+    "./links": "./src/links.ts",
+    "./live-preview": "./src/live-preview.ts",
+    "./modes": "./src/modes.ts",
+    "./phrases": "./src/phrases.ts",
+    "./syntax": "./src/markdown-syntax.ts",
+    "./tables": "./src/tables.ts"
+  },
+  "scripts": {
+    "lint": "eslint --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "peerDependencies": {
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.0"
+  },
+  "dependencies": {
+    "@codemirror/language": "catalog:",
+    "@codemirror/language-data": "catalog:",
+    "@lezer/highlight": "catalog:",
+    "@lezer/markdown": "catalog:"
+  },
+  "devDependencies": {
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.0",
+    "@copypaste/eslint-config": "workspace:*",
+    "@copypaste/tsconfig": "workspace:*",
+    "@copypaste/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "^31.0.1",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

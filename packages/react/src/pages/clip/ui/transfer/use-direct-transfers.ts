@@ -35,6 +35,16 @@ function whyNotDirect(
 }
 
 /**
+ * Why sending a file directly isn't offered now, where the page shows it: the clip isn't saved
+ * yet, this browser has no WebRTC, or else live sync isn't connected.
+ */
+function blockedBy(saved: boolean, browserCan: boolean): Message {
+  if (!saved) return (m) => m.clip.transfer.blocked.notSaved;
+  if (!browserCan) return (m) => m.clip.transfer.noWebRtc;
+  return (m) => m.clip.transfer.blocked.offline;
+}
+
+/**
  * What the page shows of the tab's direct transfers, for the whole page to share: call it once.
  * Sending one is offered only on a clip live sync runs on now, where this device may write and
  * that doesn't burn after reading (whose one read a transfer would go around); the other devices
@@ -54,12 +64,21 @@ export function useDirectTransfers(handle: ClipSessionHandle) {
   const onClip = clip !== null && !clip.burnAfterRead && !readOnly && channel.status === "live";
   const browserCan = hasPeerConnections();
   const offered = onClip && browserCan;
+  const burns = clip ? clip.burnAfterRead : view.burnForNewClip;
+  const siteSyncs = channel.status !== "unavailable";
   const send = (key: string, file: File) => void session.inTab.transfers.send(key, file);
   return {
     entries: transfers.entries,
     history: transfers.history,
-    /** Whether sending a file directly is offered: the toolbar's button, each device's row. */
+    /** Whether sending a file directly is offered: the files card's button, each device's row. */
     offered,
+    /**
+     * Whether the page offers it at all, though not now perhaps (`blocked`): on a site that runs
+     * live sync, to a device that may write, on a clip that doesn't burn after reading.
+     */
+    shown: siteSyncs && !readOnly && !burns,
+    /** Why it isn't offered now, where it is shown; null while it is offered. */
+    blocked: offered ? null : blockedBy(clip !== null, browserCan),
     /** Why it isn't, where the clip would offer it but this browser can't connect directly. */
     noWebRtc: onClip && !browserCan,
     /** The site has no STUN server: two devices connect only on one network. */
@@ -81,7 +100,6 @@ export function useDirectTransfers(handle: ClipSessionHandle) {
       const max = limits?.maxFileBytes;
       const large = offered && max !== undefined ? list.filter((f) => f.size > max) : [];
       if (large.length > 0) setPicking({ files: large, tooLarge: true });
-      const siteSyncs = channel.status !== "unavailable";
       const why = offered ? null : whyNotDirect(view, browserCan, siteSyncs);
       void upload(
         list.filter((f) => !large.includes(f)),

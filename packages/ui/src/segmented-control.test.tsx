@@ -66,4 +66,20 @@ describe("SegmentedControl", () => {
     expect(screen.getByRole("radiogroup", { name: "Theme" })).not.toBeNull();
     expect(screen.getByText("Theme").className).toBe("sr-only");
   });
+
+  it("draws its choices smaller at size sm, as tall as a toolbar's buttons", () => {
+    render(
+      <SegmentedControl
+        label="View"
+        labelHidden
+        size="sm"
+        value="light"
+        options={OPTIONS}
+        onValueChange={() => {}}
+      />,
+    );
+    const choice = radio("Light").closest("label");
+    expect(choice?.className).toContain("min-h-7");
+    expect(choice?.className).not.toContain("min-h-10");
+  });
 });

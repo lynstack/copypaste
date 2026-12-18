@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { NO_FORMATS } from "#/shared/editor";
 import { LocaleProvider } from "#/shared/i18n";
 import { FormatButtons } from "./format-toolbar";
 import { useKeyboardInset, useTypingOnTouch } from "./typing-on-touch";
@@ -14,8 +15,9 @@ describe("the format buttons, rendered on the server", () => {
     const html = renderToString(
       <LocaleProvider locale="en">
         <FormatButtons
-          formats={{ pressed: new Set(["bold"]), unavailable: new Set() }}
-          onFormat={() => {}}
+          formats={{ ...NO_FORMATS, pressed: new Set(["bold"]) }}
+          history={{ canUndo: false, canRedo: false }}
+          onCommand={() => {}}
         />
       </LocaleProvider>,
     );

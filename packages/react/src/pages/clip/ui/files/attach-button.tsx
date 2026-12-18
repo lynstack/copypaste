@@ -5,8 +5,8 @@ import { useMessages } from "#/shared/i18n";
 import { Button, PaperclipIcon } from "#/shared/ui";
 
 /**
- * Opens the browser's file picker and hands the files picked to `onPick`. Its label shows from
- * `sm`; on phones the icon stands alone, the label still read.
+ * Opens the browser's file picker and hands the files picked to `onPick`: the attached files'
+ * heading's button.
  */
 export function AttachButton({
   ref,
@@ -24,13 +24,13 @@ export function AttachButton({
     <>
       <Button
         ref={ref}
-        variant="ghost"
+        variant="secondary"
         size="xs"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
       >
         <PaperclipIcon />
-        <span className="max-sm:sr-only">{t.attach}</span>
+        {t.attach}
       </Button>
       <input
         ref={inputRef}

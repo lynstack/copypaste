@@ -1,4 +1,5 @@
 import { REMEMBERED_KEY_DAYS } from "#/shared/config";
+import type { FileKindName } from "#/shared/lib";
 import { status } from "./clip-status";
 import { text } from "./clip-text";
 import { plural, size } from "./format";
@@ -224,6 +225,29 @@ export const clip = {
     attach: "Attach files",
     dropHint: (files: number, eachLimit: string) =>
       `Drop or paste files to attach · up to ${plural(files, "file")}, ${eachLimit} each`,
+    attached: "Attached",
+    dropAnywhere: "Drop or paste files to attach them.",
+    full: (files: number) =>
+      `The clip holds ${plural(files, "file")}, as many as it can. Remove one to attach another.`,
+    showAll: (count: number) => `Show all ${count}`,
+    showFewer: "Show fewer",
+    /** The button at the end of the line under the text that goes to the files card. */
+    jump: (summary: string) => `Go to the files: ${summary}`,
+    jumpEmpty: "none yet",
+    jumpAttached: (count: number) => `${plural(count, "file")} attached`,
+    jumpUploading: (percent: string) => `uploading ${percent}`,
+    jumpMoving: (percent: string) => `sending directly ${percent}`,
+    jumpFailed: (count: number) => `${count} failed`,
+    /** A file's kind after its size, from the extension its name ends in ("" for none). */
+    kinds: {
+      image: (ext: string) => (ext ? `${ext} image` : "Image"),
+      video: (ext: string) => (ext ? `${ext} video` : "Video"),
+      audio: (ext: string) => (ext ? `${ext} audio` : "Audio"),
+      document: (ext: string) => ext || "Document",
+      archive: (ext: string) => (ext ? `${ext} archive` : "Archive"),
+      text: (ext: string) => ext || "Text",
+      other: (ext: string) => ext || "File",
+    } satisfies Record<FileKindName, (ext: string) => string>,
     uploads: "Uploads",
     uploadFailed: (why: string) => `Upload failed: ${why}`,
     uploading: (name: string) => `Uploading ${name}`,

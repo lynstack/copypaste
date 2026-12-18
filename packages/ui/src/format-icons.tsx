@@ -77,3 +77,58 @@ export const CodeBlockIcon = () => (
     <path d="m10 10-2 2 2 2M14 10l2 2-2 2" />
   </Icon>
 );
+
+const TURN_BACK = "M4 9h10.5a5.5 5.5 0 0 1 0 11H11";
+/** The last change taken back: an arrow turning back. */
+export const UndoIcon = () => (
+  <Icon>
+    <path d={`M9 14 4 9l5-5${TURN_BACK}`} />
+  </Icon>
+);
+
+/** The change taken back made again: `UndoIcon`, mirrored. */
+export const RedoIcon = () => (
+  <Icon>
+    <g transform="matrix(-1 0 0 1 24 0)">
+      <path d={`M9 14 4 9l5-5${TURN_BACK}`} />
+    </g>
+  </Icon>
+);
+
+const INDENTED_LINES = "M21 5H11M21 12H11M21 19H11";
+/** Lines moved in a level: an arrowhead pointing at them. */
+export const IndentIcon = () => (
+  <Icon>
+    <path d={`${INDENTED_LINES}m-8-11 4 4-4 4`} />
+  </Icon>
+);
+
+/** Lines moved out a level: an arrowhead pointing away from them. */
+export const OutdentIcon = () => (
+  <Icon>
+    <path d={`${INDENTED_LINES}M7 8l-4 4 4 4`} />
+  </Icon>
+);
+
+/** A table: a grid of two rows under a header. */
+export const TableIcon = () => (
+  <Icon>
+    <rect x="4" y="5" width="16" height="14" rx="2" />
+    <path d="M4 10h16M4 14.5h16M12 10v9" />
+  </Icon>
+);
+
+/** Markdown's mark, an M beside an arrow down: the text as typed, with its syntax. */
+export const MarkdownIcon = () => (
+  <Icon>
+    <path d="M3 16V8l3.5 4L10 8v8M17 8v8M14 13l3 3 3-3" />
+  </Icon>
+);
+
+/** A keyboard with an arrow down under it: puts a touch screen's keyboard away. */
+export const KeyboardHideIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="11" rx="2" />
+    <path d="M7 8h.01M11 8h.01M15 8h.01M8 11.5h8M9.5 18.5 12 21l2.5-2.5" />
+  </Icon>
+);

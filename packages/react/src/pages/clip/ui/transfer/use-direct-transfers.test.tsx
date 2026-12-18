@@ -9,7 +9,8 @@ import { siteLimits } from "#/shared/api";
 import { setClientConfig } from "#/shared/config";
 import { say } from "#/shared/i18n";
 import type { ChannelDevice } from "#/shared/realtime";
-import { TransferCard, useDirectFiles } from "./transfer-views";
+import { DirectFiles, showsDirectFiles } from "./direct-files";
+import { TransferCard } from "./transfer-views";
 import { useDirectTransfers } from "./use-direct-transfers";
 import type { ClipSessionHandle } from "../../model/session/use-clip-session";
 import type { TransferEntry } from "../../model/transfer/tab-transfers";
@@ -26,6 +27,8 @@ const device = (key: string): ChannelDevice => ({
 /** A page's handle as the hook reads it: a clip live sync runs on, unless `extra` says not. */
 function handle(extra: {
   burnAfterRead?: boolean;
+  /** No clip yet: a free name, whose new clip burns after reading or not (`burnAfterRead`). */
+  free?: boolean;
   status?: string;
   readOnly?: boolean;
   entries?: TransferEntry[];
@@ -41,7 +44,8 @@ function handle(extra: {
   const value = {
     session: { inTab: { transfers } },
     view: {
-      clip: { burnAfterRead: extra.burnAfterRead ?? false },
+      clip: extra.free ? null : { burnAfterRead: extra.burnAfterRead ?? false },
+      burnForNewClip: extra.free ? (extra.burnAfterRead ?? false) : false,
       readOnly: extra.readOnly ?? false,
     },
     channel: {
@@ -67,6 +71,57 @@ describe("useDirectTransfers", () => {
     const { result } = renderHook(() => useDirectTransfers(handle(extra).value));
     expect(result.current.offered).toBe(offered);
     expect(result.current.noWebRtc).toBe(false);
+  });
+
+  // [case, handle, shown, why it is blocked, or null where it is offered]
+  it.each([
+    ["a clip live sync runs on", {}, true, null],
+    [
+      "live sync down for now",
+      { status: "offline" },
+      true,
+      "Sending directly waits for live sync to connect.",
+    ],
+    ["a free name", { free: true }, true, "Sending directly starts once the clip is saved."],
+    [
+      "a free name whose clip will burn",
+      { free: true, burnAfterRead: true },
+      false,
+      "Sending directly starts once the clip is saved.",
+    ],
+    [
+      "a clip that burns after reading",
+      { burnAfterRead: true },
+      false,
+      "Sending directly waits for live sync to connect.",
+    ],
+    [
+      "a site with no live sync",
+      { status: "unavailable" },
+      false,
+      "Sending directly waits for live sync to connect.",
+    ],
+    [
+      "a page that can't write",
+      { readOnly: true },
+      false,
+      "Sending directly waits for live sync to connect.",
+    ],
+  ])("shows sending directly on %s, or says why it waits", (_, extra, shown, why) => {
+    vi.stubGlobal("RTCPeerConnection", class {});
+    const { result } = renderHook(() => useDirectTransfers(handle(extra).value));
+    expect(result.current.shown).toBe(shown);
+    const { blocked } = result.current;
+    expect(blocked && say(blocked, "en")).toBe(why);
+  });
+
+  it("says why it waits in a browser without WebRTC", () => {
+    vi.stubGlobal("RTCPeerConnection", undefined);
+    const { result } = renderHook(() => useDirectTransfers(handle({}).value));
+    const { blocked } = result.current;
+    expect(blocked && say(blocked, "en")).toBe(
+      "This browser can't connect straight to another device (WebRTC).",
+    );
   });
 
   it("says a browser without WebRTC can't, where the clip would offer it", () => {
@@ -320,7 +375,7 @@ const past = (id: string, peer: string): HistoryItem => ({
   outcome: "done",
 });
 
-describe("useDirectFiles", () => {
+describe("DirectFiles", () => {
   const moving = (id: string, peer: string): TransferEntry => ({
     id,
     role: "sending",
@@ -330,30 +385,60 @@ describe("useDirectFiles", () => {
     state: { phase: "moving", bytes: 1, total: 4, held: false, reconnecting: false },
   });
 
-  /** The files card's part of the transfers `extra` gives, with the handle's tab transfers. */
-  function files(extra: Parameters<typeof handle>[0]) {
+  /** The files card's column of the transfers `extra` gives, with the handle's tab transfers. */
+  function files(extra: Parameters<typeof handle>[0], alone = false) {
     vi.stubGlobal("RTCPeerConnection", class {});
     const { value, transfers } = handle(extra);
-    const shown: { count: number | null } = { count: null };
+    const shown = { column: false };
     function Files() {
-      const result = useDirectFiles(useDirectTransfers(value));
-      shown.count = result?.count ?? null;
-      return result?.content ?? null;
+      const direct = useDirectTransfers(value);
+      shown.column = showsDirectFiles(direct);
+      return shown.column ? <DirectFiles direct={direct} alone={alone} /> : null;
     }
     render(<Files />);
     return { shown, transfers };
   }
 
   it("lists no transfer going while only the history shows", () => {
-    const { shown } = files({ history: [past("t-0", "them")] });
-    expect(shown.count).toBe(1);
+    const { shown } = files({ history: [past("t-0", "them")], readOnly: true });
+    expect(shown.column).toBe(true);
     expect(screen.queryByRole("list", { name: "Sent directly" })).toBeNull();
   });
 
-  it("is nothing while no transfer shows and none ended", () => {
+  it("is nothing where sending directly isn't shown, no transfer shows and none ended", () => {
     const prompting = { ...moving("t-1", "them"), state: { phase: "waiting" as const } };
-    const { shown } = files({ entries: [{ ...prompting, role: "receiving" }] });
-    expect(shown.count).toBeNull();
+    const { shown } = files({ entries: [{ ...prompting, role: "receiving" }], readOnly: true });
+    expect(shown.column).toBe(false);
+  });
+
+  // [case, handle, alone, what its note says]
+  it.each([
+    [
+      "with another device",
+      {},
+      false,
+      "Send a large file straight to another device open on this clip: no server in between, no size limit.",
+    ],
+    [
+      "alone on the clip",
+      {},
+      true,
+      "No other device has this clip open. Press Send directly for a code that opens it on the other device.",
+    ],
+    [
+      "while live sync is down",
+      { status: "offline" },
+      false,
+      "Sending directly waits for live sync to connect.",
+    ],
+  ])("says what sending directly does while it holds none, %s", (_, extra, alone, note) => {
+    files(extra, alone);
+    screen.getByText(note);
+    const offered = !("status" in extra);
+    expect(screen.getByRole("button", { name: "Send directly" })).toHaveProperty(
+      "disabled",
+      !offered,
+    );
   });
 
   it("lists the transfers going, then those ended, once each, and acts on each", async () => {
@@ -365,15 +450,16 @@ describe("useDirectFiles", () => {
       ],
       devices: [device("me"), device("them"), { ...device("nameless"), device: "" }],
     });
-    expect(shown.count).toBe(4);
+    expect(shown.column).toBe(true);
     expect(screen.getAllByRole("listitem").at(-1)?.textContent).toContain("ended.txt");
     expect(document.body.textContent).not.toContain("still-shown.txt");
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     const rows = within(screen.getByRole("list", { name: "Sent directly" }));
     expect(rows.getAllByRole("listitem").map((li) => li.textContent?.split(" · ")[0])).toEqual([
-      "t-1.binSending to them browser",
-      "t-2.binSending to Unknown device",
-      "t-3.binSending to Unknown device",
+      // The tile's extension first, hidden from screen readers.
+      "BINt-1.binSending to them browser",
+      "BINt-2.binSending to Unknown device",
+      "BINt-3.binSending to Unknown device",
     ]);
     await userEvent.click(defined(rows.getAllByRole("button", { name: "Cancel" })[1]));
     expect(transfers.act.mock.calls).toEqual([["t-2", { do: "cancel" }]]);

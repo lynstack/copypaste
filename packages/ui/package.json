@@ -17,6 +17,7 @@
     "*.css"
   ],
   "exports": {
+    "./action-menu": "./src/action-menu.tsx",
     "./avatar": "./src/avatar.tsx",
     "./badge": "./src/badge.tsx",
     "./banner": "./src/banner.tsx",

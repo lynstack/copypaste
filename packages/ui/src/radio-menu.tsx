@@ -2,10 +2,11 @@
 
 import { Menu } from "@ark-ui/react/menu";
 import { cx } from "@lynstack/class-recipe";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { FLOATING_PANEL } from "./floating-panel.ts";
 import { CheckIcon } from "./icons.tsx";
 import { OVERLAY_LAYER } from "./layers.ts";
+import { MENU_ITEM } from "./menu-item.ts";
 
 /**
  * One choice of a `RadioMenu`: its value, its words, an icon before them, and the language they
@@ -17,12 +18,6 @@ export type RadioMenuOption<V extends string> = {
   icon?: ReactNode;
   lang?: string;
 };
-
-// Ark (zag) places the menu, moves its highlight with the pointer and the arrow keys (which choose
-// nothing) and closes it on a choice, Escape or a press outside, returning focus to the button.
-// The highlight is its state's attribute, selected with its scope and part, as Ark v6 keeps them.
-const ITEM =
-  "relative flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 pointer-coarse:min-h-11 [&[data-scope=menu][data-part=item][data-highlighted]]:bg-accent [&[data-scope=menu][data-part=item][data-highlighted]]:text-accent-foreground [&[data-scope=menu][data-part=item][data-highlighted]]:outline-2 [&[data-scope=menu][data-part=item][data-highlighted]]:outline-ring";
 
 /**
  * A button that opens a menu of choices, one of them `value`: choosing one (a click, a tap, Enter
@@ -38,6 +33,7 @@ export function RadioMenu<V extends string>({
   onValueChange,
   align = "start",
   className,
+  focusAfterChoice,
 }: {
   /** What the button shows. */
   trigger: ReactNode;
@@ -56,9 +52,23 @@ export function RadioMenu<V extends string>({
   align?: "start" | "end";
   /** The menu's classes, e.g. its width. */
   className?: string;
+  /**
+   * What takes focus once a choice closes the menu, in place of the button: what the choice
+   * applies to, such as a text being typed. Closed without a choice, focus returns to the button.
+   */
+  focusAfterChoice?: () => HTMLElement | null;
 }) {
+  const chose = useRef(false);
   return (
-    <Menu.Root lazyMount unmountOnExit positioning={{ placement: `bottom-${align}`, gutter: 6 }}>
+    <Menu.Root
+      lazyMount
+      unmountOnExit
+      positioning={{ placement: `bottom-${align}`, gutter: 6 }}
+      onOpenChange={({ open }) => {
+        if (open) chose.current = false;
+      }}
+      finalFocusEl={() => (chose.current ? (focusAfterChoice?.() ?? null) : null)}
+    >
       <Menu.Trigger className={triggerClassName} aria-label={triggerLabel}>
         {trigger}
       </Menu.Trigger>
@@ -67,13 +77,16 @@ export function RadioMenu<V extends string>({
           <Menu.RadioItemGroup
             value={value}
             // A value Ark gives is one of `options`', each item's value being its option's.
-            onValueChange={(details) => onValueChange(details.value as V)}
+            onValueChange={(details) => {
+              chose.current = true;
+              onValueChange(details.value as V);
+            }}
           >
             <Menu.ItemGroupLabel className="px-2 pt-1 pb-1.5 text-xs font-medium text-muted-foreground">
               {label}
             </Menu.ItemGroupLabel>
             {options.map((option) => (
-              <Menu.RadioItem key={option.value} value={option.value} className={ITEM}>
+              <Menu.RadioItem key={option.value} value={option.value} className={MENU_ITEM}>
                 {option.icon}
                 <Menu.ItemText className="flex-1" lang={option.lang}>
                   {option.label}

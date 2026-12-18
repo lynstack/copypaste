@@ -156,7 +156,8 @@ describe("FileRow", () => {
     await act(async () => {});
     await act(async () => opening[0]?.answer(null));
     screen.getByText("(undecryptable file)");
-    screen.getByText(new RegExp(OPAQUE_MIME)); // the type the server holds
+    // The server holds a generic type, and no name says the kind: a file's.
+    screen.getByText(/ · File$/);
     expect(download().disabled).toBe(false);
   });
 

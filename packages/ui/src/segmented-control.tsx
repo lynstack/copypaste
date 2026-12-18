@@ -18,7 +18,21 @@ export type SegmentedOption<V extends string> = {
 
 // Ark (zag) makes it one radio group: Tab reaches the chosen choice, the arrow keys move it.
 // The chosen one is its state's attribute, selected with its scope and part, as Ark v6 keeps them.
-const ITEM = `flex min-h-10 min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-md px-1.5 text-sm whitespace-nowrap text-muted-foreground pointer-coarse:min-h-11 ${PRESSABLE} [&[data-scope=radio-group][data-part=item][data-state=checked]]:bg-card [&[data-scope=radio-group][data-part=item][data-state=checked]]:font-semibold [&[data-scope=radio-group][data-part=item][data-state=checked]]:text-foreground [&[data-scope=radio-group][data-part=item][data-state=checked]]:shadow-sm [&[data-scope=radio-group][data-part=item][data-focus-visible]]:outline-2 [&[data-scope=radio-group][data-part=item][data-focus-visible]]:outline-ring`;
+export const segmentedItem = cva({
+  base: `flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-md whitespace-nowrap text-muted-foreground ${PRESSABLE} [&[data-scope=radio-group][data-part=item][data-state=checked]]:bg-card [&[data-scope=radio-group][data-part=item][data-state=checked]]:font-semibold [&[data-scope=radio-group][data-part=item][data-state=checked]]:text-foreground [&[data-scope=radio-group][data-part=item][data-state=checked]]:shadow-sm [&[data-scope=radio-group][data-part=item][data-focus-visible]]:outline-2 [&[data-scope=radio-group][data-part=item][data-focus-visible]]:outline-ring`,
+  variants: {
+    size: {
+      default: "min-h-10 px-1.5 text-sm pointer-coarse:min-h-11",
+      // A toolbar's height, for a choice that sits among its buttons.
+      sm: "min-h-7 px-2.5 text-xs",
+    },
+  },
+});
+
+export const segmentedTrack = cva({
+  base: "flex rounded-lg bg-muted",
+  variants: { size: { default: "gap-1 p-1", sm: "gap-0.5 p-0.5" } },
+});
 
 export const segmentedLabel = cva({
   variants: {
@@ -40,6 +54,7 @@ export function SegmentedControl<V extends string>({
   options,
   onValueChange,
   labelHidden = false,
+  size = "default",
 }: {
   label: string;
   /** The label names it for screen readers only, where a title above says the same. */
@@ -47,6 +62,8 @@ export function SegmentedControl<V extends string>({
   value: V;
   options: readonly SegmentedOption<V>[];
   onValueChange: (value: V) => void;
+  /** `sm`: as tall as a toolbar's buttons, its words smaller, for a choice among them. */
+  size?: "default" | "sm";
 }) {
   return (
     <RadioGroup.Root
@@ -58,9 +75,13 @@ export function SegmentedControl<V extends string>({
       <RadioGroup.Label className={segmentedLabel({ hidden: labelHidden })}>
         {label}
       </RadioGroup.Label>
-      <div className="flex gap-1 rounded-lg bg-muted p-1">
+      <div className={segmentedTrack({ size })}>
         {options.map((option) => (
-          <RadioGroup.Item key={option.value} value={option.value} className={ITEM}>
+          <RadioGroup.Item
+            key={option.value}
+            value={option.value}
+            className={segmentedItem({ size })}
+          >
             {option.icon}
             <RadioGroup.ItemText lang={option.lang} className="truncate">
               {option.label}

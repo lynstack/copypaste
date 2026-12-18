@@ -1,5 +1,6 @@
 // The app's components: @copypaste/ui's, those with words of their own given the catalogs'
 // (copy, password, notices) in place of the library's, and the app's logo.
+export * from "@copypaste/ui/action-menu";
 export * from "@copypaste/ui/avatar";
 export * from "@copypaste/ui/badge";
 export * from "@copypaste/ui/banner";

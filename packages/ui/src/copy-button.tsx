@@ -7,7 +7,7 @@ import { AlertIcon, CheckIcon } from "./icons.tsx";
 
 export const copyLabel = cva({
   // Read by screen readers either way, and announced when it changes.
-  variants: { shown: { always: "", "from-sm": "max-sm:sr-only" } },
+  variants: { shown: { always: "", "from-sm": "max-sm:sr-only", "from-xl": "max-xl:sr-only" } },
   defaultVariants: { shown: "always" },
 });
 
@@ -35,8 +35,11 @@ export function CopyButton({
   variant?: ButtonVariant;
   size?: ButtonSize;
   shape?: ButtonShape;
-  /** "from-sm" shows only the icon on phones, for a toolbar a long label would wrap. */
-  labelShown?: "always" | "from-sm";
+  /**
+   * "from-sm" shows only the icon on phones, and "from-xl" on all but wide screens, for a
+   * toolbar a long label would wrap.
+   */
+  labelShown?: "always" | "from-sm" | "from-xl";
   className?: string;
 }) {
   const [result, setResult] = useState<"copied" | "failed" | null>(null);

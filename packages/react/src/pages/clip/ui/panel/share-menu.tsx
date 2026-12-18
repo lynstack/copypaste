@@ -67,27 +67,30 @@ export const qrCode = cva({
   variants: { compact: { true: "size-24 p-1.5", false: "size-52 p-2" } },
 });
 
-/** The link's QR code, and under it the link unless `compact` (small, beside words of its own). */
+/**
+ * The link's QR code, and under it the link unless `compact` (small, beside words of its own). It
+ * lays out its own column, whatever its parent's direction.
+ */
 export function ClipQrCode({ url, compact = false }: { url: string; compact?: boolean }) {
   const t = useMessages().clip;
+  const code = (
+    <QrCode.Root
+      value={url}
+      encoding={{ ecc: "M" }}
+      role="img"
+      aria-label={t.qr.alt}
+      className={qrCode({ compact })}
+    >
+      <QrCode.Frame className="size-full">
+        <QrCode.Pattern />
+      </QrCode.Frame>
+    </QrCode.Root>
+  );
+  if (compact) return code;
   return (
-    <>
-      <QrCode.Root
-        value={url}
-        encoding={{ ecc: "M" }}
-        role="img"
-        aria-label={t.qr.alt}
-        className={qrCode({ compact })}
-      >
-        <QrCode.Frame className="size-full">
-          <QrCode.Pattern />
-        </QrCode.Frame>
-      </QrCode.Root>
-      {!compact && (
-        <p className="w-full text-center font-mono text-xs break-all text-muted-foreground">
-          {url}
-        </p>
-      )}
-    </>
+    <div className="flex w-full flex-col items-center gap-2">
+      {code}
+      <p className="w-full text-center font-mono text-xs break-all text-muted-foreground">{url}</p>
+    </div>
   );
 }

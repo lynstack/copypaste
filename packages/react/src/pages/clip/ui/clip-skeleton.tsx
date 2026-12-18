@@ -12,8 +12,9 @@ import {
   CLIP_HEADER_LINE,
   CLIP_NAME,
   CLIP_NAME_TEXT,
-  EDITOR_HEIGHT,
+  EDITOR_MIN_HEIGHT,
   TEXT_FOOTER,
+  TEXT_TOOLBAR,
   workspace,
 } from "./layout";
 
@@ -100,21 +101,22 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
       </header>
       <div className={CLIP_CONTENT}>
         <div className={cardVariants({ className: "flex flex-col" })}>
-          <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
-            <div className={skeletonVariants({ className: `w-40 ${SMALL_BUTTON}` })} />
-            {/* Copy text, then Attach: icons alone on phones. */}
+          <div className={TEXT_TOOLBAR}>
+            {/* The switch to Source mode. */}
+            <div className={skeletonVariants({ className: `w-24 ${SMALL_BUTTON}` })} />
+            {/* Copy text, then Attach: icons alone below `xl`. */}
             <div
-              className={skeletonVariants({ className: `ml-auto w-11 sm:w-24 ${SMALL_BUTTON}` })}
+              className={skeletonVariants({ className: `ml-auto w-11 xl:w-24 ${SMALL_BUTTON}` })}
             />
-            <div className={skeletonVariants({ className: `w-11 sm:w-28 ${SMALL_BUTTON}` })} />
+            <div className={skeletonVariants({ className: `w-11 xl:w-28 ${SMALL_BUTTON}` })} />
           </div>
-          <div className={`${EDITOR_HEIGHT} p-4`}>
+          <div className={`${EDITOR_MIN_HEIGHT} p-4`}>
             <div className={skeletonVariants({ className: "h-4 w-2/3" })} />
           </div>
           <div className={TEXT_FOOTER}>
             <div className={skeletonVariants({ className: "h-4 w-24" })} />
             {/* How to attach files, on a clip that holds none. */}
-            <div className={skeletonVariants({ className: "ml-auto h-3 w-64 max-sm:hidden" })} />
+            <div className={skeletonVariants({ className: "ml-auto h-3 w-64 max-lg:hidden" })} />
           </div>
         </div>
       </div>

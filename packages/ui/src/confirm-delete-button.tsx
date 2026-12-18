@@ -27,6 +27,7 @@ export function ConfirmDeleteButton({
   look = "outline",
   describedBy,
   className,
+  labelClassName,
 }: {
   label: string;
   confirmLabel: string;
@@ -37,6 +38,8 @@ export function ConfirmDeleteButton({
   describedBy?: string;
   /** Layout classes, such as its width. */
   className?: string;
+  /** Classes of its words, such as `sr-only` where it shows its icon alone; still read. */
+  labelClassName?: string;
 }) {
   const [armed, setArmed] = useState(false);
   const [busy, startTransition] = useTransition();
@@ -61,7 +64,9 @@ export function ConfirmDeleteButton({
       onClick={() => (armed ? confirm() : setArmed(true))}
     >
       {busy ? <Spinner /> : <TrashIcon />}
-      <span aria-live="polite">{armed ? confirmLabel : label}</span>
+      <span aria-live="polite" className={labelClassName}>
+        {armed ? confirmLabel : label}
+      </span>
     </Button>
   );
 }

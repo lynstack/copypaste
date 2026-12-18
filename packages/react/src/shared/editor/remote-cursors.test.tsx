@@ -19,7 +19,7 @@ function setup(value: string) {
   const onSelection = vi.fn();
   const props = {
     text: source,
-    formatted: false,
+    mode: "source" as const,
     readOnly: false,
     label: "Text",
     placeholder: "",

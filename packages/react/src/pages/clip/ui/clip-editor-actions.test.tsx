@@ -366,7 +366,7 @@ describe("ClipEditor actions", () => {
     page.getByRole("button", { name: "Attach files" });
   });
 
-  it("gives focus to Attach once the last file removed takes the files' section away", async () => {
+  it("keeps focus in the attached files once the last file removed takes its row away", async () => {
     world.clip = clipFixture({ files: [ATTACHED_FILE] });
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
@@ -374,7 +374,7 @@ describe("ClipEditor actions", () => {
     await eventually(() => expect(world.clip?.files).toEqual([]));
     await eventually(() =>
       expect(document.activeElement).toBe(
-        within(document.body).getByRole("button", { name: "Attach files" }),
+        within(document.body).getByRole("heading", { name: /^Attached · 0/ }),
       ),
     );
   });

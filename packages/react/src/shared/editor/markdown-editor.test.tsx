@@ -4,8 +4,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Activity, type ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { LocaleProvider, MESSAGES } from "#/shared/i18n";
+import type { EditorCommand } from "./editor-commands";
 import { MarkdownEditor, type EditorText, type TextSource } from "./markdown-editor";
-import { FORMATS } from "./markdown-format";
 
 type Props = ComponentProps<typeof MarkdownEditor>;
 
@@ -56,7 +57,7 @@ function setup({ value = "", ...overrides }: Partial<Props> & { value?: string }
   const source = textSource(value);
   const props: Props = {
     text: source,
-    formatted: true,
+    mode: "live",
     readOnly: false,
     label: "Text",
     placeholder: "Type here",
@@ -199,8 +200,7 @@ describe("MarkdownEditor", () => {
   it("keeps the Markdown keys from changing read-only text", () => {
     for (const [value, key] of [
       ["- item", "Enter"],
-      ["```", "Enter"],
-      ["- ", "Backspace"],
+      ["- a\n- b", "Tab"],
     ] as const) {
       const editor = setup({ value, readOnly: true });
       editor.caretAt(value.length);
@@ -218,14 +218,14 @@ describe("MarkdownEditor", () => {
     expect(editor.field().getAttribute("inputmode")).toBeNull();
   });
 
-  it.each([true, false])(
-    "keeps the line's indent exactly on Enter (formatted: %s)",
-    (formatted) => {
+  it.each(["live", "source"] as const)(
+    "keeps the line's indent exactly on Enter (in %s)",
+    (mode) => {
       for (const [value, expected] of [
         ["```\n    code\n```", "```\n    code\n    \n```"],
         ["```\n\tcode\n```", "```\n\tcode\n\t\n```"],
       ] as const) {
-        const editor = setup({ value, formatted });
+        const editor = setup({ value, mode });
         editor.caretAt(value.length - 4);
         fireEvent.keyDown(editor.field(), { key: "Enter" });
         expect(editor.text()).toBe(expected);
@@ -247,7 +247,7 @@ describe("MarkdownEditor", () => {
       const source = textSource(value);
       const props: Props = {
         text: source,
-        formatted: true,
+        mode: "live",
         readOnly: false,
         label: "Text",
         placeholder: "",
@@ -320,54 +320,23 @@ describe("MarkdownEditor", () => {
     it("takes the settings that changed while it was hidden", () => {
       const editor = inActivity("`code`");
       editor.show("hidden");
-      editor.show("visible", { formatted: false, readOnly: true });
+      editor.show("visible", { mode: "source", readOnly: true });
       expect(editor.view().state.readOnly).toBe(true);
-      expect(editor.view().contentDOM.querySelector(".cm-md-code")).toBeNull();
+      expect(editor.view().contentDOM.querySelector(".cm-md-code")?.textContent).toBe("`code`");
     });
   });
 
   describe("links", () => {
     const linked = "see [site](https://a.test) now";
 
-    it("opens a link on Ctrl-click, in a tab that can't reach the page", () => {
+    it("opens a link by a press on it, in a tab that can't reach the page", () => {
       const open = vi.spyOn(window, "open").mockReturnValue(null);
       const editor = setup({ value: linked });
+      editor.caretAt(0);
       const link = editor.field().querySelector(".cm-md-link");
       if (!link) throw new Error("No link");
       fireEvent.mouseDown(link, { button: 0 });
-      expect(open).not.toHaveBeenCalled();
-      fireEvent.mouseDown(link, { button: 0, ctrlKey: true });
-      expect(open).toHaveBeenCalledWith("https://a.test/", "_blank", "noopener,noreferrer");
-      open.mockRestore();
-    });
-
-    it("opens a link on Cmd-click on Apple devices, where Ctrl-click opens a menu", () => {
-      const open = vi.spyOn(window, "open").mockReturnValue(null);
-      const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
-      const editor = setup({ value: linked });
-      const link = editor.field().querySelector(".cm-md-link");
-      if (!link) throw new Error("No link");
-      fireEvent.mouseDown(link, { button: 0, ctrlKey: true });
-      expect(open).not.toHaveBeenCalled();
-      fireEvent.mouseDown(link, { button: 0, metaKey: true });
-      expect(open).toHaveBeenCalledWith("https://a.test/", "_blank", "noopener,noreferrer");
-      agent.mockRestore();
-      open.mockRestore();
-    });
-
-    it("reports the link the caret is in, once the caret has been placed", () => {
-      const onCaretLink = vi.fn();
-      const editor = setup({ value: "[site](https://a.test) now", onCaretLink });
-      expect(onCaretLink).not.toHaveBeenCalled();
-      act(() => editor.field().focus());
-      expect(onCaretLink).toHaveBeenLastCalledWith("https://a.test/");
-      editor.caretAt(editor.text().length);
-      expect(onCaretLink).toHaveBeenLastCalledWith(null);
-      editor.caretAt(2);
-      expect(onCaretLink).toHaveBeenLastCalledWith("https://a.test/");
-      editor.rerender({ formatted: false });
-      expect(onCaretLink).toHaveBeenLastCalledWith(null);
-      expect(onCaretLink).toHaveBeenCalledTimes(4);
+      expect(open.mock.calls).toEqual([["https://a.test/", "_blank", "noopener,noreferrer"]]);
     });
   });
 
@@ -398,7 +367,7 @@ describe("MarkdownEditor", () => {
     const onDrop = vi.fn();
     const props: Props = {
       text: textSource("hello"),
-      formatted: true,
+      mode: "live",
       readOnly: false,
       label: "Text",
       placeholder: "",
@@ -419,311 +388,100 @@ describe("MarkdownEditor", () => {
   });
 
   describe("formatted", () => {
-    it("styles each kind of span", () => {
-      const editor = setup({ value: "**bold** *em* ~~gone~~ `code` [site](https://a.test) x" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-strong")).toEqual(["bold"]);
-      expect(editor.styled("cm-md-em")).toEqual(["em"]);
-      expect(editor.styled("cm-md-strike")).toEqual(["gone"]);
-      expect(editor.styled("cm-md-code")).toEqual(["code"]);
-      expect(editor.styled("cm-md-link")).toEqual(["site"]);
+    it("says its own words in the reader's language, and again after a switch", () => {
+      const props: Props = {
+        text: textSource("```js\nlet a\n```\nafter"),
+        mode: "live",
+        readOnly: false,
+        label: "Text",
+        placeholder: "",
+      };
+      const shown = (locale: "en" | "vi") => (
+        <LocaleProvider locale={locale}>
+          <MarkdownEditor {...props} />
+        </LocaleProvider>
+      );
+      const { rerender } = render(shown("vi"));
+      const field = screen.getByRole("textbox", { name: "Text" });
+      // Off the block, where its flair names the button.
+      act(() => EditorView.findFromDOM(field)?.dispatch({ selection: { anchor: 18 } }));
+      screen.getByRole("button", { name: MESSAGES.vi.clip.text.editor.Copy });
+      rerender(shown("en"));
+      screen.getByRole("button", { name: MESSAGES.en.clip.text.editor.Copy });
     });
 
-    it("shows a span's markup while the caret is inside it", () => {
-      const editor = setup({ value: "a `code` b" });
-      editor.caretAt(0);
-      expect(editor.styled("cm-md-code")).toEqual(["code"]);
+    it("starts the next list item on Enter, the items after it numbered on in the shared text", () => {
+      const editor = setup({ value: "1. a\n2. b" });
       editor.caretAt(4);
-      expect(editor.styled("cm-md-code")).toEqual(["`code`"]);
-    });
-
-    it("hides the markup as soon as a span is closed", () => {
-      const editor = setup({ value: "a `code" });
-      editor.type(7, "`");
-      expect(editor.styled("cm-md-code")).toEqual(["code"]);
-    });
-
-    it("styles bare links", () => {
-      const editor = setup({ value: "see https://a.test/x now" });
-      expect(editor.styled("cm-md-link")).toEqual(["https://a.test/x"]);
-    });
-
-    it("leaves images and reference links as typed", () => {
-      const editor = setup({ value: "![alt](https://a.test/i.png) [a][b]\n\n[b]: https://a.test" });
-      editor.caretAt(editor.text().length);
-      expect(editor.field().textContent).toContain("![alt](https://a.test/i.png) [a][b]");
-    });
-
-    it("draws a code block as a box with its fences hidden, in the code or out of it", () => {
-      const editor = setup({ value: "```js\nlet a\n```\nafter" });
-      for (const at of [editor.text().length, 6, 8, 11]) {
-        editor.caretAt(at);
-        expect(editor.styled("cm-md-block")).toEqual(["let a"]);
-      }
-    });
-
-    it("keeps the fences hidden under a selection that passes over them", () => {
-      const editor = setup({ value: "a\n```js\nlet a\n```\nafter" });
-      act(() => {
-        const view = EditorView.findFromDOM(editor.field());
-        view?.dispatch({ selection: { anchor: 0, head: editor.text().length } });
-      });
-      expect(editor.styled("cm-md-block")).toEqual(["let a"]);
-    });
-
-    it("shows a fence while the caret is on its line, as when typing it", () => {
-      const editor = setup({ value: "```js\nlet a\n```\nafter" });
-      editor.caretAt(14);
-      expect(editor.styled("cm-md-block")).toEqual(["", "let a", "```"]);
-    });
-
-    // End needs layout to find a line's visual end, which jsdom lacks: the smoke test covers it.
-    it("stops Home at a code block's first character", () => {
-      const editor = setup({ value: "a\n```\nlet a\n```\nb" });
-      editor.caretAt(8);
-      fireEvent.keyDown(editor.field(), { key: "Home" });
-      expect(editor.caret()).toBe(6);
-      fireEvent.keyDown(editor.field(), { key: "Home" });
-      expect(editor.caret()).toBe(6);
-    });
-
-    it("adds a line to go to when the arrow keys leave a block at an end of the text", () => {
-      const editor = setup({ value: "```\nx\n```" });
-      editor.caretAt(5);
-      fireEvent.keyDown(editor.field(), { key: "ArrowDown" });
-      expect(editor.text()).toBe("```\nx\n```\n");
-      expect(editor.caret()).toBe(10);
-      editor.caretAt(4);
-      fireEvent.keyDown(editor.field(), { key: "ArrowUp" });
-      expect(editor.text()).toBe("\n```\nx\n```\n");
-      expect(editor.caret()).toBe(0);
-    });
-
-    it("adds a line when the space below a block that ends the text is clicked", () => {
-      const editor = setup({ value: "```\nx\n```" });
-      editor.caretAt(5);
-      fireEvent.mouseDown(editor.field(), { button: 0, clientY: 50 });
-      expect(editor.text()).toBe("```\nx\n```\n");
-      expect(editor.caret()).toBe(10);
-    });
-
-    describe("where a block leaves no line for the caret", () => {
-      const twoBlocks = "```\nx\n```\n```\ny\n```";
-      /** An editor on `value` with the caret in the code at `caret`, where fences are tucked. */
-      function inCode(value: string, caret: number, props: Partial<Props> = {}) {
-        const editor = setup({ value, ...props });
-        editor.caretAt(caret);
-        return editor;
-      }
-      const gaps = (editor: ReturnType<typeof setup>) =>
-        Array.from(editor.field().querySelectorAll(".cm-md-gap"));
-      const tap = (editor: ReturnType<typeof setup>, gap: number) =>
-        fireEvent.mouseDown(gaps(editor)[gap] ?? editor.field(), { button: 0 });
-
-      it("leaves room for a line above a block that starts the text and between two blocks", () => {
-        expect(gaps(inCode(twoBlocks, 4))).toHaveLength(2);
-      });
-
-      it("leaves no room where a line is there already", () => {
-        expect(gaps(inCode("a\n```\nx\n```\nb\n```\ny\n```", 6))).toHaveLength(0);
-      });
-
-      it("adds the line when its room is tapped, with the caret on it", () => {
-        const editor = inCode(twoBlocks, 4);
-        tap(editor, 1);
-        expect(editor.text()).toBe("```\nx\n```\n\n```\ny\n```");
-        expect(editor.caret()).toBe(10);
-        editor.caretAt(4);
-        tap(editor, 0);
-        expect(editor.text()).toBe("\n```\nx\n```\n\n```\ny\n```");
-        expect(editor.caret()).toBe(0);
-        expect(gaps(editor)).toHaveLength(0);
-      });
-
-      it("adds the line when the down arrow leaves a block for the next", () => {
-        const editor = inCode(twoBlocks, 5);
-        fireEvent.keyDown(editor.field(), { key: "ArrowDown" });
-        expect(editor.text()).toBe("```\nx\n```\n\n```\ny\n```");
-        expect(editor.caret()).toBe(10);
-      });
-
-      it("adds the line when the up arrow leaves a block for the one before", () => {
-        const editor = inCode(twoBlocks, 14);
-        fireEvent.keyDown(editor.field(), { key: "ArrowUp" });
-        expect(editor.text()).toBe("```\nx\n```\n\n```\ny\n```");
-        expect(editor.caret()).toBe(10);
-      });
-
-      it("adds no line when read-only", () => {
-        const editor = inCode(twoBlocks, 4, { readOnly: true });
-        tap(editor, 1);
-        expect(editor.text()).toBe(twoBlocks);
-      });
-    });
-
-    it("lets the first line of a block's code be deleted", () => {
-      const editor = setup({ value: "a\n```\nx\ny\n```\nb" });
-      editor.caretAt(7);
-      // With Shift held, browsers report the capital letter.
-      fireEvent.keyDown(editor.field(), { key: "K", keyCode: 75, ctrlKey: true, shiftKey: true });
-      expect(editor.text()).toBe("a\n```\ny\n```\nb");
-    });
-
-    it("takes a change made elsewhere to a block's fences, which typing couldn't make", () => {
-      const editor = setup({ value: "a\n```\nx\n```\nb" });
-      editor.caretAt(0);
-      changeElsewhere(editor.shared(), (text) => text.delete(2, 4));
-      expect(editor.text()).toBe("a\nx\n```\nb");
-    });
-
-    it("adds no line below a block when read-only", () => {
-      const editor = setup({ value: "```\nx\n```", readOnly: true });
-      editor.caretAt(5);
-      fireEvent.mouseDown(editor.field(), { button: 0, clientY: 50 });
-      expect(editor.text()).toBe("```\nx\n```");
-    });
-
-    it("draws a fence with none to close it as typed, and the text after it as text", () => {
-      const editor = setup({ value: "intro\n``\nlater words" });
-      editor.type(8, "`");
-      expect(editor.field().textContent).toBe("intro```later words");
-      expect(editor.styled("cm-md-block")).toEqual([]);
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-block")).toEqual([]);
-    });
-
-    it("keeps the formatting of the text after a fence none closes", () => {
-      const editor = setup({ value: "intro\n``\n**later**" });
-      editor.type(8, "`");
-      expect(editor.field().textContent).toBe("intro```later");
-      expect(editor.styled("cm-md-strong")).toEqual(["later"]);
-    });
-
-    it("makes a block of a fence once Enter closes it, leaving the text after it out", () => {
-      const editor = setup({ value: "intro\n```\nlater words" });
-      editor.caretAt(9);
       fireEvent.keyDown(editor.field(), { key: "Enter" });
-      expect(editor.text()).toBe("intro\n```\n\n```\nlater words");
-      expect(editor.styled("cm-md-block")).toEqual([""]);
-    });
-
-    it("draws a quote and hides its marker off the caret's line", () => {
-      const editor = setup({ value: "> quoted\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-quote")).toEqual(["quoted"]);
-      editor.caretAt(3);
-      expect(editor.styled("cm-md-quote")).toEqual(["> quoted"]);
-    });
-
-    it("draws a heading by its level and hides its marker off the caret's line", () => {
-      const editor = setup({ value: "# Title\n## Sub\n#### Small\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-h1")).toEqual(["Title"]);
-      expect(editor.styled("cm-md-h2")).toEqual(["Sub"]);
-      expect(editor.styled("cm-md-heading")).toEqual(["Title", "Sub", "Small"]);
-      editor.caretAt(3);
-      expect(editor.styled("cm-md-h1")).toEqual(["# Title"]);
-    });
-
-    it("leaves an underlined heading's marker as typed", () => {
-      const editor = setup({ value: "Title\n===\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-heading")).toEqual([]);
-      expect(editor.field().textContent).toContain("===");
-    });
-
-    it("keeps a heading's closing marker", () => {
-      const editor = setup({ value: "# Title #\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-h1")).toEqual(["Title #"]);
-    });
-
-    it("draws a task's marker as a box named by its text, done ones struck", () => {
-      const editor = setup({ value: "- [x] Bump\n- [ ] Rotate key" });
-      const boxes = screen.getAllByRole("checkbox");
-      expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([true, false]);
-      expect(boxes.map((box) => box.getAttribute("aria-label"))).toEqual(["Bump", "Rotate key"]);
-      expect(editor.styled("cm-md-done")).toEqual(["Bump"]);
-    });
-
-    it("keeps the marker of an item with no text yet", () => {
-      const editor = setup({ value: "-\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-list-mark")).toEqual(["-"]);
-    });
-
-    it("hides a task's list marker off the caret's line", () => {
-      const editor = setup({ value: "- [ ] a\n- b\nafter" });
-      editor.caretAt(editor.text().length);
-      expect(editor.styled("cm-md-list-mark")).toEqual(["-"]);
-      // The box shows no text: the task's line reads from the space before its own.
-      expect(editor.field().textContent).toBe(" a- bafter");
-      editor.caretAt(1);
-      expect(editor.styled("cm-md-list-mark")).toEqual(["-", "-"]);
-    });
-
-    it("ticks and unticks a task by its box, in the shared text", () => {
-      const editor = setup({ value: "- [ ] Rotate" });
-      const box = () => screen.getByRole<HTMLInputElement>("checkbox");
-      // Pressed, not tabbed to: focus stays in the text.
-      expect(box().tabIndex).toBe(-1);
-      fireEvent.mouseDown(box());
-      expect(editor.shared().text.toString()).toBe("- [x] Rotate");
-      expect(box().checked).toBe(true);
-      fireEvent.mouseDown(box());
-      expect(editor.shared().text.toString()).toBe("- [ ] Rotate");
-      expect(box().checked).toBe(false);
-    });
-
-    it("names a task's box anew as its text changes", () => {
-      const editor = setup({ value: "- [ ] Rotate" });
-      editor.type(editor.text().length, " keys");
-      expect(screen.getByRole("checkbox").getAttribute("aria-label")).toBe("Rotate keys");
-    });
-
-    it("ticks a task by the main button alone", () => {
-      const editor = setup({ value: "- [ ] Rotate" });
-      fireEvent.mouseDown(screen.getByRole("checkbox"), { button: 2 });
-      expect(editor.text()).toBe("- [ ] Rotate");
-    });
-
-    it("leaves a task alone when the text is read-only, its box too", () => {
-      const editor = setup({ value: "- [ ] Rotate", readOnly: true });
-      const box = screen.getByRole<HTMLInputElement>("checkbox");
-      fireEvent.mouseDown(box);
-      fireEvent.click(box);
-      expect(editor.text()).toBe("- [ ] Rotate");
-      expect(box.checked).toBe(false);
-    });
-
-    it("closes a code block on Enter after its opening fence", () => {
-      const editor = setup({ value: "```" });
-      editor.caretAt(3);
-      fireEvent.keyDown(editor.field(), { key: "Enter" });
-      expect(editor.text()).toBe("```\n\n```\n");
-      expect(editor.caret()).toBe(4);
+      expect(editor.text()).toBe("1. a\n2. \n3. b");
+      expect(editor.shared().text.toString()).toBe("1. a\n2. \n3. b");
+      expect(editor.caret()).toBe(8);
     });
   });
 
   describe("formats", () => {
+    /** An editor of `value`, with `run`, which runs a toolbar's command in it. */
+    function commanded(value: string, overrides: Partial<Props> = {}) {
+      let commands: ((command: EditorCommand) => void) | null = null;
+      const editor = setup({ value, ...overrides, onCommands: (run) => (commands = run) });
+      return { ...editor, run: (command: EditorCommand) => act(() => commands?.(command)) };
+    }
+
     it("applies a format to the shared text and focuses the editor", () => {
-      let apply: ((format: "bold") => void) | null = null;
-      const editor = setup({ value: "say hi", onFormatter: (f) => (apply = f) });
+      const editor = commanded("say hi");
       editor.caretAt(5);
-      act(() => apply?.("bold"));
+      editor.run({ format: "bold" });
       expect(editor.shared().text.toString()).toBe("say **hi**");
       expect(editor.view().hasFocus).toBe(true);
     });
 
-    it("hands the formatter back as null once unmounted", () => {
-      const onFormatter = vi.fn();
-      const editor = setup({ onFormatter });
-      editor.unmount();
-      expect(onFormatter).toHaveBeenLastCalledWith(null);
+    it("sets a heading's level, and takes the heading off", () => {
+      const editor = commanded("say hi");
+      editor.run({ heading: 2 });
+      expect(editor.shared().text.toString()).toBe("## say hi");
+      editor.run({ heading: 0 });
+      expect(editor.shared().text.toString()).toBe("say hi");
+      expect(editor.view().hasFocus).toBe(true);
     });
 
-    it("applies a format by its shortcut, in raw text too", () => {
-      const editor = setup({ value: "say hi", formatted: false });
+    it("nests a list item and moves it back out, as Tab and Shift-Tab do", () => {
+      const editor = commanded("- a\n- b");
+      editor.caretAt(7);
+      editor.run({ edit: "indent" });
+      expect(editor.text()).toBe("- a\n\t- b");
+      editor.run({ edit: "outdent" });
+      expect(editor.text()).toBe("- a\n- b");
+      expect(editor.view().hasFocus).toBe(true);
+    });
+
+    it("undoes and redoes the editor's own edits", () => {
+      const editor = commanded("say");
+      editor.type(3, " hi");
+      editor.run({ edit: "undo" });
+      expect(editor.shared().text.toString()).toBe("say");
+      editor.run({ edit: "redo" });
+      expect(editor.shared().text.toString()).toBe("say hi");
+      expect(editor.view().hasFocus).toBe(true);
+    });
+
+    it("undoes nothing in text turned read-only", () => {
+      const editor = commanded("say");
+      editor.type(3, " hi");
+      editor.rerender({ readOnly: true });
+      editor.run({ edit: "undo" });
+      expect(editor.shared().text.toString()).toBe("say hi");
+    });
+
+    it("hands the commands back as null once unmounted", () => {
+      const onCommands = vi.fn();
+      const editor = setup({ onCommands });
+      editor.unmount();
+      expect(onCommands).toHaveBeenLastCalledWith(null);
+    });
+
+    it("applies a format by its shortcut, in Source mode too", () => {
+      const editor = setup({ value: "say hi", mode: "source" });
       editor.caretAt(5);
       fireEvent.keyDown(editor.field(), { key: "b", keyCode: 66, ctrlKey: true });
       expect(editor.text()).toBe("say **hi**");
@@ -748,14 +506,26 @@ describe("MarkdownEditor", () => {
       expect(onFormats).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps the caret above what covers the window's bottom, as it covers it now", () => {
-      let cover = 50;
-      const editor = setup({ value: "text", bottomCover: () => cover });
+    it("reports the heading's level when it changes", () => {
+      const onFormats = vi.fn();
+      const editor = setup({ value: "# one\n## two\n## three", onFormats });
+      editor.caretAt(8);
+      expect(onFormats.mock.lastCall?.[0].heading).toBe(2);
+      editor.caretAt(16);
+      expect(onFormats).toHaveBeenCalledTimes(1);
+      editor.caretAt(2);
+      expect(onFormats.mock.lastCall?.[0].heading).toBe(1);
+      expect(onFormats).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the caret between what covers the window's top and bottom, as it does now", () => {
+      let covers = { top: 40, bottom: 50 };
+      const editor = setup({ value: "text", covers: () => covers });
       const view = editor.view();
-      const bottoms = () => view.state.facet(EditorView.scrollMargins).map((m) => m(view)?.bottom);
-      expect(bottoms()).toContain(50);
-      cover = 0;
-      expect(bottoms()).toContain(0);
+      const margins = () => view.state.facet(EditorView.scrollMargins).map((m) => m(view));
+      expect(margins()).toContainEqual({ top: 40, bottom: 50 });
+      covers = { top: 0, bottom: 0 };
+      expect(margins()).toContainEqual({ top: 0, bottom: 0 });
     });
 
     it("leaves the caret's margin alone where nothing covers the window", () => {
@@ -764,45 +534,39 @@ describe("MarkdownEditor", () => {
       const bottoms = view.state.facet(EditorView.scrollMargins).map((m) => m(view)?.bottom);
       expect(bottoms).toContain(0);
     });
+  });
 
-    it("reports the formats the caret can't take when only they change", () => {
-      const onFormats = vi.fn();
-      const editor = setup({ value: "a\n\n    code", onFormats });
-      editor.caretAt(8);
-      expect(onFormats).toHaveBeenCalledTimes(1);
-      expect([...onFormats.mock.lastCall?.[0].pressed]).toEqual([]);
-      // In an indented code block, which no button removes, every format is unavailable.
-      expect(onFormats.mock.lastCall?.[0].unavailable.size).toBe(FORMATS.length);
+  describe("in Source mode", () => {
+    it("shows every character as typed, styled, with no box for a task", () => {
+      const editor = setup({ value: "# T\n- [ ] a **bold**", mode: "source" });
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(editor.styled("cm-md-heading")).toEqual(["# T"]);
+      expect(editor.styled("cm-md-strong")).toEqual(["**bold**"]);
+      expect(editor.field().textContent).toBe("# T- [ ] a **bold**");
+    });
+
+    it("switches with the mode, keeping the text", () => {
+      const editor = setup({ value: "x `code`", mode: "source" });
+      editor.rerender({ mode: "live" });
+      expect(editor.styled("cm-md-code")).toEqual(["code"]);
+      editor.rerender({ mode: "source" });
+      expect(editor.styled("cm-md-code")).toEqual(["`code`"]);
+      expect(editor.text()).toBe("x `code`");
+    });
+
+    it("works a list's keys as formatted text does", () => {
+      const editor = setup({ value: "- a", mode: "source" });
+      editor.caretAt(3);
+      fireEvent.keyDown(editor.field(), { key: "Enter" });
+      expect(editor.text()).toBe("- a\n- ");
     });
   });
 
-  describe("raw", () => {
-    it("shows a task's marker and a heading's as typed", () => {
-      const editor = setup({ value: "# T\n- [ ] a", formatted: false });
-      expect(screen.queryByRole("checkbox")).toBeNull();
-      expect(editor.styled("cm-md-heading")).toEqual([]);
-    });
-
-    it("shows every character as typed", () => {
-      const editor = setup({ value: "**bold** `code`", formatted: false });
-      expect(editor.styled("cm-md-strong")).toEqual([]);
-      expect(editor.field().textContent).toBe("**bold** `code`");
-    });
-
-    it("switches with formatted, keeping the text", () => {
-      const editor = setup({ value: "`code`", formatted: false });
-      editor.rerender({ formatted: true });
-      expect(editor.styled("cm-md-code")).toEqual(["code"]);
-      editor.rerender({ formatted: false });
-      expect(editor.styled("cm-md-code")).toEqual([]);
-      expect(editor.text()).toBe("`code`");
-    });
-
-    it("leaves Enter after a fence as a plain new line", () => {
-      const editor = setup({ value: "```", formatted: false });
-      editor.caretAt(3);
-      fireEvent.keyDown(editor.field(), { key: "Enter" });
-      expect(editor.text()).toBe("```\n");
+  describe("in Reading view", () => {
+    it("shows no syntax where the selection is", () => {
+      const editor = setup({ value: "say **bold**", mode: "reading", readOnly: true });
+      editor.caretAt(7);
+      expect(editor.styled("cm-md-strong")).toEqual(["bold"]);
     });
   });
 });

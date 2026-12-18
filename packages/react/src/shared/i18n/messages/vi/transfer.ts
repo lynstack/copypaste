@@ -11,10 +11,16 @@ export const transfer: Messages["clip"]["transfer"] = {
   sendInvite: "Gửi lời mời",
   aloneTitle: "Chưa có máy nào khác mở clip này",
   aloneBody: "Quét mã hoặc mở link clip trên máy nhận. Máy đó hiện ở đây ngay khi vào.",
-  filesShown: "Xem",
-  attachedTab: (count: number) => `Tệp đính kèm · ${count}`,
-  directTab: (count: number) => `Gửi trực tiếp · ${count}`,
-  finished: "Đã xong",
+  /** The files card's column of what was sent directly, while it holds none. */
+  emptyHint:
+    "Gửi tệp lớn thẳng sang máy khác đang mở clip này: không qua máy chủ, không giới hạn cỡ.",
+  aloneHint:
+    "Chưa có máy nào khác mở clip này. Bấm Gửi trực tiếp để lấy mã QR mở clip trên máy kia.",
+  /** Why sending directly waits, where the page offers it. */
+  blocked: {
+    notSaved: "Gửi trực tiếp dùng được khi clip đã lưu.",
+    offline: "Gửi trực tiếp chờ đồng bộ trực tiếp kết nối lại.",
+  },
   clearHistory: "Xoá lịch sử",
   historyNote:
     "Chỉ máy này thấy lịch sử, chỉ có tên và cỡ tệp, không có nội dung. Tự xoá cùng clip.",

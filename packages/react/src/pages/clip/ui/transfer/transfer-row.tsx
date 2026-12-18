@@ -1,10 +1,12 @@
 "use client";
 
-import { cva } from "@lynstack/class-recipe";
+import type { ReactNode } from "react";
 import { RECOVER_MS, type TransferEnd, type TransferState } from "#/shared/direct-transfer";
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
-import { Button, CheckIcon, FileIcon, XIcon } from "#/shared/ui";
+import { fileKind } from "#/shared/lib";
+import { Button, CheckIcon, DownloadIcon, TransferIcon, XIcon } from "#/shared/ui";
 import type { TransferAction, TransferEntry } from "../../model/transfer/tab-transfers";
+import { FileTile } from "../files/file-tile";
 
 type Words = Messages["clip"]["transfer"];
 
@@ -40,17 +42,11 @@ function waitingLine(t: Words, entry: TransferEntry, peer: string) {
   return entry.state.phase === "waiting" ? t.inviting(peer) : t.comparing(peer);
 }
 
-/** The icon at a transfer row's start: going, done, or ended. */
-export const rowIcon = cva({
-  base: "flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
-  variants: {
-    tone: {
-      going: "bg-primary/10 text-primary",
-      done: "bg-success text-success-foreground",
-      ended: "bg-destructive/10 text-destructive",
-    },
-  },
-});
+/** The mark on a transfer's tile once it ended; while it goes, its direction's. */
+const BADGE_ICONS: Partial<Record<"going" | "done" | "ended", ReactNode>> = {
+  done: <CheckIcon />,
+  ended: <XIcon />,
+};
 
 /**
  * One transfer among the clip's files: the file, who it goes to or comes from, how far it is
@@ -76,10 +72,15 @@ export function TransferRow({
   const tone = state.phase === "done" ? "done" : state.phase === "ended" ? "ended" : "going";
 
   return (
-    <li className="flex items-start gap-3 rounded-lg border border-dashed border-primary/40 p-2 text-sm">
-      <span className={rowIcon({ tone })}>
-        {tone === "done" ? <CheckIcon /> : tone === "ended" ? <XIcon /> : <FileIcon />}
-      </span>
+    <li className="flex items-start gap-3 py-2 text-sm">
+      <FileTile
+        file={fileKind(file.name, file.type)}
+        badge={{
+          tone,
+          icon:
+            BADGE_ICONS[tone] ?? (entry.role === "sending" ? <TransferIcon /> : <DownloadIcon />),
+        }}
+      />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{file.name}</p>
         <RowDetail t={t} entry={entry} state={state} peer={peer} ended={ended} size={size} />

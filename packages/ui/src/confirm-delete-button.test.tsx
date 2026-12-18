@@ -72,4 +72,18 @@ describe("ConfirmDeleteButton", () => {
     expect(screen.getByRole("button").textContent).toBe("Delete clip");
     vi.useRealTimers();
   });
+
+  it("styles its words as given, read either way", async () => {
+    render(
+      <ConfirmDeleteButton
+        label="Remove"
+        confirmLabel="Confirm"
+        labelClassName="sr-only"
+        onConfirm={() => {}}
+      />,
+    );
+    expect(screen.getByText("Remove").className).toBe("sr-only");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Remove" }));
+    expect(screen.getByText("Confirm").className).toBe("sr-only");
+  });
 });

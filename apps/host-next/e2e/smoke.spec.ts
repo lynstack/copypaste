@@ -422,13 +422,14 @@ test("catches up soon after a frozen tab's connection died unnoticed", async ({
   await expect(editor(other)).toHaveText("typed after it woke");
 });
 
-test("keeps a code block whole, its fences hidden, as the caret moves and deletes", async ({
+test("draws a code block as a box, its fences shown only while the caret is in it", async ({
   page,
 }) => {
   await page.goto(clipLink(clipName()));
-  await typeInEditor(page, "intro\n```\nfirst\nlast\n```\nbetween\n```\nnext\n```\nafter");
+  await typeInEditor(page, "intro\n```\nfirst\nlast\n```\nafter");
+  // The fence lines stay as the box's edges, their backticks hidden while the caret is outside.
   const block = page.locator(".cm-md-block");
-  await expect(block).toHaveText(["first", "last", "next"]);
+  await expect(block).toHaveCount(4);
   await expect(editor(page)).not.toContainText("```");
 
   // Lines below a block take clicks where they are drawn.
@@ -436,19 +437,12 @@ test("keeps a code block whole, its fences hidden, as the caret moves and delete
   await page.keyboard.type("!");
   await expect(page.locator(".cm-line", { hasText: /^!after$/ })).toBeVisible();
 
-  // End on the code's last line stays in the code.
+  // End on the code's last line stays in the code, where the caret shows the block's fences.
   await block.filter({ hasText: /^last$/ }).click({ position: { x: 20, y: 4 } });
   await page.keyboard.press("End");
   await page.keyboard.type("!");
-  await expect(block).toHaveText(["first", "last!", "next"]);
-
-  // Home then Backspace at the code's start changes nothing.
-  await block.filter({ hasText: /^first$/ }).click({ position: { x: 20, y: 12 } });
-  await page.keyboard.press("Home");
-  await page.keyboard.press("Backspace");
-  await expect(block).toHaveText(["first", "last!", "next"]);
-  await expect(page.locator(".cm-line", { hasText: /^intro$/ })).toBeVisible();
-  await expect(editor(page)).not.toContainText("```");
+  await expect(block.filter({ hasText: /^last!$/ })).toBeVisible();
+  await expect(block.filter({ hasText: /^```$/ })).toHaveCount(2);
 });
 
 test("lets one reader reveal a burn-after-read clip, and no one after", async ({

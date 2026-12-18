@@ -11,6 +11,7 @@ export { answerNewClip, requestNewClip } from "./browser/new-clip-request";
 export { prefersStill, scrollToShow } from "./browser/scroll-to-show";
 export { registerServiceWorker } from "./browser/service-worker";
 export { DEVICE_NAME_SEPARATOR, deviceName } from "./format/device-name";
+export { FILE_KINDS, fileKind, type FileKind, type FileKindName } from "./format/file-kind";
 export { nameScreenshot } from "./format/screenshot-name";
 export { textFile } from "./format/text-file";
 export { detectTextFormat } from "./format/text-format";
@@ -21,6 +22,7 @@ export { backoffDelay } from "@copypaste/client/http";
 export { isOwnerToken, randomOwnerToken } from "@copypaste/protocol/api";
 export { appStorageKey } from "./storage/app-storage-key";
 export { clipStorageKey, clipStorageKeyPrefix } from "./storage/clip-storage-key";
+export { storedChoice } from "./storage/stored-choice";
 export {
   INDEXED_DB_VERSION,
   indexedDbStore,

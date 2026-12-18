@@ -115,4 +115,19 @@ describe("Toolbar", () => {
     await userEvent.setup().click(button("Shrink"));
     expect(button("Bold").tabIndex).toBe(0);
   });
+
+  it("skips a button a style hides at this width, for focus and its Tab stop", async () => {
+    render(<Formats names={["Bold", "Italic", "Code"]} />);
+    // A width's style hides it; jsdom draws no styles, so the browser's answer is stubbed.
+    Object.defineProperty(button("Bold"), "checkVisibility", { value: () => false });
+    Object.defineProperty(button("Code"), "checkVisibility", { value: () => false });
+    fireEvent(window, new Event("resize"));
+    const user = userEvent.setup();
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(button("Italic"));
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(button("Italic"));
+    expect(button("Bold").tabIndex).toBe(-1);
+  });
 });

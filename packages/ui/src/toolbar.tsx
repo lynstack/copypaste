@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 /** The keys that move focus in a toolbar: where each goes from the button at `i` of `n`. */
 const MOVES: Record<string, (i: number, n: number) => number> = {
@@ -11,10 +11,17 @@ const MOVES: Record<string, (i: number, n: number) => number> = {
 };
 
 /**
+ * Of a toolbar's `buttons`, those drawn: one a style hides at this width (shown in a
+ * menu instead) takes no focus. A browser without `checkVisibility` takes them all.
+ */
+const drawn = (buttons: Iterable<HTMLButtonElement> = []) =>
+  [...buttons].filter((button) => button.checkVisibility?.() ?? true);
+
+/**
  * A row of buttons that takes one Tab stop, as WAI-ARIA's toolbar pattern has it: the arrow keys,
  * Home and End move focus among its buttons, and Tab comes back to the one focused last (the
  * first until then). A button that reads as disabled (`aria-disabled`) stays reachable, as the
- * pattern advises.
+ * pattern advises; one that isn't drawn (`display: none` at this width) is skipped.
  */
 export function Toolbar({
   label,
@@ -34,12 +41,22 @@ export function Toolbar({
    * Tab stop.
    */
   const stopAt =
-    (at: number) => (button: HTMLButtonElement, i: number, all: NodeListOf<HTMLButtonElement>) => {
+    (at: number) => (button: HTMLButtonElement, i: number, all: readonly HTMLButtonElement[]) => {
       last.current = Math.min(at, all.length - 1);
       button.tabIndex = i === last.current ? 0 : -1;
     };
-  // Every render: the buttons inside may have changed.
-  useLayoutEffect(() => ref.current?.querySelectorAll("button").forEach(stopAt(last.current)));
+  // Every render, and as the window's width changes which of them are drawn.
+  const setStop = () => {
+    const all = ref.current?.querySelectorAll("button");
+    // A hidden button keeps no Tab stop of its own: only the drawn ones share the one.
+    all?.forEach((button) => (button.tabIndex = -1));
+    drawn(all).forEach(stopAt(last.current));
+  };
+  useLayoutEffect(setStop);
+  useEffect(() => {
+    window.addEventListener("resize", setStop);
+    return () => window.removeEventListener("resize", setStop);
+  });
   return (
     <div
       ref={ref}
@@ -48,16 +65,16 @@ export function Toolbar({
       className={className}
       style={style}
       onFocus={(event) => {
-        const all = event.currentTarget.querySelectorAll("button");
+        const all = drawn(event.currentTarget.querySelectorAll("button"));
         // A focus event's target is what took focus, any element inside.
         const target: EventTarget = event.target;
-        const at = [...all].findIndex((button) => button === target);
+        const at = all.findIndex((button) => button === target);
         if (at >= 0) all.forEach(stopAt(at));
       }}
       onKeyDown={(event) => {
-        const all = event.currentTarget.querySelectorAll("button");
+        const all = drawn(event.currentTarget.querySelectorAll("button"));
         const target: EventTarget = event.target;
-        const at = [...all].findIndex((button) => button === target);
+        const at = all.findIndex((button) => button === target);
         const move = MOVES[event.key];
         if (!move || at < 0) return;
         event.preventDefault();

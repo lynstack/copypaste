@@ -99,10 +99,14 @@ describe("ClipEditor files at their expiry", () => {
     const a = await openLoaded();
     const attach = screen.getByRole("button", { name: "Attach files" });
     expect(attach).toHaveProperty("disabled", true);
+    const full = `The clip holds ${TEST_SITE_LIMITS.maxFiles} files, as many as it can. Remove one to attach another.`;
+    screen.getByText(full);
 
     await advance(untilExpiry(expiring));
     await a.findText(DELETED);
     expect(attach).toHaveProperty("disabled", false);
+    expect(screen.queryByText(full)).toBeNull();
+    screen.getByText(/^Drop or paste files to attach · up to/);
     a.paste(new File(["hi"], "b.txt", { type: "text/plain" }));
     await eventually(() => expect(world.uploadBodies).toHaveLength(1));
   });

@@ -93,7 +93,7 @@ test("keeps focus while a file is removed from the keyboard, then on the files' 
 
   letGo();
   await expect(row).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /^Files/ })).toBeFocused();
+  await expect(page.getByRole("heading", { name: /^Attached/ })).toBeFocused();
 });
 
 test("stores only ciphertext for a file in an encrypted clip", async ({ page, browser }) => {

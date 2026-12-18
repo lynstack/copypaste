@@ -33,7 +33,7 @@ Each component has its own path, `@copypaste/ui/<name>`:
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `input`, `password-input`, `switch`, `segmented-control`, `choice-card`, `toolbar`           |
 | Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `format-icons`, `notices`, `skeleton`, `status-screen`, `summary-rows`, `reveal`                                 |
-| Overlays | `popover`, `radio-menu`, `sheet`, `floating-panel` (a panel's classes), `layers` (z-index layers)                                                              |
+| Overlays | `popover`, `radio-menu`, `action-menu`, `sheet`, `floating-panel` (a panel's classes), `layers` (z-index layers)                                               |
 | Behavior | `error-boundary`, `use-file-drop`, `focus-fallback`, `live-announcer` (words read to screen readers, past a modal)                                             |
 | Styles   | `styles.css`: the tokens and base styles                                                                                                                       |
 | Colors   | `color` (a color's contrast with another, and whether it is one the tokens can be), `brand` (the style that puts a site's brand color in place of the primary) |

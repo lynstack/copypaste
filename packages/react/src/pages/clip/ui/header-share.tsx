@@ -152,9 +152,7 @@ export function ShareSplitButton({
       >
         {page === PANEL_ROW.qr ? (
           <MenuPage title={t.qr.title} onBack={back}>
-            <div className="flex justify-center">
-              <ClipQrCode url={url} />
-            </div>
+            <ClipQrCode url={url} />
           </MenuPage>
         ) : linkable && linkPage ? (
           <MenuPage title={m.links.panel.of[linkPage].title} onBack={back}>

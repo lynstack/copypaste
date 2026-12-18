@@ -208,6 +208,29 @@ export const clip: Messages["clip"] = {
     attach: "Đính kèm tệp",
     dropHint: (files: number, eachLimit: string) =>
       `Kéo thả hoặc dán tệp để đính kèm · tối đa ${files} tệp, mỗi tệp ${eachLimit}`,
+    attached: "Đính kèm",
+    dropAnywhere: "Kéo thả hoặc dán tệp để đính kèm.",
+    full: (files: number) =>
+      `Clip đã có ${files} tệp, đủ mức tối đa. Xoá bớt một tệp để đính kèm thêm.`,
+    showAll: (count: number) => `Xem cả ${count}`,
+    showFewer: "Thu gọn",
+    /** The button at the end of the line under the text that goes to the files card. */
+    jump: (summary: string) => `Tới phần tệp: ${summary}`,
+    jumpEmpty: "chưa có tệp",
+    jumpAttached: (count: number) => `${count} tệp đính kèm`,
+    jumpUploading: (percent: string) => `đang tải lên ${percent}`,
+    jumpMoving: (percent: string) => `đang gửi trực tiếp ${percent}`,
+    jumpFailed: (count: number) => `${count} lỗi`,
+    /** A file's kind after its size, from the extension its name ends in ("" for none). */
+    kinds: {
+      image: (ext: string) => (ext ? `Ảnh ${ext}` : "Ảnh"),
+      video: (ext: string) => (ext ? `Video ${ext}` : "Video"),
+      audio: (ext: string) => (ext ? `Âm thanh ${ext}` : "Âm thanh"),
+      document: (ext: string) => ext || "Tài liệu",
+      archive: (ext: string) => (ext ? `Tệp nén ${ext}` : "Tệp nén"),
+      text: (ext: string) => ext || "Văn bản",
+      other: (ext: string) => ext || "Tệp",
+    },
     uploads: "Đang tải lên",
     uploadFailed: (why: string) => `Tải lên thất bại: ${why}`,
     uploading: (name: string) => `Đang tải lên ${name}`,

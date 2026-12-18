@@ -12,11 +12,30 @@ own, can burn after one read, and can be encrypted end to end in the browser. No
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/clip-dark.png">
-    <img src="docs/images/clip-light.png" alt="A clip open on two devices: a checklist, with the other device's caret and its typing notice">
+    <img src="docs/images/clip-light.png" alt="A clip open on two devices: formatted text, a checklist and code, two attached files, and the other device's typing notice">
   </picture>
 </p>
 
-<p align="center"><a href="docs/images">More screenshots</a>: the home page, a phone, in light and dark.</p>
+<table>
+  <tr>
+    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/share-dark.png"><img src="docs/images/share-light.png" width="400" alt="The share menu, showing the clip's QR code to open it on another device"></picture></td>
+    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/locked-dark.png"><img src="docs/images/locked-light.png" width="400" alt="An encrypted clip on another device, asking for its passphrase"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Scan the clip's QR code to open it on another device</td>
+    <td align="center">An encrypted clip opens only with its passphrase</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sealed-dark.png"><img src="docs/images/sealed-light.png" width="400" alt="A burn-after-read clip, waiting to be revealed once"></picture></td>
+    <td align="center" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-settings-dark.png"><img src="docs/images/phone-settings-light.png" width="200" alt="A clip's settings on a phone: expiry, encryption, burn after read, links"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">A burn-after-read clip opens exactly once</td>
+    <td align="center">Every setting on a phone</td>
+  </tr>
+</table>
+
+<p align="center"><a href="docs/images">More screenshots</a>: the home page and a clip on a phone, in light and dark.</p>
 
 ## What sets it apart
 
@@ -60,7 +79,7 @@ own, can burn after one read, and can be encrypted end to end in the browser. No
 - **Files.** Attach files by pasting, dropping or picking them; images, PDFs and text preview
   in the browser. Each file is deleted 48 hours after it is attached. A site takes files once
   it has a file store ([File storage](docs/file-storage.md)).
-- **Formatted text.** Markdown shows formatted as you type; a raw view shows every character.
+- **Formatted text.** Markdown shows formatted as you type; Source mode shows every character.
 - **QR code** to open a clip on a phone.
 - **Share from other apps.** Installed on Android, the site is in the share sheet: what you share
   opens in the home page's paste box, ready to become a clip.

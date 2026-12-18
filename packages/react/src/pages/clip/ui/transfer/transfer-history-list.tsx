@@ -1,8 +1,10 @@
 "use client";
 
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
-import { Button } from "#/shared/ui";
+import { fileKind } from "#/shared/lib";
+import { CheckIcon, XIcon } from "#/shared/ui";
 import type { HistoryItem } from "../../model/transfer/transfer-history";
+import { FileTile } from "../files/file-tile";
 
 type Words = Messages["clip"]["transfer"];
 
@@ -18,59 +20,42 @@ const timeOf = (at: number, locale: string) =>
   new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
 
 /**
- * The clip's transfers that ended, newest first: each file, the device it went to or came from,
- * its size, when, and whether it went; with what the history keeps, and a way to clear it.
+ * The clip's transfers that ended, in the order given: each file, the device it went to or came
+ * from, its size, when, and whether it went. Nothing while there are none.
  */
-export function TransferHistoryList({
-  items,
-  onClear,
-}: {
-  items: readonly HistoryItem[];
-  onClear: () => void;
-}) {
+export function TransferHistoryList({ items }: { items: readonly HistoryItem[] }) {
   const m = useMessages();
   const t = m.clip.transfer;
   const { locale } = useLocale();
   if (items.length === 0) return null;
   return (
-    <div className="mt-3 flex flex-col gap-1">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {t.finished}
-        </h3>
-        <Button variant="ghost" size="xs" onClick={onClear}>
-          {t.clearHistory}
-        </Button>
-      </div>
-      <ul className="flex flex-col divide-y divide-border">
-        {items.toReversed().map((item) => {
-          const { said, done } = outcomeOf(t, item);
-          const peer = item.peer || m.clip.devices.unknown;
-          const who = item.role === "sending" ? t.historyTo(peer) : t.historyFrom(peer);
-          return (
-            <li key={item.id} className="flex items-center gap-3 py-2 text-sm">
-              <span
-                aria-hidden
-                className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted font-semibold text-muted-foreground"
-              >
-                {item.role === "sending" ? "↑" : "↓"}
+    <ul className="flex flex-col divide-y divide-border">
+      {items.map((item) => {
+        const { said, done } = outcomeOf(t, item);
+        const peer = item.peer || m.clip.devices.unknown;
+        const who = item.role === "sending" ? t.historyTo(peer) : t.historyFrom(peer);
+        return (
+          <li key={item.id} className="flex items-center gap-3 py-2 text-sm">
+            <FileTile
+              file={fileKind(item.name, "")}
+              badge={
+                done ? { tone: "done", icon: <CheckIcon /> } : { tone: "ended", icon: <XIcon /> }
+              }
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{item.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {who} · {formatSize(item.size, locale)} · {timeOf(item.at, locale)}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{item.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {who} · {formatSize(item.size, locale)} · {timeOf(item.at, locale)}
-                </span>
-              </span>
-              <span
-                className={`shrink-0 text-xs font-semibold ${done ? "text-success-foreground" : "text-destructive"}`}
-              >
-                {said}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-xs text-muted-foreground">{t.historyNote}</p>
-    </div>
+            </span>
+            <span
+              className={`shrink-0 text-xs font-semibold ${done ? "text-success-foreground" : "text-destructive"}`}
+            >
+              {said}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -210,6 +210,7 @@ A pnpm workspace run by Turborepo.
 | `@copypaste/client`          | The API's client, its retry queue, and what live-sync transports implement   |
 | `@copypaste/realtime`        | Each realtime server's driver: the browser's transport and the server's side |
 | `@copypaste/ui`              | Generic components and design tokens, with no business logic or words        |
+| `@copypaste/markdown-editor` | The Markdown editor's CodeMirror parts, with no framework, app or words      |
 | `@copypaste/react`           | The screens, their words, and the browser's parts of the client              |
 | `@copypaste/next`            | The Next.js shell: layout, error pages, metadata, proxy and the API's route  |
 | `@copypaste/config`          | Where each setting comes from, read from the environment or the config file  |
@@ -306,8 +307,8 @@ The app's shell is spread over one app and three packages:
 - `src/entities/clip/`: the clip itself. Its rules come from `@copypaste/core` (who may do what,
   expiry, name, text size), with its file limits and UI.
 - `src/shared/`: what every layer uses, one segment per job (below).
-- `src/shared/editor`: the text editor (CodeMirror, Markdown formatting), apart so other pages
-  don't load it.
+- `src/shared/editor`: the text editor on `@copypaste/markdown-editor` (its React component, live
+  sync of its text, other devices' carets), apart so other pages don't load it.
 - `src/shared/crdt`: the clip text as a Yjs doc (seeding, stored state), apart for the same
   reason.
 

@@ -110,7 +110,7 @@ describe("ClipEditor text size", () => {
     expect(await world.uploadBodies[0]?.text()).toBe(tooLarge);
     await eventually(() => expect(serverContent()).toBe(""));
     await a.findText(/moved into text-.*\.txt/i);
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /files/i }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Attached/ }));
   });
 
   it("keeps the text in the editor until the file is uploaded, and when it fails", async () => {

@@ -3,45 +3,12 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { useMessages, type Messages } from "#/shared/i18n";
 import { useAnnouncement } from "#/shared/ui";
-import { outcomeOf, TransferHistoryList } from "./transfer-history-list";
+import { outcomeOf } from "./transfer-history-list";
 import { TransferPicker } from "./transfer-picker";
 import { TransferPrompt } from "./transfer-prompt";
-import { TransferRow } from "./transfer-row";
-import { promptOf, promptShown, showsRow } from "./transfer-shown";
+import { promptOf, promptShown } from "./transfer-shown";
 import type { DirectTransfers } from "./use-direct-transfers";
 import type { ClipSessionHandle } from "../../model/session/use-clip-session";
-
-/**
- * What the files card shows of the direct transfers: the rows of those that show among the
- * clip's files (`showsRow`), then the history; null while there are neither.
- */
-export function useDirectFiles(direct: DirectTransfers) {
-  const t = useMessages().clip.transfer;
-  const rows = direct.entries.filter(showsRow);
-  const shownIds = new Set(rows.map((e) => e.id));
-  // A transfer still shown as a row isn't repeated in the history below it.
-  const past = direct.history.filter((item) => !shownIds.has(item.id));
-  const count = rows.length + past.length;
-  if (count === 0) return undefined;
-  const content = (
-    <>
-      {rows.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-2" aria-label={t.listTitle}>
-          {rows.map((entry) => (
-            <TransferRow
-              key={entry.id}
-              entry={entry}
-              peer={entry.peerName ?? direct.nameOf(entry.peer)}
-              onAct={(action) => direct.act(entry.id, action)}
-            />
-          ))}
-        </ul>
-      )}
-      <TransferHistoryList items={past} onClear={direct.clearHistory} />
-    </>
-  );
-  return { count, content };
-}
 
 /**
  * The card over the page: the prompt of the oldest transfer that asks something of the person

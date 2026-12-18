@@ -25,7 +25,9 @@ import { ClipHeader } from "./clip-header";
 import { ClipSettingsPanel } from "./clip-settings-panel";
 import { ClipTextField } from "./clip-text-field";
 import { SaveIndicator } from "./controls";
-import { FilePanel } from "./files/file-panel";
+import { AttachedFiles } from "./files/attached-files";
+import { filesSummary, FilesCard } from "./files/files-card";
+import { FilesJump } from "./files/files-jump";
 import { useFocusWhenSharingEnds } from "./focus-when-sharing-ends";
 import { useLastWords } from "./last-words";
 import { BOTTOM_BAR, CLIP_CONTENT, workspace } from "./layout";
@@ -40,8 +42,9 @@ import { TypingPill } from "./panel/typing-pill";
 import { PendingEntriesStrip } from "./pending-entries-strip";
 import { ShortNameWarning } from "./short-name-warning";
 import { RetryingStrip } from "./status-line";
-import { SendDirectButton } from "./transfer/send-direct-button";
-import { TransferCard, useDirectFiles } from "./transfer/transfer-views";
+import { DirectFiles, showsDirectFiles } from "./transfer/direct-files";
+import { showsRow } from "./transfer/transfer-shown";
+import { TransferCard } from "./transfer/transfer-views";
 import { useDirectTransfers } from "./transfer/use-direct-transfers";
 import { useTypingOnTouch } from "./typing-on-touch";
 import { usePeerCarets } from "./use-peer-carets";
@@ -81,7 +84,7 @@ export function ClipWorkspace({
   const { session, view, channel } = handle;
   const { phase, clip, text, files, held, burned, ended, readOnly, editing } = view;
   const direct = useDirectTransfers(handle);
-  const directFiles = useDirectFiles(direct);
+  const filesCard = useRef<HTMLDivElement>(null);
   const attach = (list: File[]) => direct.attach(list, uploadFiles);
 
   // Unknown limits offer files: the server refuses them on a site that takes none.
@@ -134,13 +137,19 @@ export function ClipWorkspace({
   const liveSyncWords = useLiveSyncWords(channel.statusAt);
   const down = liveSyncDown(handle);
   const syncsByChecking = down && !readOnly && liveSyncWords[down].checks && liveSyncWords[down];
+  // Files can be attached, or some show: one stored before the site stopped taking them still
+  // does. Past the burn's grace, a burned clip's files no longer download, and leave the page.
+  const holdsFiles = files.length > 0 || uploads.uploads.length > 0;
+  const showsAttached = !burnGraceOver && (holdsFiles || (editing && offersFiles));
+  const showsDirect = showsDirectFiles(direct);
+  const alone = channel.devices.every((d) => d.key === channel.presenceKey);
   const endedWords = useLastWords(ended ? t.endedTextKept(say(ended)) : "");
   useFocusWhenSharingEnds(offersSharing, editorRef);
 
   return (
     <main className={workspace({ bottomBar: offersSharing })} {...dropTarget}>
       {dragging && (
-        <div className="pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium">
+        <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium">
           {t.dropFiles}
         </div>
       )}
@@ -200,7 +209,6 @@ export function ClipWorkspace({
           {rescue}
 
           <ClipTextField
-            slug={slug}
             text={text}
             shared={session.state.doc.editor}
             readOnly={readOnly}
@@ -210,18 +218,9 @@ export function ClipWorkspace({
             peerCarets={peerCarets}
             onSelection={(selection) => session.live.selectionChanged(selection)}
             onAttach={attach}
-            toolbarEnd={direct.offered && <SendDirectButton direct={direct} />}
             onPasteTooLarge={(pasted, maxBytes) => void attachPastedText(pasted, maxBytes)}
             onMoveToFile={() => void moveTextToFile()}
             moving={moving}
-            attach={
-              editing
-                ? {
-                    taken: clipFiles.slots.taken,
-                    empty: files.length === 0 && uploads.uploads.length === 0,
-                  }
-                : undefined
-            }
             saveStatus={
               !readOnly && (
                 <SaveIndicator
@@ -244,9 +243,25 @@ export function ClipWorkspace({
             overlay={
               !readOnly && <TypingPill devices={channel.devices} selfKey={channel.presenceKey} />
             }
-            files={
-              !burnGraceOver && (
-                <FilePanel
+            filesJump={
+              (showsAttached || showsDirect) && (
+                <FilesJump
+                  target={filesCard}
+                  summary={filesSummary(
+                    clipFiles.slots.held,
+                    uploads.uploads,
+                    direct.entries.filter(showsRow),
+                  )}
+                />
+              )
+            }
+          />
+
+          <FilesCard
+            ref={filesCard}
+            attached={
+              showsAttached && (
+                <AttachedFiles
                   slug={slug}
                   files={files}
                   expiredFiles={expiredFiles}
@@ -258,10 +273,12 @@ export function ClipWorkspace({
                   onRetryUpload={uploads.retry}
                   onCancelUpload={uploads.cancel}
                   onDelete={removeFile}
-                  direct={directFiles}
+                  onAttach={editing && offersFiles ? attach : undefined}
+                  dropping={dragging}
                 />
               )
             }
+            direct={showsDirect && <DirectFiles direct={direct} alone={alone} />}
           />
         </div>
       </div>

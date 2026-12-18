@@ -98,7 +98,7 @@ describe("TransferPicker", () => {
 describe("SendDirectButton", () => {
   it("asks which device to send the files picked to", async () => {
     const pick = vi.fn();
-    render(<SendDirectButton direct={{ pick }} />);
+    render(<SendDirectButton direct={{ pick, offered: true }} />);
     const input = document.querySelector<HTMLInputElement>('input[type="file"]');
     if (!input) throw new Error("No file input");
     const opened = vi.spyOn(input, "click");
@@ -109,6 +109,11 @@ describe("SendDirectButton", () => {
     expect(input.value).toBe("");
     fireEvent.change(input, { target: { files: [] } });
     expect(pick).toHaveBeenCalledOnce();
+  });
+
+  it("is disabled while sending directly isn't offered", () => {
+    render(<SendDirectButton direct={{ pick: vi.fn(), offered: false }} />);
+    expect(screen.getByRole("button", { name: "Send directly" })).toHaveProperty("disabled", true);
   });
 });
 
@@ -124,16 +129,14 @@ describe("TransferHistoryList", () => {
     ...extra,
   });
 
-  it("lists what ended, newest first, whether it went at this end, and clears it", async () => {
-    const onClear = vi.fn();
+  it("lists what ended in the order given, and whether it went at this end", () => {
     render(
       <TransferHistoryList
         items={[
-          item({ id: "1", outcome: "lost" }),
-          item({ id: "2", role: "receiving", name: "photo.heic" }),
           item({ id: "3", role: "receiving", name: "notes.txt", outcome: "failed", peer: "" }),
+          item({ id: "2", role: "receiving", name: "photo.heic" }),
+          item({ id: "1", outcome: "lost" }),
         ]}
-        onClear={onClear}
       />,
     );
     const rows = screen.getAllByRole("listitem").map((li) => li.textContent);
@@ -146,14 +149,12 @@ describe("TransferHistoryList", () => {
     // The time of day alone, not the date.
     expect(rows[2]).toMatch(/\d{2}:\d{2}/);
     expect(rows[2]).not.toContain("2026");
-    await userEvent.click(screen.getByRole("button", { name: "Clear history" }));
-    expect(onClear).toHaveBeenCalledOnce();
   });
 
   it("says a file sent went, and shows nothing with no history", () => {
-    const { rerender } = render(<TransferHistoryList items={[item({})]} onClear={() => {}} />);
+    const { rerender } = render(<TransferHistoryList items={[item({})]} />);
     expect(screen.getByRole("listitem").textContent).toMatch(/Sent$/);
-    rerender(<TransferHistoryList items={[]} onClear={() => {}} />);
+    rerender(<TransferHistoryList items={[]} />);
     expect(screen.queryByRole("list")).toBeNull();
   });
 });

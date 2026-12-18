@@ -24,7 +24,7 @@ import {
 } from "#/shared/ui";
 import { CheckForChanges } from "./check-for-changes";
 import { ClipSkeleton } from "./clip-skeleton";
-import { editorText } from "./clip-text-field";
+import { EDITOR_TEXT } from "./clip-text-field";
 import { FileRow } from "./files/file-row";
 import { TEXT_FOOTER } from "./layout";
 import { useLiveSyncBack, useLiveSyncWords } from "./live-sync-status";
@@ -69,11 +69,11 @@ function SharedText({ doc, footer }: { doc: Y.Doc; footer?: ReactNode }) {
       </div>
       <MarkdownEditor
         text={source}
-        formatted
+        mode="reading"
         readOnly
         label={m.links.view.textLabel}
         placeholder=""
-        className={editorText({ view: "formatted" })}
+        className={EDITOR_TEXT}
       />
       {footer && <div className={TEXT_FOOTER}>{footer}</div>}
     </div>

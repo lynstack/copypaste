@@ -12,16 +12,21 @@ clip holds, and it has no size limit of its own.
 
 ## Where it is offered
 
-The editor's toolbar offers Send directly beside Attach: the person picks files, then the device
-to send them to, among those on the clip (the only one, chosen already); alone on the clip, the
-card shows how to open it on another device, which then shows there. A device's row in the
-Devices list offers to send it a file too. A file attached, dropped or pasted past the site's
-largest attachment opens the same card instead of failing, and the files that fit are attached
-as usual. It is offered only on a clip that exists, where live sync runs now, that this tab may
-write to, and that doesn't burn after reading (a transfer would go around its one read). A
-read-only or write-only link's holder sees no devices, so is never offered one. A browser
-without WebRTC says so under the Devices list. Where it isn't offered, a file too large to attach
-fails as before, and the page says why it can't go directly either (`whyNotDirect`).
+The files card under the text has a column of its own for it, beside the attached files
+(`DirectFiles`): its heading's Send directly lets the person pick files, then the device to send
+them to, among those on the clip (the only one, chosen already); alone on the clip, the card shows
+how to open it on another device, which then shows there. A device's row in the Devices list
+offers to send it a file too. A file attached, dropped or pasted past the site's largest
+attachment opens the same card instead of failing, and the files that fit are attached as usual.
+It is offered only on a clip that exists, where live sync runs now, that this tab may write to,
+and that doesn't burn after reading (a transfer would go around its one read). The column shows
+wherever the site runs live sync, for a tab that may write, on a clip that doesn't burn
+(`DirectTransfers.shown`); while sending isn't offered there, its button waits and its note says
+why: the clip isn't saved yet, live sync is down, or the browser has no WebRTC
+(`DirectTransfers.blocked`). A read-only or write-only link's holder sees no devices, so is never
+offered one; a browser without WebRTC says so under the Devices list too. Where it isn't
+offered, a file too large to attach fails as before, and the page says why it can't go directly
+either (`whyNotDirect`).
 
 A device shows 3 invites unanswered at most (`MAX_WAITING_INVITES`); one past it is dropped
 unheard, so a device that sends invites again and again can't flood another.
@@ -88,8 +93,8 @@ anyone could send one. Past that, a sealed `end` box or the data channel ends it
 
 Each transfer that ended joins the history of the clip it was sent on, on this device: the file's
 name and size, the other device's name, when, and whether it went; never its bytes. A transfer of a
-clip the tab no longer shows joins no history. The files card shows it under Sent directly, beside
-the attached files, and a screen reader hears each transfer that ends while the page shows. It is
+clip the tab no longer shows joins no history. The files card's column shows it under the
+transfers still going, five at first, and a screen reader hears each transfer that ends while the page shows. It is
 kept in local storage under a key that names no clip (`clipStorageKey`), sealed under an encrypted
 clip's key as its text is; a tab that doesn't hold the key neither keeps nor shows it. It goes at
 the clip's expiry, or for a clip kept while in use as long after it was last shown as such a clip

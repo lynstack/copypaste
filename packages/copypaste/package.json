@@ -42,6 +42,8 @@
   "dependencies": {
     "@codemirror/commands": "catalog:",
     "@codemirror/language": "catalog:",
+    "@codemirror/language-data": "catalog:",
+    "@lezer/highlight": "catalog:",
     "@lezer/markdown": "catalog:",
     "@lynstack/class-recipe": "catalog:",
     "dbmate": "catalog:",

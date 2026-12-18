@@ -1,4 +1,4 @@
-import { appStorageKey } from "#/shared/lib";
+import { appStorageKey, storedChoice } from "#/shared/lib";
 
 export const THEME_CHOICES = ["light", "dark", "system"] as const;
 export type ThemeChoice = (typeof THEME_CHOICES)[number];
@@ -58,37 +58,16 @@ export const applyTheme = () =>
 /** Runs in `<head>` before the first paint, so a dark page never flashes light. */
 export const THEME_SCRIPT = `(${syncTheme.toString()})(${[THEME_STORAGE_KEY, THEME_COLOR_META_ID, THEME_COLORS].map((arg) => JSON.stringify(arg)).join()})`;
 
-const listeners = new Set<() => void>();
-
-function isChoice(value: string | null): value is ThemeChoice {
-  return THEME_CHOICES.some((choice) => choice === value);
-}
-
-/** A choice this browser refused to store (blocked or full storage), kept for this page. */
-let unstoredChoice: ThemeChoice | null = null;
+const choice = storedChoice(THEME_STORAGE_KEY, THEME_CHOICES, "system");
 
 /** The choice in effect on this page: one storage refused, else the stored one, else "system". */
-export function currentThemeChoice(): ThemeChoice {
-  if (unstoredChoice) return unstoredChoice;
-  try {
-    const value = localStorage.getItem(THEME_STORAGE_KEY);
-    return isChoice(value) ? value : "system";
-  } catch {
-    return "system";
-  }
-}
+export const currentThemeChoice = (): ThemeChoice => choice.current();
 
 /** Stores the choice (for this page only if storage refuses it), applies it, tells subscribers. */
-export function chooseTheme(choice: ThemeChoice): void {
-  try {
-    if (choice === "system") localStorage.removeItem(THEME_STORAGE_KEY);
-    else localStorage.setItem(THEME_STORAGE_KEY, choice);
-    unstoredChoice = null;
-  } catch {
-    unstoredChoice = choice;
-  }
+export function chooseTheme(chosen: ThemeChoice): void {
+  // Subscribers draw after this returns, so the page has its theme by then.
+  choice.choose(chosen);
   applyTheme();
-  for (const listener of listeners) listener();
 }
 
 /**
@@ -97,18 +76,10 @@ export function chooseTheme(choice: ThemeChoice): void {
  */
 export function subscribeTheme(onChange: () => void): () => void {
   const system = window.matchMedia("(prefers-color-scheme: dark)");
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== THEME_STORAGE_KEY && e.key !== null) return;
-    // Another tab's stored choice is newer than one this tab couldn't store.
-    unstoredChoice = null;
-    onChange();
-  };
-  listeners.add(onChange);
+  const unsubscribe = choice.subscribe(onChange);
   system.addEventListener("change", onChange);
-  window.addEventListener("storage", onStorage);
   return () => {
-    listeners.delete(onChange);
+    unsubscribe();
     system.removeEventListener("change", onChange);
-    window.removeEventListener("storage", onStorage);
   };
 }
