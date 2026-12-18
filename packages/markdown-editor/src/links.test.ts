@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { linkAt, openableUrl } from "./links.ts";
 import { markdownSyntax } from "./markdown-syntax.ts";
 
-/** The link address at `|` in `text`. */
+/** The link address at the first `|` in `text`, which marks the caret and isn't part of it. */
 function linkAtCaret(text: string) {
-  const state = EditorState.create({ doc: text.replace("|", ""), extensions: [markdownSyntax] });
+  const caret = text.indexOf("|");
+  const doc = text.slice(0, caret) + text.slice(caret + 1);
+  const state = EditorState.create({ doc, extensions: [markdownSyntax] });
   ensureSyntaxTree(state, state.doc.length, 1000);
-  return linkAt(state, text.indexOf("|"));
+  return linkAt(state, caret);
 }
 
 describe("openableUrl", () => {
