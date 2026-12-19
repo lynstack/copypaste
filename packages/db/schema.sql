@@ -159,6 +159,26 @@ end;
 $$;
 
 --
+-- Name: add_lacking_stored_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.add_lacking_stored_bytes() RETURNS bigint
+    LANGUAGE sql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+  with lacking as (
+    select (select coalesce(sum(size), 0) from copypaste.clip_files where uploaded)
+      + (select coalesce(sum(size), 0) from copypaste.storage_gc)
+      - (select coalesce(sum(bytes), 0) from copypaste.stored_bytes) as bytes
+  ),
+  added as (
+    insert into copypaste.stored_bytes (bytes) select bytes from lacking where bytes <> 0
+  )
+  select bytes from lacking
+$$;
+
+--
 -- Name: address_budget_subject(text, date); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
@@ -678,6 +698,34 @@ end;
 $$;
 
 --
+-- Name: correct_stored_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.correct_stored_bytes() RETURNS bigint
+    LANGUAGE sql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+  select pg_advisory_xact_lock(hashtext('copypaste.correct_stored_bytes'));
+  select copypaste.add_lacking_stored_bytes();
+$$;
+
+--
+-- Name: correct_truncated_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.correct_truncated_bytes() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+begin
+  perform copypaste.add_lacking_stored_bytes();
+  return null;
+end;
+$$;
+
+--
 -- Name: count_due_storage_objects(); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
@@ -687,6 +735,58 @@ CREATE FUNCTION copypaste.count_due_storage_objects() RETURNS integer
     SET "TimeZone" TO 'UTC'
     AS $$
   select count(*)::int from copypaste.storage_gc where delete_after <= now()
+$$;
+
+--
+-- Name: count_file_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.count_file_bytes() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+declare
+  added bigint := 0;
+  removed bigint := 0;
+begin
+  if tg_op in ('INSERT', 'UPDATE') then
+    select coalesce(sum(size) filter (where uploaded), 0) into added from new_rows;
+  end if;
+  if tg_op in ('UPDATE', 'DELETE') then
+    select coalesce(sum(size) filter (where uploaded), 0) into removed from old_rows;
+  end if;
+  if added <> removed then
+    insert into copypaste.stored_bytes (bytes) values (added - removed);
+  end if;
+  return null;
+end;
+$$;
+
+--
+-- Name: count_queued_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.count_queued_bytes() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+declare
+  added bigint := 0;
+  removed bigint := 0;
+begin
+  if tg_op in ('INSERT', 'UPDATE') then
+    select coalesce(sum(size), 0) into added from new_rows;
+  end if;
+  if tg_op in ('UPDATE', 'DELETE') then
+    select coalesce(sum(size), 0) into removed from old_rows;
+  end if;
+  if added <> removed then
+    insert into copypaste.stored_bytes (bytes) values (added - removed);
+  end if;
+  return null;
+end;
 $$;
 
 --
@@ -898,8 +998,7 @@ CREATE FUNCTION copypaste.file_storage_bytes() RETURNS bigint
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
     AS $$
-  select (select coalesce(sum(size), 0) from copypaste.clip_files where uploaded)
-    + (select coalesce(sum(size), 0) from copypaste.storage_gc)
+  select coalesce(sum(bytes), 0)::bigint from copypaste.stored_bytes
 $$;
 
 --
@@ -1094,6 +1193,30 @@ begin
   end if;
   return answer;
 end;
+$$;
+
+--
+-- Name: fold_stored_bytes(); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.fold_stored_bytes() RETURNS integer
+    LANGUAGE sql
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+  with taken as (
+    select seq from copypaste.stored_bytes for update skip locked
+  ),
+  folded as (
+    delete from copypaste.stored_bytes
+      where seq in (select seq from taken) and (select count(*) from taken) > 1
+      returning bytes
+  ),
+  summed as (
+    insert into copypaste.stored_bytes (bytes)
+      select sum(bytes) from folded having count(*) > 0 and sum(bytes) <> 0
+  )
+  select count(*)::int from folded
 $$;
 
 --
@@ -1324,6 +1447,9 @@ begin
       and not copypaste.clip_file_is_live(f.uploaded, f.confirm_by, f.expires_at);
   delete from copypaste.clip_requests where expires_at <= now();
   delete from copypaste.address_budgets where day < current_date;
+  delete from copypaste.site_reads where day < current_date;
+  perform copypaste.correct_stored_bytes();
+  perform copypaste.fold_stored_bytes();
   return deleted;
 end;
 $$;
@@ -1432,6 +1558,7 @@ begin
   if p_max_stored_bytes is not null then
     -- Taken after the clip's lock, as nothing takes them the other way round; held to commit.
     perform pg_advisory_xact_lock(hashtext('copypaste.file_storage'));
+    perform copypaste.fold_stored_bytes();
     if copypaste.file_storage_bytes() + p_size > p_max_stored_bytes then
       return 'storageFull';
     end if;
@@ -1764,10 +1891,22 @@ end;
 $$;
 
 --
+-- Name: site_reads_shard(text, date); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.site_reads_shard(p_address text, p_day date) RETURNS smallint
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+  select (get_byte(copypaste.address_budget_subject(p_address, p_day), 0) & 15)::smallint
+$$;
+
+--
 -- Name: spend_address_budget(text, text, bigint, bigint); Type: FUNCTION; Schema: copypaste; Owner: -
 --
 
-CREATE FUNCTION copypaste.spend_address_budget(p_address text, p_kind text, p_amount bigint, p_limit bigint) RETURNS void
+CREATE FUNCTION copypaste.spend_address_budget(p_address text, p_kind text, p_amount bigint, p_limit bigint) RETURNS bigint
     LANGUAGE plpgsql
     SET search_path TO ''
     SET "TimeZone" TO 'UTC'
@@ -1776,7 +1915,7 @@ declare
   total bigint;
 begin
   if p_address is null or p_limit is null or p_amount <= 0 then
-    return;
+    return null;
   end if;
   insert into copypaste.address_budgets as b (day, subject, kind, spent)
     values (
@@ -1789,6 +1928,7 @@ begin
       using errcode = 'PT409',
         hint = case p_kind when 'reads' then 'addressReadsSpent' else 'addressBudgetSpent' end;
   end if;
+  return total;
 end;
 $$;
 
@@ -1803,19 +1943,29 @@ CREATE FUNCTION copypaste.spend_read_budget(p_reads jsonb, p_answer jsonb, p_sen
     AS $$
 declare
   day_bytes bigint := (p_reads ->> 'address_bytes')::bigint;
+  sent bigint;
+  total bigint;
 begin
   if p_reads is null or p_answer is null then
     return;
   end if;
-  perform copypaste.spend_address_budget(
-    p_reads ->> 'address', 'reads', octet_length(p_answer::text),
+  sent := octet_length(p_answer::text);
+  total := copypaste.spend_address_budget(
+    p_reads ->> 'address', 'reads', sent,
     -- A replay is counted, against no limit (a null one would count nothing).
     case p_sent when 'text' then day_bytes when 'row' then 4 * day_bytes
       else 9223372036854775807 end
   );
+  if total is not null and least(total, day_bytes) > least(total - sent, day_bytes) then
+    insert into copypaste.site_reads as s (day, shard, bytes)
+      values (
+        current_date, copypaste.site_reads_shard(p_reads ->> 'address', current_date),
+        least(total, day_bytes) - least(total - sent, day_bytes)
+      )
+    on conflict on constraint site_reads_pkey do update set bytes = s.bytes + excluded.bytes;
+  end if;
   if p_sent = 'text' and (p_reads ->> 'site_bytes') is not null and (
-    select sum(least(spent, day_bytes)) from copypaste.address_budgets
-    where day = current_date and kind = 'reads'
+    select sum(bytes) from copypaste.site_reads where day = current_date
   ) > (p_reads ->> 'site_bytes')::bigint then
     raise exception 'This site has sent as much of its clips as it may today'
       using errcode = 'PT409', hint = 'siteReadsSpent';
@@ -2166,6 +2316,18 @@ CREATE TABLE copypaste.clips (
 );
 
 --
+-- Name: site_reads; Type: TABLE; Schema: copypaste; Owner: -
+--
+
+CREATE TABLE copypaste.site_reads (
+    day date NOT NULL,
+    shard smallint NOT NULL,
+    bytes bigint NOT NULL,
+    CONSTRAINT site_reads_bytes_check CHECK ((bytes >= 0)),
+    CONSTRAINT site_reads_shard_check CHECK (((shard >= 0) AND (shard <= 15)))
+);
+
+--
 -- Name: storage_gc; Type: TABLE; Schema: copypaste; Owner: -
 --
 
@@ -2175,6 +2337,28 @@ CREATE TABLE copypaste.storage_gc (
     claimed_at timestamp with time zone,
     size bigint DEFAULT 0 NOT NULL,
     CONSTRAINT storage_gc_size_check CHECK ((size >= 0))
+);
+
+--
+-- Name: stored_bytes; Type: TABLE; Schema: copypaste; Owner: -
+--
+
+CREATE TABLE copypaste.stored_bytes (
+    seq bigint NOT NULL,
+    bytes bigint NOT NULL
+);
+
+--
+-- Name: stored_bytes_seq_seq; Type: SEQUENCE; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.stored_bytes ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME copypaste.stored_bytes_seq_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
 );
 
 --
@@ -2262,11 +2446,25 @@ ALTER TABLE ONLY copypaste.clips
     ADD CONSTRAINT clips_slug_key UNIQUE (slug);
 
 --
+-- Name: site_reads site_reads_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.site_reads
+    ADD CONSTRAINT site_reads_pkey PRIMARY KEY (day, shard);
+
+--
 -- Name: storage_gc storage_gc_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
 --
 
 ALTER TABLE ONLY copypaste.storage_gc
     ADD CONSTRAINT storage_gc_pkey PRIMARY KEY (storage_path);
+
+--
+-- Name: stored_bytes stored_bytes_pkey; Type: CONSTRAINT; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE ONLY copypaste.stored_bytes
+    ADD CONSTRAINT stored_bytes_pkey PRIMARY KEY (seq);
 
 --
 -- Name: clip_files_clip_id_idx; Type: INDEX; Schema: copypaste; Owner: -
@@ -2311,6 +2509,30 @@ CREATE INDEX clips_expires_at_idx ON copypaste.clips USING btree (expires_at);
 CREATE INDEX storage_gc_delete_after_idx ON copypaste.storage_gc USING btree (delete_after);
 
 --
+-- Name: clip_files clip_files_correct_truncated; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clip_files_correct_truncated AFTER TRUNCATE ON copypaste.clip_files FOR EACH STATEMENT EXECUTE FUNCTION copypaste.correct_truncated_bytes();
+
+--
+-- Name: clip_files clip_files_count_deleted; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clip_files_count_deleted AFTER DELETE ON copypaste.clip_files REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_file_bytes();
+
+--
+-- Name: clip_files clip_files_count_inserted; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clip_files_count_inserted AFTER INSERT ON copypaste.clip_files REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_file_bytes();
+
+--
+-- Name: clip_files clip_files_count_updated; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER clip_files_count_updated AFTER UPDATE ON copypaste.clip_files REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_file_bytes();
+
+--
 -- Name: clip_files clip_files_queue_removed_object; Type: TRIGGER; Schema: copypaste; Owner: -
 --
 
@@ -2351,6 +2573,30 @@ CREATE TRIGGER clips_keep_while_used BEFORE INSERT OR UPDATE ON copypaste.clips 
 --
 
 CREATE TRIGGER clips_write_proof_moves_with_key BEFORE UPDATE OF write_proof_hash ON copypaste.clips FOR EACH ROW WHEN (((old.write_proof_hash IS DISTINCT FROM new.write_proof_hash) AND (NOT (old.key_id IS DISTINCT FROM new.key_id)))) EXECUTE FUNCTION copypaste.refuse_write_proof_without_new_key();
+
+--
+-- Name: storage_gc storage_gc_correct_truncated; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER storage_gc_correct_truncated AFTER TRUNCATE ON copypaste.storage_gc FOR EACH STATEMENT EXECUTE FUNCTION copypaste.correct_truncated_bytes();
+
+--
+-- Name: storage_gc storage_gc_count_deleted; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER storage_gc_count_deleted AFTER DELETE ON copypaste.storage_gc REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_queued_bytes();
+
+--
+-- Name: storage_gc storage_gc_count_inserted; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER storage_gc_count_inserted AFTER INSERT ON copypaste.storage_gc REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_queued_bytes();
+
+--
+-- Name: storage_gc storage_gc_count_updated; Type: TRIGGER; Schema: copypaste; Owner: -
+--
+
+CREATE TRIGGER storage_gc_count_updated AFTER UPDATE ON copypaste.storage_gc REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION copypaste.count_queued_bytes();
 
 --
 -- Name: clip_entries clip_entries_clip_id_fkey; Type: FK CONSTRAINT; Schema: copypaste; Owner: -
@@ -2450,10 +2696,22 @@ ALTER TABLE copypaste.clip_updates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE copypaste.clips ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: site_reads; Type: ROW SECURITY; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.site_reads ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: storage_gc; Type: ROW SECURITY; Schema: copypaste; Owner: -
 --
 
 ALTER TABLE copypaste.storage_gc ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: stored_bytes; Type: ROW SECURITY; Schema: copypaste; Owner: -
+--
+
+ALTER TABLE copypaste.stored_bytes ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: SCHEMA copypaste; Type: ACL; Schema: -; Owner: -
@@ -2474,6 +2732,13 @@ GRANT ALL ON FUNCTION copypaste.add_clip_link_as_authorized(p_clip_id uuid, p_bu
 
 REVOKE ALL ON FUNCTION copypaste.add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.add_key_slot_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_expect_key_id text, p_slot jsonb, p_idempotency_key uuid) TO service_role;
+
+--
+-- Name: FUNCTION add_lacking_stored_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.add_lacking_stored_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.add_lacking_stored_bytes() TO service_role;
 
 --
 -- Name: FUNCTION address_budget_subject(p_address text, p_day date); Type: ACL; Schema: copypaste; Owner: -
@@ -2602,11 +2867,39 @@ REVOKE ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid,
 GRANT ALL ON FUNCTION copypaste.confirm_clip_file_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_file_id uuid, p_storage_path text, p_size bigint, p_file_days integer) TO service_role;
 
 --
+-- Name: FUNCTION correct_stored_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.correct_stored_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.correct_stored_bytes() TO service_role;
+
+--
+-- Name: FUNCTION correct_truncated_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.correct_truncated_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.correct_truncated_bytes() TO service_role;
+
+--
 -- Name: FUNCTION count_due_storage_objects(); Type: ACL; Schema: copypaste; Owner: -
 --
 
 REVOKE ALL ON FUNCTION copypaste.count_due_storage_objects() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.count_due_storage_objects() TO service_role;
+
+--
+-- Name: FUNCTION count_file_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.count_file_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.count_file_bytes() TO service_role;
+
+--
+-- Name: FUNCTION count_queued_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.count_queued_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.count_queued_bytes() TO service_role;
 
 --
 -- Name: FUNCTION create_clip(p_slug text, p_content text, p_crdt_state text, p_crdt_snapshot text, p_last_save_id uuid, p_encrypted boolean, p_key_id text, p_write_proof_hash text, p_key_slots jsonb, p_burn_after_read boolean, p_owner_token_hash text, p_expires_at timestamp with time zone, p_idempotency_key uuid, p_kept_days integer, p_entry_key jsonb, p_max_database_bytes bigint, p_address text, p_address_bytes bigint); Type: ACL; Schema: copypaste; Owner: -
@@ -2712,6 +3005,13 @@ GRANT ALL ON FUNCTION copypaste.find_clip_entries(p_clip_id uuid, p_reads jsonb)
 
 REVOKE ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text, p_reads jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.find_clip_without_text(p_slug text, p_reads jsonb) TO service_role;
+
+--
+-- Name: FUNCTION fold_stored_bytes(); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.fold_stored_bytes() FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.fold_stored_bytes() TO service_role;
 
 --
 -- Name: FUNCTION forget_last_save(); Type: ACL; Schema: copypaste; Owner: -
@@ -2861,6 +3161,13 @@ REVOKE ALL ON FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p
 GRANT ALL ON FUNCTION copypaste.send_clip_entry_as_authorized(p_clip_id uuid, p_burn_after_read boolean, p_key_id text, p_link_id uuid, p_entry text, p_max_entries integer, p_max_bytes integer, p_idempotency_key uuid, p_address text, p_address_bytes bigint) TO service_role;
 
 --
+-- Name: FUNCTION site_reads_shard(p_address text, p_day date); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.site_reads_shard(p_address text, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.site_reads_shard(p_address text, p_day date) TO service_role;
+
+--
 -- Name: FUNCTION spend_address_budget(p_address text, p_kind text, p_amount bigint, p_limit bigint); Type: ACL; Schema: copypaste; Owner: -
 --
 
@@ -2968,10 +3275,28 @@ GRANT ALL ON TABLE copypaste.clip_updates TO service_role;
 GRANT ALL ON TABLE copypaste.clips TO service_role;
 
 --
+-- Name: TABLE site_reads; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON TABLE copypaste.site_reads TO service_role;
+
+--
 -- Name: TABLE storage_gc; Type: ACL; Schema: copypaste; Owner: -
 --
 
 GRANT ALL ON TABLE copypaste.storage_gc TO service_role;
+
+--
+-- Name: TABLE stored_bytes; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON TABLE copypaste.stored_bytes TO service_role;
+
+--
+-- Name: SEQUENCE stored_bytes_seq_seq; Type: ACL; Schema: copypaste; Owner: -
+--
+
+GRANT ALL ON SEQUENCE copypaste.stored_bytes_seq_seq TO service_role;
 
 --
 -- Name: DEFAULT PRIVILEGES FOR SEQUENCES; Type: DEFAULT ACL; Schema: copypaste; Owner: -

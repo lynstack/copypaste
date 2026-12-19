@@ -49,6 +49,7 @@ type CalledByServer = EveryFunction<{
   find_clip_catch_up: true;
   find_clip_entries: true;
   find_clip_without_text: true;
+  fold_stored_bytes: false;
   forget_storage_objects: true;
   insert_key_slots: false;
   is_copy_path_of: false;
@@ -59,9 +60,12 @@ type CalledByServer = EveryFunction<{
   reclaim_expired: true;
   renew_kept_while_used: false;
   record_clip_request: false;
+  add_lacking_stored_bytes: false;
+  correct_stored_bytes: false;
   register_clip_file_as_authorized: true;
   rekey_clip_as_authorized: true;
   send_clip_entry_as_authorized: true;
+  site_reads_shard: false;
   spend_address_budget: false;
   take_clip_entries: false;
   remove_clip_file_as_authorized: true;

@@ -24,7 +24,8 @@ It sits at the site's root, whatever `COPYPASTE_BASE_PATH` is. Schedule it at le
 | [Self-hosting](deploy/self-hosting.md) | The `cleanup` container, every five minutes |
 
 Each run also deletes expired clips, up to 5,000 (`reclaim_expired`, the database job's own
-call), on every host. Where the database runs no `pg_cron` job (plain Postgres, unless `pg_cron`
+call), on every host, and sums what the site's files take once more, correcting the count kept as
+they change if a write bypassed it, as a restore without triggers would. Where the database runs no `pg_cron` job (plain Postgres, unless `pg_cron`
 was set up before its first migration, [Migrations](database.md#migrations)), the cleanup is all
 that deletes them: the self-hosted cleanup runs every five minutes for that. A Vercel or Node
 server host on such a database keeps an expired clip's row until its daily cleanup, a day or

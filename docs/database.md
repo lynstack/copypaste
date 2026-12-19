@@ -198,7 +198,8 @@ supabase`, then `pnpm db:types`, then `pnpm stack:down supabase`). A stack keeps
   writes only what its name says, and the read budget it is passed: `find_and_renew_clip` renews
   the clip, `find_and_count_applied_request` counts a reveal's replay (`clip_requests.replays`),
   and each that takes `p_reads` spends the bytes of its answer from the address's reads of the day
-  (`spend_read_budget`, which writes `address_budgets` and refuses once they are spent). One that
+  (`spend_read_budget`, which writes `address_budgets` and `site_reads`, and refuses once they are
+  spent). One that
   changes a clip only as the API authorized it (`p_burn_after_read`, checked after
   `lock_live_clip`) ends in `_as_authorized` (`copypaste-schema.test.ts`), and returns one status
   for one condition. These are every status such a function returns:

@@ -349,6 +349,25 @@ export type Database = {
         };
         Relationships: [];
       };
+      site_reads: {
+        Row: {
+          bytes: number;
+          day: string;
+          shard: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          bytes: number;
+          day: string;
+          shard: number;
+        };
+        Update: {
+          bytes?: number;
+          day?: string;
+          shard?: number;
+        };
+        Relationships: [];
+      };
       storage_gc: {
         Row: {
           claimed_at: string | null;
@@ -368,6 +387,22 @@ export type Database = {
           delete_after?: string;
           size?: number;
           storage_path?: string;
+        };
+        Relationships: [];
+      };
+      stored_bytes: {
+        Row: {
+          bytes: number;
+          seq: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          bytes: number;
+          seq?: never;
+        };
+        Update: {
+          bytes?: number;
+          seq?: never;
         };
         Relationships: [];
       };
@@ -397,6 +432,10 @@ export type Database = {
           p_slot: Json;
         };
         Returns: Json;
+      };
+      add_lacking_stored_bytes: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
       };
       address_budget_subject: {
         Args: { p_address: string; p_day: string };
@@ -482,6 +521,10 @@ export type Database = {
           p_storage_path: string;
         };
         Returns: Json;
+      };
+      correct_stored_bytes: {
+        Args: Record<PropertyKey, never>;
+        Returns: number;
       };
       count_due_storage_objects: {
         Args: Record<PropertyKey, never>;
@@ -572,6 +615,7 @@ export type Database = {
         Args: { p_reads?: Json; p_slug: string };
         Returns: Json;
       };
+      fold_stored_bytes: { Args: Record<PropertyKey, never>; Returns: number };
       forget_storage_objects: { Args: { p_paths: string[] }; Returns: number };
       insert_key_slots: {
         Args: { p_clip_id: string; p_key_id: string; p_slots: Json };
@@ -694,6 +738,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      site_reads_shard: {
+        Args: { p_address: string; p_day: string };
+        Returns: number;
+      };
       spend_address_budget: {
         Args: {
           p_address: string;
@@ -701,7 +749,7 @@ export type Database = {
           p_kind: string;
           p_limit: number;
         };
-        Returns: undefined;
+        Returns: number;
       };
       spend_read_budget: {
         Args: { p_answer: Json; p_reads: Json; p_sent: string };

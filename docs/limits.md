@@ -228,6 +228,8 @@ was spent. `copypaste watch` ends.
 - A new clip, which its creator is sent back as they sent it: `ADDRESS_DAILY_CLIPS_MB` bounds it.
 - Files, which the store sends on its own links, and live sync, which the realtime server relays.
 - Loads at the same moment from several addresses may pass the site's amount by what they send.
+- Each load counts toward the site's day with the address's amount as it was when it was sent: a
+  site that lowers `ADDRESS_DAILY_READS_MB` during a day keeps what was counted before.
 
 ## What live sync may send in a day
 

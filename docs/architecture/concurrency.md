@@ -365,6 +365,13 @@ an object the cleanup deletes once the tombstone falls due.
    site's file storage where it has a limit (`FILE_STORAGE_LIMIT_MB`, `file_storage_bytes`). The storage counted is
    every confirmed file's row, and every object queued and not yet deleted, by the most it may
    hold (`storage_gc.size`). So a file removed counts until its object is deleted and forgotten.
+   That count is kept as it goes: each statement on `clip_files` or `storage_gc` adds a row of what
+   it changed to `stored_bytes`, which registrations and the cleanup fold into one
+   (`fold_stored_bytes`, passing over rows another fold holds), and the cleanup corrects for any
+   write that bypassed those triggers (`correct_stored_bytes`). What the site sent today is kept as
+   it goes too (`site_reads`), in 16 rows picked by the address's budget. A load holds its row until
+   it commits, so loads from addresses that share a row wait on one another, never in a cycle: each
+   takes it after the clip's lock, and nothing after it but a reveal's burn of that clip.
    It spends the upload's size, and its rows, from its address's budgets for the day
    (`spend_address_budget`), refused past either with nothing registered.
    The clip's row lock orders registrations to one clip. A lock every registration takes after it
