@@ -1,5 +1,66 @@
 # @lynstack/copypaste
 
+## 0.4.0
+
+### Minor Changes
+
+- 8117687: The clip's editor shows Markdown's markup the way Obsidian's Live Preview does: a span's
+  or a link's markup shows while the caret touches it, either edge included, and a code block shows
+  its fences while the caret is anywhere in it, its fence lines staying as the box's edges. Bullets
+  show as dots and `---` as a rule. A code block names its language on a button that copies its
+  code, and its code is highlighted, each language loading with the first block that names it.
+- 87ed3ff: The clip's editor has a formatting toolbar, with the buttons of Obsidian's mobile toolbar
+  in its order: undo and redo, a heading's level from a menu, bold, italic, strikethrough, code,
+  quotes, links, three kinds of list, a list item's indent and unindent, and code blocks, each with
+  a keyboard shortcut and working as Obsidian's command of the same name does. On a touch screen the
+  buttons sit over the keyboard while typing. Headings show by their size, and a task's `[ ]` shows
+  as a box that ticks it. The text stays the Markdown typed, so copying gives it back as it was.
+  Typing a bracket, a quote or one of Markdown's marks closes it, and a third backtick closes its
+  code block, as in Obsidian.
+- 8117687: The clip's editor has Obsidian's three views of a note. The toolbar's choice of Formatted
+  or Source shows the text in Source mode, every character as typed and still styled, in place of
+  the Raw text view; the browser keeps that one choice for every clip, where it kept one per clip,
+  and a clip of data or code now opens formatted like any other. A read-only link's holder, and
+  anyone whose clip burned or ended, reads it in Reading view, which never shows a link's or a
+  format's syntax where the selection is. A press on a link drawn without its syntax now opens it,
+  as in Obsidian; where the syntax shows, Ctrl-click (Cmd-click on a Mac) still does. The button
+  under the text that opened the link at the caret is gone with it.
+- 8117687: The clip's editor shows a Markdown table as a grid and edits it in its cells, as
+  Obsidian's table editor does: Tab and Shift-Tab move between cells, Enter goes to the cell below,
+  and both add a row past the last one; Backspace under a table selects it, then deletes it. A right
+  click or a long press in a cell, or the toolbar's new table button, opens a menu that adds, moves,
+  duplicates and deletes rows and columns, aligns a column and sorts by it. The same button inserts
+  a table. The table's Markdown is kept aligned as it is edited, and a line with no `|` under a
+  table ends it.
+- 8117687: The clip's text is as tall as it is long and scrolls with the page, where it scrolled
+  inside a box of its own that could be dragged taller. The toolbar stays at the top of the screen
+  and the line with the save's state at its bottom while a long text scrolls, and a reader keeps
+  their place when another device changes the text above it. The choice of Formatted or Source sits
+  at the toolbar's end, and on narrower screens its last formats move into a More menu, so the
+  toolbar keeps to one row. On a touch screen, the row over the keyboard ends in a button that puts
+  the keyboard away.
+- 8117687: A clip's files sit in a card of their own under its text, in two columns side by side on
+  wide screens: the attached files, with Attach and the site's limits, and the files sent directly,
+  with Send directly and their history. Each column says what to do while it is empty, the attached
+  files light up while files are dragged over the page, and a long list shows five rows until asked
+  for all. Each file shows its kind, a tile of its extension in a color of its kind and words such
+  as "PNG image" in place of its MIME type, and a narrow column shows a row's actions as icons. The
+  two buttons leave the editor's toolbar, and the tabs that showed one kind of file or the other are
+  gone. While a long text hides the card, the line under the text says how many files the clip holds
+  and how far uploads and transfers are, and takes the reader to the card.
+- 87ed3ff: From 1024 px wide, the clip's settings move from the column beside the text into its
+  header, and the text takes the page's full width: encryption and burn after read are buttons that
+  show their state, read-only and write-only links sit in the menu beside Copy link, live sync's
+  badge opens the devices, and Delete clip is under More. On phones the settings stay in their
+  sheet. Whether this device keeps a clip's key is now set under Encryption.
+
+### Patch Changes
+
+- 8117687: The share menu's QR code shows the clip's link under it, centered, instead of squeezed into a
+  narrow column beside it.
+- 20c5cc5: The warning that a short clip name is easy to guess leaves once the clip is encrypted with a
+  passphrase too, not only with a secret link, and its button reads Encrypt clip.
+
 ## 0.3.0
 
 ### Minor Changes
