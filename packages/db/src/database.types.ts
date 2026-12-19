@@ -581,6 +581,10 @@ export type Database = {
         Args: { p_copy_path: string; p_storage_path: string };
         Returns: boolean;
       };
+      kept_while_used_is_due: {
+        Args: { p_expires_at: string; p_kept_days: number };
+        Returns: boolean;
+      };
       kept_while_used_renew_below: {
         Args: { p_kept_days: number };
         Returns: string;

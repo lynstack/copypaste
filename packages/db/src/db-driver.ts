@@ -52,6 +52,7 @@ type CalledByServer = EveryFunction<{
   forget_storage_objects: true;
   insert_key_slots: false;
   is_copy_path_of: false;
+  kept_while_used_is_due: false;
   kept_while_used_renew_below: false;
   lock_live_clip: false;
   postpone_storage_objects: true;

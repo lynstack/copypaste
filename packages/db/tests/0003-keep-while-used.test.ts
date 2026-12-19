@@ -106,15 +106,19 @@ describe("a clip asked to keep", () => {
 });
 
 describe("a write", () => {
-  // A clip kept while in use starts a day from its end, a fixed one an hour: either tells apart
-  // an expiry kept from one renewed or set.
-  const BEFORE = { kept: "1 day", fixed: "01:00:00" };
+  // A clip kept while in use starts a day from its end (due its renewal) or at the renewal's
+  // threshold (not yet due), a fixed one an hour: each tells apart an expiry kept from one
+  // renewed or set.
+  const BEFORE = {
+    "kept, due": "1 day",
+    "kept, fresh": `${RENEW_BELOW_DAYS} days`,
+    fixed: "01:00:00",
+  };
   const SET = "02:00:00";
 
-  it.each(KEPT_WHILE_USED_CASES)("$when", async ({ kept, sets, after }) => {
-    const clipId = kept
-      ? await keptClip(BEFORE.kept)
-      : await createClip("now() + interval '1 hour'");
+  it.each(KEPT_WHILE_USED_CASES)("$when", async ({ before: was, sets, after }) => {
+    const clipId =
+      was === "fixed" ? await createClip("now() + interval '1 hour'") : await keptClip(BEFORE[was]);
     await db.query(
       `select copypaste.update_clip_at_version($1, 1, jsonb_build_object('content', 'words') ||
          case $2
@@ -124,14 +128,22 @@ describe("a write", () => {
          end, null)`,
       [clipId, sets, SET, KEPT_DAYS],
     );
-    const before = kept ? BEFORE.kept : BEFORE.fixed;
-    const left = { window: WINDOW, "as before": before, "as set": SET }[after.expires];
+    const left = { window: WINDOW, "as before": BEFORE[was], "as set": SET }[after.expires];
     expect(await lifeOf(clipId)).toEqual({ left, kept: after.kept, version: 2 });
     const { days } = await one<{ days: number | null }>(
       "select kept_days as days from clips where id = $1",
       [clipId],
     );
     expect(days).toBe(after.kept ? KEPT_DAYS : null);
+  });
+
+  it("renews a clip kept while in use with just under the renewal's threshold left", async () => {
+    const clipId = await keptClip(`${RENEW_BELOW_DAYS} days - 1 second`);
+    await db.query(
+      `select copypaste.update_clip_at_version($1, 1, '{"content": "words"}'::jsonb, null)`,
+      [clipId],
+    );
+    expect(await lifeOf(clipId)).toEqual({ left: WINDOW, kept: true, version: 2 });
   });
 
   it("keeps a clip kept already by its own days, whatever the site's are now", async () => {
@@ -146,7 +158,7 @@ describe("a write", () => {
     expect(await lifeOf(clipId)).toEqual({ left: "30 days", kept: true, version: 2 });
   });
 
-  it("renews a clip kept while in use whatever the write, confirming a file too", async () => {
+  it("renews a clip kept while in use, due its renewal, whatever the write, confirming a file", async () => {
     const clipId = await keptClip();
     const file = await addFile(clipId, { uploaded: false });
     expect((await confirmUpload(clipId, file.id)).status).toBe("ok");
@@ -256,7 +268,7 @@ describe("an open (find_and_renew_clip)", () => {
     const sent = link(c.link, SEALED_SECRET);
     const { link_id } = await addLink(clipId, sent, { keyId: "key-1" });
     if (c.off) await removeLink(clipId, String(link_id), false, "key-1");
-    // After the link writes, which renew it as every write does.
+    // After the link writes, which renew it as any write renews a clip due its renewal.
     await db.query(
       `update clips set kept_while_used = true, kept_days = $2,
          expires_at = now() + interval '1 day' where id = $1`,

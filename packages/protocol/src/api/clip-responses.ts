@@ -48,7 +48,7 @@ export const ClipMeta = v.object({
   /** Times are ISO 8601 strings. */
   createdAt: v.string(),
   updatedAt: v.string(),
-  /** `null` while the clip is kept while in use: its expiry moves with each open and write. */
+  /** `null` while the clip is kept while in use: an open or a write moves its expiry daily. */
   expiresAt: v.nullable(v.string()),
   /**
    * Days a clip kept while in use lasts past its last open or write, as the site set them when it

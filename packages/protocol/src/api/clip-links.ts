@@ -189,7 +189,7 @@ export const LinkedClip = v.object({
   version: v.number(),
   createdAt: v.string(),
   updatedAt: v.string(),
-  /** Null for a clip kept while in use, whose expiry moves with each open and write. */
+  /** Null for a clip kept while in use, whose expiry an open or a write moves, once a day. */
   expiresAt: v.nullable(v.string()),
   files: v.array(ClipFile),
   /**

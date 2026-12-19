@@ -1198,12 +1198,28 @@ begin
     if new.expires_at is distinct from old.expires_at then
       new.kept_while_used := false;
       new.kept_days := null;
-    elsif new.kept_while_used then
+    elsif new.kept_while_used
+      and copypaste.kept_while_used_is_due(new.expires_at, new.kept_days) then
       new.expires_at := now() + make_interval(days => new.kept_days);
     end if;
   end if;
   return new;
 end;
+$$;
+
+--
+-- Name: kept_while_used_is_due(timestamp with time zone, integer); Type: FUNCTION; Schema: copypaste; Owner: -
+--
+
+CREATE FUNCTION copypaste.kept_while_used_is_due(p_expires_at timestamp with time zone, p_kept_days integer) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    SET "TimeZone" TO 'UTC'
+    AS $$
+  select coalesce(
+    p_expires_at < now() + copypaste.kept_while_used_renew_below(p_kept_days),
+    false
+  )
 $$;
 
 --
@@ -1679,7 +1695,7 @@ CREATE FUNCTION copypaste.renew_kept_while_used(p_clip_id uuid) RETURNS void
     where id = (
       select id from copypaste.clips
       where id = p_clip_id and kept_while_used and expires_at > now()
-        and expires_at < now() + copypaste.kept_while_used_renew_below(kept_days)
+        and copypaste.kept_while_used_is_due(expires_at, kept_days)
       for update skip locked
     );
 $$;
@@ -2731,6 +2747,13 @@ GRANT ALL ON FUNCTION copypaste.is_copy_path_of(p_copy_path text, p_storage_path
 
 REVOKE ALL ON FUNCTION copypaste.keep_while_used() FROM PUBLIC;
 GRANT ALL ON FUNCTION copypaste.keep_while_used() TO service_role;
+
+--
+-- Name: FUNCTION kept_while_used_is_due(p_expires_at timestamp with time zone, p_kept_days integer); Type: ACL; Schema: copypaste; Owner: -
+--
+
+REVOKE ALL ON FUNCTION copypaste.kept_while_used_is_due(p_expires_at timestamp with time zone, p_kept_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION copypaste.kept_while_used_is_due(p_expires_at timestamp with time zone, p_kept_days integer) TO service_role;
 
 --
 -- Name: FUNCTION kept_while_used_renew_below(p_kept_days integer); Type: ACL; Schema: copypaste; Owner: -
