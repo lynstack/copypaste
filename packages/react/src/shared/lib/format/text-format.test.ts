@@ -284,6 +284,10 @@ describe("detectTextFormat", () => {
     ["empty text", ""],
     ["a fish script, which isn't sh", "#!/usr/bin/fish\necho hi"],
     ["lines with uneven commas", "a, b\nc\nd, e, f"],
+    [
+      "code as much of two languages",
+      ["def a(x):", "def b(y):", "def c(z):", "select * from t", "select a", "select b"].join("\n"),
+    ],
   ])("calls %s plain text", (_case, text) => {
     expect(detectTextFormat(text)).toEqual({ ext: "txt", mime: "text/plain", prose: true });
   });
