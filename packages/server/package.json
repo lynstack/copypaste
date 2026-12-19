@@ -15,7 +15,6 @@
   "type": "module",
   "exports": {
     "./api": "./src/api.ts",
-    "./live-sync": "./src/live-sync/index.ts",
     "./log-events": "./src/log-events.ts",
     "./test-site": "./test-site/test-site.ts"
   },

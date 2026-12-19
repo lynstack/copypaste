@@ -2,9 +2,9 @@
 // for a server alone. Each is made when first asked for, so a request loads what it reaches.
 import type { DbDriver } from "@copypaste/db/driver";
 import { LoggableError } from "@copypaste/logger/exception";
+import type { RealtimeDriver } from "@copypaste/protocol/realtime-drivers";
 import { signingKeyFrom, type SigningKey } from "@copypaste/protocol/server";
 import type { ServerDeps } from "@copypaste/server/api";
-import type { RealtimeDriver } from "@copypaste/server/live-sync";
 import type { StorageDriver } from "@copypaste/storage/driver";
 import type { CopypasteConfig } from "./copypaste-config.ts";
 import type { DbDriverName, DbSettings } from "./db-settings.ts";

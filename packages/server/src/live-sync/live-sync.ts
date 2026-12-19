@@ -1,5 +1,5 @@
+import type { RealtimeDriver } from "@copypaste/protocol/realtime-drivers";
 import type { SigningKey } from "@copypaste/protocol/server";
-import type { RealtimeDriver } from "./realtime-driver.ts";
 
 /**
  * Live sync as the server takes part in it: the key it signs tokens and owner badges with, the

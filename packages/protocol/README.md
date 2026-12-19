@@ -25,18 +25,18 @@ if (result.success) {
 
 ## Exports
 
-| Import                                 | Runs     | Contents                                                                               |
-| -------------------------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `@copypaste/protocol/api`              | Anywhere | The API's requests, responses and headers, as Valibot schemas                          |
-| `@copypaste/protocol/claims`           | Anywhere | The live-sync token's claims, and which channels a token may use                       |
-| `@copypaste/protocol/wire`             | Anywhere | The realtime server's wire messages, limits and paths                                  |
-| `@copypaste/protocol/realtime-drivers` | Anywhere | The realtime servers live sync can use, the default, and the schema of a driver's name |
-| `@copypaste/protocol/server`           | Node     | Signing the live-sync token                                                            |
-| `@copypaste/protocol/secret`           | Node     | `sameSecret`: a constant-time comparison                                               |
-| `@copypaste/protocol/client-address`   | Node     | `clientAddress`: the address a proxy wrote in its header                               |
-| `@copypaste/protocol/settings`         | Anywhere | Rules for the live-sync settings both servers read (`SigningJwk`, `ServerSecret`, …)   |
-| `@copypaste/protocol/cases`            | Tests    | How the server responds to each request in each state, as shared case tables           |
-| `@copypaste/protocol/topic-cases`      | Tests    | Channel-admission cases both realtime servers run, and each subject's channels         |
+| Import                                 | Runs     | Contents                                                                                                                        |
+| -------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `@copypaste/protocol/api`              | Anywhere | The API's requests, responses and headers, as Valibot schemas                                                                   |
+| `@copypaste/protocol/claims`           | Anywhere | The live-sync token's claims, and which channels a token may use                                                                |
+| `@copypaste/protocol/wire`             | Anywhere | The realtime server's wire messages, limits and paths                                                                           |
+| `@copypaste/protocol/realtime-drivers` | Anywhere | The realtime servers live sync can use, the default, the schema of a driver's name, and `RealtimeDriver`, which each implements |
+| `@copypaste/protocol/server`           | Node     | Signing the live-sync token                                                                                                     |
+| `@copypaste/protocol/secret`           | Node     | `sameSecret`: a constant-time comparison                                                                                        |
+| `@copypaste/protocol/client-address`   | Node     | `clientAddress`: the address a proxy wrote in its header                                                                        |
+| `@copypaste/protocol/settings`         | Anywhere | Rules for the live-sync settings both servers read (`SigningJwk`, `ServerSecret`, …)                                            |
+| `@copypaste/protocol/cases`            | Tests    | How the server responds to each request in each state, as shared case tables                                                    |
+| `@copypaste/protocol/topic-cases`      | Tests    | Channel-admission cases both realtime servers run, and each subject's channels                                                  |
 
 ## Notes
 

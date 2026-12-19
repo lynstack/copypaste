@@ -29,7 +29,6 @@
   "dependencies": {
     "@copypaste/client": "workspace:*",
     "@copypaste/protocol": "workspace:*",
-    "@copypaste/server": "workspace:*",
     "@supabase/realtime-js": "catalog:"
   },
   "devDependencies": {

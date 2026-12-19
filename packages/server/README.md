@@ -41,7 +41,6 @@ each, a 405 included (`createNextApi` from `@copypaste/next/api` builds it from 
 | Import                         | Contents                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
 | `@copypaste/server/api`        | `createApiRoutes`, `createApiHandler`, `ServerDeps`, `ROUTE_TABLE` (every route and method) |
-| `@copypaste/server/live-sync`  | `RealtimeDriver`, which a realtime server's driver (`@copypaste/realtime`) implements       |
 | `@copypaste/server/log-events` | `SERVER_LOG_EVENTS`: the events the API logs                                                |
 | `@copypaste/server/test-site`  | For tests: the API on PGlite and a fake store, which a client's tests talk to               |
 

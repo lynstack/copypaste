@@ -1454,9 +1454,6 @@ importers:
       '@copypaste/protocol':
         specifier: workspace:*
         version: link:../protocol
-      '@copypaste/server':
-        specifier: workspace:*
-        version: link:../server
       '@supabase/realtime-js':
         specifier: 'catalog:'
         version: 2.119.2

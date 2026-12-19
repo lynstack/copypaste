@@ -1,5 +1,5 @@
+import type { RealtimeDriver } from "@copypaste/protocol/realtime-drivers";
 import { BROADCAST_PATH, type ServerBroadcast } from "@copypaste/protocol/wire";
-import type { RealtimeDriver } from "@copypaste/server/live-sync";
 import { BROADCAST_TIMEOUT_MS } from "../broadcast-timeout.ts";
 
 /**

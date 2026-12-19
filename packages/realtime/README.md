@@ -2,7 +2,7 @@
 
 Each realtime server's driver, in two halves: the browser's transport (`client`, a
 `RealtimeTransport` of `@copypaste/client/realtime`), which the page and the CLI connect with,
-and the server's side (`server`, a `RealtimeDriver` of `@copypaste/server/live-sync`), which the
+and the server's side (`server`, a `RealtimeDriver` of `@copypaste/protocol/realtime-drivers`), which the
 API announces through. Two servers: Supabase Realtime (`supabase`) and CopyPaste's own
 (`copypaste`, `apps/realtime-node`).
 

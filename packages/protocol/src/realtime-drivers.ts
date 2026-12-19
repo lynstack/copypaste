@@ -1,5 +1,18 @@
 import * as v from "valibot";
 
+/**
+ * How the server reaches the realtime server its devices' channels are on: each driver of
+ * `@copypaste/realtime` implements it.
+ */
+export type RealtimeDriver = {
+  /**
+   * Sends `event` with `payload` to every device on `topic`, as the server, which may send where
+   * no device's token may (the server's `broadcastToClip` sends only on events topics). Throws
+   * when the realtime server refuses it, or hasn't responded in time (`BROADCAST_TIMEOUT_MS`).
+   */
+  broadcast: (topic: string, event: string, payload: Record<string, unknown>) => Promise<void>;
+};
+
 /** The realtime servers live sync can use, by `NEXT_PUBLIC_REALTIME_DRIVER`. */
 export const REALTIME_DRIVERS = ["supabase", "copypaste"] as const;
 export type RealtimeDriverName = (typeof REALTIME_DRIVERS)[number];
