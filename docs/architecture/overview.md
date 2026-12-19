@@ -143,8 +143,10 @@ or keep it while in use. These are the defaults; the operator sets what is offer
 ([Configuration](../configuration.md#limits)).
 
 A clip kept while in use expires a set number of days (7 by default) after it was last opened or
-written. A load renews it at most once a day, without changing its version, so a device that
-already holds it still gets a cheap `304 Not Modified`. A write renews it too.
+written, give or take a day: a load or a write renews it at most once a day
+(`kept_while_used_is_due`), so its expiry is rewritten at most once a day however busy it is. A load renews
+it without changing its version, so a device that already holds it still gets a cheap
+`304 Not Modified`.
 
 ## Pages and languages
 

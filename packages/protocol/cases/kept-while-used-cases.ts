@@ -1,8 +1,11 @@
 /** A write to a clip, and how it leaves the clip's expiry. */
 export type KeptWhileUsedCase = {
   when: string;
-  /** Whether the clip was kept while in use before the write. */
-  kept: boolean;
+  /**
+   * The clip before the write: a fixed expiry, or kept while in use with less than its renewal's
+   * threshold left (`kept, due`) or exactly that much (`kept, fresh`).
+   */
+  before: "fixed" | "kept, due" | "kept, fresh";
   /** The expiry the write sets: none (keep it while in use), its own, or another fixed one. */
   sets: "none" | "nothing" | "another";
   /** Kept while in use after it, and its expiry: the window from now, as before, or as set. */
@@ -15,38 +18,44 @@ export type KeptWhileUsedCase = {
  */
 export const KEPT_WHILE_USED_CASES: readonly KeptWhileUsedCase[] = [
   {
-    when: "a clip kept while in use takes any other write",
-    kept: true,
+    when: "a clip kept while in use, due its renewal, takes any other write",
+    before: "kept, due",
     sets: "nothing",
     after: { kept: true, expires: "window" },
   },
   {
+    when: "a clip kept while in use, not yet due its renewal, takes any other write",
+    before: "kept, fresh",
+    sets: "nothing",
+    after: { kept: true, expires: "as before" },
+  },
+  {
     when: "a clip with a fixed expiry takes any other write",
-    kept: false,
+    before: "fixed",
     sets: "nothing",
     after: { kept: false, expires: "as before" },
   },
   {
     when: "a clip with a fixed expiry is asked to keep",
-    kept: false,
+    before: "fixed",
     sets: "none",
     after: { kept: true, expires: "window" },
   },
   {
-    when: "a clip kept while in use is asked to keep again",
-    kept: true,
+    when: "a clip kept while in use, not yet due its renewal, is asked to keep again",
+    before: "kept, fresh",
     sets: "none",
     after: { kept: true, expires: "window" },
   },
   {
     when: "a clip kept while in use is given a fixed expiry",
-    kept: true,
+    before: "kept, due",
     sets: "another",
     after: { kept: false, expires: "as set" },
   },
   {
     when: "a clip with a fixed expiry is given another",
-    kept: false,
+    before: "fixed",
     sets: "another",
     after: { kept: false, expires: "as set" },
   },

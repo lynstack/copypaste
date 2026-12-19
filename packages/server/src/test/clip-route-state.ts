@@ -1,6 +1,10 @@
 import { isExpired } from "@copypaste/core/expiry";
 import { uploadPathOf } from "@copypaste/core/files";
-import { UPLOAD_LANDS_WITHIN_SECONDS, type AddressBudgets } from "@copypaste/core/limits";
+import {
+  keptWhileUsedRenewBelowMinutes,
+  UPLOAD_LANDS_WITHIN_SECONDS,
+  type AddressBudgets,
+} from "@copypaste/core/limits";
 import type {
   AddressBudget,
   WholeSaveBudget,
@@ -367,8 +371,9 @@ export type ClipChanged = Omit<WholeClip, "expires_at"> & { expires_at: string |
 /**
  * Like the `keep_while_used` trigger: an expiry of null keeps the clip while in use for its
  * `kept_days`, the window from now (refused without them); a write that moves the version
- * (`before`: the clip it moved from) renews a clip kept so by its own days, and one that sets
- * another expiry ends keeping it so. Both run `@copypaste/protocol/cases`.
+ * (`before`: the clip it moved from) renews a clip kept so by its own days once less than its
+ * renewal's threshold is left (`kept_while_used_is_due`), and one that sets another expiry ends
+ * keeping it so. Both run `@copypaste/protocol/cases`.
  */
 export function keepWhileUsed(clip: ClipChanged, before?: WholeClip): WholeClip {
   const window = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
@@ -382,7 +387,10 @@ export function keepWhileUsed(clip: ClipChanged, before?: WholeClip): WholeClip 
     return { ...clip, kept_while_used: false, kept_days: null, expires_at };
   }
   if (!clip.kept_while_used || kept_days === null) return { ...clip, expires_at };
-  return { ...clip, expires_at: window(kept_days) };
+  const renewBelowMs = keptWhileUsedRenewBelowMinutes(kept_days) * MINUTE_MS;
+  const due = new Date(expires_at).getTime() < Date.now() + renewBelowMs;
+  return { ...clip, expires_at: due ? window(kept_days) : expires_at };
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;

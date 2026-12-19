@@ -13,10 +13,13 @@ beforeEach(() => {
 });
 
 it.each(KEPT_WHILE_USED_CASES)("a write, as the database's trigger: $when", (c) => {
-  const before = at(c.kept ? 24 * HOUR_MS : HOUR_MS);
+  // A 5-day window renews below 4 days left: a day is due, 4 days isn't yet.
+  const kept = c.before !== "fixed";
+  const left = { fixed: HOUR_MS, "kept, due": 24 * HOUR_MS, "kept, fresh": 4 * 24 * HOUR_MS };
+  const before = at(left[c.before]);
   const clip = clipRow({
-    kept_while_used: c.kept,
-    kept_days: c.kept ? 5 : null,
+    kept_while_used: kept,
+    kept_days: kept ? 5 : null,
     expires_at: before,
   });
   const set = at(2 * HOUR_MS);

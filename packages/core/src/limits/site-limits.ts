@@ -159,9 +159,9 @@ export const offersLifetime = (limits: SiteLimits, lifetime: Lifetime): boolean 
   limits.lifetimes.includes(lifetime);
 
 /**
- * Minutes left below which an open renews a clip kept while in use, so a clip opened all day is
- * written at most once a day: its window less a day, or less half of it when shorter. The
- * database restates it (`kept_while_used_renew_below` in SQL; a test reads both).
+ * Minutes left below which an open or a write renews a clip kept while in use, so a clip used all
+ * day has its expiry rewritten at most once a day: its window less a day, or less half of it when
+ * shorter. The database restates it (`kept_while_used_renew_below` in SQL; a test reads both).
  */
 export const keptWhileUsedRenewBelowMinutes = (keptWhileUsedDays: number): number => {
   const window = keptWhileUsedDays * DAY_MINUTES;
