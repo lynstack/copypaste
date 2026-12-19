@@ -87,7 +87,17 @@ approved a drawing of the screen, the screen is built to match it part by part, 
 with it side by side before it is called done.
 
 **Limits and cost.** The largest clip and file; the hosting plans' limits (Supabase's,
-Vercel's); storage requests; Realtime connections and messages.
+Vercel's); storage requests; Realtime connections and messages. For each SQL function the change
+adds or touches:
+
+- what one call reads: one clip's rows, or the whole site's (every clip, file or address)? A read
+  of the site's grows with it on every request; name what bounds it, or keep a running total;
+- which lock it holds, and who else waits on it (a row, an advisory lock, a counter row);
+- whether a hot write moves an indexed column, which keeps it from being a heap-only update;
+- a rule the database applies on more than one path (a trigger and a load, as a clip's renewal
+  is) is one SQL function both call.
+
+A cost said to matter, or not to, is measured on Postgres, not PGlite, at a size the docs name.
 
 ## 3. Have a risky design reviewed before building it
 

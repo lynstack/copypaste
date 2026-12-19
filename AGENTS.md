@@ -106,6 +106,11 @@ it, and a name can read as a question while the call writes. A number states wha
 claim leads to a task or a design decision, a test pins the behavior it rests on. When the code and
 its name or doc disagree, fix the name or the doc in the same change.
 
+A review or audit you report to the owner rates each finding by evidence: how it was checked (read
+in full, run, measured, with its numbers and the size they hold at) or that it wasn't. An agent's
+finding is a claim until you check it the same way. Before calling a design wrong, read the docs
+that explain it: a cost the docs measured and chose is a trade-off to weigh, not a defect.
+
 ### Share a mechanism before you build a second
 
 Features here broke the same way, one after another, because each built its own answer to a
