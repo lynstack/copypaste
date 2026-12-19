@@ -224,6 +224,29 @@ root. A package's code takes its settings through `@copypaste/config`, and reads
 only in the files its `eslint.config.mjs` names as `environmentReaders`, such as a process's
 entry point ([Conventions](conventions.md#files-and-packages)).
 
+### Which package may depend on which
+
+A package depends at run time (its `dependencies`) only on packages of a lower layer, never on
+one of its own: a driver never depends on the API it serves, nor a rule on what composes it.
+`tooling/vitest-config/package-layers.test.ts` reads this table and every package's manifest, and
+fails on a dependency that points up, or a package the table doesn't place.
+
+| Layer | Packages                                                                              |
+| ----- | ------------------------------------------------------------------------------------- |
+| 0     | `@copypaste/core`, `@copypaste/logger`, `@copypaste/ui`, `@copypaste/markdown-editor` |
+| 1     | `@copypaste/crypto`, `@copypaste/crdt`, `@copypaste/db`, `@copypaste/storage`         |
+| 2     | `@copypaste/protocol`                                                                 |
+| 3     | `@copypaste/client`                                                                   |
+| 4     | `@copypaste/server`, `@copypaste/realtime`, `@copypaste/react`                        |
+| 5     | `@copypaste/config`                                                                   |
+| 6     | `@copypaste/host`                                                                     |
+| 7     | `@copypaste/next`                                                                     |
+| 8     | `@lynstack/copypaste`, `@lynstack/copypaste-cli`, `@lynstack/create-copypaste`        |
+
+A rule two layers share goes in the lower one, as the host's proxy and the pages pick a language
+by `pickLocale` in `@copypaste/core`. The published packages bundle the others, which they list as
+`devDependencies`.
+
 `apps/host-next` is written by the generator: change a host file in
 `packages/create-copypaste` and run `pnpm generate:host`, never the file in `apps/host-next`
 ([The generated host](#the-generated-host)).
