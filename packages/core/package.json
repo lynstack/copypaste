@@ -24,6 +24,7 @@
     "./origin": "./src/origin/bare-origin.ts",
     "./paths": "./src/paths/paths.ts",
     "./refusals": "./src/clip/refusal.ts",
+    "./reported-url": "./src/paths/reported-url.ts",
     "./slug": "./src/clip/slug.ts",
     "./text-size": "./src/clip/text-size.ts"
   },

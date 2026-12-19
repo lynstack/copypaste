@@ -30,7 +30,6 @@
     "./shared/crypto": "./src/shared/crypto/index.ts",
     "./shared/download": "./src/shared/download/index.ts",
     "./shared/i18n": "./src/shared/i18n/index.ts",
-    "./shared/lib": "./src/shared/lib/index.ts",
     "./shared/navigation": "./src/shared/navigation/index.ts",
     "./shared/share-target": "./src/shared/share-target/index.ts",
     "./shared/telemetry": "./src/shared/telemetry/index.ts",

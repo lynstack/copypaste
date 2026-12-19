@@ -29,9 +29,10 @@ siteLimitsProblems(DEFAULT_SITE_LIMITS); // []: within SITE_LIMIT_BOUNDS
 | `@copypaste/core/files`           | A file's type, storage keys and limits, and which files count as the clip's                                                                   |
 | `@copypaste/core/limits`          | Protocol sizes and counts, how a key is made (`KEY_KINDS`) and its iterations, and the operator's `SiteLimits` with their defaults and bounds |
 | `@copypaste/core/live-file-cases` | Shared test cases: which uploads count toward the file limit                                                                                  |
-| `@copypaste/core/locales`         | The supported languages (`en`, `vi`) and the default                                                                                          |
+| `@copypaste/core/locales`         | The supported languages (`en`, `vi`) and the default, and how a request's language is picked (`pickLocale`, its cookie and query parameter)   |
 | `@copypaste/core/origin`          | Checks that a setting is a bare origin                                                                                                        |
-| `@copypaste/core/paths`           | The app's paths: the clip page, the API's routes, what sits at the host's root                                                                |
+| `@copypaste/core/paths`           | The app's paths: the clip page, the API's routes, what sits at the host's root, the app's home under its base path (`siteRoot`)               |
+| `@copypaste/core/reported-url`    | A page's URL as a tracker or an error report may see it: no clip name, no key                                                                 |
 | `@copypaste/core/refusals`        | `REFUSALS`: each refusal's HTTP status and message, by code, and the groups a client handles alike                                            |
 | `@copypaste/core/slug`            | Valid clip names, and memorable names to suggest                                                                                              |
 | `@copypaste/core/text-size`       | How big a clip's text may be, and which characters it can't store                                                                             |

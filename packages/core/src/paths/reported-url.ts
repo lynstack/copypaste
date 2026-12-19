@@ -2,8 +2,8 @@
 // host adds. A clip's link holds the name, and its key's secret, in the hash (`clipAddressPath`); a
 // path the app has no page at holds whatever was typed there, a clip's name as well.
 
-import { CLIP_LINK_PAGE, pathBelow } from "@copypaste/core/paths";
-import { isLocale, LOCALE_PARAM } from "#/shared/i18n";
+import { CLIP_LINK_PAGE, pathBelow } from "./paths.ts";
+import { isLocale, LOCALE_PARAM } from "../locale/locales.ts";
 
 /** What a path the app has no page at is reported as, below the base path. */
 const UNKNOWN_PAGE = "/not-found";

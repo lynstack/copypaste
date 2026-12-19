@@ -1,3 +1,5 @@
+import { defaultLocaleOf, siteNameOf } from "@copypaste/client/client-config";
+import { homePathIn, LOCALES } from "@copypaste/core/locales";
 import {
   API_FOLDER,
   type APP_PATHS,
@@ -7,10 +9,9 @@ import {
   SHARE_FOLDER,
   SHARE_WORKER_FILE,
   SITEMAP_FILE,
+  siteRoot,
 } from "@copypaste/core/paths";
-import { defaultLocaleOf, siteNameOf, siteRoot } from "@copypaste/react/shared/config";
 import { DOWNLOAD_WORKER_SOURCE } from "@copypaste/react/shared/download";
-import { homePathIn, LOCALES } from "@copypaste/react/shared/i18n";
 import { SHARE_FIELDS, shareWorkerSource } from "@copypaste/react/shared/share-target";
 import type { SiteConfig } from "../config";
 import { ICON_192 } from "./icons/icon-192";

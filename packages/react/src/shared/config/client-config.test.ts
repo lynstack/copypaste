@@ -25,12 +25,4 @@ describe("the client config", () => {
     setClientConfig({ basePath });
     expect(pagePath(path)).toBe(page);
   });
-
-  it.each([
-    ["", "/"],
-    ["/paste", "/paste"],
-  ])("roots the app mounted under %j at %s", async (basePath, root) => {
-    const { siteRoot } = await import("./client-config");
-    expect(siteRoot(basePath)).toBe(root);
-  });
 });

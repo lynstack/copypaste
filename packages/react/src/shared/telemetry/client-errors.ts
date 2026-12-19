@@ -1,8 +1,8 @@
 // The clip name is the secret, and an error's message can quote anything (a JSON parse error
 // quotes the text it read): an error leaves the page only as a report holding neither.
+import { reportedFrameUrl, reportedUrl } from "@copypaste/core/reported-url";
 import { errorType, stackFrames } from "@copypaste/logger/exception";
 import { siteRoot } from "#/shared/config";
-import { reportedFrameUrl, reportedUrl } from "./reported-url";
 
 /**
  * Where an error was caught: a page's error boundary, the root's, a clip screen's, live sync's

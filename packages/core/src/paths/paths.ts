@@ -184,3 +184,9 @@ export function isReservedBasePath(basePath: string): boolean {
   const [, first = ""] = basePath.toLowerCase().split("/");
   return RESERVED_SEGMENTS.includes(first);
 }
+
+/**
+ * The app's home page under `basePath`, which every path of the app is below: the path its
+ * cookies are scoped to, so a host's own pages don't receive them.
+ */
+export const siteRoot = (basePath: string) => basePath || "/";

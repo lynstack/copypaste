@@ -8,6 +8,7 @@ import {
   HOST_FIRST_FILES,
   isReservedBasePath,
   pathBelow,
+  siteRoot,
 } from "./paths.ts";
 
 describe("pathBelow", () => {
@@ -94,4 +95,11 @@ describe("a clip's API routes", () => {
     expect(clipFileRoute("f1")).toBe("/files/f1");
     expect(clipLinkRoute("l1")).toBe("/links/l1");
   });
+});
+
+it.each([
+  ["", "/"],
+  ["/paste", "/paste"],
+])("roots the app mounted under %j at %s", (basePath, root) => {
+  expect(siteRoot(basePath)).toBe(root);
 });

@@ -1,8 +1,8 @@
-import { API_FOLDER } from "@copypaste/core/paths";
+import { defaultLocaleOf } from "@copypaste/client/client-config";
+import { LOCALE_COOKIE, LOCALE_PARAM, pickLocale, type Locale } from "@copypaste/core/locales";
+import { API_FOLDER, siteRoot } from "@copypaste/core/paths";
 import { REFUSALS } from "@copypaste/core/refusals";
 import { SITE_UNLOCK_PATH } from "@copypaste/protocol/api";
-import { defaultLocaleOf, siteRoot } from "@copypaste/react/shared/config";
-import { LOCALE_COOKIE, LOCALE_PARAM, pickLocale, type Locale } from "@copypaste/react/shared/i18n";
 import type { BrandTokens } from "@copypaste/ui/brand";
 import type { PathOwner } from "./app-paths";
 import { clientUnlock } from "./client-unlock";

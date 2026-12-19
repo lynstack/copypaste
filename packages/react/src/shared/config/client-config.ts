@@ -1,4 +1,5 @@
 import type { ClientConfig } from "@copypaste/client/client-config";
+import { siteRoot } from "@copypaste/core/paths";
 
 export type { ClientConfig };
 
@@ -17,12 +18,6 @@ export function clientConfig(): ClientConfig {
 
 /** `path` (from `/api/…`) under the path the app is mounted under. */
 export const apiPath = (path: string) => `${clientConfig().basePath}${path}`;
-
-/**
- * The app's home page under `basePath`, which every path of the app is below: the path its
- * cookies are scoped to, so a host's own pages don't receive them.
- */
-export const siteRoot = (basePath: string) => basePath || "/";
 
 /** One of the app's pages (`/` its home, `/clip` a clip's) under the path it is mounted under. */
 export function pagePath(path: string): string {

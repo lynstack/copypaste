@@ -1,4 +1,4 @@
-import { siteRoot } from "@copypaste/react/shared/config";
+import { siteRoot } from "@copypaste/core/paths";
 import { SHARE_ERROR_PARAM, SHARE_ERRORS } from "@copypaste/react/shared/share-target";
 import { REQUEST_ID_HEADER, requestIdFor } from "../log";
 import { pathOwner } from "./app-paths";

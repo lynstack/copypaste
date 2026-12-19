@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportedFrameUrl, reportedPath, reportedUrl } from "./reported-url";
+import { reportedFrameUrl, reportedPath, reportedUrl } from "./reported-url.ts";
 
 const SITE = "https://copypaste.example";
 const SECRET = "my-secret-clip";

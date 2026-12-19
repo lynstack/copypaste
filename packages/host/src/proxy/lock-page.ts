@@ -1,4 +1,5 @@
-import { MESSAGES, type Locale } from "@copypaste/react/shared/i18n";
+import type { Locale } from "@copypaste/core/locales";
+import { MESSAGES } from "@copypaste/react/shared/i18n";
 import { brandStyleBySystem, type BrandTokens } from "@copypaste/ui/brand";
 
 const ESCAPES: Record<string, string> = {
