@@ -4,7 +4,6 @@ import {
   Decoration,
   EditorView,
   ViewPlugin,
-  WidgetType,
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
@@ -16,23 +15,17 @@ const hidden = Decoration.replace({});
 const dividerLine = Decoration.line({ class: "cm-md-table-divider" });
 const typedDivider = Decoration.mark({ class: "cm-md-table-typed" });
 
-/** A cell with nothing between its pipes, drawn so its column keeps its place. */
-class EmptyCell extends WidgetType {
-  toDOM() {
-    const cell = document.createElement("span");
-    cell.className = "cm-md-cell";
-    return cell;
-  }
-}
-const emptyCell = Decoration.widget({ widget: new EmptyCell(), side: 1 });
-
-/** The style of a cell's text, lined up as its column says. */
-const CELLS: Record<NonNullable<Align> | "none", Decoration> = {
-  none: Decoration.mark({ class: "cm-md-cell" }),
-  left: Decoration.mark({ class: "cm-md-cell cm-md-cell-left" }),
-  center: Decoration.mark({ class: "cm-md-cell cm-md-cell-center" }),
-  right: Decoration.mark({ class: "cm-md-cell cm-md-cell-right" }),
-};
+/**
+ * The box of a cell of `column`, its text lined up as `align` says. It holds what is drawn at its
+ * ends too: another device's caret at its start, and what is hidden up to its end. It names its
+ * column because CodeMirror makes one box of two alike side by side around an IME's composition.
+ */
+const cellBox = (column: number, align: Align) =>
+  Decoration.mark({
+    class: align ? `cm-md-cell cm-md-cell-${align}` : "cm-md-cell",
+    attributes: { "data-column": String(column) },
+    inclusive: true,
+  });
 
 /**
  * The narrowest a column is drawn, and the widest it is weighed as, in characters; each gets one
@@ -88,9 +81,10 @@ function rowLine(table: Table, row: Row, columns: string, selected: boolean) {
  * Tables drawn as grids, always, as Obsidian's Live Preview draws them: each row's pipes and
  * the spaces that pad its cells hidden, its cells drawn as boxes holding their text (an empty
  * cell's, its spaces; the spaces typed after its text, up to the caret), which is edited in
- * place; the delimiter row not drawn, but while a caret
- * is on it, where it shows as it is being typed. `cells` are the cells' boxes, apart from the
- * `rest`.
+ * place; the delimiter row not drawn, but while a caret is on it, where it shows as it is being
+ * typed. A box runs to where the next one starts, around the hidden pipe between them: a caret at
+ * the end of a cell's text, this device's or another's, is drawn beside what is hidden there, and
+ * outside every box the grid has no place for it. `cells` are the boxes, apart from the `rest`.
  */
 function decorate(view: EditorView): { cells: DecorationSet; rest: DecorationSet } {
   const { state } = view;
@@ -118,23 +112,24 @@ function decorate(view: EditorView): { cells: DecorationSet; rest: DecorationSet
     const selected = state.field(selectedTable, false) === table.from;
     for (const row of table.rows) {
       out.push(rowLine(table, row, columns, selected).range(row.line.from));
-      let shown = row.from;
-      row.cells.forEach((cell, column) => {
+      const drawn = row.cells.map((cell) => {
         const text = contentOf(state, cell);
-        // An empty cell's box holds its spaces, among which the caret has its place: a caret
+        // An empty cell's box shows its spaces, among which the caret has its place: a caret
         // between two hidden ranges would be drawn at the row's edge.
         const blank = text.from === text.to;
-        const { from } = blank ? cell : text;
         // A space typed after a cell's text is drawn with it while the caret is after it: a
         // caret in what is hidden has no place, and the browser would type past the pipe.
         const typed = carets.filter((head) => text.to < head && head <= cell.to);
-        const to = blank ? cell.to : Math.max(text.to, ...typed);
-        hide(shown, from);
-        shown = to;
-        if (from === to) out.push(emptyCell.range(from));
-        else cells.push(CELLS[(blank ? null : alignOf(table, column)) ?? "none"].range(from, to));
+        return blank
+          ? { ...cell, blank }
+          : { from: text.from, to: Math.max(text.to, ...typed), blank };
       });
-      hide(shown, row.line.to);
+      hide(row.from, drawn[0]?.from ?? row.line.to);
+      drawn.forEach(({ from, to, blank }, column) => {
+        const end = drawn[column + 1]?.from ?? row.line.to;
+        cells.push(cellBox(column, blank ? null : alignOf(table, column)).range(from, end));
+        hide(to, end);
+      });
     }
   }
   return { cells: Decoration.set(cells, true), rest: Decoration.set(out, true) };

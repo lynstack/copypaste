@@ -179,13 +179,15 @@ export const editorTheme = EditorView.theme({
     borderInline: "1px solid var(--border)",
     borderBottom: "1px solid var(--border)",
   },
-  // What a row holds beside its cells stays out of the grid's columns. What stands for its
-  // hidden pipes (and a quote's marker) is not drawn at all: taken out of the flow instead, they
-  // pile up at the row's corner, where CodeMirror reads every click in the row as on them. The
-  // buffers CodeMirror puts around them stay drawn: the caret typed beside one would jump to the
-  // next cell if the browser had nowhere to keep it.
+  // What a row holds before its cells (a quote's marker, its first pipe) stays out of the grid's
+  // columns. What stands for anything hidden, there or at a cell's end (CodeMirror's bare span),
+  // is not drawn at all: CodeMirror would read a click beside a cell's text as one past the pipe.
+  // The buffers CodeMirror puts around it stay drawn: the caret typed beside one would jump to
+  // the next cell if the browser had nowhere to keep it.
   ".cm-md-table-row > :not(.cm-md-cell)": { position: "absolute" },
-  ".cm-md-table-row > span:not(.cm-md-cell)": { display: "none" },
+  ".cm-md-table-row > span:not(.cm-md-cell), .cm-md-cell > span:not([class])": {
+    display: "none",
+  },
   ".cm-md-table-head": {
     backgroundColor: "var(--muted)",
     borderTop: "1px solid var(--border)",

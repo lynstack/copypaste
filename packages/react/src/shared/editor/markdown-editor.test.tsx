@@ -104,6 +104,14 @@ describe("MarkdownEditor", () => {
     expect(editor.field().getAttribute("aria-readonly")).toBeNull();
   });
 
+  it("draws nothing for a table's hidden pipes, which would take a click beside a cell's text", () => {
+    const editor = setup({ value: "| a   | b   |\n| --- | --- |" });
+    const hidden = editor.field().querySelectorAll(".cm-md-table-row span:not([class])");
+    const styles = Array.from(hidden, (el) => getComputedStyle(el).display);
+    // The row's first pipe, and the one after each of its cells.
+    expect(styles).toEqual(["none", "none", "none"]);
+  });
+
   it("writes what is typed into the shared text", () => {
     const editor = setup({ value: "hello" });
     editor.type(5, "!");

@@ -263,8 +263,9 @@ block that names it. Until then the code shows plain.
 - **Code blocks** are drawn by a view plugin: their lines styled as a box, their fences' text
   hidden.
 - **Tables** are drawn by a view plugin too: each row's line made a grid, the text between its
-  cells hidden. What keeps a table whole as it is edited are transaction filters, which see
-  every edit of this device's before it is applied.
+  cells hidden. A cell's box holds the hidden text after it too, so a caret at the end of the
+  cell's text, where the hidden text starts, has its place in the cell. What keeps a table whole as it is
+  edited are transaction filters, which see every edit of this device's before it is applied.
 - **Words.** The editor's own words (its copy button's) are each an `EditorPhrase`, which
   CodeMirror's `EditorState.phrases` gives in the reader's language from the catalogs. Only lines in view are styled, so a key in a long block restyles one screenful.
 - **Unclosed fences.** The parser ends a fence nothing closes at its own line

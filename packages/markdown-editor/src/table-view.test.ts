@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { StateEffect } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { defined } from "@copypaste/vitest-config";
 import { describe, expect, it, vi } from "vitest";
 import { editorOf } from "../test/editor.ts";
@@ -66,6 +68,52 @@ describe("a table", () => {
         ["cm-md-cell-center", "b"],
       ],
     ]);
+  });
+
+  it.each([
+    ["padded", "| a   | b   |\n| --- | --- |\n| one | two |", "one", 0],
+    ["padded, in its last column", "| a   | b   |\n| --- | --- |\n| one | two |", "two", 1],
+    ["with no space by its pipes", "|a|b|\n|-|-|\n|one|two|", "one", 0],
+    ["at the end of a row no pipe ends", "a|b\n-|-\none|two", "two", 1],
+  ])("has the browser's caret at the end of a cell's text in its box: %s", (_, text, cell, n) => {
+    const editor = editorOf(text);
+    editor.view.focus();
+    editor.caretAt(text.indexOf(cell) + cell.length);
+    const focusNode = document.getSelection()?.focusNode;
+    const at = focusNode instanceof Element ? focusNode : focusNode?.parentElement;
+    const row = defined(editor.field().querySelectorAll(".cm-md-table-row")[1]);
+    expect(at?.closest(".cm-md-cell")).toBe(row.querySelectorAll(".cm-md-cell")[n]);
+  });
+
+  it("holds what is drawn at either end of a cell's text, as another device's caret, in its box", () => {
+    class Mark extends WidgetType {
+      toDOM() {
+        return Object.assign(document.createElement("i"), { className: "mark" });
+      }
+    }
+    const text = "| a   | bcd |\n| --- | --- |";
+    const editor = editorOf(text);
+    const mark = Decoration.widget({ widget: new Mark(), side: 1 });
+    const ends = [text.indexOf("bcd"), text.indexOf("bcd") + 3].map((pos) => mark.range(pos));
+    const marks = EditorView.decorations.of(Decoration.set(ends));
+    editor.view.dispatch({ effects: StateEffect.appendConfig.of(marks) });
+    const drawn = Array.from(editor.field().querySelectorAll(".mark"), (el) => el.parentElement);
+    const second = editor.field().querySelectorAll(".cm-md-cell")[1];
+    expect(drawn).toEqual([second, second]);
+  });
+
+  it("hides a lone pipe, a row with no cell", () => {
+    const editor = editorOf("| a |\n| - |\n|");
+    expect(cells(editor)).toEqual([[["", "a"]], []]);
+    expect(lines(editor)[2]).toEqual(["cm-md-table-row cm-md-table-last", ""]);
+  });
+
+  it("draws no two cells side by side alike, which an IME's composition would make one", () => {
+    const editor = editorOf("| a | a | a |\n| - | - | - |");
+    const boxes = Array.from(editor.field().querySelectorAll(".cm-md-cell"), (cell) =>
+      cell.getAttribute("data-column"),
+    );
+    expect(boxes).toEqual(["0", "1", "2"]);
   });
 
   it("keeps a cell one box around the formats in its text", () => {
