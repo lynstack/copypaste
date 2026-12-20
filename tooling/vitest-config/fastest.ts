@@ -2,18 +2,20 @@
 const RUNS = 5;
 
 /**
- * The fastest of a few runs of `work` and of `baseline`, in ms, taken in turn, with what `work`'s
- * fastest run returned: to compare two works' times, as a loaded machine slows a single run but
- * rarely every one, and a load that starts between them slows both alike.
+ * The fastest of a few runs of `work` and of `baseline`, taken in turn, with what `work`'s fastest
+ * run returned, in ms of this thread's CPU time: a wait for a busy machine's CPU isn't counted,
+ * nor is anything `work` waits for. To compare two works' times: a load that starts between them
+ * slows both alike.
  */
 export function fastestInTurn<T>(
   work: () => T,
   baseline: () => unknown,
 ): { ms: number; baselineMs: number; value: T } {
   const timed = <R>(run: () => R) => {
-    const started = performance.now();
+    const before = process.threadCpuUsage();
     const value = run();
-    return { ms: performance.now() - started, value };
+    const { user, system } = process.threadCpuUsage(before);
+    return { ms: (user + system) / 1000, value };
   };
   let fastest = timed(work);
   let baselineMs = timed(baseline).ms;
