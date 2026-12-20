@@ -77,6 +77,8 @@ change touches: the build, the database tests, the end-to-end tests and the othe
 - The subject is lowercase, imperative, with no trailing period.
 - A change that breaks a published package's API marks it with `!` and a `BREAKING CHANGE:` footer.
 - The body says why when it is not obvious, and how the change was proven.
+- A commit that changes more than about 40 files or 1,500 lines outside generated files is split, or
+  says in a line why it can't be (a rename every caller follows).
 - Never commit `.env` or any secret.
 
 ## License and conduct

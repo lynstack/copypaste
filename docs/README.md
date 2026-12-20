@@ -20,6 +20,7 @@
 - [A first change](first-change.md): what to read first, one save followed through the code, and
   where each kind of change starts.
 - [Development](development.md): local setup, commands, tests and how the code is organized.
+- [Design cases](design-cases.md): the clip kinds, state changes and events every design handles.
 - [Conventions](conventions.md): how code, comments, names, files and logs are written.
 - [Interface](interface.md): words, the checklist every screen meets, components and styling.
 - [Releasing](releasing.md): changelogs, versions, and how the packages and the realtime image

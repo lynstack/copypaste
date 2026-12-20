@@ -171,20 +171,17 @@ const isIgnored = (file: string) => {
 const missing = (named: { at: string; name: string }[], exists: (name: string) => boolean) =>
   named.filter(({ name }) => !exists(name)).map(({ at, name }) => `${at} ${name}`);
 
-/** The files written for coding agents: their guides, and Claude Code's skills and settings. */
+/** The files written for coding agents: their guides, and Claude Code's settings. */
 const FOR_AGENTS = /(?:^|\/)(?:AGENTS|CLAUDE)\.md$|^\.claude\//;
 
-/** The project's own skills, by the name of their folder. */
-const SKILLS = git("ls-files", ".claude/skills/*/SKILL.md").map((file) =>
-  path.basename(path.dirname(file)),
-);
+/** The workflow skills the root guide names, which are installed on a machine, not here. */
+const SKILLS = ["plan-change", "prove-tests", "find-cause", "finish-change"];
 
 /** The files outside `FOR_AGENTS` that name one of those, and why each may. */
 const MAY_NAME_A_GUIDE: Record<string, string> = {
   "CONTRIBUTING.md": "tells a contributor's coding agent where to start",
   "apps/host-next/test/generated-host.test.ts": "lists the files the generator doesn't write",
   "tooling/vitest-config/repo-docs.test.ts": "is this test",
-  "turbo.json": "hashes the skills into the tests' cached results",
 };
 
 describe("the guides for coding agents", () => {
@@ -192,8 +189,9 @@ describe("the guides for coding agents", () => {
   // a guide is rewritten without breaking a comment. Every file is read, not only those `repoFile`
   // allows, so this package's turbo.json turns the tests' cache off.
   it("are named by no other file", () => {
-    expect(SKILLS).toContain("copypaste-testing");
-    const named = String.raw`\b(AGENTS|CLAUDE)\b|\.claude/skills|\b(${SKILLS.join("|")})\b`;
+    const guide = repoFile("AGENTS.md");
+    expect(SKILLS.filter((skill) => !guide.includes(`\`${skill}\``))).toEqual([]);
+    const named = String.raw`\b(AGENTS|CLAUDE)\b|\.(claude|agents)/skills|\b(${SKILLS.join("|")})\b`;
     const naming = git("grep", "--untracked", "--files-with-matches", "--perl-regexp", named);
     expect(naming.filter((file) => !FOR_AGENTS.test(file)).toSorted()).toEqual(
       Object.keys(MAY_NAME_A_GUIDE).toSorted(),

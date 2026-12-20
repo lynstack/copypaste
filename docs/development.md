@@ -109,6 +109,48 @@ becomes a script, listed in [Commands](#commands). Both local stacks migrate thr
 - A few tests read these docs and check the numbers they state against the code (`doc` in
   `@copypaste/vitest-config`). Change a limit, and the docs must change with it.
 
+### Writing a test
+
+Reviews here keep finding tests that pass with their behavior removed, so each test is
+[proven by mutation](#mutation-testing).
+
+- **What has one**: each API route (status codes, authorization, response shape), each rule in
+  `entities`, each state of the autosave and upload queues, and each SQL function, constraint and
+  privilege. A component test finds things by role and label, as a user would.
+- **A rule with several inputs is one table** (`it.each`, or a `Record` keyed by the case) over the
+  [design cases](design-cases.md) that apply. A case left out is named in the test, with why.
+- **A test double calls the real rule** (`canDo`, `DENIED_CODE`, `REFUSALS`, `fitsBroadcast`). Where
+  it must restate one, its comment names the function it mirrors, and a change to that function
+  changes the double in the same commit, with a test that fails if they diverge.
+- **A helper, fixture or double has one copy**: one that a second test file needs moves to the
+  slice's `test/` or the package's. A case table several sides share is one module they all run.
+  Search these before writing a test of a server rule by hand; one that a shared case covers is
+  removed, once the case's runner asserts all it did:
+  - how the server responds to each request: `@copypaste/protocol/cases`;
+  - which channels a token admits, and which a clip or a free name has:
+    `@copypaste/protocol/topic-cases`;
+  - which uploads count toward the file limit: `@copypaste/core/live-file-cases`.
+- **Every wait has a name**: the constant that sets the delay (`TRACK_RETRY_MS`), a helper
+  (`pastTypingBroadcast`) or the event that ends it, never a bare number or a real sleep. A number
+  outgrown by its delay turns "sent nothing" into a check of nothing. Assert an exact delay one step
+  before it and at it. A retried write waits a jittered backoff: advance past its longest wait.
+- **A test closes what it opens** that joins module or page state (an autosave's listeners, the
+  leave guard, `clipInTab`). `TEST_DEFAULTS` (`tooling/vitest-config`) restores mocks, stubs and
+  timers after every test, and each package's `test/setup.ts` the DOM; a suite's hooks don't repeat
+  it (ESLint `no-restricted-syntax`).
+- **Assertions are exact**: the count, the refusal's code, the constant's value. A helper that
+  asserts is named `expect…` or `assert…` (ESLint `vitest/expect-expect`).
+- **Data is the test's own** (`packages/server/src/test/clip-fixtures.ts`), not production limits,
+  unless the limit is what it tests. Only the test of a deliberately slow cost (PBKDF2's iterations)
+  pays it.
+- **A file outside the package is read through `repoFile`** (`@copypaste/vitest-config`), which fails
+  unless turbo.json's test tasks hash it; otherwise `pnpm check` passes from cache.
+- **Coverage may not fall**: `pnpm test:coverage` fails under the thresholds in each package's
+  `vitest.config.mts`, which `KEEP_UNDER_COVERAGE` raises as coverage rises; commit what it writes.
+  A threshold is lowered only when code moves to another package and takes its covered lines along,
+  and the commit says so. `packages/copypaste`, `tooling/e2e`, `tooling/realtime-conformance` and
+  `tooling/tsconfig` measure none.
+
 ### Mutation testing
 
 `pnpm test:mutation` runs Stryker on the source files it is given, or else on those a change
@@ -121,6 +163,11 @@ reruns every test of the package.
 
 A run is incremental: each package keeps its results in `reports/stryker-incremental.json`, and
 the next run tests again only the mutants whose code or tests changed; `--force` reruns them all.
+
+Kill each surviving mutant with a test, or name it in the commit body as one that changes no
+behavior. Break by hand what Stryker doesn't mutate (SQL, a test double or fixture, a word catalog, a
+template, an end-to-end or integration test, a config): see the test fail, then restore the line. The
+commit body says what was run in a line or two.
 
 ### End-to-end tests
 
@@ -404,6 +451,15 @@ faster and more deterministic, and the reproduction becomes the bug's test.
 
 - **A test that fails now and then**: run it again with the seed its failure printed,
   `--sequence.seed=<seed>`. It is a bug in the test or the code; find which before running again.
+- **CI fails and your machine doesn't**: read the failed job's log (`gh run view <id> --log-failed`),
+  then compare the Node version (`nvm use`), the stack, the lockfile, a build still listening from an
+  earlier run ([End-to-end tests](#end-to-end-tests)), and a cached result: `pnpm test --force` or
+  `pnpm test:coverage --force` runs past the cache (`pnpm check` hands its flags to Prettier).
+- **An edit doesn't show on another device**: follow it hop by hop, through the typing, the save and
+  its response, the announcement, the channel and the receiving page. What looks like live sync can
+  be a save that never left.
+- **Only a real browser shows it**: find the order of events it produces, then replay that order on a
+  fake, as `packages/realtime/src/supabase/client-wake.test.ts` replays Edge's late `close`.
 - **What the server did**: `LOG_LEVEL=debug` and `LOG_FORMAT=pretty` ([Logs](operations.md#logs)).
   A log line never carries a clip name or content, while debugging too: look at those in a test or
   a debugger.

@@ -9,6 +9,4 @@ doubles.
 - Use the page's terms in new comments. When you edit a comment that uses an older phrasing ("goes
   again", "in plain", "words" for text), rewrite it in these terms as part of the change.
   Identifiers keep their names (`rescuedWords`, `newKeyRetried`) unless renamed on purpose.
-- When you change a rule the fake server restates, change the fake in the same commit. The general
-  rules for tests are in the
-  [copypaste-testing](../../../../../.claude/skills/copypaste-testing/SKILL.md) skill.
+- When you change a rule the fake server restates, change the fake in the same commit.

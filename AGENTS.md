@@ -24,15 +24,8 @@ goes in `docs/`, and the guide links to it.
    the principles, and [Conventions](docs/conventions.md). `CLAUDE.md` loads both for Claude Code.
 2. Read the page of the concern you change (below), and the `AGENTS.md` of the folder you change
    and of each folder above it.
-3. At each step below, follow its workflow. Claude Code loads them as skills; any other agent
-   reads the file.
-
-| Step                                      | Workflow                                                                                    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Designing or changing a feature, any size | [copypaste-feature-design](.claude/skills/copypaste-feature-design/SKILL.md): the checklist |
-| Writing, changing or reviewing a test     | [copypaste-testing](.claude/skills/copypaste-testing/SKILL.md): how tests prove behavior    |
-| Investigating a bug or a failing test     | [copypaste-debugging](.claude/skills/copypaste-debugging/SKILL.md): reproduce, then cause   |
-| Before a commit or reporting work done    | [copypaste-finish](.claude/skills/copypaste-finish/SKILL.md): validate, review, commit      |
+3. Follow the workflow skill of the step you are at, with this project's facts in the
+   [Workflow profile](#workflow-profile).
 
 Where each fact lives, so it is stated once:
 
@@ -47,8 +40,7 @@ Where each fact lives, so it is stated once:
 | The generator or the reference host          | [docs/development.md](docs/development.md#the-generated-host)                    |
 | Local setup, commands, where code goes       | [docs/development.md](docs/development.md)                                       |
 | A limit on an address or the site, abuse     | [docs/limits.md](docs/limits.md)                                                 |
-| Commit messages, pull requests               | [CONTRIBUTING.md](CONTRIBUTING.md#commit-messages)                               |
-| Changesets, versions, publishing             | [docs/releasing.md](docs/releasing.md)                                           |
+| Versions, publishing                         | [docs/releasing.md](docs/releasing.md)                                           |
 | Anything else                                | The [docs index](docs/README.md), and each package's `README.md` for its exports |
 
 A user-facing limit (for a user, an operator, a host) is stated in the `docs/` page of its
@@ -62,8 +54,10 @@ package subpath that doesn't exist fails `tooling/vitest-config/repo-docs.test.t
   deleting stored data; a release to npm; the security headers or CSP; the authorization rules;
   the encryption format; the Realtime channels or events; environment variables; the deployment
   region; any user-visible change to how clips expire, burn or are shared; and whether a change
-  must stay compatible with an older page, server or stored data. Don't add a compatibility path
-  by default, or keep one past its need.
+  must stay compatible with an older page, server or stored data, as when it renames a name used
+  outside the code (a cookie, a stored key, an event a tab open across a deploy speaks, a claim or
+  hint in an applied migration). Don't add a compatibility path by default, or keep one past its
+  need.
 - 🚫 **Never**:
   - Disable a check, weaken a test or add a lint exception to get past an obstacle: stop and
     report instead.
@@ -75,88 +69,67 @@ package subpath that doesn't exist fails `tooling/vitest-config/repo-docs.test.t
   - Break one of the [principles](docs/architecture/overview.md#principles): a change that needs to
     is a design change, asked first.
 
-## Code
+## Workflow profile
 
-- Follow [Conventions](docs/conventions.md). Agents read a name, a signature and the first line of a
-  doc, and build on what they promise, so a wrong one costs most here: when you change a function,
-  re-read its doc and `grep` its name for every comment that mentions it, though the diff leaves
-  their lines alone.
-- When the docs, an `AGENTS.md`, a comment and the code state the same fact, change them together.
-- A name already used outside the code (a cookie, a stored key, an event a tab open across a deploy
-  speaks, a claim or hint in an applied migration) is renamed after release only after asking the
-  owner whether the old one still needs handling.
-- Look versions up, never recall them, and check the official documentation before using an API;
-  for Next.js, the installed version's guides (References), which differ from older ones.
+Facts about this project for the workflow skills (`plan-change`, `prove-tests`, `find-cause`,
+`finish-change`), which hold the method. They are installed on the machine, not in this repository:
+`npx skills add lynstack/agent-skills --global`. Without them, this section still applies. A change
+that makes a line here untrue updates it.
 
-## Commands
+- **Checks**: `pnpm check` before every commit, on Node 26 (`nvm use`), without which `import/order`
+  sorts differently from CI. Also, by what changed:
+  [What to run for a change](docs/development.md#what-to-run-for-a-change). The local stacks are
+  `pnpm stack:up supabase|standalone`, never the Supabase CLI's.
+- **Ask first**: [Boundaries](#boundaries), which also says what is never done.
+- **Risky changes**: authorization; encryption; the schema or a migration; the API contract; Realtime
+  channels or events; anything a device keeps past one request (a grant, a token, a link, a key);
+  storage or cleanup; security headers; a change across several slices. The design is reviewed
+  before it is built, against each state change and concurrency case of
+  [Design cases](docs/design-cases.md), and the code before the commit. After three rounds of
+  review, stop and report to the owner.
+- **Cases**: [Design cases](docs/design-cases.md), whose first table says which apply.
+- **Shared mechanisms**: each of the [principles](docs/architecture/overview.md#principles) names
+  its own.
+- **Tests**: [Writing a test](docs/development.md#writing-a-test). Mutation:
+  `pnpm test:mutation --base HEAD` for uncommitted work, `--base main` on a branch of local `main`.
+- **Reproducing**: the table in [Debugging](docs/development.md#debugging), lowest layer first.
+- **Seeing it**: `pnpm dev`, in a real browser, against the
+  [interface checklist](docs/interface.md#checklist). A screen the owner approved a drawing of is
+  compared with it side by side, part by part.
+- **Commits**: [Commit messages](CONTRIBUTING.md#commit-messages). The body names a bug's cause and
+  how it was reproduced, and what the mutation run showed. A change that someone who runs a site,
+  embeds the app or uses the CLI would notice carries a
+  [changeset](docs/releasing.md#note-a-change). The owner's work is committed to `main`, with no pull
+  request; an outside contributor opens one against `main`. CI must pass on both.
 
-Run `pnpm check` before every commit, and what
-[What to run for a change](docs/development.md#what-to-run-for-a-change) lists for what you
-changed. Use Node 26 (`nvm use`), without which `import/order` sorts differently from CI. The local
-stacks are `pnpm stack:up supabase|standalone`, never the Supabase CLI's.
+## Working method
 
-## Working Method
+What this project asks beyond the skills.
 
-### Read before you rely
-
-A name, a doc comment or a search excerpt is a claim about the code, not the code. Before you build
-on a function or describe what it does (in docs, a comment, an estimate or an answer to the owner),
-read the whole function, its guards and every caller: an excerpt can cut off the line that decides
-it, and a name can read as a question while the call writes. A number states what it assumes. When a
-claim leads to a task or a design decision, a test pins the behavior it rests on. When the code and
-its name or doc disagree, fix the name or the doc in the same change.
-
-A review or audit you report to the owner rates each finding by evidence: how it was checked (read
-in full, run, measured, with its numbers and the size they hold at) or that it wasn't. An agent's
-finding is a claim until you check it the same way. Before calling a design wrong, read the docs
-that explain it: a cost the docs measured and chose is a trade-off to weigh, not a defect.
-
-### Share a mechanism before you build a second
-
-Features here broke the same way, one after another, because each built its own answer to a
-problem another had already solved: encryption, then burn-after-read, then the expiry each
-tracked their own lost writes.
-
-- **The second user of a mechanism extracts it.** When a feature needs what another built for
-  itself (pending writes, retries, a fence, a guard, a per-tab record), first move it into a
-  shared module both use, with its tests, in a commit of its own; then build the feature on it.
-  A commit body saying "as X does" or "like X" with no shared call is the warning sign.
-- **A rule names what keeps it**: a shared module, a type, a SQL function, a lint rule or a test.
-  A principle nothing can keep yet goes on the design checklist (copypaste-feature-design).
-  Mechanism details live in `docs/` and the code's docs, not in the rules.
-
-### Fix the cause, the standard way
-
-Find why a problem happens, then fix that cause the way the platform and established apps do,
-everywhere it occurs: search the repository for other places with the same cause. A change's
-size, or what it touches, is never a reason to recommend a narrower one. When the cause sits in
-the API contract, a Realtime event, the schema or a SQL function, the fix changes it (a new
-migration, a new contract), proposed to the owner as "Boundaries" requires, rather than a client
-workaround or a cost the user pays in requests. Compare options by how they hold up over time.
-Signs of a patch, to replace with the real fix:
-
-- special-casing one clip state, browser or route while the shared cause stays;
-- relying on an order or a timing that happens to work (a `setTimeout` to "let state settle");
-- catching and ignoring an error to hide a symptom;
-- working around a contract in the client (an extra round trip, a retry, a guess);
-- restoring an earlier approach that brings back the problem it fixed.
-
-### Parallel work
-
-A worktree branches from the local branch the work belongs on, never its `origin/` copy, which
-can be behind. Merge each worktree back before starting the next that touches the same files, and
-remove it once merged. Code is moved or split from the current branch, and its tests pass
-unchanged before anything else changes. On such a branch, `pnpm test:mutation --base main`
-mutates only what the branch changed.
-
-## Git
-
-- One logical change per commit, its message as
-  [Commit messages](CONTRIBUTING.md#commit-messages) says.
-- The owner's work is committed to `main`, with no pull request; an outside contributor opens a
-  pull request against `main`. CI (`.github/workflows/ci.yml`) runs on both, and must pass on each.
-- A change someone who runs a site, embeds the app or uses the CLI would notice carries a
-  changeset in its commit (docs/releasing.md, "Note a change").
+- **Read before you rely.** Before you build on a function, or describe it in docs, a comment, an
+  estimate or an answer to the owner, read all of it, its guards and every caller. When a claim leads
+  to a task or a design decision, a test pins the behavior it rests on.
+- **Look it up.** Never recall a version, and check the official documentation before using an API;
+  for Next.js, the installed version's guides ([References](#references)), which differ from older
+  ones.
+- **The second user of a mechanism extracts it**, with its tests, in a commit of its own, before
+  building on it. Encryption, then burn-after-read, then the expiry each tracked their own lost
+  writes here, and broke the same way. A commit body saying "as X does" with no shared call is the
+  warning sign.
+- **A rule names what keeps it**: a shared module, a type, a SQL function, a lint rule or a test. One
+  nothing can keep yet goes in [Design cases](docs/design-cases.md).
+- **Fix the cause where it sits, the way the platform and established apps do.** A change's size, or
+  what it touches, is never a reason to recommend a narrower one. When the cause is in the API
+  contract, a Realtime event, the schema or a SQL function, propose changing that, rather than a
+  client workaround or a cost the user pays in requests. Compare options by how they hold up over
+  time, and don't restore an earlier approach that brings back the problem it fixed.
+- **Rate each finding you report by its evidence**: read in full, run, measured (with the numbers and
+  the size they hold at), or not checked. An agent's finding is a claim until you check it the same
+  way. Before calling a design wrong, read the docs that explain it: a cost they measured and chose
+  is a trade-off, not a defect.
+- **Worktrees**: branch from the local branch the work belongs on, never its `origin/` copy, which can
+  be behind. Merge each back before starting the next that touches the same files, then remove it.
+  Moved or split code passes its tests unchanged before anything else changes.
 
 ## References
 
