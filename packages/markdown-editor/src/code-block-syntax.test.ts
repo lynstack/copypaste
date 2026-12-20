@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { codeBlocks } from "./code-block-syntax.ts";
 import { markdownSyntax } from "./markdown-syntax.ts";
 
-// Text this short is parsed whole as the state is made.
+// Text this short is parsed whole as the state is made, the date stopped (test/setup.ts).
 const stateOf = (doc: string) => EditorState.create({ doc, extensions: [markdownSyntax] });
 
 const block = "a\n```js\nlet a\n```\nb";

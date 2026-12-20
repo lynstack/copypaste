@@ -31,6 +31,7 @@ every test, and shuffles the order on each run. A failing run prints its seed;
 | `patchedDependencies()`         | Each package pnpm-workspace.yaml patches, by name and version, which a package we publish builds in, as patched                                         |
 | `repoFile(path)`                | Any file by its path from the repository root; throws unless turbo.json's test tasks list it among their inputs                                         |
 | `recordTimeouts()`              | Records each `AbortSignal.timeout` made from then on, as a signal that never aborts, so a test checks the wait a request's `fetch` got                  |
+| `stopDate()`                    | Stops `Date` until the test ends, timers still real, so CodeMirror's parser never runs out of its time and leaves a text partly parsed                  |
 | `recordSpans(run)` (`/tracing`) | Runs `run` with a real tracing SDK registered, and returns the spans that ended meanwhile, as a host's SDK would export them                            |
 | `KEEP_UNDER_COVERAGE`           | A coverage threshold's `autoUpdate`: raises each threshold to just under the coverage reached                                                           |
 | `/real-timers`                  | A setup file (in `TEST_DEFAULTS`) that puts real timers and the real clock back after every test                                                        |

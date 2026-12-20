@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import { EditorView } from "@codemirror/view";
+import { stopDate } from "@copypaste/vitest-config";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Activity, type ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { LocaleProvider, MESSAGES } from "#/shared/i18n";
 import type { EditorCommand } from "./editor-commands";
 import { MarkdownEditor, type EditorText, type TextSource } from "./markdown-editor";
+
+// The tests read what is drawn of the parsed text, so it is parsed however slow the machine.
+beforeEach(() => stopDate());
 
 type Props = ComponentProps<typeof MarkdownEditor>;
 

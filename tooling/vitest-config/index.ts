@@ -1,13 +1,14 @@
 // What every package's tests share: how each run isolates and orders its tests, how names two
 // places share are spelled, how coverage thresholds rise, and helpers (`defined`, a doc's or any
 // repository file's text, two works' fastest runs taken in turn, the timeouts code makes, the
-// packages the workspace patches).
+// packages the workspace patches, a stopped date).
 export { defined } from "./defined.ts";
 export { NAME_CASE } from "./name-case.ts";
 export { doc, docOneLine } from "./docs.ts";
 export { fastestInTurn } from "./fastest.ts";
 export { patchedDependencies, type PatchedDependency } from "./patched-dependencies.ts";
 export { repoFile, ROOT } from "./repo-file.ts";
+export { stopDate } from "./stop-date.ts";
 export { recordTimeouts, type MadeTimeout } from "./timeouts.ts";
 
 /**
