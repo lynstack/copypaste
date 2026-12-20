@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { defined } from "@copypaste/vitest-config";
 import "../test/mock-clip-modules";
-import { act, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setupClipEditorTests, setupUser, eventually, openTab } from "../test/clip-editor-tabs";
 import { channelOf } from "../test/fake-realtime";
@@ -114,20 +114,48 @@ describe("ClipEditor's header on a phone", () => {
     expect(a.text()).toBe("hello");
   });
 
-  it("hides the bottom bar while typing on a touch screen, whose keyboard takes its place", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(pointer: coarse)",
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    const a = openTab();
-    await eventually(() => expect(a.text()).toBe("hello"));
-    const bar = () => defined(settingsButton()?.parentElement ?? undefined);
-    expect(bar().hasAttribute("data-keyboard")).toBe(false);
-    a.focus();
-    expect(bar().hasAttribute("data-keyboard")).toBe(true);
-    a.blur();
-    expect(bar().hasAttribute("data-keyboard")).toBe(false);
+  describe("on a touch screen, whose keyboard takes the bottom bar's place", () => {
+    beforeEach(() => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(pointer: coarse)",
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    });
+
+    // The page hides the bar, and gives up the room kept for it, by this one attribute.
+    const hidesBar = () => screen.getByRole("main").hasAttribute("data-keyboard");
+    const formatRow = () => screen.queryByRole("button", { name: "Hide keyboard" });
+
+    it("hides the bar while typing", async () => {
+      const a = openTab();
+      await eventually(() => expect(a.text()).toBe("hello"));
+      expect(hidesBar()).toBe(false);
+      a.focus();
+      expect(hidesBar()).toBe(true);
+      a.blur();
+      expect(hidesBar()).toBe(false);
+    });
+
+    it("brings the bar back while the page loses focus with the caret left in the text", async () => {
+      const a = openTab();
+      await eventually(() => expect(a.text()).toBe("hello"));
+      a.focus();
+      expect(hidesBar()).toBe(true);
+      expect(formatRow()).not.toBeNull();
+
+      // Another app or the browser's address bar: the keyboard closes, the text stays active.
+      const pageFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      fireEvent.blur(window);
+      expect(document.activeElement).toBe(a.field());
+      expect(hidesBar()).toBe(false);
+      expect(formatRow()).toBeNull();
+
+      pageFocus.mockReturnValue(true);
+      fireEvent.focus(window);
+      expect(hidesBar()).toBe(true);
+      expect(formatRow()).not.toBeNull();
+    });
   });
 });
 

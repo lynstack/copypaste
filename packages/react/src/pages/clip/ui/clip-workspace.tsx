@@ -147,7 +147,11 @@ export function ClipWorkspace({
   useFocusWhenSharingEnds(offersSharing, editorRef);
 
   return (
-    <main className={workspace({ bottomBar: offersSharing })} {...dropTarget}>
+    <main
+      className={workspace({ bottomBar: offersSharing })}
+      data-keyboard={typingOnTouch || undefined}
+      {...dropTarget}
+    >
       {dragging && (
         <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium">
           {t.dropFiles}
@@ -287,7 +291,7 @@ export function ClipWorkspace({
         <ClipSettingsPanel {...settingsProps} panel={clipPanel} direct={direct} />
       )}
       {offersSharing && (
-        <div className={BOTTOM_BAR} data-keyboard={typingOnTouch || undefined}>
+        <div className={BOTTOM_BAR}>
           <CopyButton
             label={t.copyLink}
             value={shareUrl}

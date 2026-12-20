@@ -23,20 +23,28 @@ function subscribe(onChange: () => void) {
   touch?.addEventListener("change", onChange);
   document.addEventListener("focusin", onChange);
   document.addEventListener("focusout", onChange);
+  // The page's own focus, which another app or the browser's address bar takes.
+  window.addEventListener("focus", onChange);
+  window.addEventListener("blur", onChange);
   return () => {
     touch?.removeEventListener("change", onChange);
     document.removeEventListener("focusin", onChange);
     document.removeEventListener("focusout", onChange);
+    window.removeEventListener("focus", onChange);
+    window.removeEventListener("blur", onChange);
   };
 }
 
+// The active element stays active while the page itself has no focus, its keyboard closed.
 const typingOnTouch = () =>
-  (window.matchMedia?.(TOUCH).matches ?? false) && holdsTyping(document.activeElement);
+  (window.matchMedia?.(TOUCH).matches ?? false) &&
+  document.hasFocus() &&
+  holdsTyping(document.activeElement);
 
 /**
  * Whether the person is typing on a touch screen, where its keyboard takes the bottom of the
- * screen: what is fixed there (the clip's bottom bar) leaves the text the room. False on the
- * server.
+ * screen: what is fixed there (the clip's bottom bar) leaves the text the room. False while
+ * the page has no focus (another app, the browser's address bar), and on the server.
  */
 export function useTypingOnTouch(): boolean {
   return useSyncExternalStore(subscribe, typingOnTouch, () => false);

@@ -7,10 +7,11 @@ import { CONTROL_HEIGHT } from "#/shared/ui";
 export const workspace = cva({
   base: "relative flex flex-1 flex-col",
   // Room under the content for the bottom bar below `lg`, so it never covers the last of it.
-  // `--bottom-bar` is the bar's height, which what sticks to the screen's bottom stays above.
+  // `--bottom-bar` is the bar's height, which what sticks to the screen's bottom stays above: 0
+  // while `data-keyboard` hides the bar. The room under the content stays, so nothing moves.
   variants: {
     bottomBar: {
-      true: `pb-24 [--bottom-bar:calc(3.5rem+1px+max(0.5rem,env(safe-area-inset-bottom)))] lg:pb-6 lg:[--bottom-bar:0px]`,
+      true: `pb-24 [--bottom-bar:calc(3.5rem+1px+max(0.5rem,env(safe-area-inset-bottom)))] data-keyboard:[--bottom-bar:0px] lg:pb-6 lg:[--bottom-bar:0px]`,
       false: "pb-4 [--bottom-bar:0px] sm:pb-6",
     },
   },
@@ -78,8 +79,8 @@ export const TEXT_FOOTER = `flex ${CONTROL_HEIGHT.xs} items-center gap-3 border-
 
 /**
  * The bar along the bottom of the screen below `lg`, `--bottom-bar` tall: sharing, and the
- * button of the settings' sheet. Hidden while a phone's keyboard is open (`data-keyboard`),
- * whose room the text needs more.
+ * button of the settings' sheet. Hidden while a phone's keyboard is open (`data-keyboard`
+ * on the page, `workspace`), whose room the text needs more.
  */
 export const BOTTOM_BAR =
-  "fixed inset-x-0 bottom-0 z-40 box-border flex h-(--bottom-bar) gap-2 border-t border-border bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden data-keyboard:hidden";
+  "fixed inset-x-0 bottom-0 z-40 box-border flex h-(--bottom-bar) gap-2 border-t border-border bg-background px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden in-data-keyboard:hidden";
