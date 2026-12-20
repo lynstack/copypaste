@@ -413,9 +413,9 @@ faster and more deterministic, and the reproduction becomes the bug's test.
 
 ### A sleeping tab
 
-Edge puts a background tab to sleep (after 15 minutes by default), freezing it and closing its
-websocket ([Live sync](architecture/live-sync.md)). Chromium has no such feature, so this
-reproduces only in Edge:
+Edge puts a background tab to sleep (after 15 minutes by default), freezing it, and closes its
+websocket as it wakes ([Live sync](architecture/live-sync.md#rates)). Chromium has no such feature,
+so this reproduces only in Edge:
 
 1. Launch Edge through Playwright, headed, with a debugging port:
    `chromium.launch({ executablePath: "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", headless: false, args: ["--remote-debugging-port=<port>"] })`.
@@ -423,8 +423,8 @@ reproduces only in Edge:
    Playwright makes itself always reports visible, and never sleeps.
 3. From an `edge://settings/system` tab, shorten the wait to its minimum, 30 seconds:
    `chrome.settingsPrivate.setPref("edge.sleeping_tabs.threshold", 30, "", callback)`.
-4. Make and activate another tab to hide the clip's, and log the page's `freeze` and `resume`
-   events to confirm it slept.
+4. Make and activate another tab to hide the clip's. Check that the clip's page reports `hidden`
+   before waiting, and log its `freeze` and `resume` events to confirm it slept.
 
 ## Known issues
 

@@ -54,8 +54,8 @@ class FakeSocket {
     if (this.readyState < FakeSocket.CLOSING) this.readyState = FakeSocket.CLOSING;
   }
 
-  /** Closed by the browser while the tab is frozen: the close event waits for the resume. */
-  dropWhileFrozen() {
+  /** Closed by the browser, as Edge does when a sleeping tab wakes: its close event comes later. */
+  closeUnheard() {
     this.readyState = FakeSocket.CLOSED;
   }
 
@@ -123,10 +123,10 @@ describe("supabaseRealtimeClient, when a socket is replaced before its close arr
     expect(asleep.joined("realtime:clip-abc")).toBe(1);
     expect(statuses).toEqual(["joined"]);
 
-    // Edge's sleeping tabs close the socket of a frozen tab; its close event waits for the resume,
-    // and runs after the visibilitychange that shows the tab again.
+    // Edge closes a sleeping tab's socket as the tab wakes; the close event usually runs after the
+    // visibilitychange that shows the tab again.
     setVisibility("hidden");
-    asleep.dropWhileFrozen();
+    asleep.closeUnheard();
     setVisibility("visible");
     asleep.deliverClose();
     await settle();
@@ -147,7 +147,7 @@ describe("supabaseRealtimeClient, when a socket is replaced before its close arr
 
     // Hidden before the first socket opened: it failed, and its close is still in flight.
     setVisibility("hidden");
-    neverOpened.dropWhileFrozen();
+    neverOpened.closeUnheard();
     setVisibility("visible");
     neverOpened.deliverClose();
     await settle();

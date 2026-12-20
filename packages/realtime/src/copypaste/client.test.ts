@@ -49,8 +49,8 @@ class FakeSocket {
     this.onmessage?.({ data: JSON.stringify(message) });
   }
   /**
-   * Closing or closed while the tab is frozen: its close event, `drop`, comes only after the tab
-   * is shown again.
+   * Closing or closed with its close event, `drop`, still to come, as when a sleeping tab is shown
+   * again.
    */
   closeUnheard(readyState: typeof FakeSocket.CLOSING | typeof FakeSocket.CLOSED) {
     this.readyState = readyState;
@@ -440,7 +440,7 @@ describe("copypasteRealtimeClient", () => {
 
   it.each([
     { case: "open", readyState: FakeSocket.OPEN, heartbeats: 1 },
-    { case: "closed while the tab slept", readyState: FakeSocket.CLOSED, heartbeats: 0 },
+    { case: "closed when the tab wakes", readyState: FakeSocket.CLOSED, heartbeats: 0 },
   ])("sends $heartbeats heartbeat on a socket $case", async ({ readyState, heartbeats }) => {
     const { socket } = await connect();
     socket.readyState = readyState;
@@ -497,7 +497,7 @@ describe("copypasteRealtimeClient", () => {
   ] as const;
 
   it.each(UNHEARD)(
-    "reconnects and rejoins at once on the late close of a socket $case while the tab slept",
+    "reconnects and rejoins at once on the late close of a socket $case when the tab wakes",
     async ({ readyState }) => {
       const { connection, socket } = await connect();
       const statuses: JoinStatus[] = [];
@@ -524,7 +524,7 @@ describe("copypasteRealtimeClient", () => {
   );
 
   it.each(UNHEARD)(
-    "never reconnects on the late close of a socket $case while the tab slept, if for good",
+    "never reconnects on the late close of a socket $case when the tab wakes, if for good",
     async ({ readyState }) => {
       const { socket } = await connect();
       socket.closeUnheard(readyState);

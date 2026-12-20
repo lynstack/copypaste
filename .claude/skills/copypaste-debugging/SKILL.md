@@ -21,7 +21,7 @@ regression test; an end-to-end run is slow and lets timing hide the cause.
 
 - **A test fails now and then**: run it again with the seed its failure printed. A flaky test is
   a bug in the test or in the code: find which, never retry it until it passes.
-- **Only a real browser shows it** (a tab put to sleep, a socket closed while frozen): find the
+- **Only a real browser shows it** (a tab put to sleep, a socket closed as it wakes): find the
   order of events the browser produces, then replay that order on a fake below the browser, as
   `packages/realtime/src/supabase/client-wake.test.ts` replays Edge's late `close` on a fake
   socket. The real browser (docs/development.md, "A sleeping tab") confirms the order; the fake
