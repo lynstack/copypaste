@@ -1,5 +1,32 @@
 # @lynstack/copypaste
 
+## 0.5.0
+
+### Minor Changes
+
+- b94a405: A clip kept while in use is renewed by a write as by a load: at most once a day, once less than
+  its window less a day is left. Such a clip now expires its set number of days after it was last
+  used, give or take a day, and a busy one writes the database less.
+
+  Update your host: run `pnpm db:migrate` before you deploy.
+
+- ce1217b: The site's two limits that summed a row per address or per file on every request now keep their
+  total as they go: what the site sent today (`SITE_DAILY_READS_MB`), checked on every load, and what
+  its files take (`FILE_STORAGE_LIMIT_MB`), checked on every upload under a lock all uploads share.
+  Both cost the same however many addresses or files the site has.
+
+  - On the day you deploy this, loads sent before it don't count toward `SITE_DAILY_READS_MB`.
+  - The nightly vacuum is scheduled again with the two new tables, at 20:32 UTC: if you moved it to
+    another hour, move it again (docs/operations.md, "Nightly vacuum").
+
+  Update your host: run `pnpm db:migrate` before you deploy.
+
+### Patch Changes
+
+- 94695df: In a table, the caret shows in its cell after Enter, Up or Down moves it there, instead of at the
+  corner of the row, and what an IME composes there stays in the cell. Another device's caret at
+  either end of a cell's text shows too, where it was hidden.
+
 ## 0.4.0
 
 ### Minor Changes
