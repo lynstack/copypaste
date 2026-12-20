@@ -119,7 +119,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Local stack with the migrations
+        id: stack
         run: pnpm stack:up ${{ matrix.stack }}
+
+      # Why a service didn't start: `stack:up` says only which one.
+      - name: Logs of a stack that didn't start
+        if: failure() && steps.stack.outcome == 'failure'
+        run: docker compose -p copypaste-${{ matrix.stack }} logs --no-color --timestamps
 
       # The typed functions in @copypaste/db read these types, and schema.sql is where a reader finds
       # a function's current definition: both must be what the migrations make.
