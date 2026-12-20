@@ -135,5 +135,5 @@ What this project asks beyond the skills.
 
 - Next.js docs for the installed version: `apps/host-next/node_modules/next/dist/docs/`.
 - Class recipes: `packages/ui/node_modules/@lynstack/class-recipe/skills/class-recipe/SKILL.md`.
-- Ark UI v6 migration: https://github.com/chakra-ui/ark/blob/v6/V6_MIGRATION_GUIDE.md.
+- Ark UI v6 migration: https://github.com/chakra-ui/ark/blob/v6/website/src/content/pages/overview/upgrade-guide.mdx.
 - Feature-Sliced Design: https://fsd.how.

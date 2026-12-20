@@ -49,7 +49,7 @@ control with words in `@copypaste/react`'s `shared/ui`, giving it the catalogs'.
 
 - Popovers, dialogs and sheets come from Ark UI (`@ark-ui/react`), imported per component
   (`@ark-ui/react/dialog`). Use only what Ark v6 keeps or what its codemods migrate, so the
-  [upgrade](https://github.com/chakra-ui/ark/blob/v6/V6_MIGRATION_GUIDE.md) stays mechanical.
+  [upgrade](https://github.com/chakra-ui/ark/blob/v6/website/src/content/pages/overview/upgrade-guide.mdx) stays mechanical.
   `asChild` is fine. Avoid what needs migrating by hand: Ark's data attributes in JavaScript or in
   selectors that don't pair scope and part, `portalled` (use `Portal`), a `z-index` left to zag
   (set our own on positioners and backdrops), and parts the Ark docs mark Preview (Drawer).
