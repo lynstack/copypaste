@@ -1,6 +1,8 @@
-import { createPublicKey, verify, type webcrypto } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { createPublicKey, randomBytes, verify, type webcrypto } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import { newSecrets } from "./secrets.mts";
+
+vi.mock("node:crypto", { spy: true });
 
 type Jwk = webcrypto.JsonWebKey & { kid?: string };
 
@@ -43,5 +45,11 @@ describe("newSecrets for the supabase stack", () => {
   it("gives opaque publishable and secret keys, as a project's", () => {
     expect(secrets.SUPABASE_PUBLISHABLE_KEY).toMatch(/^sb_publishable_[\w-]{32}$/);
     expect(secrets.SUPABASE_SECRET_KEY).toMatch(/^sb_secret_[\w-]{32}$/);
+  });
+
+  it("gives Realtime a cookie Erlang can't read as a flag, whatever bytes are drawn", () => {
+    // Base64url writes 0xfb first as `-`.
+    vi.mocked(randomBytes).mockImplementation((size: number) => Buffer.alloc(size, 0xfb));
+    expect(newSecrets("supabase").REALTIME_RELEASE_COOKIE).toBe("fb".repeat(28));
   });
 });

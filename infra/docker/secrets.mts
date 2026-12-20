@@ -79,7 +79,8 @@ export function newSecrets(setup: SecretsSetup): Record<string, string> {
     SECRET_KEY_BASE: random(64),
     // Realtime encrypts its tenants' settings with exactly 16 characters.
     REALTIME_DB_ENC_KEY: randomBytes(8).toString("hex"),
-    REALTIME_RELEASE_COOKIE: random(28),
+    // Hex: Erlang takes it as an argument, and one starting with base64url's `-` as a flag.
+    REALTIME_RELEASE_COOKIE: randomBytes(28).toString("hex"),
   };
 }
 
