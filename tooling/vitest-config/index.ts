@@ -29,7 +29,7 @@ export const TEST_DEFAULTS = {
 } as const;
 
 /**
- * The timeout of a test whose CPU-bound work takes under a second alone but several under the
+ * The timeout of a test whose CPU-bound work takes a second or two alone but more under the
  * full suite's parallel load, past vitest's 5 s default.
  */
 export const HEAVY_TEST_TIMEOUT_MS = 30_000;

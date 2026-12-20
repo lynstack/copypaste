@@ -1,4 +1,4 @@
-import { fastestInTurn } from "@copypaste/vitest-config";
+import { fastestInTurn, HEAVY_TEST_TIMEOUT_MS } from "@copypaste/vitest-config";
 import { describe, expect, it } from "vitest";
 import { detectTextFormat } from "./text-format";
 
@@ -309,34 +309,39 @@ describe("detectTextFormat", () => {
     expect(ext(large.slice(0, -1))).toBe("txt");
   });
 
-  it("takes linear time on lines built to make patterns backtrack", () => {
-    const spaces = " ".repeat(60_000);
-    const hostile = [
-      `const${spaces}x`,
-      `=>${spaces}x`,
-      "[".repeat(60_000),
-      `a:${spaces};x`,
-      `${"<".repeat(30_000)}${">".repeat(30_000)}`,
-      `for ${" in ".repeat(20_000)}`,
-      `function${spaces}!`,
-      `if [ x ]${spaces}!`,
-    ];
-    // Not JSON, whose parse is linear but is not what this measures. Each line whole, past what
-    // is matched; and cut short enough to be matched, filling the sample the heuristics read.
-    const texts = (line: string) => [
-      `notes\n${line}\n${line.slice(0, 299)}\n`,
-      `notes\n${`${line.slice(0, 299)}\n`.repeat(200)}`,
-    ];
-    for (const line of hostile) {
-      const plainTexts = texts("x".repeat(line.length));
-      for (const [index, text] of texts(line).entries()) {
-        // Compared with plain lines as long, read in turn, so a loaded machine slows both.
-        const { ms, baselineMs } = fastestInTurn(
-          () => detectTextFormat(text),
-          () => detectTextFormat(plainTexts[index] ?? ""),
-        );
-        expect(ms, line.slice(0, 12)).toBeLessThan(HOSTILE_SLOWER_AT_MOST * baselineMs);
+  // Sixteen comparisons of some 100 ms each: under the full suite's load they take seconds.
+  it(
+    "takes linear time on lines built to make patterns backtrack",
+    { timeout: HEAVY_TEST_TIMEOUT_MS },
+    () => {
+      const spaces = " ".repeat(60_000);
+      const hostile = [
+        `const${spaces}x`,
+        `=>${spaces}x`,
+        "[".repeat(60_000),
+        `a:${spaces};x`,
+        `${"<".repeat(30_000)}${">".repeat(30_000)}`,
+        `for ${" in ".repeat(20_000)}`,
+        `function${spaces}!`,
+        `if [ x ]${spaces}!`,
+      ];
+      // Not JSON, whose parse is linear but is not what this measures. Each line whole, past what
+      // is matched; and cut short enough to be matched, filling the sample the heuristics read.
+      const texts = (line: string) => [
+        `notes\n${line}\n${line.slice(0, 299)}\n`,
+        `notes\n${`${line.slice(0, 299)}\n`.repeat(200)}`,
+      ];
+      for (const line of hostile) {
+        const plainTexts = texts("x".repeat(line.length));
+        for (const [index, text] of texts(line).entries()) {
+          // Compared with plain lines as long, read in turn, so a loaded machine slows both.
+          const { ms, baselineMs } = fastestInTurn(
+            () => detectTextFormat(text),
+            () => detectTextFormat(plainTexts[index] ?? ""),
+          );
+          expect(ms, line.slice(0, 12)).toBeLessThan(HOSTILE_SLOWER_AT_MOST * baselineMs);
+        }
       }
-    }
-  });
+    },
+  );
 });
