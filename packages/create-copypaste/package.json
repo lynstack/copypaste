@@ -63,8 +63,8 @@
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
-    "prettier": "^3.10.1",
-    "tsdown": "0.23.7",
+    "prettier": "^3.10.3",
+    "tsdown": "0.23.11",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

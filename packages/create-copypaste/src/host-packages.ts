@@ -6,7 +6,7 @@ import type { Framework, Runtime } from "./selection.ts";
  * The pnpm a standalone host installed with it pins (its `packageManager`), which its image
  * installs: the workspace's own (host-packages.test.ts compares).
  */
-export const PINNED_PNPM = "pnpm@12.23.0";
+export const PINNED_PNPM = "pnpm@12.30.1";
 
 /** The package a host mounts, which the generator's own version goes with. */
 export const PUBLISHED_PACKAGE = "@lynstack/copypaste";
@@ -18,23 +18,23 @@ export const PUBLISHED_PACKAGE = "@lynstack/copypaste";
 export const HOST_PACKAGE_VERSIONS = {
   "@ark-ui/react": "5.40.1",
   "@codemirror/state": "6.7.6",
-  "@codemirror/view": "6.44.0",
+  "@codemirror/view": "6.44.3",
   "@opentelemetry/api": "1.10.0",
-  "@opentelemetry/context-async-hooks": "3.1.1",
-  "@opentelemetry/core": "3.1.1",
-  "@opentelemetry/exporter-trace-otlp-proto": "0.301.2",
-  "@opentelemetry/resources": "3.1.1",
-  "@opentelemetry/sdk-trace": "3.1.1",
-  "@supabase/postgrest-js": "2.119.2",
+  "@opentelemetry/context-async-hooks": "3.2.0",
+  "@opentelemetry/core": "3.2.0",
+  "@opentelemetry/exporter-trace-otlp-proto": "0.303.0",
+  "@opentelemetry/resources": "3.2.0",
+  "@opentelemetry/sdk-trace": "3.2.0",
+  "@supabase/postgrest-js": "2.120.1",
   "@tailwindcss/turbopack": "4.3.5",
-  "@types/node": "^26.6.10",
-  "@types/react": "^19.3.2",
-  "@types/react-dom": "^19",
+  "@types/node": "^26.6.12",
+  "@types/react": "^19.3.4",
+  "@types/react-dom": "^19.3.0",
   "@vercel/analytics": "2.0.1",
   "@vercel/speed-insights": "2.1.1",
   "babel-plugin-react-compiler": "^1.0.0",
-  next: "16.5.0",
-  postgres: "4.1.1",
+  next: "16.5.3",
+  postgres: "4.3.0",
   react: "19.3.1",
   "react-dom": "19.3.1",
   "server-only": "^0.0.1",

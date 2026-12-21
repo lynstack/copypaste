@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.0",
+    "@codemirror/view": "6.44.3",
     "@copypaste/eslint-config": "workspace:*",
     "@copypaste/tsconfig": "workspace:*",
     "@copypaste/vitest-config": "workspace:*",

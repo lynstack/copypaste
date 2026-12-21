@@ -38,7 +38,7 @@
     "@copypaste/eslint-config": "workspace:*",
     "@copypaste/tsconfig": "workspace:*",
     "@lynstack/create-copypaste": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"

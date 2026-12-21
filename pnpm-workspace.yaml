@@ -17,26 +17,26 @@ catalog:
   "@codemirror/language": 6.13.1
   "@codemirror/language-data": 6.5.2
   "@lezer/highlight": 1.2.5
-  "@lezer/markdown": 1.8.2
+  "@lezer/markdown": 1.8.3
   "@lynstack/class-recipe": 2.0.0
   "@opentelemetry/api": 1.10.0
-  "@opentelemetry/context-async-hooks": 3.1.1
-  "@opentelemetry/core": 3.1.1
-  "@opentelemetry/exporter-trace-otlp-proto": 0.301.2
-  "@opentelemetry/resources": 3.1.1
-  "@opentelemetry/sdk-trace": 3.1.1
-  "@supabase/postgrest-js": 2.119.2
-  "@supabase/realtime-js": 2.119.2
-  "@types/node": ^26.6.10
-  "@vitest/coverage-v8": 5.1.1
-  dbmate: 2.38.2
+  "@opentelemetry/context-async-hooks": 3.2.0
+  "@opentelemetry/core": 3.2.0
+  "@opentelemetry/exporter-trace-otlp-proto": 0.303.0
+  "@opentelemetry/resources": 3.2.0
+  "@opentelemetry/sdk-trace": 3.2.0
+  "@supabase/postgrest-js": 2.120.1
+  "@supabase/realtime-js": 2.120.1
+  "@types/node": ^26.6.12
+  "@vitest/coverage-v8": 5.1.2
+  dbmate: 2.39.0
   diff: 9.0.0
   eslint: ^9
-  jose: ^6.2.18
-  postgres: 4.1.1
+  jose: ^6.3.1
+  postgres: 4.3.0
   typescript: ^6.0.3
-  valibot: ^1.5.0
-  vitest: 5.1.1
+  valibot: ^1.6.0
+  vitest: 5.1.2
   y-codemirror.next: 0.3.6
 
 patchedDependencies:

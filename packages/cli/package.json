@@ -66,11 +66,11 @@
     "@copypaste/tsconfig": "workspace:*",
     "@copypaste/tsdown-config": "workspace:*",
     "@copypaste/vitest-config": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.11",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

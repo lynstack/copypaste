@@ -44,7 +44,7 @@
     "@copypaste/protocol": "workspace:*",
     "@copypaste/tsconfig": "workspace:*",
     "@copypaste/vitest-config": "workspace:*",
-    "@electric-sql/pglite": "^0.6.0",
+    "@electric-sql/pglite": "^0.6.3",
     "@opentelemetry/api": "catalog:",
     "@supabase/postgrest-js": "catalog:",
     "@types/node": "catalog:",

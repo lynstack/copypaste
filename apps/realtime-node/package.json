@@ -27,7 +27,7 @@
     "@copypaste/protocol": "workspace:*",
     "@opentelemetry/api": "catalog:",
     "jose": "catalog:",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@copypaste/client": "workspace:*",
@@ -41,7 +41,7 @@
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
     "jsdom": "^31.0.1",
-    "tsdown": "0.23.7",
+    "tsdown": "0.23.11",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -223,7 +223,7 @@ export function inAnotherTab<T>(open: () => T): T {
 }
 
 /** The passphrase `handOverKey` derives the clip's key from unless told another. */
-export const HANDED_PASSPHRASE = "the old passphrase";
+const HANDED_PASSPHRASE = "the old passphrase";
 
 /**
  * Hands every tab the test clip's key `keyId`, as creating the clip does the tab it was made in,
