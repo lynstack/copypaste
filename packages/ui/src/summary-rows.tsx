@@ -213,7 +213,10 @@ export function SummaryInfoRow({
   );
 }
 
-/** A row that is one on/off setting: its whole line toggles the switch at its end. */
+/**
+ * A row that is one on/off setting: its whole line toggles the switch at its end. `data-*`
+ * attributes go on the row, to find it by.
+ */
 export function SummarySwitchRow({
   checked,
   onCheckedChange,
@@ -221,7 +224,9 @@ export function SummarySwitchRow({
   title,
   summary,
   description,
+  ...data
 }: {
+  [attribute: `data-${string}`]: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   icon: ReactNode;
@@ -234,7 +239,7 @@ export function SummarySwitchRow({
   const summaryId = useId();
   const descriptionId = useId();
   return (
-    <div className={SUMMARY_ROW}>
+    <div className={SUMMARY_ROW} {...data}>
       <ArkSwitch.Root
         checked={checked}
         onCheckedChange={(details) => onCheckedChange(details.checked)}

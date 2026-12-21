@@ -7,9 +7,11 @@ import { Popover } from "./popover.tsx";
 function Example({
   onOpenChange,
   onEscapeKeyDown,
+  initialFocusEl,
 }: {
   onOpenChange?: (open: boolean) => void;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  initialFocusEl?: () => HTMLElement | null;
 }) {
   return (
     <>
@@ -19,9 +21,11 @@ function Example({
         triggerClassName="button"
         onOpenChange={onOpenChange}
         onEscapeKeyDown={onEscapeKeyDown}
+        initialFocusEl={initialFocusEl}
       >
         <p>Panel words</p>
         <button type="button">Inside</button>
+        <button type="button">Second</button>
       </Popover>
       <button type="button">Outside</button>
     </>
@@ -89,5 +93,26 @@ describe("Popover", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "Outside" }));
     await user.click(screen.getByRole("button", { name: "Outside" }));
     await waitFor(() => expect(panel()).toBeNull());
+  });
+
+  it("gives focus to the control it is told to as it opens, else to its first", async () => {
+    // A box, as a browser gives: jsdom gives none, so no control would count as one to focus.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1);
+    const user = userEvent.setup();
+    let told: string | null = "Second";
+    render(
+      <Example
+        initialFocusEl={() =>
+          told === null ? null : screen.getByRole("button", { name: told, hidden: true })
+        }
+      />,
+    );
+    await openPanel(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Second" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(panel()).toBeNull());
+    told = null;
+    await openPanel(user);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Inside" }));
   });
 });

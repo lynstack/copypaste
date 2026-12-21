@@ -5,6 +5,7 @@ import { useMessages } from "#/shared/i18n";
 import { scrollToShow } from "#/shared/lib";
 import { Button, Spinner, SummaryRow, SummaryRows, TrashIcon } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
+import { panelPart } from "./cross-lg";
 import { PANEL_ROW } from "./panel-rows";
 
 /** The property whose transition ends as a row has slid open (`reveal`). */
@@ -62,7 +63,7 @@ export function DeleteClip({
             summary={t.clip.editor.deleteFor}
           >
             <p className="text-sm">{t.clip.editor.deleteConfirm}</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" {...panelPart(PANEL_ROW.delete)}>
               <Button variant="secondary" busy={busy} onClick={cancel}>
                 {t.common.cancel}
               </Button>

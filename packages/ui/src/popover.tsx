@@ -23,6 +23,7 @@ export function Popover({
   open,
   onOpenChange,
   onEscapeKeyDown,
+  initialFocusEl,
   children,
 }: {
   /** What the button shows. */
@@ -48,6 +49,8 @@ export function Popover({
   onOpenChange?: (open: boolean) => void;
   /** Sees Escape before the panel closes on it; its `preventDefault` keeps the panel open. */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  /** The control that takes focus as the panel opens; null, or left out: its first. */
+  initialFocusEl?: () => HTMLElement | null;
   children: ReactNode;
 }) {
   const positioner = (
@@ -65,6 +68,7 @@ export function Popover({
       positioning={{ placement: `${side}-${align}`, gutter: 6 }}
       onOpenChange={(details) => onOpenChange?.(details.open)}
       onEscapeKeyDown={onEscapeKeyDown}
+      initialFocusEl={initialFocusEl}
     >
       <ArkPopover.Trigger className={triggerClassName} aria-label={triggerLabel}>
         {trigger}

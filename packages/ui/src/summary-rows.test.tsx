@@ -151,6 +151,20 @@ describe("Summary rows on their own", () => {
     ).toThrow(/belongs in SummaryRows/);
   });
 
+  it("puts the data attributes it is given on the switch row", () => {
+    render(
+      <SummarySwitchRow
+        checked={false}
+        onCheckedChange={() => {}}
+        icon="S"
+        title="Burn"
+        data-panel-part="burn"
+      />,
+    );
+    const toggle = screen.getByRole("switch", { name: "Burn" });
+    expect(toggle.closest("[data-panel-part]")?.getAttribute("data-panel-part")).toBe("burn");
+  });
+
   it("names a switch row by its title alone when it has no summary", () => {
     render(<SummarySwitchRow checked={false} onCheckedChange={() => {}} icon="S" title="Bare" />);
     const toggle = screen.getByRole("switch", { name: "Bare" });

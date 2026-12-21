@@ -93,6 +93,7 @@ function WideHeader({ slug, status, showsSettings, settings: props, panel, direc
           />
           {clip && (
             <ExpiryChip
+              panel={panel}
               expiresAt={clip.expiresAt}
               keptDays={clip.keptDays}
               canChangeLifetime={tabMay("changeLifetime", clip, held)}

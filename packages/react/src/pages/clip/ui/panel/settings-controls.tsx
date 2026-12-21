@@ -2,14 +2,17 @@
 
 import { tabMay, type LinkKind } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
+import { panelPart } from "./cross-lg";
 import { AloneOnClip, DeviceList } from "./device-list";
 import { EncryptionControl } from "./encryption-control";
 import { HolderLinkControl } from "./holder-link-control";
 import { KeySlotsControl } from "./key-slots-control";
+import { PANEL_ROW } from "./panel-rows";
 import { RememberKeyToggle } from "./remember-key-toggle";
 import { RemoveEncryption } from "./remove-encryption";
 import {
   entriesOpenedByLinks,
+  LINK_ROWS,
   type ClipSettings,
   type ClipSettingsProps,
 } from "./use-clip-settings";
@@ -34,7 +37,7 @@ export function EncryptionSettings({
   const { clip, held, keyRemembered } = view;
   const { enableEncryption, enableSecretLink, disableEncryption, keySlots } = session.actions;
   return (
-    <>
+    <div {...panelPart(PANEL_ROW.encryption)} className="contents">
       {!changes ? (
         <p className="text-sm">
           {t.encryption.opensWith}: {encryptionSummary}
@@ -80,7 +83,7 @@ export function EncryptionSettings({
           />
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -99,7 +102,7 @@ export function DevicesSettings({
   const { channel, view } = settings;
   const { devices } = channel;
   return (
-    <>
+    <div {...panelPart(PANEL_ROW.devices)} className="contents">
       {devices.length > 0 && (
         <DeviceList
           devices={devices}
@@ -116,7 +119,7 @@ export function DevicesSettings({
         />
       )}
       {devices.length === 1 && sharing && <AloneOnClip url={sharing.url} />}
-    </>
+    </div>
   );
 }
 
@@ -133,17 +136,19 @@ export function LinkSettings({
   const { linksOf, view, waiting } = settings;
   const link = linksOf[kind];
   return (
-    <HolderLinkControl
-      kind={kind}
-      state={link.state}
-      error={link.error}
-      room={link.room}
-      maxLinks={link.maxLinks}
-      waitingLost={entriesOpenedByLinks(kind, linkable) ? waiting : 0}
-      canManage={tabMay("manageLinks", linkable, view.held)}
-      onGive={link.give}
-      onGiveAnew={link.giveAnew}
-      onTurnOff={link.turnOff}
-    />
+    <div {...panelPart(LINK_ROWS[kind])} className="contents">
+      <HolderLinkControl
+        kind={kind}
+        state={link.state}
+        error={link.error}
+        room={link.room}
+        maxLinks={link.maxLinks}
+        waitingLost={entriesOpenedByLinks(kind, linkable) ? waiting : 0}
+        canManage={tabMay("manageLinks", linkable, view.held)}
+        onGive={link.give}
+        onGiveAnew={link.giveAnew}
+        onTurnOff={link.turnOff}
+      />
+    </div>
   );
 }

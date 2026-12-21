@@ -7,6 +7,7 @@ import { EXTEND_OPTIONS, type Lifetime } from "#/shared/config";
 import { useLocale, useMessages } from "#/shared/i18n";
 import { Button, ClockIcon, LockIcon, RenewIcon, Reveal } from "#/shared/ui";
 import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
+import { panelPart } from "./cross-lg";
 import { formatExpiry, LifetimeChoice } from "./expiry";
 import { draftKey, usePanelDraft } from "./panel-drafts";
 import { PANEL_ROW } from "./panel-rows";
@@ -52,7 +53,11 @@ export function ExpiryCard({
   const changeOffered = canChangeLifetime && limits !== null;
 
   return (
-    <section aria-labelledby={titleId} className={expiryCard({ framed })}>
+    <section
+      aria-labelledby={titleId}
+      className={expiryCard({ framed })}
+      {...panelPart(PANEL_ROW.expiry)}
+    >
       <div className="flex min-h-7 items-center justify-between gap-2">
         <h3 id={titleId} className="text-sm text-muted-foreground">
           {m.clip.panel.expiry}

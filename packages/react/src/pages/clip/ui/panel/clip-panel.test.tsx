@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider, verbatim } from "#/shared/i18n";
 import { Notices, SummaryRow, SummaryRows, type Notice } from "#/shared/ui";
 import { ClipPanel, ClipPanelButton, useClipPanel, WIDE_SCREEN } from "./clip-panel";
+import { panelPart } from "./cross-lg";
 import { EncryptionControl } from "./encryption-control";
 import { NoticeHostContext } from "./notice-host";
 import { PanelDraftsContext } from "./panel-drafts";
@@ -252,6 +253,9 @@ function RowsPage() {
       <button type="button" onClick={() => panel.showRow("b")}>
         Show B
       </button>
+      <button type="button" onClick={() => panel.showRow("devices")}>
+        Show devices
+      </button>
       {!panel.wide && <ClipPanelButton state={panel} />}
       <output aria-label="Open setting">{panel.openRow}</output>
       {!panel.wide && (
@@ -262,6 +266,12 @@ function RowsPage() {
             </SummaryRow>
             <SummaryRow value="b" icon="B" title="Beta">
               <button type="button">Second control</button>
+            </SummaryRow>
+            {/* A setting the header draws no panel for here, as when live sync's badge is gone. */}
+            <SummaryRow value="devices" icon="D" title="Devices">
+              <div {...panelPart("devices")}>
+                <button type="button">Device control</button>
+              </div>
             </SummaryRow>
           </SummaryRows>
         </ClipPanel>
@@ -323,6 +333,20 @@ describe("ClipPanel crossing `lg`", () => {
     await waitFor(() => expect(sheet()).not.toBeNull());
     resize(true);
     expect(openSetting()).toBe("");
+  });
+
+  it("closes a setting carried to the header that draws no panel for it, focus going on", async () => {
+    stubScreen(false);
+    layOutBoxes();
+    const user = userEvent.setup();
+    render(<RowsPage />);
+    await user.click(screen.getByRole("button", { name: "Show devices" }));
+    const control = await screen.findByRole("button", { name: "Device control" });
+    control.focus();
+    resize(true);
+    expect(openSetting()).toBe("devices");
+    await waitFor(() => expect(openSetting()).toBe(""));
+    expect(document.activeElement).toBe(editor());
   });
 
   it("leaves focus where it is when nothing that held it left", () => {

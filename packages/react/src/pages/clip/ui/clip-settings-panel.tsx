@@ -15,6 +15,7 @@ import {
   useFocusFallback,
 } from "#/shared/ui";
 import { ClipPanel, type useClipPanel } from "./panel/clip-panel";
+import { panelPart } from "./panel/cross-lg";
 import { DeleteClip } from "./panel/delete-clip";
 import { DeviceStack } from "./panel/device-list";
 import { ExpiryCard } from "./panel/expiry-card";
@@ -97,6 +98,7 @@ function SettingsRows({ panel, direct, ...props }: SheetProps) {
         )}
         {may.changeBurn && (
           <SummarySwitchRow
+            {...panelPart(PANEL_ROW.burn)}
             checked={burnOn}
             onCheckedChange={(on) => void setBurn(on)}
             icon={<FlameIcon />}

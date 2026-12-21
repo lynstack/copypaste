@@ -21,6 +21,7 @@ import {
 } from "#/shared/ui";
 import { escapeBelongsToControl, useCancelOnEscape } from "./panel/cancel-on-escape";
 import type { useClipPanel } from "./panel/clip-panel";
+import { panelPart } from "./panel/cross-lg";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { EncryptionSettings } from "./panel/settings-controls";
 import type { ClipSettings } from "./panel/use-clip-settings";
@@ -97,6 +98,7 @@ export function SettingPopover({
       onEscapeKeyDown={(event) => {
         if (escapeBelongsToControl(event)) event.preventDefault();
       }}
+      initialFocusEl={panel.crossTarget}
     >
       <div ref={bodyRef} className={`flex flex-col gap-3 ${className}`} {...keepsFocus}>
         {children}
@@ -192,7 +194,14 @@ export function BurnButton({
         </>
       }
     >
-      <Switch checked={on} onCheckedChange={onChange} label={burn.label} description={burn.hint} />
+      <div {...panelPart(PANEL_ROW.burn)} className="contents">
+        <Switch
+          checked={on}
+          onCheckedChange={onChange}
+          label={burn.label}
+          description={burn.hint}
+        />
+      </div>
       {on && <p className="text-xs text-muted-foreground">{t.header.burnHasNoLinks}</p>}
     </SettingPopover>
   );
@@ -228,7 +237,7 @@ export function MoreButton({
         <div className="flex flex-col gap-3 p-1.5" {...cancels}>
           <p className="text-sm font-semibold">{t.header.deleteAsk}</p>
           <p className="text-sm text-muted-foreground">{t.editor.deleteConfirm}</p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" {...panelPart(PANEL_ROW.delete)}>
             <Button
               variant="secondary"
               busy={busy}
@@ -251,13 +260,15 @@ export function MoreButton({
           </div>
         </div>
       ) : (
-        <Button variant="destructive-ghost" onClick={() => panel.setOpenRow(PANEL_ROW.delete)}>
-          <span className="flex w-full items-center gap-2">
-            <TrashIcon />
-            {t.editor.delete}
-            <span className="ml-auto text-xs text-muted-foreground">{t.editor.deleteFor}</span>
-          </span>
-        </Button>
+        <div {...panelPart(PANEL_ROW.more)} className="contents">
+          <Button variant="destructive-ghost" onClick={() => panel.setOpenRow(PANEL_ROW.delete)}>
+            <span className="flex w-full items-center gap-2">
+              <TrashIcon />
+              {t.editor.delete}
+              <span className="ml-auto text-xs text-muted-foreground">{t.editor.deleteFor}</span>
+            </span>
+          </Button>
+        </div>
       )}
     </SettingPopover>
   );
