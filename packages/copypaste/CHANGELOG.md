@@ -1,5 +1,23 @@
 # @lynstack/copypaste
 
+## 0.6.0
+
+### Minor Changes
+
+- 4196ee7: A clip's setting stays open when the screen crosses the width where its settings move between the
+  header and the sheet, as when a tablet is turned or a window resized: a passphrase half typed, a
+  confirm asked or the expiry's choices stay as they were, with focus on the same control, and a
+  change still being made stays busy instead of offering to be made again.
+
+### Patch Changes
+
+- 695355d: A new site installs Next.js 16.5.3, Ark UI 5.40.3, `postgres` 4.3.0, `@supabase/postgrest-js`
+  2.120.1, OpenTelemetry 3.2.0 and pnpm 12.30.1, and live sync on Supabase is built on
+  `@supabase/realtime-js` 2.120.1.
+
+  A host that exists keeps the versions it has: to take these, change them in its `package.json`
+  and install.
+
 ## 0.5.1
 
 ### Patch Changes
