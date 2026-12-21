@@ -1,11 +1,11 @@
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, Spinner } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { PassphraseForm } from "./encryption-control";
-import { draftKey, usePanelDraft } from "./panel-drafts";
+import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";
 import { PANEL_ROW } from "./panel-rows";
 
 /** What the control has open: a form or a confirm of one change to how the clip opens. */
@@ -54,7 +54,7 @@ export function KeySlotsControl({
     draftKey(PANEL_ROW.encryption, "slots.opened"),
     null,
   );
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(draftKey(PANEL_ROW.encryption, "slots.busy"));
   const boxId = useId();
   const close = () => {
     const from = opened;
@@ -73,7 +73,7 @@ export function KeySlotsControl({
   }, [opened]);
   /** Runs `change`, closing once it was made. */
   const run = (change: () => Promise<boolean>) =>
-    startTransition(async () => {
+    send(async () => {
       if (await change()) close();
     });
 

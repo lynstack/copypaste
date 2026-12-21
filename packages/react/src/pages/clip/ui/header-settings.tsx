@@ -1,7 +1,7 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
-import { useEffectEvent, useLayoutEffect, useRef, useTransition, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useMessages } from "#/shared/i18n";
 import {
   Badge,
@@ -22,6 +22,8 @@ import {
 import { escapeBelongsToControl, useCancelOnEscape } from "./panel/cancel-on-escape";
 import type { useClipPanel } from "./panel/clip-panel";
 import { panelPart } from "./panel/cross-lg";
+import { DELETING } from "./panel/delete-clip";
+import { usePanelWork } from "./panel/panel-drafts";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { EncryptionSettings } from "./panel/settings-controls";
 import type { ClipSettings } from "./panel/use-clip-settings";
@@ -217,7 +219,7 @@ export function MoreButton({
 }) {
   const m = useMessages();
   const t = m.clip;
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(DELETING);
   const asking = panel.openRow === PANEL_ROW.delete;
   const cancels = useCancelOnEscape(
     asking && !busy ? () => panel.setOpenRow(PANEL_ROW.more) : undefined,
@@ -249,7 +251,7 @@ export function MoreButton({
               variant="destructive"
               busy={busy}
               onClick={() =>
-                startTransition(async () => {
+                send(async () => {
                   await onDelete();
                 })
               }

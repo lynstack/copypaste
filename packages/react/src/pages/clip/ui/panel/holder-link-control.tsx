@@ -1,12 +1,12 @@
 "use client";
 
-import { type ReactNode, useId, useLayoutEffect, useRef, useTransition } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import type { LinkKind } from "#/entities/clip";
 import { useMessages, type Message } from "#/shared/i18n";
 import { hostRunsLiveSync } from "#/shared/realtime";
 import { Button, CopyButton, CopyIcon, PlusIcon, Spinner, useFocusFallback } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
-import { draftKey, usePanelDraft } from "./panel-drafts";
+import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";
 import { LINK_ROWS } from "./use-clip-settings";
 import type { HolderLinkState, ShownLink } from "../../model/session/use-holder-link";
 
@@ -57,7 +57,7 @@ export function HolderLinkControl({
     draftKey(LINK_ROWS[kind], "confirming"),
     null,
   );
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(draftKey(LINK_ROWS[kind], "busy"));
   // The control to focus once the render that shows it commits: a change's confirm button as it is
   // asked, the button that asked it once cancelled.
   const focusNext = useRef<string | null>(null);
@@ -89,7 +89,7 @@ export function HolderLinkControl({
     return (item ?? controlRef.current)?.querySelector<HTMLElement>("button") ?? null;
   });
   const run = (change: () => Promise<boolean>) =>
-    startTransition(async () => {
+    send(async () => {
       if (await change()) setConfirming(null);
     });
 

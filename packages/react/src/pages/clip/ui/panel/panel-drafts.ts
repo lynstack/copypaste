@@ -1,6 +1,14 @@
 "use client";
 
-import { createContext, use, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  use,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 /**
  * Where the clip's settings show: the header's buttons from `lg` (`wide`), else the sheet. A
@@ -132,4 +140,25 @@ export function usePanelDraft<T>(key: string | null, initial: T): readonly [T, S
       return Object.is(resolved, initial) ? undefined : resolved;
     });
   return [value, set];
+}
+
+/**
+ * Runs work a form in the clip's settings sends (`send`), and says while it is in flight (`busy`):
+ * a draft under `key`, so a form carried across `lg` mid-change stays busy until the work settles,
+ * and offers it no second time. A failure reaches the error boundary, as a transition's does.
+ */
+export function usePanelWork(key: string | null) {
+  const [busy, setBusy] = usePanelDraft(key, false);
+  const [, startTransition] = useTransition();
+  const send = (work: () => Promise<void>) => {
+    setBusy(true);
+    startTransition(async () => {
+      try {
+        await work();
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
+  return [busy, send] as const;
 }

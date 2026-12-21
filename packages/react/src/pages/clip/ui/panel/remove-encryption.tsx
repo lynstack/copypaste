@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
+import { useEffect, useRef } from "react";
 import { useMessages } from "#/shared/i18n";
 import { Button, Spinner } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
-import { draftKey, usePanelDraft } from "./panel-drafts";
+import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";
 import { PANEL_ROW } from "./panel-rows";
 
 /**
@@ -27,7 +27,7 @@ export function RemoveEncryption({
   const m = useMessages();
   const t = m.clip.encryption;
   const [open, setOpen] = usePanelDraft(draftKey(PANEL_ROW.encryption, "remove.open"), false);
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(draftKey(PANEL_ROW.encryption, "remove.busy"));
   const buttonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const blocked = useBlockedReason(disabledReason, open, () => setOpen(false));
@@ -76,7 +76,7 @@ export function RemoveEncryption({
           size="sm"
           busy={busy}
           onClick={() =>
-            startTransition(async () => {
+            send(async () => {
               if (await onDisable()) setOpen(false);
             })
           }

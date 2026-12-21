@@ -2,6 +2,7 @@
 import "../test/mock-clip-modules";
 import { act, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "#/shared/api";
 import {
   eventually,
   openPanelRows,
@@ -10,6 +11,8 @@ import {
   setupClipEditorTests,
   setupUser,
 } from "../test/clip-editor-tabs";
+import { world } from "../test/fake-world";
+import { holdAt } from "../test/held-requests";
 import { WIDE_SCREEN } from "./panel/clip-panel";
 
 setupClipEditorTests();
@@ -258,6 +261,59 @@ describe("ClipEditor's settings crossing `lg`", () => {
     expect(tookFocus).not.toHaveBeenCalled();
   });
 
+  it("keeps a delete in flight busy as the screen shrinks, deleting once", async () => {
+    await openClip();
+    const remove = vi.spyOn(api, "remove");
+    await openPanelRows("More");
+    const user = setupUser();
+    await user.click(headerPanel("More").getByRole("button", { name: /^Delete clip/ }));
+    const release = holdAt("removeGate");
+    await user.click(
+      headerPanel("More")
+        .getAllByRole("button", { name: /^Delete clip/ })
+        .at(-1) as HTMLElement,
+    );
+    expect(remove).toHaveBeenCalledOnce();
+
+    resize(false);
+    await eventually(() => expect(deleteLine().getAttribute("aria-expanded")).toBe("true"));
+    const deleteAgain = sheet()
+      .getAllByRole("button", { name: /^Delete clip/ })
+      .find((button) => !button.hasAttribute("data-summary-row")) as HTMLElement;
+    expect(deleteAgain.getAttribute("aria-disabled")).toBe("true");
+    expect(sheet().getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    await user.click(deleteAgain);
+    expect(remove).toHaveBeenCalledOnce();
+
+    await release();
+    await eventually(() => expect(world.clip).toBeNull());
+  });
+
+  it("keeps a secret link being turned on busy as the screen grows, until it is on", async () => {
+    wide = false;
+    await openClip();
+    await openSheet();
+    const user = setupUser();
+    await user.click(sheet().getByRole("button", { name: /^Encryption/ }));
+    await user.click(await eventually(() => sheet().getByRole("button", { name: "Turn on" })));
+    const release = holdAt("settingGate");
+    await user.click(await eventually(() => sheet().getByRole("button", { name: "Turn on" })));
+
+    resize(true);
+    const turnOn = await eventually(() =>
+      headerPanel("Encryption").getByRole("button", { name: "Turn on" }),
+    );
+    expect(turnOn.getAttribute("aria-disabled")).toBe("true");
+
+    await release();
+    await eventually(() => expect(world.clip?.keyId).not.toBeNull());
+    await eventually(() =>
+      expect(headerPanel("Encryption").queryByRole("button", { name: "Turn on" })).toBeNull(),
+    );
+  });
+
   it("opens the header's panel of the row whose line held focus, focus on its first control", async () => {
     wide = false;
     await openClip();
@@ -291,5 +347,24 @@ describe("ClipEditor's settings crossing `lg`", () => {
     );
     await openSheet();
     await eventually(() => expect(focused()).toBe(sheet().getByRole("button", { name: "Close" })));
+  });
+
+  it("keeps a passphrase being set busy as the screen shrinks, until it is set", async () => {
+    await openClip();
+    await openPanelRows("Encryption");
+    const user = setupUser();
+    await user.type(
+      headerPanel("Encryption").getByPlaceholderText("Passphrase"),
+      "a long passphrase",
+    );
+    const release = holdAt("settingGate");
+    await user.click(headerPanel("Encryption").getByRole("button", { name: "Encrypt" }));
+
+    resize(false);
+    const encrypt = await eventually(() => sheet().getByRole("button", { name: "Encrypt" }));
+    expect(encrypt.getAttribute("aria-disabled")).toBe("true");
+
+    await release();
+    await eventually(() => expect(world.clip?.keyId).not.toBeNull());
   });
 });

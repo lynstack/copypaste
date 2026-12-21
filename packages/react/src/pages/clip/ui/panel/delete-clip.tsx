@@ -1,12 +1,19 @@
 "use client";
 
-import { useRef, useTransition } from "react";
+import { useRef } from "react";
 import { useMessages } from "#/shared/i18n";
 import { scrollToShow } from "#/shared/lib";
 import { Button, Spinner, SummaryRow, SummaryRows, TrashIcon } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { panelPart } from "./cross-lg";
+import { draftKey, usePanelWork } from "./panel-drafts";
 import { PANEL_ROW } from "./panel-rows";
+
+/**
+ * The clip's deletion in flight, the sheet's Delete clip and the header's More alike: a draft, so
+ * the screen crossing `lg` mid-delete leaves no idle button to press again.
+ */
+export const DELETING = draftKey(PANEL_ROW.delete, "busy");
 
 /** The property whose transition ends as a row has slid open (`reveal`). */
 const REVEALED_BY = "grid-template-rows";
@@ -30,7 +37,7 @@ export function DeleteClip({
   onOpenRowChange: (open: string | null) => void;
 }) {
   const t = useMessages();
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(DELETING);
   const rowRef = useRef<HTMLDivElement>(null);
   const asking = openRow === PANEL_ROW.delete;
   const cancel = () => {
@@ -71,7 +78,7 @@ export function DeleteClip({
                 variant="destructive"
                 busy={busy}
                 onClick={() =>
-                  startTransition(async () => {
+                  send(async () => {
                     await onDelete();
                   })
                 }

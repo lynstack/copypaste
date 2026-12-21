@@ -1,13 +1,13 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
-import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { EMPTY_PASSPHRASE_DRAFT, NewPassphraseAid, useNewPassphraseDraft } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, PasswordInput, Spinner } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
-import { draftKey, usePanelDraft } from "./panel-drafts";
+import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";
 import { PANEL_ROW } from "./panel-rows";
 
 /** One way to encrypt, as a card: its icon and name, what it means, and its controls. */
@@ -67,7 +67,7 @@ export function EncryptionControl({
    * moves focus to why only from the body, so it needn't be unset as focus leaves.
    */
   const [typing, setTyping] = useState(false);
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(draftKey(PANEL_ROW.encryption, "enable.busy"));
   const linkButtonRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
@@ -131,7 +131,7 @@ export function EncryptionControl({
                 size="sm"
                 busy={busy}
                 onClick={() =>
-                  startTransition(async () => {
+                  send(async () => {
                     if (await onEnableSecretLink()) setConfirming(false);
                   })
                 }
@@ -239,7 +239,7 @@ export function PassphraseForm({
   );
   const setWrong = (next: boolean) => setForm((latest) => ({ ...latest, wrong: next }));
   const isNew = purpose === "new";
-  const [busy, startTransition] = useTransition();
+  const [busy, send] = usePanelWork(key === undefined ? null : `${key}.busy`);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelsForm = useCancelOnEscape(onCancel);
 
@@ -255,7 +255,7 @@ export function PassphraseForm({
         e.preventDefault();
         if (!value) return;
         setWrong(false);
-        startTransition(async () => {
+        send(async () => {
           if (await onSubmit(value)) return;
           setWrong(true);
           inputRef.current?.select();
