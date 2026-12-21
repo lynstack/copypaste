@@ -199,8 +199,8 @@ catalogs:
       specifier: 1.8.2
       version: 1.8.2
     '@lynstack/class-recipe':
-      specifier: 1.7.3
-      version: 1.7.3
+      specifier: 2.0.0
+      version: 2.0.0
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
@@ -726,7 +726,7 @@ importers:
         version: 1.8.2
       '@lynstack/class-recipe':
         specifier: 'catalog:'
-        version: 1.7.3
+        version: 2.0.0
       '@supabase/postgrest-js':
         specifier: ^2.119.2
         version: 2.119.2
@@ -1362,7 +1362,7 @@ importers:
         version: link:../ui
       '@lynstack/class-recipe':
         specifier: 'catalog:'
-        version: 1.7.3
+        version: 2.0.0
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -1573,7 +1573,7 @@ importers:
     dependencies:
       '@lynstack/class-recipe':
         specifier: 'catalog:'
-        version: 1.7.3
+        version: 2.0.0
     devDependencies:
       '@ark-ui/react':
         specifier: 5.40.1
@@ -2822,11 +2822,11 @@ packages:
   '@lezer/yaml@1.1.0':
     resolution: {integrity: sha512-BQYEPmT/2aOJM5mJ0dwDmGp33CyQb9XBAEh389zSnsvO/4WgPx1HGNqz5ZwP8hYkZaDNf757XyHIjAf2gUu49w==}
 
-  '@lynstack/class-recipe@1.7.3':
-    resolution: {integrity: sha512-po1mcJ1WCMg236ZC18v7TMU8aoZS6G586MB5aU/Z0V2jeoUq0dWq7KLa10oSLRz5cuDPeTfOUu/x9/bh8iVv2g==}
+  '@lynstack/class-recipe@2.0.0':
+    resolution: {integrity: sha512-oHTUl1NvBT4HCAPXV6mjzuqGVOWsrLVN6fn8YSBLYlpaZHclrF27kRgKZz+DQCA58WZ/P3DFq0Rrt75l0HENtw==}
 
-  '@lynstack/recipe@1.9.1':
-    resolution: {integrity: sha512-fAS88kcrDXY9uu1ql8PYz99shKvCSFmKic1tVF1tGdsIgvJxutJ5Igl78433DcFXtp912t9PAUXj8ytMP4sSXg==}
+  '@lynstack/recipe@2.0.0':
+    resolution: {integrity: sha512-hkd9eTxUSItYBGA0HRvJIRIXGfpw7UYBmijvRm+kC9y6/xj9Soy443E8nmzTFNIppButeqV+3T2nZiMevGDcYQ==}
 
   '@manypkg/find-root@3.1.0':
     resolution: {integrity: sha512-BcSqCyKhBVZ5YkSzOiheMCV41kqAFptW6xGqYSTjkVTl9XQpr+pqHhwgGCOHQtjDCv7Is6EFyA14Sm5GVbVABA==}
@@ -7905,11 +7905,11 @@ snapshots:
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.12
 
-  '@lynstack/class-recipe@1.7.3':
+  '@lynstack/class-recipe@2.0.0':
     dependencies:
-      '@lynstack/recipe': 1.9.1
+      '@lynstack/recipe': 2.0.0
 
-  '@lynstack/recipe@1.9.1': {}
+  '@lynstack/recipe@2.0.0': {}
 
   '@manypkg/find-root@3.1.0':
     dependencies:

@@ -18,7 +18,7 @@ catalog:
   "@codemirror/language-data": 6.5.2
   "@lezer/highlight": 1.2.5
   "@lezer/markdown": 1.8.2
-  "@lynstack/class-recipe": 1.7.3
+  "@lynstack/class-recipe": 2.0.0
   "@opentelemetry/api": 1.10.0
   "@opentelemetry/context-async-hooks": 3.1.1
   "@opentelemetry/core": 3.1.1
