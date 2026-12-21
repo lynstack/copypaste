@@ -124,5 +124,6 @@ host's `.env.example` (`pnpm generate:host`), and into the page of its concern h
   surface. Prefer the platform (Web Crypto, `fetch`, `Intl`) and what is installed.
 - Add packages at their latest stable version. Update by hand (`pnpm outdated`) to releases at
   least a day old: `pnpm-workspace.yaml` sets `minimumReleaseAge` to 1440 minutes, which makes it
-  strict, so pnpm refuses a newer release instead of installing it. Never add a
-  `minimumReleaseAgeExclude` entry: pick an older version instead.
+  strict, so pnpm refuses a newer release instead of installing it. Only the owner's own packages,
+  `@lynstack/*`, are in `minimumReleaseAgeExclude`, so a release of them can be used the day it is
+  published; never add another entry: pick an older version instead.

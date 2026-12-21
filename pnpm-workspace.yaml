@@ -5,8 +5,11 @@ packages:
   - infra/docker
 
 # Install only releases at least a day old (docs/conventions.md, "Dependencies"); set
-# explicitly, it is strict, refusing a newer release rather than excluding it.
+# explicitly, it is strict, refusing a newer release rather than excluding it. The owner's own
+# packages are exempt.
 minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@lynstack/*"
 
 # One version of each dependency several packages share: a package names it as `catalog:`.
 catalog:
