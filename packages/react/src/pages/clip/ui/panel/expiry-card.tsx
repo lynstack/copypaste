@@ -1,13 +1,15 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
-import { useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { EXTEND_OPTIONS, type Lifetime } from "#/shared/config";
 import { useLocale, useMessages } from "#/shared/i18n";
 import { Button, ClockIcon, LockIcon, RenewIcon, Reveal } from "#/shared/ui";
 import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
 import { formatExpiry, LifetimeChoice } from "./expiry";
+import { draftKey, usePanelDraft } from "./panel-drafts";
+import { PANEL_ROW } from "./panel-rows";
 
 /** The card's frame, or none where its container frames it. */
 export const expiryCard = cva({
@@ -45,7 +47,7 @@ export function ExpiryCard({
   const limits = useSiteLimits();
   const titleId = useId();
   const choicesId = useId();
-  const [changing, setChanging] = useState(false);
+  const [changing, setChanging] = usePanelDraft(draftKey(PANEL_ROW.expiry, "changing"), false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const changeOffered = canChangeLifetime && limits !== null;
 

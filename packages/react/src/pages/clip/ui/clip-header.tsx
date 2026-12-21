@@ -8,6 +8,7 @@ import { ShareSplitButton } from "./header-share";
 import { CLIP_HEADER, CLIP_HEADER_ACTIONS, CLIP_HEADER_BODY, CLIP_HEADER_LINE } from "./layout";
 import type { useClipPanel } from "./panel/clip-panel";
 import { ExpiryChip } from "./panel/expiry-chip";
+import { PanelDraftsContext } from "./panel/panel-drafts";
 import { DevicesSettings } from "./panel/settings-controls";
 import { useClipSettings, type ClipSettingsProps } from "./panel/use-clip-settings";
 import { ClipNameMarks, StatusPills } from "./status-line";
@@ -36,7 +37,9 @@ export function ClipHeader(props: HeaderProps) {
     <header className={CLIP_HEADER}>
       <div className={CLIP_HEADER_BODY}>
         {panel.wide ? (
-          <WideHeader {...props} />
+          <PanelDraftsContext value={panel.drafts}>
+            <WideHeader {...props} />
+          </PanelDraftsContext>
         ) : (
           <div className={CLIP_HEADER_LINE}>
             <ClipName slug={slug} />

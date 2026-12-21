@@ -25,6 +25,23 @@ export const passphraseActions = cva({
 });
 
 /**
+ * What a field for a new passphrase holds: its text, the passphrase generated into it (null once
+ * none was, or the text no longer holds it, as `setValue` keeps it), and whether what is typed
+ * shows.
+ */
+export type NewPassphraseDraft = {
+  value: string;
+  generated: string | null;
+  visible: boolean;
+};
+
+export const EMPTY_PASSPHRASE_DRAFT: NewPassphraseDraft = {
+  value: "",
+  generated: null,
+  visible: false,
+};
+
+/**
  * What a field for a new passphrase needs beside its text, `value`, which `onChange` sets: `field`
  * for its `PasswordInput`, and `aid` for the `NewPassphraseAid` under it. A passphrase generated
  * replaces the text and shows in the field, as the person has never seen it; once the text no
@@ -32,24 +49,47 @@ export const passphraseActions = cva({
  * this, so the two outlive together a panel that closes over the field.
  */
 export function useNewPassphrase(value: string, onChange: (passphrase: string) => void) {
-  const [generated, setGenerated] = useState<string | null>(null);
-  const [visible, setVisible] = useState(false);
-  const adviceId = useId();
-  if (generated !== null && !value.includes(generated)) {
-    setGenerated(null);
-    setVisible(false);
+  const [shown, setShown] = useState({ generated: null as string | null, visible: false });
+  if (shown.generated !== null && !value.includes(shown.generated)) {
+    setShown({ generated: null, visible: false });
   }
+  return useNewPassphraseDraft({ value, ...shown }, (draft) => {
+    setShown({ generated: draft.generated, visible: draft.visible });
+    if (draft.value !== value) onChange(draft.value);
+  });
+}
+
+/**
+ * `useNewPassphrase` for a field whose whole draft, its text included, its holder keeps
+ * (`onDraft` sets it), as a form that outlives the component drawing it does. The field's text
+ * changes through `setValue`.
+ */
+export function useNewPassphraseDraft(
+  draft: NewPassphraseDraft,
+  onDraft: (draft: NewPassphraseDraft) => void,
+) {
+  const adviceId = useId();
+  const { value, generated, visible } = draft;
   return {
-    field: { visible, onVisibleChange: setVisible, "aria-describedby": adviceId },
+    // Typed over or emptied: what is typed hides again, as it was never generated.
+    setValue: (next: string) =>
+      onDraft(
+        generated !== null && !next.includes(generated)
+          ? { value: next, generated: null, visible: false }
+          : { ...draft, value: next },
+      ),
+    field: {
+      visible,
+      onVisibleChange: (next: boolean) => onDraft({ ...draft, visible: next }),
+      "aria-describedby": adviceId,
+    },
     aid: {
       adviceId,
       value,
       isGenerated: value === generated,
       onGenerate: () => {
         const passphrase = generatePassphrase();
-        setGenerated(passphrase);
-        setVisible(true);
-        onChange(passphrase);
+        onDraft({ value: passphrase, generated: passphrase, visible: true });
       },
     },
   };

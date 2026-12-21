@@ -1,10 +1,12 @@
 "use client";
 
-import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useTransition } from "react";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, Spinner } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { PassphraseForm } from "./encryption-control";
+import { draftKey, usePanelDraft } from "./panel-drafts";
+import { PANEL_ROW } from "./panel-rows";
 
 /** What the control has open: a form or a confirm of one change to how the clip opens. */
 type Opened = "setPassphrase" | "changePassphrase" | "removePassphrase" | "addLink" | "revokeLink";
@@ -48,7 +50,10 @@ export function KeySlotsControl({
 }) {
   const m = useMessages();
   const t = m.clip.encryption;
-  const [opened, setOpened] = useState<Opened | null>(null);
+  const [opened, setOpened] = usePanelDraft<Opened | null>(
+    draftKey(PANEL_ROW.encryption, "slots.opened"),
+    null,
+  );
   const [busy, startTransition] = useTransition();
   const boxId = useId();
   const close = () => {
@@ -108,6 +113,7 @@ export function KeySlotsControl({
         return (
           <PassphraseForm
             purpose="new"
+            draft={draftKey(PANEL_ROW.encryption, `slots.${what}.passphrase`)}
             takeFocus
             submitLabel={changing ? t.changePassphrase : t.setPassphrase}
             onCancel={close}
@@ -137,6 +143,7 @@ export function KeySlotsControl({
         return (
           <PassphraseForm
             purpose="current"
+            draft={draftKey(PANEL_ROW.encryption, `slots.${what}.passphrase`)}
             takeFocus
             submitLabel={t.revokeSecretLink}
             onCancel={close}

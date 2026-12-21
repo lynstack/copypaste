@@ -6,7 +6,12 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { PasswordInput } from "#/shared/ui";
-import { NewPassphraseAid, useNewPassphrase } from "./new-passphrase";
+import {
+  EMPTY_PASSPHRASE_DRAFT,
+  NewPassphraseAid,
+  useNewPassphrase,
+  useNewPassphraseDraft,
+} from "./new-passphrase";
 
 const ADVICE = "Use 15 characters or more.";
 const SHORT = "Short, so easy to guess. Use 15 or more.";
@@ -31,9 +36,26 @@ function Field() {
   );
 }
 
-function renderField() {
+/** The same field holding its whole draft, as a form in the clip's settings does. */
+function DraftField() {
+  const [draft, setDraft] = useState(EMPTY_PASSPHRASE_DRAFT);
+  const fresh = useNewPassphraseDraft(draft, setDraft);
+  return (
+    <>
+      <PasswordInput
+        {...fresh.field}
+        aria-label="Passphrase"
+        value={draft.value}
+        onChange={(e) => fresh.setValue(e.target.value)}
+      />
+      <NewPassphraseAid {...fresh.aid} />
+    </>
+  );
+}
+
+function renderWith(FieldUnder: typeof Field) {
   const user = userEvent.setup();
-  render(<Field />);
+  render(<FieldUnder />);
   const field = screen.getByLabelText<HTMLInputElement>("Passphrase");
   /** What the field is described by: the line under it. */
   const advice = () => document.getElementById(field.getAttribute("aria-describedby") ?? "");
@@ -42,7 +64,12 @@ function renderField() {
   return { user, field, advice, generate };
 }
 
-describe("a new passphrase's field", () => {
+describe.each([
+  ["its text held by its form", Field],
+  ["its whole draft held", DraftField],
+])("a new passphrase's field, %s", (_held, FieldUnder) => {
+  const renderField = () => renderWith(FieldUnder);
+
   it("advises a long passphrase before any is typed, warning of nothing", () => {
     const { field, advice } = renderField();
     expect(advice()?.textContent).toBe(ADVICE);

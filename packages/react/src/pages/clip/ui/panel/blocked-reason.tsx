@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { LockIcon } from "#/shared/ui";
 
 /**
  * Why a control can't be used right now (`reason`), shown in its place. A form or confirm the
- * control had open (`open`) closes for good when the reason arrives (`close`), and the focus it
- * held goes to the reason, never to the page's body.
+ * control had open (`open`) closes for good when the reason arrives (`close`, after the render, as
+ * the page may hold what is open), and the focus it held goes to the reason, never to the page's
+ * body.
  */
 export function useBlockedReason(reason: string | null, open: boolean, close: () => void) {
   const [shownReason, setShownReason] = useState(reason);
@@ -15,11 +16,13 @@ export function useBlockedReason(reason: string | null, open: boolean, close: ()
   // Closed for good, not hidden: reopened later, the form would take focus from wherever it is.
   if (reason !== shownReason) {
     setShownReason(reason);
-    if (reason && open) {
-      close();
-      setReasonTakesFocus(true);
-    }
+    if (reason && open) setReasonTakesFocus(true);
   }
+  const closeBlocked = useEffectEvent(close);
+  const closes = Boolean(reason) && open;
+  useLayoutEffect(() => {
+    if (closes) closeBlocked();
+  }, [closes]);
   return {
     /** Forgets a pending focus move, when the user opens something else first. */
     clear: () => setReasonTakesFocus(false),

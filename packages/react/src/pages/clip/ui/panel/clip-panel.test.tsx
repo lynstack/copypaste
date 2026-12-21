@@ -11,6 +11,7 @@ import { Notices, SummaryRow, SummaryRows, type Notice } from "#/shared/ui";
 import { ClipPanel, ClipPanelButton, useClipPanel, WIDE_SCREEN } from "./clip-panel";
 import { EncryptionControl } from "./encryption-control";
 import { NoticeHostContext } from "./notice-host";
+import { PanelDraftsContext } from "./panel-drafts";
 
 let wide = false;
 const widthListeners = new Set<() => void>();
@@ -67,12 +68,14 @@ function Page({
       {/* From `lg` the header's buttons hold the settings, as the clip page's do. */}
       {shown && !panel.wide && (
         <ClipPanel state={panel}>
-          <button type="button">+1h</button>
-          <EncryptionControl
-            disabledReason={null}
-            onEnable={async () => true}
-            onEnableSecretLink={async () => true}
-          />
+          <PanelDraftsContext value={panel.drafts}>
+            <button type="button">+1h</button>
+            <EncryptionControl
+              disabledReason={null}
+              onEnable={async () => true}
+              onEnableSecretLink={async () => true}
+            />
+          </PanelDraftsContext>
         </ClipPanel>
       )}
       <Notices notices={notices} onDismiss={onDismiss} inside={noticeHost} />
@@ -342,6 +345,21 @@ describe("ClipPanel crossing `lg`", () => {
 
 describe("ClipPanel opened again", () => {
   const field = () => screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
+
+  it("starts afresh when opened again as it closes, before its forms leave", async () => {
+    stubScreen(false);
+    const user = userEvent.setup();
+    render(<Page />);
+    await openSheet(user);
+    await user.type(field(), "half typed");
+    const close = screen.getByRole("button", { name: "Close" });
+    act(() => {
+      close.click();
+      openButton().click();
+    });
+    await waitFor(() => expect(sheet()).not.toBeNull());
+    expect(field().value).toBe("");
+  });
 
   it("starts afresh once the user closes the sheet", async () => {
     stubScreen(false);

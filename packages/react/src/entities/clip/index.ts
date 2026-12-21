@@ -28,7 +28,14 @@ export { clipKindOf, tabMay, tabRequester } from "./model/tab-access";
 export { admitFiles } from "./model/attachments";
 export { handOffFiles, takeHandedOffFiles } from "./model/file-handoff";
 export { TextSize } from "./ui/text-size";
-export { NewPassphraseAid, useNewPassphrase, type NewPassphrase } from "./ui/new-passphrase";
+export {
+  EMPTY_PASSPHRASE_DRAFT,
+  NewPassphraseAid,
+  useNewPassphrase,
+  useNewPassphraseDraft,
+  type NewPassphrase,
+  type NewPassphraseDraft,
+} from "./ui/new-passphrase";
 export { OpenClipByName, type OpenClipLayout } from "./ui/open-clip-by-name";
 export { clipTitle } from "./lib/clip-title";
 export { loadSeen, opensNothing, type ClipLoadSeen, type KeptSlotKey } from "./lib/opens-nothing";

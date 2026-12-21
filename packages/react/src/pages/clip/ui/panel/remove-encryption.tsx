@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useTransition } from "react";
 import { useMessages } from "#/shared/i18n";
 import { Button, Spinner } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
+import { draftKey, usePanelDraft } from "./panel-drafts";
+import { PANEL_ROW } from "./panel-rows";
 
 /**
  * Turns encryption off, a quiet action last in the encryption row, after a confirm that says the
@@ -24,7 +26,7 @@ export function RemoveEncryption({
 }) {
   const m = useMessages();
   const t = m.clip.encryption;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = usePanelDraft(draftKey(PANEL_ROW.encryption, "remove.open"), false);
   const [busy, startTransition] = useTransition();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);

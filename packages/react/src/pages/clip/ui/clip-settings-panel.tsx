@@ -18,6 +18,7 @@ import { ClipPanel, type useClipPanel } from "./panel/clip-panel";
 import { DeleteClip } from "./panel/delete-clip";
 import { DeviceStack } from "./panel/device-list";
 import { ExpiryCard } from "./panel/expiry-card";
+import { PanelDraftsContext } from "./panel/panel-drafts";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { DevicesSettings, EncryptionSettings, LinkSettings } from "./panel/settings-controls";
 import { LINK_ROWS, useClipSettings, type ClipSettingsProps } from "./panel/use-clip-settings";
@@ -46,7 +47,9 @@ export function ClipSettingsPanel({ panel, ...props }: SheetProps) {
   return (
     <ClipPanel state={panel}>
       {/* Inside the panel, so a sheet the user closed opens afresh with every row closed. */}
-      <SettingsRows {...props} panel={panel} />
+      <PanelDraftsContext value={panel.drafts}>
+        <SettingsRows {...props} panel={panel} />
+      </PanelDraftsContext>
     </ClipPanel>
   );
 }

@@ -15,6 +15,7 @@ import { useMatchesMedia } from "#/shared/lib";
 import { buttonVariants, Sheet, SlidersIcon } from "#/shared/ui";
 import { escapeBelongsToControl } from "./cancel-on-escape";
 import { NoticeHostContext } from "./notice-host";
+import { useDraftStore } from "./panel-drafts";
 
 /** Tailwind's `lg`: from here the header's buttons hold the clip's settings. */
 export const WIDE_SCREEN = "(min-width: 64rem)";
@@ -25,7 +26,8 @@ export const WIDE_SCREEN = "(min-width: 64rem)";
  * page behind it inert and closes on Escape or a press outside. Closing the sheet closes its rows,
  * so it opens afresh, as crossing `lg` does. `focusWhenGone` takes focus when the sheet leaves
  * the page holding it, a header's panel leaves with its button (`closeLeavingPanel`), or the screen
- * crosses `lg`, so it never drops to the body. The page shows a setting with `showRow`.
+ * crosses `lg`, so it never drops to the body. The page shows a setting with `showRow`. The forms
+ * in the settings keep their state in `drafts`, which the page provides (`PanelDraftsContext`).
  */
 export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   // Without `matchMedia` (tests), and on the server, wide.
@@ -38,11 +40,14 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
     setOpenFor(wide);
     setOpenRow(null);
   }
+  const drafts = useDraftStore(wide ? "wide" : "narrow");
+  const forgetDrafts = useEffectEvent(() => drafts.keepOnly(null));
   const crossed = useRef(wide);
   // The header's panel that held focus left with the header's buttons: focus goes on.
   useLayoutEffect(() => {
     if (crossed.current === wide) return;
     crossed.current = wide;
+    forgetDrafts();
     if (document.activeElement === document.body) focusWhenGone.current?.focus();
   }, [wide, focusWhenGone]);
   const rowToFocus = useRef<string | null>(null);
@@ -67,6 +72,8 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
       else if (!leftOpen.current) {
         setOpening((count) => count + 1);
         setOpenRow(null);
+        // Its forms end with it, before a reopening as it slides shut could take them up again.
+        drafts.keepOnly(null);
       }
     },
     onEscapeKeyDown: (event) => {
@@ -75,6 +82,7 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   });
   return {
     wide,
+    drafts,
     dialog,
     closeRef,
     opening,

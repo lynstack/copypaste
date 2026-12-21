@@ -13,4 +13,5 @@ export const PANEL_ROW = {
   readLink: "readLink",
   writeLink: "writeLink",
   delete: "delete",
+  expiry: "expiry",
 } as const;

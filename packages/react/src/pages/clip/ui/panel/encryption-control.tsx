@@ -2,11 +2,13 @@
 
 import { cva } from "@lynstack/class-recipe";
 import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
-import { NewPassphraseAid, useNewPassphrase } from "#/entities/clip";
+import { EMPTY_PASSPHRASE_DRAFT, NewPassphraseAid, useNewPassphraseDraft } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
 import { Button, LinkIcon, LockIcon, PasswordInput, Spinner } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
+import { draftKey, usePanelDraft } from "./panel-drafts";
+import { PANEL_ROW } from "./panel-rows";
 
 /** One way to encrypt, as a card: its icon and name, what it means, and its controls. */
 function ChoiceBlock({
@@ -56,7 +58,10 @@ export function EncryptionControl({
 }) {
   const m = useMessages();
   const t = m.clip.encryption;
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = usePanelDraft(
+    draftKey(PANEL_ROW.encryption, "enable.confirming"),
+    false,
+  );
   /**
    * Focus went to the passphrase's card: as good as an open form, for `useBlockedReason`, which
    * moves focus to why only from the body, so it needn't be unset as focus leaves.
@@ -101,6 +106,7 @@ export function EncryptionControl({
       >
         <PassphraseForm
           purpose="new"
+          draft={draftKey(PANEL_ROW.encryption, "enable.passphrase")}
           submitLabel={t.encryptShort}
           describedBy={passphraseId}
           onSubmit={async (p) => {
@@ -185,9 +191,13 @@ const AUTOCOMPLETE: Record<PassphrasePurpose, string> = {
 const describedByOf = (...ids: (string | undefined)[]) =>
   ids.filter((id) => id !== undefined).join(" ") || undefined;
 
+/** A passphrase form's state: its field's, and whether the passphrase submitted was wrong. */
+const EMPTY_PASSPHRASE_FORM = { field: EMPTY_PASSPHRASE_DRAFT, wrong: false };
+
 /**
  * Asks for a passphrase. `onSubmit` resolving false shows "Wrong passphrase". A new one comes with
- * the advice on its length and the offer to generate one (`NewPassphraseAid`).
+ * the advice on its length and the offer to generate one (`NewPassphraseAid`). In the clip's
+ * settings, what it holds is a draft the page keeps under `draft` (`usePanelDraft`).
  */
 export function PassphraseForm({
   submitLabel,
@@ -197,6 +207,7 @@ export function PassphraseForm({
   purpose,
   takeFocus,
   describedBy,
+  draft: key,
   children,
 }: {
   submitLabel: string;
@@ -212,17 +223,23 @@ export function PassphraseForm({
   takeFocus?: boolean;
   /** Ids of what says why the passphrase is asked for, read with the field. */
   describedBy?: string;
+  /** The key of its draft in the clip's settings (`draftKey`); left out, it holds its own. */
+  draft?: string;
   /** Options submitted with the passphrase, under the field. */
   children?: ReactNode;
 }) {
   const m = useMessages();
   const t = m.clip.encryption;
   const label = purpose === "earlier" ? t.earlierPassphrase : t.passphrase;
-  const [value, setValue] = useState("");
-  const fresh = useNewPassphrase(value, setValue);
+  const [form, setForm] = usePanelDraft(key ?? null, EMPTY_PASSPHRASE_FORM);
+  const { wrong } = form;
+  const { value } = form.field;
+  const fresh = useNewPassphraseDraft(form.field, (field) =>
+    setForm((latest) => ({ ...latest, field })),
+  );
+  const setWrong = (next: boolean) => setForm((latest) => ({ ...latest, wrong: next }));
   const isNew = purpose === "new";
   const [busy, startTransition] = useTransition();
-  const [wrong, setWrong] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelsForm = useCancelOnEscape(onCancel);
 
@@ -249,9 +266,9 @@ export function PassphraseForm({
         <div className="flex flex-1 flex-col gap-2">
           <PasswordInput
             ref={inputRef}
-            {...(isNew && fresh.field)}
+            {...fresh.field}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => fresh.setValue(e.target.value)}
             placeholder={label}
             aria-label={label}
             aria-invalid={wrong}

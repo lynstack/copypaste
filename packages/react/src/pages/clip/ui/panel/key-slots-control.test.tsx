@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { KeySlotsControl } from "./key-slots-control";
+import { PanelDraftsContext, useDraftStore } from "./panel-drafts";
+
+/** The control in a page that holds its drafts, as the clip page does. */
+function WithDrafts({ children }: { children: ReactNode }) {
+  return <PanelDraftsContext value={useDraftStore("wide")}>{children}</PanelDraftsContext>;
+}
 
 /** The control of a clip opening by a passphrase and a secret link, its changes spied on. */
 function control() {
@@ -59,5 +66,33 @@ describe("KeySlotsControl", () => {
     opensWith().getByRole("button", { name: "Revoke" });
     await user.type(screen.getByPlaceholderText("Passphrase"), "new one{Enter}");
     expect(onChangePassphrase).toHaveBeenCalledWith("new one");
+  });
+
+  it("starts each way's form afresh when the other's opens from it", async () => {
+    const user = userEvent.setup();
+    const changes = {
+      onSetPassphrase: vi.fn(async () => true),
+      onChangePassphrase: vi.fn(async () => true),
+      onRemovePassphrase: vi.fn(async () => true),
+      onAddLink: vi.fn(async () => true),
+      onRevokeLink: vi.fn(async () => "wrong" as const),
+    };
+    render(
+      <WithDrafts>
+        <KeySlotsControl hasPassphrase hasLink keepsPassphrase={false} {...changes} />
+      </WithDrafts>,
+    );
+    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    await user.type(screen.getByPlaceholderText("Passphrase"), "brand new secret");
+    // The link's line keeps its button while the passphrase's form is open.
+    await user.click(opensWith().getByRole("button", { name: "Revoke" }));
+    const current = screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
+    expect(current.value).toBe("");
+    await user.type(current, "old one{Enter}");
+    await screen.findByRole("alert");
+
+    await user.click(opensWith().getByRole("button", { name: "Change" }));
+    expect(screen.getByPlaceholderText<HTMLInputElement>("Passphrase").value).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
