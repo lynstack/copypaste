@@ -58,12 +58,17 @@ own, can burn after one read, and can be encrypted end to end in the browser. No
 - **Write-only links.** The creator shares a link that only sends text into the clip. Its
   holder sees nothing of the clip, not even its name.
 - **Files.** Attach files by pasting, dropping or picking them; images, PDFs and text preview
-  in the browser. Each file is deleted 48 hours after it is attached. A site takes files once
-  it has a file store ([File storage](docs/file-storage.md)).
+  in the browser. Text pasted past what a clip holds is attached as a file instead. Each file is
+  deleted 48 hours after it is attached. A site takes files once it has a file store
+  ([File storage](docs/file-storage.md)).
+- **Direct transfer.** A file of any size goes straight from one device on the clip to another,
+  over WebRTC, while both stay open. Nothing of it is stored
+  ([Direct transfer](docs/architecture/direct-transfer.md)).
 - **Formatted text.** Markdown shows formatted as you type; Source mode shows every character.
 - **QR code** to open a clip on a phone.
-- **Share from other apps.** Installed on Android, the site is in the share sheet: what you share
-  opens in the home page's paste box, ready to become a clip.
+- **An app you can install.** A phone or computer installs the site as an app in a window of its
+  own. On Android it is then in the share sheet: what you share opens in the home page's paste
+  box, ready to become a clip.
 - **Optional site password** that locks the whole site.
 - **English and Vietnamese**, light and dark themes.
 
@@ -81,6 +86,10 @@ Then follow the project's README, or one of:
 | [Vercel](docs/deploy/vercel.md)             | Vercel, a Supabase project, and Cloudflare R2 or S3              |
 | [Node server](docs/deploy/node-server.md)   | One container anywhere, with Supabase or any Postgres, and S3/R2 |
 | [Self-hosting](docs/deploy/self-hosting.md) | One server with Docker Compose. No third-party service           |
+
+Live sync runs on Supabase Realtime or on [our realtime server](docs/deploy/realtime-server.md),
+and a site runs without it too. Before you open a site to people you don't know, read
+[Limits and abuse](docs/limits.md): it says what to set first.
 
 ## Run it from source
 
@@ -102,8 +111,10 @@ tests, the other local stack, and how the code is organized.
 Everything is in [docs/](docs/README.md): [configuration](docs/configuration.md),
 [database](docs/database.md), [file storage](docs/file-storage.md), [limits and abuse](docs/limits.md),
 [operations](docs/operations.md), [embedding in another Next.js app](docs/embedding.md), and
-[how it works](docs/architecture/overview.md), [security](docs/architecture/security.md)
-included.
+[how it works](docs/architecture/overview.md), [hosts](docs/architecture/hosts.md) and
+[security](docs/architecture/security.md) included.
+
+[![Architecture diagram of lynstack/copypaste](https://gitdiagram.com/lynstack/copypaste/diagram.png)](https://gitdiagram.com/lynstack/copypaste?utm_source=readme&utm_medium=picture)
 
 ## Packages
 
