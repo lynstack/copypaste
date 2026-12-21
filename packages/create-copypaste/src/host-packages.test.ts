@@ -21,6 +21,19 @@ const EVERY_NEED = [
   REALTIME_PACKAGES,
 ].flatMap((needs) => Object.values(needs));
 
+/** Whether the caret range `range` (`^1.2.3`, or several joined by `||`) admits `version`. */
+function admits(range: string, version: string): boolean {
+  const parts = (text: string) => text.replace(/^\^/, "").split(".").map(Number);
+  const [major = 0, minor = 0, patch = 0] = parts(version);
+  return range.split("||").some((caret) => {
+    const [fromMajor = 0, fromMinor = 0, fromPatch = 0] = parts(caret.trim());
+    if (major !== fromMajor) return false;
+    // Below 1.0.0 a caret holds the minor too.
+    if (major === 0) return minor === fromMinor && patch >= fromPatch;
+    return minor > fromMinor || (minor === fromMinor && patch >= fromPatch);
+  });
+}
+
 describe("the packages a host installs", () => {
   it("are at the catalog's version where the workspace's catalog holds them", () => {
     const catalog = workspaceCatalog(repoFile("pnpm-workspace.yaml"));
@@ -29,6 +42,20 @@ describe("the packages a host installs", () => {
     expect(inCatalog.map(([name]) => name)).toContain("postgres");
     for (const [name, version] of inCatalog) {
       expect([name, version]).toEqual([name, catalog.get(name)]);
+    }
+  });
+
+  it("are each at a version the published package takes as its peer, or npm refuses the install", () => {
+    const { peerDependencies } = JSON.parse(repoFile("packages/copypaste/package.json")) as {
+      peerDependencies: Record<string, string>;
+    };
+    const peers = Object.entries(HOST_PACKAGE_VERSIONS).filter(
+      ([name]) => name in peerDependencies,
+    );
+    expect(peers.map(([name]) => name)).toContain("@opentelemetry/exporter-trace-otlp-proto");
+    for (const [name, version] of peers) {
+      const range = peerDependencies[name] ?? "";
+      expect([name, version, admits(range, version)]).toEqual([name, version, true]);
     }
   });
 
