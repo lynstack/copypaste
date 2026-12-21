@@ -16,7 +16,7 @@ export const PUBLISHED_PACKAGE = "@lynstack/copypaste";
  * also holds is the catalog's (host-packages.test.ts); apps/host-next takes those by `catalog:`.
  */
 export const HOST_PACKAGE_VERSIONS = {
-  "@ark-ui/react": "5.40.1",
+  "@ark-ui/react": "5.40.3",
   "@codemirror/state": "6.7.6",
   "@codemirror/view": "6.44.3",
   "@opentelemetry/api": "1.10.0",

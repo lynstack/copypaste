@@ -49,7 +49,7 @@ function whenShown(
  * body.
  */
 export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
-  // Without `matchMedia` (tests), and on the server, wide.
+  // Without `matchMedia`, and on the server, wide.
   const wide = useMatchesMedia(WIDE_SCREEN, true);
   const [opening, setOpening] = useState(0);
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -90,8 +90,12 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   const dialog = useDialog({
     // The trap would select a field's text, which the next key typed would replace.
     initialFocusEl: () => takeRowToFocus() ?? crossTarget() ?? closeRef.current,
-    // Focus normally goes back to the button, which may be leaving with the sheet.
-    finalFocusEl: () => (leftOpen.current ? focusWhenGone.current : null),
+    // Focus normally goes back to the button, which may be leaving with the sheet. With a setting
+    // carried, the header's panel takes it: the body, which takes none, keeps it from the text.
+    finalFocusEl: () => {
+      if (!leftOpen.current) return null;
+      return carried.current ? document.body : focusWhenGone.current;
+    },
     onOpenChange: ({ open }) => {
       if (open) leftOpen.current = false;
       // Closed by the user: the next opening starts afresh, as a new sheet would.
@@ -133,8 +137,10 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
           return;
         }
         carried.current = null;
-        // Not drawn in this place after all (live sync's badge gone): nothing stays open for it.
+        // Not drawn in this place after all (live sync's badge gone): nothing stays open for it,
+        // and focus, which the sheet left for it, goes on.
         setOpenRow((row) => (row === across.row ? null : row));
+        if (document.activeElement === document.body) focusWhenGone.current?.focus();
       }),
     );
   });

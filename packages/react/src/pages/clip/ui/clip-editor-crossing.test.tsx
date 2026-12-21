@@ -340,6 +340,8 @@ describe("ClipEditor's settings crossing `lg`", () => {
     (added()[1] as HTMLElement).focus();
     resize(false);
     await eventually(() => expect(focused()).toBe(added()[1]));
+    // The frames the sheet may still ask for the control in, which a person takes longer than.
+    await act(() => vi.advanceTimersByTimeAsync(100));
 
     await user.click(sheet().getByRole("button", { name: "Close" }));
     await eventually(() =>

@@ -239,9 +239,9 @@ describe("CreateClipForm", () => {
   });
 
   it("sends the same create again while its answer is lost, saying so, so it is made once", async () => {
-    // Only the waits between sends: the options panel's focus runs on frames of its own.
+    // The waits between sends, and jsdom's frames with them, which the options panel's focus
+    // runs on: so the faked clock advances as time passes.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
-    onTestFinished(() => void vi.useRealTimers());
     const { ApiError } = await vi.importActual<typeof SharedApi>("#/shared/api");
     beforeAnswers.push(() => {
       throw new ApiError(408, "timedOut");

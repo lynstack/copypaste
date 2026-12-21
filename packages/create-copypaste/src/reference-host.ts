@@ -49,7 +49,7 @@ export const REFERENCE_HOST: WorkspaceSpec = {
       eslint: "catalog:",
       "eslint-config-next": "16.5.3",
       "eslint-plugin-jsx-a11y": "^6.10.2",
-      jsdom: "^31.0.1",
+      jsdom: "^31.3.0",
       vitest: "catalog:",
     },
   },

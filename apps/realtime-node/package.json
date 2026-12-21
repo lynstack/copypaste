@@ -40,7 +40,7 @@
     "@types/ws": "8.18.2",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "tsdown": "0.23.11",
     "typescript": "catalog:",
     "vitest": "catalog:"

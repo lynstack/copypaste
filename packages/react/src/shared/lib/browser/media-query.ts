@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Whether the screen matches the media `query`, followed as it changes. `unknown`: the answer
- * where it can't be asked, on the server and without `matchMedia` (tests), so a server render
+ * where it can't be asked, on the server and without `matchMedia`, so a server render
  * and the first client render agree.
  */
 export function useMatchesMedia(query: string, unknown: boolean): boolean {

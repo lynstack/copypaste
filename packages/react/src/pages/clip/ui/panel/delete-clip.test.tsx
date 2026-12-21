@@ -60,7 +60,7 @@ describe("DeleteClip", () => {
     slid("opacity");
     expect(scrolled).not.toHaveBeenCalled();
     slid("grid-template-rows");
-    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest", behavior: "auto" });
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest", behavior: "smooth" });
     await user.click(cancelButton());
     slid("grid-template-rows");
     expect(scrolled).toHaveBeenCalledOnce();

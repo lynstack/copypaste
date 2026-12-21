@@ -74,7 +74,7 @@
     "y-codemirror.next": "catalog:"
   },
   "devDependencies": {
-    "@ark-ui/react": "5.40.1",
+    "@ark-ui/react": "5.40.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@copypaste/eslint-config": "workspace:*",
@@ -90,7 +90,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "steiger": "^0.11.0",

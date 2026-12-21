@@ -29,6 +29,7 @@
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "^31.3.0",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
