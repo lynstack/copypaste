@@ -220,7 +220,10 @@ function linkSecretIn(url: string, name: string): string | null {
 }
 
 /** How many keys the page's browser keeps (`@copypaste/react`'s `shared/crypto/key-store.ts`). */
-function keptKeyCount({ db, store }: typeof KEY_STORE): Promise<number> {
+async function keptKeyCount({ db, store }: typeof KEY_STORE): Promise<number> {
+  // Opening a database that doesn't exist would create it without the store the app needs.
+  const databases = await indexedDB.databases();
+  if (!databases.some(({ name }) => name === db)) return 0;
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(db);
     open.onerror = () => reject(open.error ?? new Error("IndexedDB unavailable"));
@@ -230,6 +233,10 @@ function keptKeyCount({ db, store }: typeof KEY_STORE): Promise<number> {
     };
   });
 }
+
+/** Waits until the page's browser keeps `count` keys: the page goes on before IndexedDB commits. */
+const expectKeptKeys = (page: Page, count: number) =>
+  expect.poll(() => page.evaluate(keptKeyCount, KEY_STORE)).toBe(count);
 
 test("opens an encrypted clip after a reload when this device remembers its key", async ({
   page,
@@ -251,6 +258,7 @@ test("opens an encrypted clip after a reload when this device remembers its key"
   await other.getByRole("button", { name: "Unlock" }).click();
   await expect(editor(other)).toHaveText("remembered words");
 
+  await expectKeptKeys(other, 1);
   await other.reload();
   await expect(editor(other)).toHaveText("remembered words");
 
@@ -258,8 +266,7 @@ test("opens an encrypted clip after a reload when this device remembers its key"
   await expect(remember).toBeChecked();
   await rememberRow.click();
   await expect(remember).not.toBeChecked();
-  // The switch turns off at once; the key is gone once IndexedDB commits.
-  await expect.poll(() => other.evaluate(keptKeyCount, KEY_STORE)).toBe(0);
+  await expectKeptKeys(other, 0);
   await other.reload();
   await expect(other.getByRole("textbox", { name: "Passphrase" })).toBeVisible();
 });
@@ -277,6 +284,7 @@ test("asks for the passphrase again once a remembered key ran out", async ({ pag
   await other.getByRole("button", { name: "Unlock" }).click();
   await expect(editor(other)).toHaveText("words kept a week");
 
+  await expectKeptKeys(other, 1);
   await other.clock.install({ time: Date.now() + (REMEMBERED_KEY_DAYS * 24 + 1) * 3_600_000 });
   await other.reload();
   await expect(other.getByRole("textbox", { name: "Passphrase" })).toBeVisible();
