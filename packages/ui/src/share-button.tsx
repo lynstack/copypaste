@@ -11,14 +11,11 @@ export function ShareButton({
   url,
   title,
   label,
-  iconOnly = false,
   className,
 }: {
   url: string;
   title: string;
   label: string;
-  /** Its icon alone, `label` its name. */
-  iconOnly?: boolean;
   className?: string;
 }) {
   const canShare = useSyncExternalStore(
@@ -30,8 +27,6 @@ export function ShareButton({
   return (
     <Button
       variant="secondary"
-      size={iconOnly ? "icon" : "default"}
-      aria-label={iconOnly ? label : undefined}
       className={className}
       onClick={() => {
         navigator.share({ url, title }).catch(() => {
@@ -40,7 +35,7 @@ export function ShareButton({
       }}
     >
       <ShareIcon />
-      {!iconOnly && label}
+      {label}
     </Button>
   );
 }

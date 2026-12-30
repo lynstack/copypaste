@@ -1,20 +1,18 @@
 "use client";
 
-import { cva } from "@lynstack/class-recipe";
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { useMessages } from "#/shared/i18n";
 import {
   Badge,
   Button,
-  buttonVariants,
+  iconButtonVariants,
   ChevronDownIcon,
-  CONTROL_HEIGHT,
   FlameIcon,
   LockIcon,
   MoreIcon,
   Popover,
-  PRESSABLE,
   Spinner,
+  statusButtonVariants,
   Switch,
   TrashIcon,
   useFocusFallback,
@@ -31,19 +29,13 @@ import type { ClipSettings } from "./panel/use-clip-settings";
 type Panel = ReturnType<typeof useClipPanel>;
 
 /**
- * A setting's button on the header: off, an icon alone in an outline; on, a chip in its state's
+ * A setting's button on the header: off, an icon alone in an outline; on, a button in its state's
  * color that names it.
  */
-export const settingChip = cva({
-  base: `inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border text-sm font-medium ${CONTROL_HEIGHT.default} ${PRESSABLE}`,
-  variants: {
-    tone: {
-      off: "w-9 border-input bg-card text-foreground hover:bg-accent pointer-coarse:w-11",
-      success: "border-success-border bg-success px-2.5 text-success-foreground hover:opacity-85",
-      warning: "border-warning-border bg-warning px-2.5 text-warning-foreground hover:opacity-85",
-    },
-  },
-});
+const settingButton = (on: "success" | "warning" | null) =>
+  on === null
+    ? iconButtonVariants({ variant: "outline" })
+    : statusButtonVariants({ variant: on, size: "compact" });
 
 /**
  * A header button that opens the setting `row` in a panel under it: open while the page's open
@@ -58,6 +50,7 @@ export function SettingPopover({
   rows,
   label,
   triggerLabel,
+  button,
   trigger,
   triggerClassName,
   className = "w-80 p-3",
@@ -68,8 +61,10 @@ export function SettingPopover({
   rows: readonly [string, ...string[]];
   label: string;
   triggerLabel?: string;
-  trigger: ReactNode;
-  triggerClassName: string;
+  /** Its button, when it is not one made from `trigger` and `triggerClassName`. */
+  button?: ReactElement;
+  trigger?: ReactNode;
+  triggerClassName?: string;
   className?: string;
   /** Its work is in flight: it stays open until that is done. */
   busy?: boolean;
@@ -89,6 +84,7 @@ export function SettingPopover({
     <Popover
       label={label}
       triggerLabel={triggerLabel}
+      button={button}
       trigger={trigger}
       triggerClassName={triggerClassName}
       align="end"
@@ -130,7 +126,7 @@ export function EncryptionButton({
       rows={[PANEL_ROW.encryption]}
       label={t.panel.encryption}
       triggerLabel={`${t.panel.encryption}: ${held ? name : t.encryption.off}`}
-      triggerClassName={settingChip({ tone: held ? "success" : "off" })}
+      triggerClassName={settingButton(held ? "success" : null)}
       trigger={
         <>
           <LockIcon />
@@ -183,7 +179,7 @@ export function BurnButton({
       rows={[PANEL_ROW.burn]}
       label={burn.label}
       triggerLabel={`${burn.label}: ${on ? t.panel.on : t.encryption.off}`}
-      triggerClassName={settingChip({ tone: on ? "warning" : "off" })}
+      triggerClassName={settingButton(on ? "warning" : null)}
       trigger={
         <>
           <FlameIcon />
@@ -230,7 +226,7 @@ export function MoreButton({
       rows={[PANEL_ROW.more, PANEL_ROW.delete]}
       label={t.header.more}
       triggerLabel={t.header.more}
-      triggerClassName={buttonVariants({ variant: "ghost", size: "icon" })}
+      triggerClassName={iconButtonVariants()}
       trigger={<MoreIcon />}
       className="w-72 p-1.5"
       busy={busy}

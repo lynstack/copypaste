@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocale, useMessages } from "#/shared/i18n";
 import {
   Button,
-  buttonVariants,
+  iconButtonVariants,
   InfoIcon,
   Popover,
   RefreshIcon,
@@ -90,9 +90,8 @@ export function CheckForChanges({
           label={why.label}
           trigger={<InfoIcon />}
           triggerLabel={why.label}
-          triggerClassName={buttonVariants({
-            variant: "ghost",
-            size: "icon-xs",
+          triggerClassName={iconButtonVariants({
+            size: "xs",
             className: "-my-px",
           })}
           className="w-72 p-3 text-sm"

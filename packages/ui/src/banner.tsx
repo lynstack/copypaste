@@ -1,50 +1,9 @@
 "use client";
 
-import { sva } from "@lynstack/class-recipe";
-import type { ReactNode } from "react";
-import { Button } from "./button.tsx";
-import { XIcon } from "./icons.tsx";
+import { Banner as GomBanner } from "@lynstack/gom-react/banner";
+import { isValidElement, type ReactNode } from "react";
 import { useAnnouncement } from "./live-announcer.ts";
 import { Reveal } from "./reveal.tsx";
-
-// Three columns: the icon, the message with its actions under it (aligned with the text, however
-// long it runs), and the close button at the top right. A card sits in the content; a strip runs
-// the page's full width, under its header, its grid in the page's width.
-export const banner = sva({
-  slots: ["frame", "root", "icon", "body"],
-  base: {
-    frame: "",
-    root: "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 text-sm",
-    icon: "text-base",
-    body: "flex min-w-0 flex-col gap-2.5 py-0.5 text-pretty",
-  },
-  variants: {
-    tone: {
-      neutral: { frame: "border-border bg-card text-foreground", icon: "text-muted-foreground" },
-      // Something in progress, as a strip under the header's card.
-      muted: { frame: "border-border bg-muted text-foreground", icon: "text-muted-foreground" },
-      danger: {
-        frame: "border-destructive/40 bg-destructive/10 text-foreground",
-        icon: "text-destructive",
-      },
-      warning: {
-        frame: "border-warning-border bg-warning text-warning-foreground",
-        icon: "text-warning-foreground",
-      },
-    },
-    layout: {
-      card: { frame: "rounded-xl border", root: "py-2.5 pr-2 pl-3.5", icon: "pt-0.5", body: "" },
-      // From `sm` its actions sit at the end of the line, which is wide enough for them.
-      strip: {
-        frame: "border-b",
-        root: "page-width py-3 sm:items-center",
-        icon: "max-sm:pt-0.5",
-        body: "sm:flex-row sm:items-center sm:justify-between sm:gap-4",
-      },
-    },
-  },
-  defaultVariants: { tone: "neutral", layout: "card" },
-});
 
 /**
  * Inline message above content, sliding open as it shows and closed as `open` turns false
@@ -86,34 +45,22 @@ export function Banner({
   appear?: boolean;
 }) {
   useAnnouncement(open ? reads : "", { politeness: "assertive", onMount: true });
-  const classNames = banner({ tone, layout });
+  const box = {
+    variant: tone === "danger" ? "destructive" : tone === "warning" ? "warning" : "neutral",
+    layout: layout === "strip" ? "strip" : "box",
+    column: layout === "strip" ? "var(--container-page)" : undefined,
+    icon: isValidElement(icon) ? icon : undefined,
+    actions,
+    children,
+  } as const;
   return (
     <Reveal open={open} appear={appear}>
-      <div
-        role={labelledBy ? "region" : undefined}
-        aria-labelledby={labelledBy}
-        className={classNames.frame}
-      >
-        <div className={classNames.root}>
-          <span className={classNames.icon}>{icon}</span>
-          <div className={classNames.body}>
-            <div>{children}</div>
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-          </div>
-          {dismiss ? (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="-mt-0.5"
-              aria-label={dismiss.label}
-              onClick={dismiss.onDismiss}
-            >
-              <XIcon />
-            </Button>
-          ) : (
-            <span />
-          )}
-        </div>
+      <div role={labelledBy ? "region" : undefined} aria-labelledby={labelledBy}>
+        {dismiss ? (
+          <GomBanner {...box} onClose={dismiss.onDismiss} closeLabel={dismiss.label} />
+        ) : (
+          <GomBanner {...box} />
+        )}
       </div>
     </Reveal>
   );

@@ -132,7 +132,7 @@ function TimeLeft({ expiresAt }: { expiresAt: string }) {
   const phase = useExpiryPhase(expiresAt);
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[2.125rem]/tight font-bold tracking-tight">
+      <span className="text-[2.125rem]/tight font-semibold tracking-tight">
         <Countdown expiresAt={expiresAt} onExpire={ignoreExpiry} />
       </span>
       <span className={remainingTime({ phase, className: "text-sm" })}>

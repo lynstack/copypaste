@@ -2,7 +2,7 @@
 
 import { CLIP_NAME_IN_LOCATION } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
-import { cardVariants, CONTROL_HEIGHT, skeletonVariants } from "#/shared/ui";
+import { cardRecipe, CONTROL_HEIGHT, skeletonRecipe } from "#/shared/ui";
 import {
   BOTTOM_BAR,
   CLIP_CONTENT,
@@ -20,7 +20,7 @@ import {
 
 // Each placeholder takes the height of the control that replaces it.
 
-/** A large button's height, as the bottom bar's (`buttonVariants`' `size: "lg"`). */
+/** The height of a button in the bottom bar, which its buttons fill (`BOTTOM_BAR`). */
 const BAR_BUTTON = "min-h-12";
 const SMALL_BUTTON = CONTROL_HEIGHT.xs;
 const BUTTON = CONTROL_HEIGHT.default;
@@ -46,7 +46,8 @@ function NameFromUrl() {
       >
         {/* Narrower on phones. */}
         <span
-          className={skeletonVariants({
+          className={skeletonRecipe({
+            shape: "box",
             className: "block h-7 w-40 group-data-name:hidden sm:w-56",
           })}
         />
@@ -82,7 +83,7 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
             )}
             {/* Live sync's status: at the line's end on phones, after the name from `lg`. */}
             <div
-              className={skeletonVariants({
+              className={skeletonRecipe({
                 shape: "pill",
                 className: `ml-auto w-24 shrink-0 lg:ml-0 ${CHIP}`,
               })}
@@ -91,40 +92,53 @@ export function ClipSkeleton({ slug }: { slug?: string }) {
           {/* From `lg`: encryption and burn after read, the expiry, then Copy link with its
               menu, and More. */}
           <div className={`${CLIP_HEADER_ACTIONS} max-lg:hidden`}>
-            <div className={skeletonVariants({ className: `w-9 ${BUTTON}` })} />
-            <div className={skeletonVariants({ className: `w-9 ${BUTTON}` })} />
-            <div className={skeletonVariants({ className: `w-24 ${BUTTON}` })} />
-            <div className={skeletonVariants({ className: `w-40 ${BUTTON}` })} />
-            <div className={skeletonVariants({ className: `w-9 ${BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-9 ${BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-9 ${BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-24 ${BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-40 ${BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-9 ${BUTTON}` })} />
           </div>
         </div>
       </header>
       <div className={CLIP_CONTENT}>
-        <div className={cardVariants({ className: "flex flex-col" })}>
+        <div className={cardRecipe({ padding: "none", className: "flex flex-col" })}>
           <div className={TEXT_TOOLBAR}>
             {/* The switch to Source mode. */}
-            <div className={skeletonVariants({ className: `w-24 ${SMALL_BUTTON}` })} />
+            <div className={skeletonRecipe({ shape: "box", className: `w-24 ${SMALL_BUTTON}` })} />
             {/* Copy text, then Attach: icons alone below `xl`. */}
             <div
-              className={skeletonVariants({ className: `ml-auto w-11 xl:w-24 ${SMALL_BUTTON}` })}
+              className={skeletonRecipe({
+                shape: "box",
+                className: `ml-auto w-11 xl:w-24 ${SMALL_BUTTON}`,
+              })}
             />
-            <div className={skeletonVariants({ className: `w-11 xl:w-28 ${SMALL_BUTTON}` })} />
+            <div
+              className={skeletonRecipe({
+                shape: "box",
+                className: `w-11 xl:w-28 ${SMALL_BUTTON}`,
+              })}
+            />
           </div>
           <div className={`${EDITOR_MIN_HEIGHT} p-4`}>
-            <div className={skeletonVariants({ className: "h-4 w-2/3" })} />
+            <div className={skeletonRecipe({ shape: "box", className: "h-4 w-2/3" })} />
           </div>
           <div className={TEXT_FOOTER}>
-            <div className={skeletonVariants({ className: "h-4 w-24" })} />
+            <div className={skeletonRecipe({ shape: "box", className: "h-4 w-24" })} />
             {/* How to attach files, on a clip that holds none. */}
-            <div className={skeletonVariants({ className: "ml-auto h-3 w-64 max-lg:hidden" })} />
+            <div
+              className={skeletonRecipe({
+                shape: "box",
+                className: "ml-auto h-3 w-64 max-lg:hidden",
+              })}
+            />
           </div>
         </div>
       </div>
       {/* Copy link, Share, and the settings' button with the expiry. */}
       <div className={BOTTOM_BAR}>
-        <div className={skeletonVariants({ className: `flex-1 ${BAR_BUTTON}` })} />
-        <div className={skeletonVariants({ className: `w-12 ${BAR_BUTTON}` })} />
-        <div className={skeletonVariants({ className: `w-24 ${BAR_BUTTON}` })} />
+        <div className={skeletonRecipe({ shape: "box", className: `flex-1 ${BAR_BUTTON}` })} />
+        <div className={skeletonRecipe({ shape: "box", className: `w-12 ${BAR_BUTTON}` })} />
+        <div className={skeletonRecipe({ shape: "box", className: `w-24 ${BAR_BUTTON}` })} />
       </div>
     </main>
   );

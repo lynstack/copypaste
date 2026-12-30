@@ -1,9 +1,9 @@
 import { DEVICE_NAME_SEPARATOR } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Avatar, AVATAR_COLORS, TypingMark, type AvatarColor } from "#/shared/ui";
+import { Avatar, AVATAR_COLORS, TypingMark, type AvatarIdentity } from "#/shared/ui";
 
 /** The same color for a device on every screen that shows it. */
-export function deviceColor(key: string): AvatarColor {
+export function deviceColor(key: string): AvatarIdentity {
   let hash = 0;
   for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return AVATAR_COLORS[hash % AVATAR_COLORS.length] ?? 1;
@@ -26,10 +26,10 @@ export function DeviceAvatar({
 }) {
   return (
     <Avatar
-      initial={deviceInitial(device.device)}
-      color={deviceColor(device.key)}
+      initials={deviceInitial(device.device)}
+      identity={deviceColor(device.key)}
       size={size}
-      mark={device.typing && <TypingMark />}
+      mark={device.typing ? <TypingMark /> : undefined}
       className={className}
     />
   );

@@ -12,7 +12,11 @@ const compiler = compile(readFileSync(path.join(UI, "styles.css"), "utf8"), {
   base: UI,
   loadStylesheet: async (id, base) => {
     const file =
-      id === "tailwindcss" ? require.resolve("tailwindcss/index.css") : path.resolve(base, id);
+      id === "tailwindcss"
+        ? require.resolve("tailwindcss/index.css")
+        : id.startsWith(".")
+          ? path.resolve(base, id)
+          : createRequire(path.join(base, "_.js")).resolve(id);
     return { path: file, base: path.dirname(file), content: readFileSync(file, "utf8") };
   },
 });
@@ -92,7 +96,7 @@ type ClassRecipe = ((props: never) => unknown) & { readonly variantOptions: obje
 /**
  * Each pair of classes that a recipe applies together and that set one CSS property under one
  * condition, for any selection: the stylesheet's order, not the recipe, would pick the winner.
- * Classes Tailwind doesn't know are reported too.
+ * Classes Tailwind doesn't know are reported too, but `group`, which sets nothing itself.
  */
 export async function recipeConflicts(recipe: ClassRecipe): Promise<string[]> {
   const { build } = await compiler;
@@ -110,7 +114,8 @@ export async function recipeConflicts(recipe: ClassRecipe): Promise<string[]> {
       const setters = new Map<string, string>();
       for (const className of list) {
         const properties = propertiesOf(css, className);
-        if (properties.length === 0) found.add(`unknown class ${className}`);
+        if (properties.length === 0 && className !== "group")
+          found.add(`unknown class ${className}`);
         for (const property of properties) {
           const key = `${condition(className)}|${property}`;
           const other = setters.get(key);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMessages } from "#/shared/i18n";
-import { buttonVariants, HelpIcon, Popover, Switch } from "#/shared/ui";
+import { iconButtonVariants, HelpIcon, Popover, Switch } from "#/shared/ui";
 
 /**
  * Whether this device keeps the clip's key, with what that allows written under it, and the rest
@@ -28,7 +28,7 @@ export function RememberKeyToggle({
         label={t.label}
         trigger={<HelpIcon />}
         triggerLabel={t.more}
-        triggerClassName={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+        triggerClassName={iconButtonVariants({ size: "xs" })}
         align="end"
         className="w-64"
       >

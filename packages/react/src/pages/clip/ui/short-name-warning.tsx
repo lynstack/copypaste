@@ -29,7 +29,7 @@ export function ShortNameWarning({
       appear={false}
       icon={<AlertIcon />}
       actions={
-        <Button variant="warning" size="chip" shape="pill" onClick={onOpenEncryption}>
+        <Button size="sm" variant="warning" onClick={onOpenEncryption}>
           {t.encrypt}
         </Button>
       }

@@ -39,7 +39,7 @@ export const CLIP_HEADER_LINE = "flex min-w-0 flex-1 items-center gap-2 sm:gap-3
 export const CLIP_HEADER_ACTIONS = "flex shrink-0 items-center gap-2";
 
 /** The clip's name, on one line: as much as fits (`CLIP_NAME_TEXT`), never pushing its status. */
-export const CLIP_NAME = "min-w-0 text-lg font-bold tracking-tight lg:text-xl";
+export const CLIP_NAME = "min-w-0 text-lg font-semibold tracking-tight lg:text-xl";
 
 /** The name's text, cut short with an ellipsis where the line has no room for it all. */
 export const CLIP_NAME_TEXT = "block truncate";

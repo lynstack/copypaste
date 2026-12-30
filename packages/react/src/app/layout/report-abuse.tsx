@@ -41,7 +41,7 @@ function ReportAbuseBody({ email }: { email: string }) {
 const TRIGGER_CLASS = buttonVariants({
   variant: "ghost",
   size: "xs",
-  className: "text-muted-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+  className: "aria-expanded:bg-accent aria-expanded:text-foreground",
 });
 
 /**
@@ -84,7 +84,7 @@ export function ReportAbuse({ email }: { email: string }) {
           {trigger}
         </button>
         <Sheet value={sheet} title={t.title} closeLabel={m.common.close}>
-          <div className="px-4 pt-2 text-sm">
+          <div className="text-sm">
             <ReportAbuseBody email={email} />
           </div>
         </Sheet>

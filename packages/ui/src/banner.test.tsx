@@ -10,8 +10,9 @@ describe("Banner", () => {
   it.each([
     ["a neutral banner", {}, null],
     ["a danger banner", { tone: "danger" as const }, null],
+    ["a warning with an icon", { tone: "warning" as const, icon: <svg /> }, null],
     ["a banner naming its region", { tone: "danger" as const, labelledBy: "t" }, "region"],
-  ])("gives %s (%j) the role %j, never an alert's", (_case, props, role) => {
+  ])("gives %s no alert's role, only a region's where it is named", (_case, props, role) => {
     const { container } = render(
       <>
         <span id="t">Title</span>
@@ -84,11 +85,5 @@ describe("Banner", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
     rerender(<Banner>Saved</Banner>);
     expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("shows its actions under the message", () => {
-    render(<Banner actions={<button type="button">Copy</button>}>Not saved.</Banner>);
-    const action = screen.getByRole("button", { name: "Copy" });
-    expect(action.parentElement?.previousElementSibling?.textContent).toBe("Not saved.");
   });
 });

@@ -47,16 +47,10 @@ export function PendingEntriesStrip({ handle }: { handle: ClipSessionHandle }) {
                 value={joined(waiting.texts)}
                 icon={<CopyIcon />}
                 variant="warning"
-                size="chip"
-                shape="pill"
+                size="sm"
               />
             )}
-            <Button
-              variant="warning"
-              size="chip"
-              shape="pill"
-              onClick={() => void entries.readAndMerge()}
-            >
+            <Button variant="warning" size="sm" onClick={() => void entries.readAndMerge()}>
               {t.retry}
             </Button>
             <ConfirmDeleteButton

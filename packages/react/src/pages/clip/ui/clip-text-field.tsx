@@ -19,7 +19,7 @@ import {
   AlertIcon,
   Banner,
   Button,
-  cardVariants,
+  cardRecipe,
   CopyButton,
   CopyIcon,
   SegmentedControl,
@@ -148,7 +148,9 @@ export function ClipTextField({
         </Banner>
       )}
 
-      <div className={cardVariants({ border: "editor", className: "flex flex-col" })}>
+      <div
+        className={cardRecipe({ padding: "none", variant: "field", className: "flex flex-col" })}
+      >
         <div ref={toolbar} className={TEXT_TOOLBAR}>
           {!readOnly && (
             // Off a touch screen; on one they sit over the keyboard instead (`useTypingOnTouch`).

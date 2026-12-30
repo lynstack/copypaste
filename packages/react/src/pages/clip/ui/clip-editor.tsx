@@ -14,7 +14,6 @@ import {
 import { ClipSkeleton } from "./clip-skeleton";
 import { ClipWorkspace } from "./clip-workspace";
 import { LockedDraftBanner, LockedDraftStatus, RescueBanner } from "./controls";
-import { NoticeHostContext } from "./panel/notice-host";
 import { useClipFiles } from "../model/files/use-clip-files";
 import { useClipSession, type ClipSessionHandle } from "../model/session/use-clip-session";
 
@@ -41,12 +40,10 @@ function ClipEditorSession({
   const handle = useClipSession(slug, linkSecret, reopen);
   const clipFiles = useClipFiles(handle.session, handle.view);
   const { view, session } = handle;
-  // Where the notices show while the clip's sheet is open over the page (null: none).
-  const [noticeHost, setNoticeHost] = useState<HTMLElement | null>(null);
   // Toasts sit on top of every screen, so a notice raised on any of them is seen; above the
   // bar of Copy link and Share below `lg` while it shows, which is while the clip can be edited.
   return (
-    <NoticeHostContext value={setNoticeHost}>
+    <>
       <ClipScreenBoundary text={view.text}>
         <ClipScreen
           slug={slug}
@@ -56,13 +53,8 @@ function ClipEditorSession({
         />
       </ClipScreenBoundary>
       <LockedDraftStatus shown={view.lockedDraft} />
-      <Notices
-        notices={view.notices}
-        onDismiss={session.state.dismissNotice}
-        raised={view.editing}
-        inside={noticeHost}
-      />
-    </NoticeHostContext>
+      <Notices notices={view.notices} onShown={session.state.noticeShown} raised={view.editing} />
+    </>
   );
 }
 

@@ -5,12 +5,12 @@ import { burnedFilesUntil } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import {
   Badge,
-  badgeVariants,
   Banner,
   ClockIcon,
   FlameIcon,
   LockIcon,
   Spinner,
+  statusButtonVariants,
   useAnnouncement,
 } from "#/shared/ui";
 import { SettingPopover } from "./header-settings";
@@ -62,7 +62,7 @@ export function StatusPills({
   const filesUntil = burnedAt !== null ? new Date(burnedFilesUntil(burnedAt)).toISOString() : null;
   // On a clip, or on the free name a new one waits on.
   const syncs = !readOnly;
-  const size = compact ? "chip" : "default";
+  const pressed = statusButtonVariants({ variant: "success", size: compact ? "md" : "xs" });
   const devices = channel.devices.length;
   const live = (
     <>
@@ -79,7 +79,7 @@ export function StatusPills({
             panel={devicesPanel.panel}
             rows={[PANEL_ROW.devices]}
             label={m.clip.panel.devices}
-            triggerClassName={badgeVariants({ variant: "success", size, asButton: true })}
+            triggerClassName={pressed}
             trigger={live}
           >
             {devicesPanel.content}
@@ -87,7 +87,7 @@ export function StatusPills({
         ) : (
           <button
             type="button"
-            className={badgeVariants({ variant: "success", size, asButton: true })}
+            className={pressed}
             onClick={onShowDevices}
             // On a phone, in short words: named in full.
             aria-label={status.live(devices)}
@@ -96,8 +96,8 @@ export function StatusPills({
           </button>
         ))}
       {syncs && channel.status === "connecting" && (
-        <Badge variant="muted" size={size}>
-          <Spinner />
+        <Badge variant="outline">
+          <Spinner size="sm" />
           <span className="truncate">{status.connecting}</span>
         </Badge>
       )}
@@ -111,7 +111,7 @@ export function StatusPills({
         compact={compact}
       />
       {burned && filesUntil && holdsFiles && !burnGraceOver && (
-        <Badge variant="muted" size={size}>
+        <Badge variant="outline">
           <ClockIcon />
           {compact ? m.clip.editor.filesDownloadableShort : m.clip.editor.filesDownloadableFor}
           <Countdown expiresAt={filesUntil} onExpire={onBurnGraceOver} />

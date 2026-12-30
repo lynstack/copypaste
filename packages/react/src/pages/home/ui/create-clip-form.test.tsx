@@ -11,6 +11,7 @@ import type * as SharedCrypto from "#/shared/crypto";
 import { tabKeys } from "#/shared/crypto";
 import { requestNewClip } from "#/shared/lib";
 import { useRouter } from "#/shared/navigation";
+import { buttonVariants } from "#/shared/ui";
 import { CreateClipForm } from "./create-clip-form";
 import {
   beforeAnswers,
@@ -351,8 +352,8 @@ describe("CreateClipForm", () => {
     const lifetime = screen.getByRole("button", { name: "Expires in 2 hours" });
     const burn = screen.getByRole("button", { name: "Burn after read" });
     const encryption = screen.getByRole("button", { name: "Encryption" });
-    const marked = () =>
-      [lifetime, burn, encryption].map((chip) => chip.className.includes("border-primary"));
+    const on = buttonVariants({ variant: "active", size: "md", className: "min-w-0" });
+    const marked = () => [lifetime, burn, encryption].map((chip) => chip.className === on);
     expect(marked()).toEqual([false, false, false]);
     expect(burn.getAttribute("aria-pressed")).toBe("false");
 

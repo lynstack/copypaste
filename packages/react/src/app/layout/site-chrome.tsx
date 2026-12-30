@@ -9,6 +9,7 @@ import { requestNewClip } from "#/shared/lib";
 import { Link, useRouter } from "#/shared/navigation";
 import {
   buttonVariants,
+  iconButtonVariants,
   Logo,
   MenuIcon,
   PlusIcon,
@@ -41,10 +42,11 @@ function NewClipButton({ compact = false }: { compact?: boolean }) {
         e.preventDefault();
         requestNewClip(() => router.push(home));
       }}
-      className={buttonVariants({
-        size: compact ? "icon" : "default",
-        className: "whitespace-nowrap",
-      })}
+      className={
+        compact
+          ? iconButtonVariants({ variant: "primary" })
+          : buttonVariants({ className: "whitespace-nowrap" })
+      }
     >
       <PlusIcon />
       {!compact && m.site.newClip}
@@ -62,7 +64,7 @@ function OpenClipPopover() {
       label={t.label}
       trigger={<SearchIcon />}
       triggerLabel={t.search}
-      triggerClassName={buttonVariants({ variant: "ghost", size: "icon" })}
+      triggerClassName={iconButtonVariants()}
       className="w-80 p-3"
       open={open}
       onOpenChange={setOpen}
@@ -84,12 +86,12 @@ function PhoneMenu() {
         aria-haspopup="dialog"
         aria-expanded={sheet.open}
         onClick={() => sheet.setOpen(true)}
-        className={buttonVariants({ variant: "secondary", size: "icon" })}
+        className={iconButtonVariants({ variant: "secondary" })}
       >
         <MenuIcon />
       </button>
       <Sheet value={sheet} title={m.site.menu} closeLabel={m.common.close}>
-        <div className="flex flex-col gap-5 px-4 pt-2">
+        <div className="flex flex-col gap-5">
           <OpenClipByName layout="stacked" onOpened={() => sheet.setOpen(false)} />
           <LanguageChoiceRow />
           <ThemeChoiceRow />

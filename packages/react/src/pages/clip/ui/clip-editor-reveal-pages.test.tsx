@@ -2,7 +2,7 @@
 import "../test/mock-clip-modules";
 import { announcedLines } from "@copypaste/ui/live-announcer";
 import { defined } from "@copypaste/vitest-config";
-import { fireEvent, render, within } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { BURN_FILE_GRACE_MINUTES } from "#/shared/config";
 import { MESSAGES } from "#/shared/i18n";
@@ -22,6 +22,7 @@ import { handOverKey, inAnotherTab } from "../test/fake-crypto";
 import { CLIP_PASSPHRASE, clipFixture, encryptedClip, world } from "../test/fake-world";
 import { advance } from "../test/timers";
 import { flushPending, pastResend } from "../test/waits";
+import { withinTab } from "../test/within-tab";
 
 setupClipEditorTests();
 
@@ -31,7 +32,7 @@ const GONE_OR_DELETED = MESSAGES.en.clip.ended.goneOrDeleted;
 /** A page of this tab on the clip, as after a language switch, and what a person sees on it. */
 function openPage() {
   const { container } = render(<ClipEditor slug="my-clip" />);
-  const page = within(container);
+  const page = withinTab(container);
   return {
     page,
     shown: () => editorText(editorField(container)),

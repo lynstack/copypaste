@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 
 export { contrast, sameColor } from "../color.ts";
 
@@ -17,10 +17,13 @@ export function themeTokens(css: string): ThemeTokens {
   return { light: tokens(css.slice(0, dark)), dark: tokens(css.slice(dark)) };
 }
 
-/** The design tokens, as this library's `styles.css` defines them in each theme. */
+/** The design tokens, as gom's violet theme, which `styles.css` takes, defines them. */
 export function designTokens(): ThemeTokens {
-  const css = readFileSync(path.join(import.meta.dirname, "../../styles.css"), "utf8");
-  return themeTokens(css.split("@theme")[0] ?? "");
+  const binding = createRequire(import.meta.url).resolve("@lynstack/gom-react/themes/violet.css");
+  const theme = createRequire(realpathSync(binding)).resolve(
+    "@lynstack/gom-core/themes/violet.css",
+  );
+  return themeTokens(readFileSync(theme, "utf8").split("@theme")[0] ?? "");
 }
 
 /**

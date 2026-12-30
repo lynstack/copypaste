@@ -201,6 +201,9 @@ catalogs:
     '@lynstack/class-recipe':
       specifier: 2.0.0
       version: 2.0.0
+    '@lynstack/gom-react':
+      specifier: 0.2.0
+      version: 0.2.0
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
@@ -727,6 +730,9 @@ importers:
       '@lynstack/class-recipe':
         specifier: 'catalog:'
         version: 2.0.0
+      '@lynstack/gom-react':
+        specifier: 'catalog:'
+        version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@supabase/postgrest-js':
         specifier: ^2.119.2
         version: 2.120.1
@@ -1574,10 +1580,10 @@ importers:
       '@lynstack/class-recipe':
         specifier: 'catalog:'
         version: 2.0.0
+      '@lynstack/gom-react':
+        specifier: 'catalog:'
+        version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
     devDependencies:
-      '@ark-ui/react':
-        specifier: 5.40.3
-        version: 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@copypaste/eslint-config':
         specifier: workspace:*
         version: link:../../tooling/eslint-config
@@ -2828,6 +2834,18 @@ packages:
 
   '@lynstack/class-recipe@2.0.0':
     resolution: {integrity: sha512-oHTUl1NvBT4HCAPXV6mjzuqGVOWsrLVN6fn8YSBLYlpaZHclrF27kRgKZz+DQCA58WZ/P3DFq0Rrt75l0HENtw==}
+
+  '@lynstack/gom-core@0.2.0':
+    resolution: {integrity: sha512-bofLS8PSmrRKkp5zU3CExM3+Bu5i1VPwU9ZOpCOCbXqMf2h/zIkDil9nQlzVnlaMkBPYPVv0UeA9z4/3+ACSAA==}
+    peerDependencies:
+      tailwindcss: ^4.3.5
+
+  '@lynstack/gom-react@0.2.0':
+    resolution: {integrity: sha512-SB1APSymJkII4BgIl6ctEVI4fJcjBMnxiq6f/F0ZAJuZfWOuhELGfqYzs7N30G20ukexVeKyxUf1OwIhwcQGCw==}
+    peerDependencies:
+      react: ^19.0.0
+      react-dom: ^19.0.0
+      tailwindcss: ^4.3.5
 
   '@lynstack/recipe@2.0.0':
     resolution: {integrity: sha512-hkd9eTxUSItYBGA0HRvJIRIXGfpw7UYBmijvRm+kC9y6/xj9Soy443E8nmzTFNIppButeqV+3T2nZiMevGDcYQ==}
@@ -7937,6 +7955,19 @@ snapshots:
   '@lynstack/class-recipe@2.0.0':
     dependencies:
       '@lynstack/recipe': 2.0.0
+
+  '@lynstack/gom-core@0.2.0(tailwindcss@4.3.5)':
+    dependencies:
+      '@lynstack/class-recipe': 2.0.0
+      tailwindcss: 4.3.5
+
+  '@lynstack/gom-react@0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+    dependencies:
+      '@ark-ui/react': 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lynstack/gom-core': 0.2.0(tailwindcss@4.3.5)
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      tailwindcss: 4.3.5
 
   '@lynstack/recipe@2.0.0': {}
 

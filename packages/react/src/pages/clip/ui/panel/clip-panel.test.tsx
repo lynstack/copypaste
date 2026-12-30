@@ -2,16 +2,15 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { announcedLines } from "@copypaste/ui/live-announcer";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider, verbatim } from "#/shared/i18n";
 import { Notices, SummaryRow, SummaryRows, type Notice } from "#/shared/ui";
 import { ClipPanel, ClipPanelButton, useClipPanel, WIDE_SCREEN } from "./clip-panel";
 import { panelPart } from "./cross-lg";
 import { EncryptionControl } from "./encryption-control";
-import { NoticeHostContext } from "./notice-host";
 import { PanelDraftsContext } from "./panel-drafts";
 
 let wide = false;
@@ -42,24 +41,11 @@ function resize(isWide: boolean) {
   act(() => widthListeners.forEach((listener) => listener()));
 }
 
-function Page({
-  shown = true,
-  notices = [],
-  onDismiss = () => {},
-  hostsNotices = true,
-}: {
-  shown?: boolean;
-  notices?: Notice[];
-  onDismiss?: (id: number) => void;
-  /** The page takes the sheet's element for its notices, as the clip page does. */
-  hostsNotices?: boolean;
-}) {
+function Page({ shown = true, notices = [] }: { shown?: boolean; notices?: Notice[] }) {
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const panel = useClipPanel(editorRef);
-  // As the clip page does: its notices show in the sheet while it is open.
-  const [noticeHost, setNoticeHost] = useState<HTMLElement | null>(null);
-  const page = (
-    <>
+  return (
+    <LocaleProvider locale="en">
       <textarea ref={editorRef} aria-label="Editor" />
       {!panel.wide && <ClipPanelButton state={panel} />}
       {/* As the expiry's chip does, from outside the panel. */}
@@ -79,12 +65,7 @@ function Page({
           </PanelDraftsContext>
         </ClipPanel>
       )}
-      <Notices notices={notices} onDismiss={onDismiss} inside={noticeHost} />
-    </>
-  );
-  return (
-    <LocaleProvider locale="en">
-      {hostsNotices ? <NoticeHostContext value={setNoticeHost}>{page}</NoticeHostContext> : page}
+      <Notices notices={notices} onShown={() => {}} />
     </LocaleProvider>
   );
 }
@@ -171,43 +152,21 @@ describe("ClipPanel on a narrow screen", () => {
     await waitFor(() => expect(sheet()).toBeNull());
   });
 
-  it("shows a notice raised while it is open in it, read, and reached by keyboard", async () => {
+  it("stays open under a notice raised while it is, which is read, and closed apart from it", async () => {
     stubScreen(false);
-    layOutBoxes();
     const user = userEvent.setup();
-    const onDismiss = vi.fn();
     const failed: Notice[] = [{ id: 1, tone: "error", text: verbatim("Failed") }];
-    const { rerender } = render(<Page onDismiss={onDismiss} />);
+    const { rerender } = render(<Page />);
     await openSheet(user);
-    rerender(<Page onDismiss={onDismiss} notices={failed} />);
-    // In the sheet, which keeps focus and screen readers, not on the page it hides.
-    const inSheet = within(screen.getByRole("dialog", { name: "Clip settings" }));
-    expect(inSheet.getByText("Failed")).toBeInstanceOf(HTMLParagraphElement);
-    expect(announcedLines("assertive")).toEqual(["Failed"]);
-    const dismiss = inSheet.getByRole("button", { name: "Dismiss" });
-    // The last of the sheet's controls, so a Tab from the close button wraps to it.
-    inSheet.getByRole("button", { name: "Close" }).focus();
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(dismiss);
-    await user.keyboard("{Enter}");
-    expect(onDismiss).toHaveBeenCalledExactlyOnceWith(1);
+    rerender(<Page notices={failed} />);
+    // Shown, so the page holds it no more.
+    rerender(<Page />);
+    await screen.findByText("Failed", { ignore: "[data-gom-announcer] *" });
+    expect(announcedLines("assertive").join()).toContain("Failed");
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    // A press outside the sheet closes it, and the notice stands outside.
+    expect(openButton().getAttribute("aria-expanded")).toBe("true");
     expect(sheet()).not.toBeNull();
-
-    // Closed, the notice is back over the page, not read again.
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(sheet()).toBeNull());
-    expect(screen.getByText("Failed", { selector: "p" })).toBeInstanceOf(HTMLParagraphElement);
-    expect(announcedLines("assertive")).toEqual(["Failed"]);
-  });
-
-  it("opens on a page that takes no element for its notices, which stay on the page", async () => {
-    stubScreen(false);
-    const user = userEvent.setup();
-    const failed: Notice[] = [{ id: 1, tone: "error", text: verbatim("Failed") }];
-    render(<Page hostsNotices={false} notices={failed} />);
-    await openSheet(user);
-    const notice = screen.getByText("Failed", { selector: "p" });
-    expect(sheet()?.contains(notice)).toBe(false);
   });
 
   it("lets Escape in the secret link's confirm cancel only the confirm", async () => {

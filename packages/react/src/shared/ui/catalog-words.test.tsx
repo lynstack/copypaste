@@ -29,19 +29,18 @@ describe("@copypaste/ui's controls with words, given the catalogs'", () => {
 
   it("names the password toggle by what it will do", async () => {
     const user = userEvent.setup();
-    render(<PasswordInput aria-label="Passphrase" />);
+    render(<PasswordInput label="Passphrase" />);
     await user.click(screen.getByRole("button", { name: common.showPassphrase }));
     screen.getByRole("button", { name: common.hidePassphrase });
   });
 
-  it("says each notice's words, and names its close button", () => {
-    const { container } = render(
-      <Notices
-        notices={[{ id: 1, tone: "error", text: verbatim("Upload failed") }]}
-        onDismiss={vi.fn()}
-      />,
-    );
-    expect(within(container).getByText("Upload failed")).toBeInstanceOf(HTMLParagraphElement);
-    screen.getByRole("button", { name: common.dismiss });
+  it("says each notice's words, and names the toasts' region and buttons", async () => {
+    const failed = (id: number) => ({ id, tone: "error" as const, text: verbatim(`Failed ${id}`) });
+    render(<Notices notices={[failed(1), failed(2)]} onShown={vi.fn()} />);
+    const toasts = within(await screen.findByRole("region", { name: common.notices }));
+    await toasts.findByText("Failed 1");
+    await toasts.findByText("Failed 2");
+    expect(toasts.getAllByRole("button", { name: common.dismiss })).toHaveLength(2);
+    toasts.getByRole("button", { name: common.dismissAll });
   });
 });

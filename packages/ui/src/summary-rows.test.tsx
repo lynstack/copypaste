@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { SummaryInfoRow, SummaryRow, SummaryRows, SummarySwitchRow } from "./summary-rows.tsx";
+import { SummaryRow, SummaryRows, SummarySwitchRow } from "./summary-rows.tsx";
 
 function Example({ onToggle = () => {} }: { onToggle?: (on: boolean) => void }) {
   const [on, setOn] = useState(false);
@@ -25,7 +25,6 @@ function Example({ onToggle = () => {} }: { onToggle?: (on: boolean) => void }) 
       <SummaryRow value="b" icon="B" title="Beta" summary="Two">
         <button type="button">Second control</button>
       </SummaryRow>
-      <SummaryInfoRow icon="I" title="Info" summary="Just so" />
     </SummaryRows>
   );
 }
@@ -38,7 +37,6 @@ describe("SummaryRows", () => {
     render(<Example />);
     expect(line(/^Alpha\s*Off$/).getAttribute("aria-expanded")).toBe("false");
     expect(line(/^Beta\s*Two$/).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("Just so")).not.toBeNull();
     expect(control("First control")).toBeNull();
   });
 

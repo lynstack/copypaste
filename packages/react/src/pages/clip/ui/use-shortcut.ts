@@ -28,7 +28,10 @@ export function useShortcut(key: string) {
   const kind = useSyncExternalStore<Keyboard>(noop, keyboardOf, () => "other");
   const last = key.slice(key.lastIndexOf("-") + 1);
   const held = ORDER[kind].filter((modifier) => key.includes(modifier));
+  const drawn = last.length === 1 ? last.toUpperCase() : last;
   return {
+    /** Each key as it is printed, for a `shortcut` of a button. */
+    keys: [...held.map((m) => MODIFIERS[m][kind].replace("+", "")), drawn],
     words:
       held.map((m) => MODIFIERS[m][kind]).join("") +
       (last.length === 1 ? last.toUpperCase() : last),

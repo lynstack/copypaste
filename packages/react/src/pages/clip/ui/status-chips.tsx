@@ -5,11 +5,11 @@ import type { NotLiveStatus } from "#/shared/realtime";
 import {
   AlertIcon,
   Badge,
-  badgeVariants,
   Button,
   FlameIcon,
   LockIcon,
   Popover,
+  statusButtonVariants,
   useAnnouncement,
 } from "#/shared/ui";
 import { LIVE_SYNC_RETRY_AFTER_MS, useHeldFor, useLiveSyncWords } from "./live-sync-status";
@@ -55,7 +55,6 @@ export function StatusChips({
   useAnnouncement(liveSyncSaid ? `${liveSyncSaid.label}. ${liveSyncSaid.hint}` : "");
   const rejoins = liveSyncSaid?.rejoins ?? false;
   const offersRetry = useHeldFor(rejoins, LIVE_SYNC_RETRY_AFTER_MS);
-  const size = compact ? "chip" : "default";
   return (
     <>
       {encrypted && !compact && (
@@ -71,9 +70,7 @@ export function StatusChips({
         </Badge>
       )}
       {burned && (
-        <Badge variant="destructive" size={size}>
-          {compact ? t.deletedShort : t.deletedFromServer}
-        </Badge>
+        <Badge variant="destructive">{compact ? t.deletedShort : t.deletedFromServer}</Badge>
       )}
       {liveSyncSaid && (
         <span className="inline-flex min-w-0 items-center gap-1">
@@ -87,10 +84,9 @@ export function StatusChips({
                 </span>
               </>
             }
-            triggerClassName={badgeVariants({
+            triggerClassName={statusButtonVariants({
               variant: "warning",
-              size,
-              asButton: true,
+              size: compact ? "md" : "xs",
               className: "max-w-full",
             })}
             className="w-72"

@@ -73,7 +73,8 @@ test("tells both devices a code the sender says isn't shown", async ({ page, bro
   await page.getByRole("button", { name: "None of these" }).click();
 
   for (const device of [page, receiver]) {
-    await expect(device.getByRole("dialog")).toContainText("The codes didn't match");
+    // By its name: the panel the file was sent from may still be sliding closed.
+    await expect(device.getByRole("dialog", { name: /^The codes didn't match/ })).toBeVisible();
   }
 });
 
@@ -113,10 +114,11 @@ test("says why a file too large to attach can't go directly on a burn-after-read
     buffer: Buffer.alloc(11 * 1024 * 1024, 1),
   });
   await expect(
-    page.getByRole("paragraph").filter({
-      hasText:
+    page
+      .getByRole("region", { name: "Notices" })
+      .getByText(
         /^Skipped big\.bin: .* Nor can it be sent directly: a clip that burns after reading doesn't offer sending directly\.$/,
-    }),
+      ),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
