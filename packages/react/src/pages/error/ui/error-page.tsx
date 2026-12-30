@@ -1,11 +1,12 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
 import { useEffect } from "react";
 import { pagePath } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
 import { reportClientError, type ClientErrorSource } from "#/shared/telemetry";
-import { AlertIcon, Button, buttonVariants, StatusScreen } from "#/shared/ui";
+import { Button, buttonVariants, StatusScreen } from "#/shared/ui";
 
 /**
  * What a page that failed to render shows instead (Next.js's `app/copypaste-app/[lang]/error.tsx`),

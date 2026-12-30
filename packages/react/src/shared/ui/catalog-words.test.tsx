@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -13,7 +14,7 @@ describe("@copypaste/ui's controls with words, given the catalogs'", () => {
   it("says whether a copy worked", async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-    render(<CopyButton label="Copy" value="x" icon={null} />);
+    render(<CopyButton label="Copy" value="x" icon={CopyIcon} />);
     await user.click(screen.getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("x");
     screen.getByRole("button", { name: common.copied });
@@ -22,7 +23,7 @@ describe("@copypaste/ui's controls with words, given the catalogs'", () => {
   it("says when the clipboard refused a copy", async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
-    render(<CopyButton label="Copy" value="x" icon={null} />);
+    render(<CopyButton label="Copy" value="x" icon={CopyIcon} />);
     await user.click(screen.getByRole("button", { name: "Copy" }));
     await screen.findByRole("button", { name: common.copyFailed });
   });

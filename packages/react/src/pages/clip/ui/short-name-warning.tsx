@@ -1,8 +1,9 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
 import { clipTitle } from "#/entities/clip";
 import { richText, useMessages } from "#/shared/i18n";
-import { AlertIcon, Banner, Button } from "#/shared/ui";
+import { Banner, Button } from "#/shared/ui";
 
 /**
  * A strip under the clip's header, to its creator, while the name is short (`open`): anyone who

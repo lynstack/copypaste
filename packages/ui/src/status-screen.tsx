@@ -25,7 +25,7 @@ export function StatusScreen({
     <main className="flex flex-1 flex-col">
       <GomStatusScreen
         {...props}
-        icon={<span className="flex text-2xl">{icon}</span>}
+        icon={<span className="flex [&>svg]:size-6">{icon}</span>}
         title={<span id={titleId}>{title}</span>}
         description={description && <span id={descriptionId}>{description}</span>}
       />

@@ -1,7 +1,8 @@
 "use client";
 
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
 import { LOCALES, MESSAGES, useLocale, useMessages, type Locale } from "#/shared/i18n";
-import { buttonVariants, ChevronDownIcon, RadioMenu, SegmentedControl } from "#/shared/ui";
+import { buttonVariants, RadioMenu, SegmentedControl } from "#/shared/ui";
 import { LanguageFlag } from "./language-flag";
 
 /** Every language, each named in itself beside its flag, so a reader of any can find it. */

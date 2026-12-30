@@ -90,7 +90,6 @@ describe("packageJson", () => {
   it("installs exactly what the choices need, a choice that needs nothing adding nothing", () => {
     const manifest = manifestOf(ONE_EACH);
     expect(Object.keys(manifest.dependencies)).toEqual([
-      "@ark-ui/react",
       "@codemirror/state",
       "@codemirror/view",
       "@lynstack/copypaste",

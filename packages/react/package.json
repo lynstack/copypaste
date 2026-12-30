@@ -51,7 +51,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
-    "@ark-ui/react": "^5.40.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.0",
     "react": "^19.2",
@@ -69,12 +68,12 @@
     "@copypaste/protocol": "workspace:*",
     "@copypaste/ui": "workspace:*",
     "@lynstack/class-recipe": "catalog:",
+    "@lynstack/gom-react": "catalog:",
     "diff": "catalog:",
     "valibot": "catalog:",
     "y-codemirror.next": "catalog:"
   },
   "devDependencies": {
-    "@ark-ui/react": "5.40.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@copypaste/eslint-config": "workspace:*",

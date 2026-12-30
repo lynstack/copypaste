@@ -1,17 +1,11 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
+import { InfoIcon } from "@lynstack/gom-react/icons/info";
+import { RefreshIcon } from "@lynstack/gom-react/icons/refresh";
 import { useEffect, useState } from "react";
 import { useLocale, useMessages } from "#/shared/i18n";
-import {
-  Button,
-  iconButtonVariants,
-  InfoIcon,
-  Popover,
-  RefreshIcon,
-  Spinner,
-  useAnnouncement,
-} from "#/shared/ui";
+import { Button, iconButtonVariants, Popover, Spinner, useAnnouncement } from "#/shared/ui";
 import type { CheckOutcome } from "../model/session/use-clip-session";
 
 /** How long "Nothing new" stays after a check that found the clip as it was. */
@@ -88,7 +82,7 @@ export function CheckForChanges({
           align="end"
           side="top"
           label={why.label}
-          trigger={<InfoIcon />}
+          trigger={<InfoIcon className="size-3.5" />}
           triggerLabel={why.label}
           triggerClassName={iconButtonVariants({
             size: "xs",
@@ -112,7 +106,7 @@ export function CheckForChanges({
         busy={state === "checking"}
         onClick={() => void run()}
       >
-        {state === "checking" ? <Spinner /> : <RefreshIcon />}
+        {state === "checking" ? <Spinner /> : <RefreshIcon className="size-3.5" />}
         <span className="max-sm:sr-only">
           {state === "checking" ? t.checkingForChanges : t.checkForChanges}
         </span>

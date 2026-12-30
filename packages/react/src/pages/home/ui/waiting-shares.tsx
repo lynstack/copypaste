@@ -1,5 +1,9 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { PaperclipIcon } from "@lynstack/gom-react/icons/paperclip";
+import { PlusIcon } from "@lynstack/gom-react/icons/plus";
+import { ShareIcon } from "@lynstack/gom-react/icons/share";
 import type { RefObject } from "react";
 import { useMessages, useSay } from "#/shared/i18n";
 import {
@@ -9,15 +13,7 @@ import {
   type ShareError,
   type WaitingShare,
 } from "#/shared/share-target";
-import {
-  AlertIcon,
-  Banner,
-  Button,
-  cardRecipe,
-  PaperclipIcon,
-  PlusIcon,
-  ShareIcon,
-} from "#/shared/ui";
+import { Banner, Button, cardRecipe } from "#/shared/ui";
 import type { RefusedShare } from "../model/use-share-intake";
 
 /**
@@ -95,7 +91,7 @@ export function WaitingShares({
                 </p>
                 {share.files.length > 0 && (
                   <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <PaperclipIcon />
+                    <PaperclipIcon className="size-3.5" />
                     <span id={`${described}-files`} className="truncate">
                       {t.files(share.files.length)}: {share.files.map((f) => f.name).join(", ")}
                     </span>
@@ -103,7 +99,7 @@ export function WaitingShares({
                 )}
                 {why && (
                   <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-                    <AlertIcon />
+                    <AlertIcon className="size-3.5" />
                     <span>{t.notAdded(say(why))}</span>
                   </p>
                 )}

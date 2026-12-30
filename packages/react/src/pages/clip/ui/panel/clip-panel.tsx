@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidersIcon } from "@lynstack/gom-react/icons/sliders";
 import {
   useEffect,
   useEffectEvent,
@@ -11,7 +12,7 @@ import {
 } from "react";
 import { useMessages } from "#/shared/i18n";
 import { useMatchesMedia } from "#/shared/lib";
-import { Button, Sheet, SlidersIcon, useSheet } from "#/shared/ui";
+import { Button, Sheet, useSheet } from "#/shared/ui";
 import { escapeBelongsToControl } from "./cancel-on-escape";
 import { carriedAcross, findInSettings, focusInSettings, type FocusInSettings } from "./cross-lg";
 import { useDraftStore } from "./panel-drafts";
@@ -35,7 +36,7 @@ function whenShown(
 
 /**
  * The clip's settings: which of them is open (`openRow`, a `PANEL_ROW`), for the header's
- * buttons from `lg` and below it for a modal sheet (Ark's Dialog) behind a button, which keeps the
+ * buttons from `lg` and below it for a modal sheet (gom's Sheet) behind a button, which keeps the
  * page behind it inert and closes on Escape or a press outside. Closing the sheet closes its rows,
  * so it opens afresh. The page shows a setting with `showRow`. The forms in the settings keep
  * their state in `drafts`, which the page provides (`PanelDraftsContext`). Crossing `lg` carries

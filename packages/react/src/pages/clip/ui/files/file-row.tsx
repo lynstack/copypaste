@@ -1,6 +1,9 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
+import { DownloadIcon } from "@lynstack/gom-react/icons/download";
+import { EyeIcon } from "@lynstack/gom-react/icons/eye";
+import { EyeOffIcon } from "@lynstack/gom-react/icons/eye-off";
 import { useEffect, useId, useState } from "react";
 import { clipKeys, openFileMeta, type FileMeta, type SealKey } from "#/entities/clip";
 import { useSiteLimits, type ClipFile } from "#/shared/api";
@@ -15,15 +18,7 @@ import {
   type ShownWords,
 } from "#/shared/i18n";
 import { errorMessage, fileKind, type FileKind } from "#/shared/lib";
-import {
-  Button,
-  ConfirmDeleteButton,
-  DownloadIcon,
-  EyeIcon,
-  EyeOffIcon,
-  Spinner,
-  useAnnouncement,
-} from "#/shared/ui";
+import { Button, ConfirmDeleteButton, Spinner, useAnnouncement } from "#/shared/ui";
 import { FilePreviewPane } from "./file-preview";
 import { FileTile } from "./file-tile";
 import { previewKind } from "../../lib/preview";
@@ -208,7 +203,7 @@ export function FileRow({
                     : run(async () => setPreview(previewOf(await loadBytes(), kind, mime)))
                 }
               >
-                {preview ? <EyeOffIcon /> : <EyeIcon />}
+                {preview ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
                 <span className="@max-xl:sr-only">{preview ? t.hide : t.preview}</span>
               </Button>
             )}
@@ -221,7 +216,7 @@ export function FileRow({
                 aria-describedby={nameId}
                 onClick={() => run(() => download(meta?.name || t.unnamed))}
               >
-                <DownloadIcon />
+                <DownloadIcon className="size-3.5" />
                 <span className="@max-xl:sr-only">{t.download}</span>
               </Button>
             )}

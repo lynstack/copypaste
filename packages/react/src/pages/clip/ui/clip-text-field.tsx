@@ -1,5 +1,7 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pastedAs, TextSize, textOverLimit } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
@@ -16,12 +18,10 @@ import {
 } from "#/shared/editor";
 import { useLocale, useMessages } from "#/shared/i18n";
 import {
-  AlertIcon,
   Banner,
   Button,
   cardRecipe,
   CopyButton,
-  CopyIcon,
   SegmentedControl,
   Spinner,
   Toolbar,
@@ -185,7 +185,7 @@ export function ClipTextField({
           <CopyButton
             label={t.copy}
             value={text}
-            icon={<CopyIcon />}
+            icon={CopyIcon}
             variant="ghost"
             size="xs"
             labelShown="from-xl"

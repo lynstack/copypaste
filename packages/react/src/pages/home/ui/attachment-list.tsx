@@ -1,8 +1,10 @@
 "use client";
 
+import { PaperclipIcon } from "@lynstack/gom-react/icons/paperclip";
+import { XIcon } from "@lynstack/gom-react/icons/x";
 import type { RefObject } from "react";
 import { formatSize, useLocale, useMessages } from "#/shared/i18n";
-import { badgeVariants, PaperclipIcon, XIcon } from "#/shared/ui";
+import { badgeVariants } from "#/shared/ui";
 
 /** The files to upload with the new clip, each with a button to take it off. */
 export function AttachmentList({
@@ -25,7 +27,7 @@ export function AttachmentList({
           key={`${f.name}-${i}`}
           className={badgeVariants({ variant: "outline", className: "max-w-full" })}
         >
-          <PaperclipIcon />
+          <PaperclipIcon className="size-3.5" />
           <span className="truncate">{f.name}</span>
           <span className="text-muted-foreground">{formatSize(f.size, locale)}</span>
           <button
@@ -35,7 +37,7 @@ export function AttachmentList({
             aria-label={t.remove(f.name)}
             onClick={() => onRemove(i)}
           >
-            <XIcon />
+            <XIcon className="size-3.5" />
           </button>
         </li>
       ))}

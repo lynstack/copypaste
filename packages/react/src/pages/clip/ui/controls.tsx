@@ -1,16 +1,16 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { useId, useTransition, type ReactNode } from "react";
 import { useMessages, useSay } from "#/shared/i18n";
 import {
-  AlertIcon,
   Banner,
   Button,
-  CheckIcon,
   ConfirmDeleteButton,
   CopyButton,
-  CopyIcon,
-  LockIcon,
   Spinner,
   useAnnouncement,
 } from "#/shared/ui";
@@ -41,7 +41,7 @@ export function RescueBanner({
         <CopyButton
           label={m.clip.save.copyMine}
           value={rescuedWords(rescued)}
-          icon={<CopyIcon />}
+          icon={CopyIcon}
           variant="secondary"
           size="sm"
         />
@@ -143,7 +143,7 @@ export function SaveIndicator({
     announced: t.notSaved,
     drawn: (
       <Button variant="destructive-ghost" size="xs" onClick={onRetry}>
-        <AlertIcon />
+        <AlertIcon className="size-3.5" />
         {t.notSavedRetry}
       </Button>
     ),
@@ -152,14 +152,14 @@ export function SaveIndicator({
     idle: { announced: "", drawn: notCreated ? muted(null, m.clip.editor.notSavedYet) : null },
     pending: { announced: "", drawn: muted(null, t.editing) },
     saving: { announced: "", drawn: muted(<Spinner size="sm" />, t.saving) },
-    saved: { announced: t.saved, drawn: muted(<CheckIcon />, t.saved) },
+    saved: { announced: t.saved, drawn: muted(<CheckIcon className="size-3.5" />, t.saved) },
     error: notSaved,
     held: notSaved,
     tooLarge: {
       announced: t.notSavedTooLarge,
       drawn: (
         <span className="inline-flex items-center gap-1.5 text-xs text-destructive">
-          <AlertIcon />
+          <AlertIcon className="size-3.5" />
           {t.notSaved}
         </span>
       ),

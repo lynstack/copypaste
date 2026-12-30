@@ -1,5 +1,8 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LinkIcon } from "@lynstack/gom-react/icons/link";
 import { type ReactNode, useRef, useState } from "react";
 import {
   clipAddressPath,
@@ -11,15 +14,7 @@ import {
 import { useSiteLimits } from "#/shared/api";
 import { pagePath, pageTitle, SHORT_SLUG_WARNING_LENGTH, takesFiles } from "#/shared/config";
 import { useMessages, useSay } from "#/shared/i18n";
-import {
-  AlertIcon,
-  Banner,
-  Button,
-  CopyButton,
-  FlameIcon,
-  LinkIcon,
-  useFileDrop,
-} from "#/shared/ui";
+import { Banner, Button, CopyButton, useFileDrop } from "#/shared/ui";
 import { CheckForChanges } from "./check-for-changes";
 import { ClipHeader } from "./clip-header";
 import { ClipSettingsPanel } from "./clip-settings-panel";
@@ -294,7 +289,7 @@ export function ClipWorkspace({
           <CopyButton
             label={t.copyLink}
             value={shareUrl}
-            icon={<LinkIcon />}
+            icon={LinkIcon}
             variant="default"
             size="md"
             className="min-w-0 flex-1"

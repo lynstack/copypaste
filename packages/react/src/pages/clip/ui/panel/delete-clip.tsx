@@ -1,9 +1,10 @@
 "use client";
 
+import { TrashIcon } from "@lynstack/gom-react/icons/trash";
 import { useRef } from "react";
 import { useMessages } from "#/shared/i18n";
 import { scrollToShow } from "#/shared/lib";
-import { Button, Spinner, SummaryRow, SummaryRows, TrashIcon } from "#/shared/ui";
+import { Button, Spinner, SummaryRow, SummaryRows } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { panelPart } from "./cross-lg";
 import { draftKey, usePanelWork } from "./panel-drafts";

@@ -1,20 +1,20 @@
 "use client";
 
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { MoreIcon } from "@lynstack/gom-react/icons/more";
+import { TrashIcon } from "@lynstack/gom-react/icons/trash";
 import { useEffectEvent, useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { useMessages } from "#/shared/i18n";
 import {
   Badge,
   Button,
   iconButtonVariants,
-  ChevronDownIcon,
-  FlameIcon,
-  LockIcon,
-  MoreIcon,
   Popover,
   Spinner,
   statusButtonVariants,
   Switch,
-  TrashIcon,
   useFocusFallback,
 } from "#/shared/ui";
 import { escapeBelongsToControl, useCancelOnEscape } from "./panel/cancel-on-escape";
@@ -167,7 +167,7 @@ export function BurnButton({
     return (
       on && (
         <Badge variant="warning">
-          <FlameIcon />
+          <FlameIcon className="size-3.5" />
           {burn.label}
         </Badge>
       )

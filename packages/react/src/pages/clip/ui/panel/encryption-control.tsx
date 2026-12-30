@@ -1,10 +1,12 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
+import { LinkIcon } from "@lynstack/gom-react/icons/link";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { EMPTY_PASSPHRASE_DRAFT, NewPassphraseAid, useNewPassphraseDraft } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
-import { Button, LinkIcon, LockIcon, PasswordInput, Spinner, useAnnouncement } from "#/shared/ui";
+import { Button, PasswordInput, Spinner, useAnnouncement } from "#/shared/ui";
 import { useBlockedReason } from "./blocked-reason";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";

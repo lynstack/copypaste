@@ -1,7 +1,7 @@
 "use client";
 
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { useEffectEvent, useLayoutEffect, useState } from "react";
-import { LockIcon } from "#/shared/ui";
 
 /**
  * Why a control can't be used right now (`reason`), shown in its place. A form or confirm the
@@ -37,7 +37,7 @@ export function useBlockedReason(reason: string | null, open: boolean, close: ()
         }}
         className="inline-flex items-center gap-1.5 text-xs text-muted-foreground outline-none"
       >
-        <LockIcon />
+        <LockIcon className="size-3.5" />
         {reason}
       </span>
     ),

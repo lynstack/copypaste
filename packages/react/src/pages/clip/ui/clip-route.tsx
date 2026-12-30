@@ -1,5 +1,6 @@
 "use client";
 
+import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { preconnect } from "react-dom";
 import {
@@ -14,7 +15,7 @@ import { pagePath, pageTitle } from "#/shared/config";
 import { richText, useMessages } from "#/shared/i18n";
 import { Link, subscribeToLocation } from "#/shared/navigation";
 import { realtimeToPreconnect } from "#/shared/realtime";
-import { buttonVariants, StatusScreen, UnlinkIcon } from "#/shared/ui";
+import { buttonVariants, StatusScreen } from "#/shared/ui";
 import { ClipEditor } from "./clip-editor";
 import { ClipSkeleton } from "./clip-skeleton";
 import { useLocationLinkAsWritten } from "./link-in-address-bar";

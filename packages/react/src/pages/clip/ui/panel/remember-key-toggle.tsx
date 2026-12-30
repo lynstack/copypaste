@@ -1,7 +1,8 @@
 "use client";
 
+import { HelpIcon } from "@lynstack/gom-react/icons/help";
 import { useMessages } from "#/shared/i18n";
-import { iconButtonVariants, HelpIcon, Popover, Switch } from "#/shared/ui";
+import { iconButtonVariants, Popover, Switch } from "#/shared/ui";
 
 /**
  * Whether this device keeps the clip's key, with what that allows written under it, and the rest
@@ -26,7 +27,7 @@ export function RememberKeyToggle({
       />
       <Popover
         label={t.label}
-        trigger={<HelpIcon />}
+        trigger={<HelpIcon className="size-3.5" />}
         triggerLabel={t.more}
         triggerClassName={iconButtonVariants({ size: "xs" })}
         align="end"

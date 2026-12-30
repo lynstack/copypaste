@@ -1,10 +1,11 @@
 "use client";
 
+import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
 import { clipAddressPath } from "#/entities/clip";
 import { pagePath, pageTitle } from "#/shared/config";
 import { richText, useMessages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
-import { buttonVariants, StatusScreen, UnlinkIcon } from "#/shared/ui";
+import { buttonVariants, StatusScreen } from "#/shared/ui";
 
 export function NotFoundPage() {
   const m = useMessages();

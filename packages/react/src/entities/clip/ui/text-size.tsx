@@ -1,9 +1,9 @@
 "use client";
 
 import { textBytes } from "@copypaste/core/text-size";
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
 import { useSiteLimits } from "#/shared/api";
 import { formatSize, useLocale, useMessages } from "#/shared/i18n";
-import { AlertIcon } from "#/shared/ui";
 
 /**
  * The text's size against the site's limit, once it passes half of it; null before, and while
@@ -25,7 +25,7 @@ export function TextSize({ text }: { text: string }) {
   }
   return (
     <span className="inline-flex items-center gap-1 font-medium text-destructive tabular-nums">
-      <AlertIcon />
+      <AlertIcon className="size-3.5" />
       {t.sizeOver(formatSize(bytes, locale), limit)}
     </span>
   );

@@ -1,8 +1,9 @@
 "use client";
 
+import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
 import { useRef } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, TransferIcon } from "#/shared/ui";
+import { Button } from "#/shared/ui";
 import type { DirectTransfers } from "./use-direct-transfers";
 
 /**
@@ -26,7 +27,7 @@ export function SendDirectButton({
         disabled={!direct.offered}
         onClick={() => inputRef.current?.click()}
       >
-        <TransferIcon />
+        <TransferIcon className="size-3.5" />
         {t.sendDirectly}
       </Button>
       <input

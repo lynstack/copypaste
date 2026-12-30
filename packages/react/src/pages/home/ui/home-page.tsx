@@ -1,18 +1,16 @@
 "use client";
 
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
+import { ClockIcon } from "@lynstack/gom-react/icons/clock";
+import { EyeIcon } from "@lynstack/gom-react/icons/eye";
+import { FileIcon } from "@lynstack/gom-react/icons/file";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { RenewIcon } from "@lynstack/gom-react/icons/renew";
 import type { ReactNode } from "react";
 import { OpenClipByName } from "#/entities/clip";
 import { siteName } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
-import {
-  ChevronDownIcon,
-  ClockIcon,
-  EyeIcon,
-  FileIcon,
-  FlameIcon,
-  LockIcon,
-  RenewIcon,
-} from "#/shared/ui";
 import { CreateClipForm } from "./create-clip-form";
 import { HomeStructuredData } from "./structured-data";
 import { useHostOffers, type HostOffer } from "../model/host-offers";
@@ -112,7 +110,7 @@ export function HomePage() {
             >
               <span
                 aria-hidden
-                className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-lg text-primary"
+                className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary [&>svg]:size-4.5"
               >
                 {FEATURES[t.features.items.indexOf(feature)]?.icon}
               </span>

@@ -32,7 +32,7 @@ Each component has its own path, `@copypaste/ui/<name>`:
 | Group    | Names                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `password-input`, `switch`, `segmented-control`, `toolbar`                                                   |
-| Display  | `avatar`, `badge`, `banner`, `card`, `icons`, `format-icons`, `notices`, `skeleton`, `status-screen`, `summary-rows`, `reveal`                                                 |
+| Display  | `avatar`, `badge`, `banner`, `card`, `notices`, `skeleton`, `spinner`, `status-screen`, `summary-rows`, `reveal`                                                               |
 | Overlays | `popover`, `radio-menu`, `action-menu`, `sheet`                                                                                                                                |
 | Behavior | `error-boundary`, `use-file-drop`, `focus-fallback`, `live-announcer` (words read to screen readers, past a modal)                                                             |
 | Styles   | `styles.css`: Gốm's tokens and base styles                                                                                                                                     |

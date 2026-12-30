@@ -17,9 +17,6 @@ export const KEEPS_FOCUS = {
   onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault(),
 };
 
-/** At the text's size, as other toolbars draw them, in a button sized to the row. */
-export const sized = (icon: ReactNode) => <span className="flex text-base">{icon}</span>;
-
 /**
  * A button of the toolbar named `label`, with its shortcut `keys` in its tooltip, that shows as
  * pressed where `pressed` is given and true.
@@ -56,13 +53,13 @@ export function ToolButton({
     <span className="flex" {...KEEPS_FOCUS}>
       {pressed === undefined ? (
         <IconButton {...common} onClick={disabled ? undefined : onPress}>
-          {sized(icon)}
+          {icon}
         </IconButton>
       ) : (
         <ToggleButton
           {...common}
           labelHidden
-          icon={sized(icon)}
+          icon={icon}
           pressed={pressed}
           onPressedChange={onPress}
         />

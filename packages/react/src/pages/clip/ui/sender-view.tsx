@@ -1,5 +1,10 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { InboxIcon } from "@lynstack/gom-react/icons/inbox";
+import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
 import { useEffect, useId, useRef } from "react";
 import type { HeldLink } from "#/entities/clip";
 import { MAX_ENTRY_BYTES, pagePath, pageTitle } from "#/shared/config";
@@ -7,19 +12,14 @@ import { type Messages, useMessages } from "#/shared/i18n";
 import { guardLeaving } from "#/shared/lib";
 import { Link } from "#/shared/navigation";
 import {
-  AlertIcon,
   Badge,
   Button,
   buttonVariants,
   cardRecipe,
-  CheckIcon,
   CopyButton,
-  CopyIcon,
   fieldText,
-  InboxIcon,
   Spinner,
   StatusScreen,
-  UnlinkIcon,
 } from "#/shared/ui";
 import { ClipSkeleton } from "./clip-skeleton";
 import { useUnsentText } from "../model/sender/unsent-text";
@@ -72,7 +72,7 @@ export function SenderView({ secret, encrypted }: HeldLink) {
           actions={
             <>
               {link !== "failed" && unsent && (
-                <CopyButton label={t.copyUnsent} value={text} icon={<CopyIcon />} />
+                <CopyButton label={t.copyUnsent} value={text} icon={CopyIcon} />
               )}
               {link === "failed" ? (
                 <Button onClick={retry}>{m.links.view.failed.retry}</Button>
@@ -113,7 +113,7 @@ export function SenderView({ secret, encrypted }: HeldLink) {
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">{t.title}</h1>
         <Badge>
-          <InboxIcon />
+          <InboxIcon className="size-3.5" />
           {t.sendOnly}
         </Badge>
       </header>

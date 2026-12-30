@@ -1,9 +1,13 @@
 "use client";
 
 import { cx } from "@lynstack/class-recipe";
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
+import { PaperclipIcon } from "@lynstack/gom-react/icons/paperclip";
+import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
 import { useEffect, useState, type RefObject } from "react";
 import { formatPercent, useLocale, useMessages } from "#/shared/i18n";
-import { AlertIcon, Button, ChevronDownIcon, PaperclipIcon, TransferIcon } from "#/shared/ui";
+import { Button } from "#/shared/ui";
 
 /** What the jump to the files says of them: each a count or a share done, or null for none. */
 export type FilesSummary = {
@@ -76,19 +80,19 @@ export function FilesJump({
     >
       {failed > 0 && (
         <>
-          <AlertIcon />
+          <AlertIcon className="size-3.5" />
           {failed}
         </>
       )}
-      <PaperclipIcon />
+      <PaperclipIcon className="size-3.5" />
       {uploading !== null ? percent(uploading) : attached > 0 && attached}
       {moving !== null && (
         <>
-          <TransferIcon />
+          <TransferIcon className="size-3.5" />
           {percent(moving)}
         </>
       )}
-      <ChevronDownIcon />
+      <ChevronDownIcon className="size-3.5" />
     </Button>
   );
 }

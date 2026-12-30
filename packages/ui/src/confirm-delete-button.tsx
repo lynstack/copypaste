@@ -1,8 +1,9 @@
 "use client";
 
+import { TrashIcon } from "@lynstack/gom-react/icons/trash";
+import { Spinner } from "@lynstack/gom-react/spinner";
 import { useEffect, useState, useTransition } from "react";
-import { Button, type ButtonVariant } from "./button.tsx";
-import { Spinner, TrashIcon } from "./icons.tsx";
+import { Button, buttonIcon, type ButtonVariant } from "./button.tsx";
 
 /** How long the button waits for its second click before it disarms. */
 export const CONFIRM_ARMED_MS = 4_000;
@@ -63,7 +64,7 @@ export function ConfirmDeleteButton({
       busy={busy}
       onClick={() => (armed ? confirm() : setArmed(true))}
     >
-      {busy ? <Spinner /> : <TrashIcon />}
+      {busy ? <Spinner /> : <TrashIcon className={buttonIcon(size)} />}
       <span aria-live="polite" className={labelClassName}>
         {armed ? confirmLabel : label}
       </span>

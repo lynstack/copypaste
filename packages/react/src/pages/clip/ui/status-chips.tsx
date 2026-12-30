@@ -1,17 +1,11 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { useMessages } from "#/shared/i18n";
 import type { NotLiveStatus } from "#/shared/realtime";
-import {
-  AlertIcon,
-  Badge,
-  Button,
-  FlameIcon,
-  LockIcon,
-  Popover,
-  statusButtonVariants,
-  useAnnouncement,
-} from "#/shared/ui";
+import { Badge, Button, Popover, statusButtonVariants, useAnnouncement } from "#/shared/ui";
 import { LIVE_SYNC_RETRY_AFTER_MS, useHeldFor, useLiveSyncWords } from "./live-sync-status";
 
 /**
@@ -59,13 +53,13 @@ export function StatusChips({
     <>
       {encrypted && !compact && (
         <Badge variant="outline">
-          <LockIcon />
+          <LockIcon className="size-3.5" />
           {t.encrypted}
         </Badge>
       )}
       {burnOn && !compact && (
         <Badge variant="outline">
-          <FlameIcon />
+          <FlameIcon className="size-3.5" />
           {t.burnAfterRead}
         </Badge>
       )}
@@ -78,7 +72,7 @@ export function StatusChips({
             label={liveSyncSaid.label}
             trigger={
               <>
-                <AlertIcon />
+                <AlertIcon className={compact ? undefined : "size-3.5"} />
                 <span className="truncate">
                   {compact ? liveSyncSaid.short : liveSyncSaid.label}
                 </span>
