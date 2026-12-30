@@ -1,5 +1,15 @@
 # @lynstack/create-copypaste
 
+## 0.7.0
+
+### Minor Changes
+
+- e40b394: A new site loads the typeface Be Vietnam Pro in place of Inter and Geist Mono, and no longer
+  installs `@ark-ui/react`: the app is drawn with [Gốm](https://github.com/lynstack/gom), which comes
+  with `@lynstack/copypaste`.
+
+  What a host that exists may change is in the changelog of `@lynstack/copypaste`.
+
 ## 0.6.0
 
 ### Patch Changes
