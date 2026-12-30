@@ -1,7 +1,7 @@
 import { Prec } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import {
-  FORMAT_COMMANDS,
+  FORMAT_KEY_COMMANDS,
   FORMATS,
   HEADING_LEVELS,
   setHeading,
@@ -37,7 +37,7 @@ export const formatKeys = Prec.high(
   keymap.of([
     ...FORMATS.map((format) => ({
       key: FORMAT_KEYS[format],
-      run: FORMAT_COMMANDS[format],
+      run: FORMAT_KEY_COMMANDS[format],
       preventDefault: true,
     })),
     ...HEADING_LEVELS.map((level) => ({

@@ -11,6 +11,7 @@ import {
 } from "@codemirror/view";
 import {
   formatStateAt,
+  formatStateChanged,
   NO_FORMATS,
   type Format,
   type FormatState,
@@ -228,7 +229,7 @@ export function MarkdownEditor({
     }
   });
   const reportFormats = useEffectEvent((update: ViewUpdate) => {
-    if (!onFormats || !(update.docChanged || update.selectionSet)) return;
+    if (!onFormats || !formatStateChanged(update)) return;
     const now = formatStateAt(update.state);
     if (sameFormats(now, formats.current)) return;
     formats.current = now;

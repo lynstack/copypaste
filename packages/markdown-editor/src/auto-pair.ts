@@ -13,7 +13,9 @@ import {
   type Transaction,
 } from "@codemirror/state";
 import { EditorView, type Command } from "@codemirror/view";
+import { onAndroid } from "./android.ts";
 import { continuationOf } from "./list-items.ts";
+import { isUnspaced } from "./words.ts";
 
 /** Each character that gets a closing one, with it: a bracket's, or the character again. */
 const CLOSERS: Readonly<Record<string, string>> = {
@@ -107,7 +109,7 @@ function typedAt(state: EditorState, range: SelectionRange, char: string): Typed
   // Stepped over without writing it again: the text is shared, and nothing in it changes.
   if (next === char && ownCloserAt(state, pos)) return { range: EditorSelection.cursor(pos + 1) };
   if (close === undefined || WRAP_ONLY.has(char)) return null;
-  const spaceNext = next === "" || /\s/.test(next);
+  const spaceNext = next === "" || /\s/.test(next) || isUnspaced(next);
   if (close !== char)
     return spaceNext || CLOSED_BEFORE.includes(next) ? pairAt(pos, char, close) : null;
 
@@ -120,7 +122,8 @@ function typedAt(state: EditorState, range: SelectionRange, char: string): Typed
   }
   // After a word it closes or is an apostrophe; after itself it is a longer mark (`**`).
   const before = state.sliceDoc(Math.max(0, pos - 1), pos);
-  const closes = before === char || state.charCategorizer(pos)(before) === CharCategory.Word;
+  const word = state.charCategorizer(pos)(before) === CharCategory.Word && !isUnspaced(before);
+  const closes = before === char || word;
   return spaceNext && !closes ? pairAt(pos, char, close) : null;
 }
 
@@ -134,6 +137,7 @@ function typedAt(state: EditorState, range: SelectionRange, char: string): Typed
  * - A bracket gets its closing one before a space, a line's end or one of `CLOSED_BEFORE`.
  * - A quote, `*`, `_` or a backtick gets a second one before a space or a line's end, unless a
  *   word or the same character is before it.
+ * - A script with no spaces between words (`isUnspaced`) reads as a space on either side.
  * - A third backtick makes the three a fence and closes it on the next line, which starts as
  *   the caret's line goes on (`continuationOf`), wherever on the line it is typed.
  */
@@ -169,8 +173,7 @@ export const deletePair: Command = ({ state, dispatch }) => {
 const pairTyped = EditorView.inputHandler.of((view, from, to, insert) => {
   // Android holds a composition open on the word at the caret; only one that has changed the
   // text is an IME's, whose characters aren't typed yet.
-  const android = /Android\b/.test(navigator.userAgent);
-  const composing = android ? view.composing : view.compositionStarted;
+  const composing = onAndroid() ? view.composing : view.compositionStarted;
   const { main } = view.state.selection;
   if (composing || view.state.readOnly || from !== main.from || to !== main.to) return false;
   const tr = typedPair(view.state, insert);

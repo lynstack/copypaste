@@ -59,6 +59,21 @@ describe("ClipEditor's formats", () => {
     expect(bold().getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("shows a format pressed while it waits for text, which it writes nothing for", async () => {
+    world.clip = clipFixture({ content: "say " });
+    const a = openTab();
+    await eventually(() => expect(a.text()).toBe("say "));
+    const field = editorField(document.body);
+    act(() => field.focus());
+    selectIn(field, 4, 4);
+    const user = setupUser();
+    await user.click(bold());
+    expect(a.text()).toBe("say ");
+    expect(bold().getAttribute("aria-pressed")).toBe("true");
+    await user.click(bold());
+    expect(bold().getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("formats code too, a code block's button pressed in one", async () => {
     world.clip = clipFixture({ content: "say hi\n```\ncode\n```" });
     const a = openTab();

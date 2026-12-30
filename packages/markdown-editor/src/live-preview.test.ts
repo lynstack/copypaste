@@ -199,6 +199,25 @@ describe("formatted Markdown", () => {
     expect(editor.styled("cm-md-list-mark")).toEqual(caret <= 5 ? ["-"] : []);
   });
 
+  it("draws a task's heading as one, its box named without the heading's marks", () => {
+    const editor = editorOf("- [x] ## Title\n\nend");
+    editor.caretAt(editor.text().length);
+    expect(editor.styled("cm-md-h2")).toEqual([" Title"]);
+    expect(editor.box().getAttribute("aria-label")).toBe("Title");
+    editor.caretAt(10);
+    expect(editor.styled("cm-md-h2")).toEqual([" ## Title"]);
+  });
+
+  it("names a task's box by all of its text where that is no heading", () => {
+    const nameOf = (task: string) => {
+      const editor = editorOf(`${task}\n\nend`);
+      editor.caretAt(editor.text().length);
+      return editor.box().getAttribute("aria-label");
+    };
+    expect(nameOf("- [ ] a # b")).toBe("a # b");
+    expect(nameOf("- [ ] #  b")).toBe("b");
+  });
+
   it("ticks and unticks a task by its box, in the text", () => {
     const editor = editorOf("- [ ] Rotate");
     editor.caretAt(editor.text().length);

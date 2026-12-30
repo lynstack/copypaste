@@ -199,6 +199,25 @@ describe("typedPair", () => {
     expect(marked(stepped.state)).toBe("**|");
   });
 
+  // As measured in Obsidian 1.16.2: a script with no spaces between words reads as one.
+  it.each([
+    ["closes a bracket before such text", "我买了|手机", "(", "我买了(|)手机"],
+    ["closes a star after it and before it", "我买了|手机", "*", "我买了*|*手机"],
+    ["closes a quote in it", "我买了|手机", '"', '我买了"|"手机'],
+    ["closes an underscore at its end", "日本|", "_", "日本_|_"],
+    ["closes an apostrophe at its end", "日本|", "'", "日本'|'"],
+    ["closes a star before its punctuation", "你好|，再见", "*", "你好*|*，再见"],
+    ["closes a star after its punctuation", "你好。|", "*", "你好。*|*"],
+    ["closes a star in Thai", "ไทย|ภาษา", "*", "ไทย*|*ภาษา"],
+    ["closes a bracket between a word and it", "abc|日本", "(", "abc(|)日本"],
+    ["leaves a star after a word alone", "abc|日本", "*", "abc*|日本"],
+    ["leaves a bracket before a word alone", "日本|abc", "(", "日本(|abc"],
+    ["leaves a bracket in Korean, which has spaces", "한국|어", "(", "한국(|어"],
+    ["leaves a star after Korean", "한국|", "*", "한국*|"],
+  ])("%s", (_case, before, char, after) => {
+    expect(typing(before, [char])).toBe(after);
+  });
+
   it("types as the user does, the caret kept in view", () => {
     const tr = paired(stateOf("|", autoPair), "(");
     expect(tr.isUserEvent("input.type")).toBe(true);

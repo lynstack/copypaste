@@ -68,3 +68,15 @@ export function ran(
 /** The text after `command` on `text` (`ran`); null if it passed. */
 export const run = (command: Command, text: string, extensions: Extension = []) =>
   ran(command, text, extensions).text;
+
+/** `text` (`stateOf`) after `pasted` replaces its selections, as a paste does. */
+export function paste(
+  text: string,
+  pasted: string,
+  extensions: Extension,
+  caret: "|" | "¦" = "|",
+): string {
+  const state = stateOf(text, extensions, caret);
+  const spec = { userEvent: "input.paste", scrollIntoView: true };
+  return marked(state.update(state.replaceSelection(pasted), spec).state, caret);
+}

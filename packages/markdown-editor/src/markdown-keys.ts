@@ -8,6 +8,7 @@ import {
 } from "@codemirror/state";
 import { keymap, type Command } from "@codemirror/view";
 import { autoPair, deletePair } from "./auto-pair.ts";
+import { pasteInBlocks } from "./block-paste.ts";
 import { inCodeBlock } from "./format-ranges.ts";
 import { linesOf, prefixOf } from "./line-formats.ts";
 import {
@@ -19,9 +20,11 @@ import {
   outdentListItems,
 } from "./list-items.ts";
 import { itemAround, keepListsNumbered, PARSE_BUDGET_MS } from "./list-numbers.ts";
+import { formatTyped, leaveFormat, pendingText } from "./pending-formats.ts";
 import { caretInCells, keepCells } from "./table-cells.ts";
 import { keepTablesFormatted } from "./table-format.ts";
 import { tableKeys } from "./table-keys.ts";
+import { notePastedCells } from "./table-paste.ts";
 import { selectedTable } from "./table-selection.ts";
 
 /** A list marker's number, in `1.` or `1)`. */
@@ -195,36 +198,47 @@ export const lineShiftsAt = (state: EditorState) => ({
   canOutdent: wouldChange(outdentLines, state),
 });
 
-/**
- * The keys that work with Markdown's text as Obsidian's do: Enter and Shift-Enter in lists and
- * quotes, Tab and Shift-Tab in lists and code, ordered lists kept numbered
- * (`keepListsNumbered`), and brackets, quotes, marks and fences closed as they are typed
- * (`autoPair`), a pair deleted by one Backspace. Escape, then Tab, always moves focus
- * (CodeMirror's tab focus mode).
- */
-export const textKeys: Extension = [
+const continueText: Command = (view) => leaveFormat(view) || continueList(view);
+
+const keys: Extension = [
   Prec.high(
     keymap.of([
-      { key: "Enter", run: continueList, shift: continueLine },
+      { key: "Enter", run: continueText, shift: continueLine },
       { key: "Backspace", run: deletePair },
       { key: "Tab", run: indentLines, shift: outdentLines },
     ]),
   ),
-  keepListsNumbered,
   autoPair,
+  pendingText,
+  // Filters run from the last: a list is numbered once what is pasted in it is in place.
+  keepListsNumbered,
+  pasteInBlocks,
 ];
 
 /**
+ * The keys that work with Markdown's text as Obsidian's do: Enter and Shift-Enter in lists and
+ * quotes, Tab and Shift-Tab in lists and code, ordered lists kept numbered
+ * (`keepListsNumbered`), what is pasted in a quote or a list kept in it (`pasteInBlocks`), and
+ * brackets, quotes, marks and fences closed as they are typed (`autoPair`), a pair deleted by
+ * one Backspace. A format turned on with nothing to put it on goes on the text typed next
+ * (`formatTyped`), and Enter then leaves it (`leaveFormat`). Escape, then Tab, always moves
+ * focus (CodeMirror's tab focus mode).
+ */
+export const textKeys: Extension = [keys, formatTyped];
+
+/**
  * `textKeys`, and in a table drawn as a grid its own keys (`tableKeys`), the caret and every
- * edit kept in its cells (`caretInCells`, `keepCells`) and its text formatted
- * (`keepTablesFormatted`).
+ * edit kept in its cells (`caretInCells`, `keepCells`), cells pasted each in its own
+ * (`notePastedCells`), and its text formatted (`keepTablesFormatted`).
  */
 export const markdownKeys: Extension = [
-  textKeys,
+  keys,
   selectedTable,
+  notePastedCells,
   tableKeys,
-  // Filters run from the last: a table is formatted after an edit is kept in its cells.
+  // From the last too: an edit is kept in its cells, gets its format, then the table its widths.
   keepTablesFormatted,
+  formatTyped,
   keepCells,
   caretInCells,
 ];

@@ -34,12 +34,15 @@ class TaskBox extends WidgetType {
 
 const doneStyle = Decoration.mark({ class: "cm-md-done" });
 
+/** The `#`s of a task's heading, no part of its name. */
+const HEADING_MARKS = /^#{1,6}(?:[ \t]+|$)/;
+
 /** The decorations of a task whose marker spans `[from, to)`, its text running to `end`. */
 export function taskDecorations(view: EditorView, from: number, to: number, end: number) {
   const marker = view.state.sliceDoc(from, to);
   const checked = /x/i.test(marker);
   const text = view.state.sliceDoc(to, end);
-  const label = text.trim();
+  const label = text.trim().replace(HEADING_MARKS, "");
   const box = Decoration.replace({ widget: new TaskBox(checked, label) }).range(from, to);
   const start = to + text.length - text.trimStart().length;
   return checked && end > start ? [box, doneStyle.range(start, end)] : [box];

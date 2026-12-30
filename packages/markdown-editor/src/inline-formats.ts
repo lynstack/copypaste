@@ -1,4 +1,3 @@
-import { syntaxTree } from "@codemirror/language";
 import {
   type ChangeSet,
   type ChangeSpec,
@@ -7,52 +6,17 @@ import {
   type SelectionRange,
 } from "@codemirror/state";
 import { formatCommand } from "./format-ranges.ts";
+import {
+  INLINE,
+  spanAround,
+  spansNear,
+  type InlineFormat,
+  type Interval,
+  type Span,
+} from "./inline-spans.ts";
 import { lineSpan, prefixOf } from "./line-formats.ts";
-
-export type InlineFormat = "bold" | "italic" | "strike" | "code";
-
-/** Each inline format's syntax node, and the markup typed on both sides of its text. */
-const INLINE: Record<InlineFormat, { node: string; mark: string }> = {
-  bold: { node: "StrongEmphasis", mark: "**" },
-  italic: { node: "Emphasis", mark: "*" },
-  strike: { node: "Strikethrough", mark: "~~" },
-  code: { node: "InlineCode", mark: "`" },
-};
-
-/** A span of an inline format: where it starts and ends with its marks, and where its text does. */
-type Span = {
-  from: number;
-  to: number;
-  textFrom: number;
-  textTo: number;
-};
-
-type Interval = readonly [number, number];
-
-/** The spans of `format` that overlap or touch `[from, to]`. */
-function spansNear(state: EditorState, format: InlineFormat, from: number, to: number): Span[] {
-  const spans: Span[] = [];
-  syntaxTree(state).iterate({
-    from,
-    to,
-    enter: (node) => {
-      if (node.name !== INLINE[format].node) return;
-      // A node of this kind starts and ends with its marks.
-      const marks = node.node.cursor();
-      marks.firstChild();
-      const textFrom = marks.to;
-      marks.parent();
-      marks.lastChild();
-      spans.push({
-        from: node.from,
-        to: node.to,
-        textFrom,
-        textTo: marks.from,
-      });
-    },
-  });
-  return spans;
-}
+import { canPend, formatOpened, pendingAt, setPending } from "./pending-formats.ts";
+import { wordAt } from "./words.ts";
 
 /** `[from, to]` without the spaces at its ends; empty when it holds only spaces. */
 function withoutSpaces(state: EditorState, [from, to]: Interval): Interval {
@@ -80,30 +44,6 @@ function segmentsOf(state: EditorState, range: SelectionRange): Interval[] {
   return segments;
 }
 
-/**
- * The empty pair of `format`'s marks a caret at `pos` sits in, as `**|**`, which Markdown reads
- * as no span; null when it sits in none.
- */
-function emptyPairAt(state: EditorState, pos: number, format: InlineFormat): Span | null {
-  const { mark } = INLINE[format];
-  const from = pos - mark.length;
-  const to = pos + mark.length;
-  // A longer run of the mark's character is another format's, or more marks than a pair.
-  const pair =
-    state.sliceDoc(from, pos) === mark &&
-    state.sliceDoc(pos, to) === mark &&
-    state.sliceDoc(from - 1, from) !== mark[0] &&
-    state.sliceDoc(to, to + 1) !== mark[0];
-  return pair ? { from, to, textFrom: pos, textTo: pos } : null;
-}
-
-/**
- * The span of `format` a caret at `pos` is in or touches, at either edge, or the empty pair it
- * sits in (`emptyPairAt`); null when neither is.
- */
-const spanAround = (state: EditorState, pos: number, format: InlineFormat) =>
-  spansNear(state, format, pos, pos)[0] ?? emptyPairAt(state, pos, format);
-
 /** The span of `format` that holds all of `[from, to]`, its marks included; null when none does. */
 const spanHolding = (state: EditorState, format: InlineFormat, [from, to]: Interval) =>
   spansNear(state, format, from, to).find((span) => span.from <= from && to <= span.to) ?? null;
@@ -129,10 +69,12 @@ function spansHolding(
 
 /**
  * Whether the main selection is in `format`, as a toolbar shows it pressed: a caret a span holds
- * or touches; a selection whose text, on each line, one span holds.
+ * or touches, or whose next text gets the format (`pendingAt`); a selection whose text, on each
+ * line, one span holds.
  */
 export function inlineFormatOn(state: EditorState, format: InlineFormat): boolean {
   const main = state.selection.main;
+  if (main.empty && pendingAt(state).has(format)) return true;
   return spansHolding(state, format, main, segmentsOf(state, main)) !== null;
 }
 
@@ -177,19 +119,24 @@ type Target = (changes: ChangeSet) => SelectionRange;
 
 /**
  * Bold, italic, strikethrough or inline code, as Obsidian's commands toggle them. Where every
- * range is in the format (`spansHolding`), removes the marks of the spans they are in, whole;
- * a caret at the end of a span's text steps out past its closing marks instead, and an empty
- * pair of marks goes. Else each range not in it gets it: a caret's word (`wordAt`), with the
- * caret kept in it, or after the marks from the word's end; an empty pair with the caret inside
- * where the caret is on no word; a selection's text on each line (`segmentsOf`), in one pair with
- * the spans it overlaps or touches, the selection kept on the text.
+ * range is in the format (`spansHolding`), removes the marks of the spans they are in, whole, an
+ * empty pair too; with `stepsOut`, as a shortcut does, a caret at the end of a span's text goes
+ * past its closing marks instead. Else each range not in it gets it: a caret's word (`wordAt`),
+ * with the caret kept in it, or after the marks from the word's end; a selection's text on each
+ * line (`segmentsOf`), in one pair with the spans it overlaps or touches, the selection kept on
+ * the text. For a caret on no word, the text stays as it is and the format waits for what is
+ * typed there next (`pendingAt`), until the command runs again; where none can wait
+ * (`canPend`), an empty pair goes in, the caret inside.
  */
-export const toggleInline = (format: InlineFormat) =>
+export const toggleInline = (format: InlineFormat, { stepsOut = false } = {}) =>
   formatCommand((state) => {
     const { mark } = INLINE[format];
+    const pending = pendingAt(state);
     const ranges = state.selection.ranges.map((range) => {
       const segments = range.empty ? [] : segmentsOf(state, range);
-      return { range, segments, spans: spansHolding(state, format, range, segments) };
+      const spans = spansHolding(state, format, range, segments);
+      const word = range.empty && spans === null ? wordAt(state, range.head) : null;
+      return { range, segments, spans, word, bare: range.empty && spans === null && !word };
     });
     /**
      * A selection kept on its text: from its first segment to its last, inside the marks that
@@ -214,10 +161,21 @@ export const toggleInline = (format: InlineFormat) =>
           ? EditorSelection.range(to, from)
           : EditorSelection.range(from, to);
       };
-    const done = (specs: ChangeSpec[], targets: Target[]) => {
+    const bareAt = new Set(ranges.flatMap(({ range, bare }) => (bare ? [range.head] : [])));
+    const waits = canPend(state) && bareAt.size > 0;
+    /** Where an empty pair of marks goes in, for formats that can't wait. */
+    const pairs = waits ? [] : [...bareAt];
+    /** The edit, and with it, the formats that wait at the carets on no word: `next`. */
+    const done = (specs: ChangeSpec[], targets: Target[], next: Iterable<InlineFormat>) => {
       const changes = state.changes(specs);
       return {
         changes,
+        effects: [
+          ...(waits ? [setPending.of(new Set(next))] : []),
+          ...pairs.map((pos) =>
+            formatOpened.of({ pos: changes.mapPos(pos, -1) + mark.length, marks: mark }),
+          ),
+        ],
         selection: EditorSelection.create(
           targets.map((target) => target(changes)),
           state.selection.mainIndex,
@@ -225,48 +183,48 @@ export const toggleInline = (format: InlineFormat) =>
       };
     };
 
-    const held = ranges.flatMap(({ range, spans }) => (spans === null ? [] : [{ range, spans }]));
-    if (held.length === ranges.length) {
+    if (ranges.every(({ spans, bare }) => spans !== null || (bare && pending.has(format)))) {
       const gone = new Map<number, Span>();
-      const targets = held.map(({ range, spans }): Target => {
-        const [span] = spans;
-        // After `**hello`, the command ends the span as typing its closing marks would.
-        const stepsOut =
+      const targets = ranges.map(({ range, spans }): Target => {
+        const [span] = spans ?? [];
+        // After `**hello`, the shortcut ends the span as typing its closing marks would.
+        const atEnd =
           range.empty && span && range.head === span.textTo && span.textFrom < span.textTo;
-        if (stepsOut) return (changes) => EditorSelection.cursor(changes.mapPos(span.to, 1));
-        for (const each of spans) gone.set(each.from, each);
+        if (stepsOut && atEnd) {
+          return (changes) => EditorSelection.cursor(changes.mapPos(span.to, 1));
+        }
+        for (const each of spans ?? []) gone.set(each.from, each);
         return (changes) => range.map(changes);
       });
-      return done([...gone.values()].flatMap(unwrap), targets);
+      return done(
+        [...gone.values()].flatMap(unwrap),
+        targets,
+        [...pending].filter((other) => other !== format),
+      );
     }
 
-    const words: Interval[] = [];
-    const pairs = new Set<number>();
-    for (const { range, spans } of ranges) {
-      if (spans !== null || !range.empty) continue;
-      const word = state.wordAt(range.head);
-      if (word) words.push([word.from, word.to]);
-      else pairs.add(range.head);
-    }
     const wraps = merged(
-      [...words, ...ranges.flatMap(({ spans, segments }) => (spans === null ? segments : []))].map(
-        (wrap) => withSpans(state, format, wrap),
-      ),
+      ranges
+        .flatMap(({ spans, segments, word }): readonly Interval[] =>
+          spans === null ? (word ? [[word.from, word.to]] : segments) : [],
+        )
+        .map((wrap) => withSpans(state, format, wrap)),
     );
     const targets = ranges.map((entry): Target => {
-      const { range, spans } = entry;
-      if (spans !== null) return (changes) => range.map(changes);
+      const { range, spans, bare } = entry;
+      if (spans !== null || (bare && waits)) return (changes) => range.map(changes);
       if (!range.empty) return selected(entry, wraps);
       const pos = range.head;
-      return pairs.has(pos)
+      return bare
         ? (changes) => EditorSelection.cursor(changes.mapPos(pos, -1) + mark.length)
         : (changes) => EditorSelection.cursor(changes.mapPos(pos, 1));
     });
     return done(
       [
         ...wraps.flatMap((wrap) => putOn(state, format, wrap)),
-        ...[...pairs].map((pos) => ({ from: pos, insert: mark + mark })),
+        ...pairs.map((pos) => ({ from: pos, insert: mark + mark })),
       ],
       targets,
+      [...pending, format],
     );
   });

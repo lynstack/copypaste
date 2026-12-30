@@ -1,4 +1,6 @@
 import { EditorSelection, EditorState, Transaction, type ChangeSpec } from "@codemirror/state";
+import { asCellText } from "./table-format.ts";
+import { pastedInCells } from "./table-paste.ts";
 import { cellAt, contentOf, tablesIn, type Range, type Row, type Table } from "./table-rows.ts";
 
 /** Where the caret goes leaving `row` forward (to the next row's first cell) or back. */
@@ -79,10 +81,6 @@ function outside(from: number, to: number, holes: Range[]): Range[] {
   return out;
 }
 
-/** What a table's cell can't hold, as a cell's text: a line break, and a pipe unescaped. */
-export const asCellText = (text: string) =>
-  text.replace(/\r?\n/g, " ").replace(/(?<!\\)\|/g, "\\|");
-
 /** What of a row's line is no cell, the line breaks before and after it too. */
 function betweenCells({ line, cells }: Row): Range[] {
   const edges = [line.from - 1, ...cells.flatMap((cell) => [cell.from, cell.to]), line.to + 1];
@@ -96,11 +94,14 @@ function betweenCells({ line, cells }: Row): Range[] {
  * Keeps a table whole while its cells are edited by this device: deleting or typing over a
  * selection that crosses cells takes their text and leaves their pipes, the delimiter row and
  * the rows' lines; text typed or pasted in a row has its line breaks made spaces and its pipes
- * escaped. A change that takes whole rows and cuts into no other, or stays in the delimiter row,
+ * escaped, but cells pasted, which go in cells of their own (`pastedInCells`). A change that
+ * takes whole rows and cuts into no other, or stays in the delimiter row,
  * which is edited as typed, goes through, as do changes from elsewhere.
  */
 export const keepCells = EditorState.transactionFilter.of((tr) => {
   if (!tr.docChanged || !(tr.isUserEvent("input") || tr.isUserEvent("delete"))) return tr;
+  const pasted = pastedInCells(tr);
+  if (pasted) return pasted;
   const { startState } = tr;
   const changes: ChangeSpec[] = [];
   let altered = false;

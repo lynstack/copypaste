@@ -1,6 +1,7 @@
 import { EditorSelection, StateEffect } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { asCellText, caretInCells, keepCells } from "./table-cells.ts";
+import { caretInCells, keepCells } from "./table-cells.ts";
+import { asCellText } from "./table-format.ts";
 import { shown, tableState } from "../test/tables.ts";
 
 const TABLE = "| a | b |\n| - | - |\n| one | two |";

@@ -1,8 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import type { Command } from "@codemirror/view";
-import { delimiterCell, MIN_COLUMN_WIDTH, rowText } from "./table-format.ts";
-import { rowPrefix } from "./table-keys.ts";
-import { alignOf, contentOf, selectedCell, type Align, type InCell } from "./table-rows.ts";
+import { cellText, gridOf, gridWritten, type Grid } from "./table-grid.ts";
+import { alignOf, selectedCell, type Align, type InCell } from "./table-rows.ts";
 
 /** What a table's menu does to the row or the column of the caret's cell, or to its rows. */
 export const TABLE_COMMANDS = [
@@ -27,9 +26,6 @@ export const TABLE_COMMANDS = [
 ] as const;
 export type TableCommand = (typeof TABLE_COMMANDS)[number];
 
-/** A table as its cells' text: `rows[0]` is the header, and every row has a cell per column. */
-type Grid = { rows: string[][]; aligns: Align[] };
-
 /** `grid` after a command at the cell of `row` and `column`, and the cell the caret goes to. */
 type Edit = (
   grid: Grid,
@@ -45,9 +41,6 @@ const added = <T>(items: readonly T[], at: number, item: T): T[] => items.toSpli
 /** `items` with the one at `at` twice, the second right after the first. */
 const doubled = <T>(items: readonly T[], at: number): T[] =>
   items.toSpliced(at + 1, 0, ...items.slice(at, at + 1));
-/** The text of a row's cell in `column`: a grid's rows have one for each column. */
-const cellText = (cells: readonly string[], column: number) => cells[column] ?? "";
-
 const rowAt =
   (offset: 0 | 1): Edit =>
   (grid, row, column) => ({
@@ -199,74 +192,6 @@ export function tableCommandsAt(
   return { can: available(at), align: alignOf(at.table, at.cell) };
 }
 
-/** The table `at` is in, as a `Grid`: cells past the header's columns are left out. */
-function gridOf(state: EditorState, { table }: InCell): Grid {
-  const rows = table.rows.map((row) =>
-    Array.from({ length: table.columns }, (_, column) => {
-      const cell = row.cells[column];
-      if (!cell) return "";
-      const { from, to } = contentOf(state, cell);
-      return state.sliceDoc(from, to);
-    }),
-  );
-  return { rows, aligns: table.aligns.slice(0, table.columns) };
-}
-
-/**
- * `grid` as a table's lines, formatted (`formatted` in table-format.ts writes the same): the
- * header's after `first`, the markup its line starts with, the others' after `prefix`; and where
- * in them the text of each cell ends, an empty cell's after its first space, where `contentOf`
- * places its caret.
- */
-function written(grid: Grid, first: string, prefix: string) {
-  const columns = grid.aligns.map((align, column) => ({
-    align,
-    width: Math.max(MIN_COLUMN_WIDTH, ...grid.rows.map((cells) => cellText(cells, column).length)),
-  }));
-  const divider = rowText(columns.map(({ align, width }) => delimiterCell(align, width)));
-  const lines: string[] = [];
-  const ends = new Map<string, number>();
-  let length = 0;
-  const write = (line: string) => {
-    lines.push(line);
-    // And the line break after it.
-    length += line.length + 1;
-  };
-  grid.rows.forEach((cells, row) => {
-    const start = row === 0 ? first : prefix;
-    // Past the first pipe and its space, then each cell before with the three characters around
-    // the pipe after it.
-    let at = length + start.length + 2;
-    const padded = columns.map(({ width }, column) => {
-      const text = cellText(cells, column);
-      ends.set(`${row}:${column}`, at + text.length);
-      at += width + 3;
-      return text.padEnd(width);
-    });
-    write(`${start}${rowText(padded)}`);
-    if (row === 0) write(`${prefix}${divider}`);
-  });
-  return {
-    text: lines.join("\n"),
-    /** Where the text of the cell of `row` and `column` ends, from the first line's start. */
-    endOf: (row: number, column: number) => ends.get(`${row}:${column}`) ?? 0,
-  };
-}
-
-/** The change from `before` to `after` at `from`, without what they share at each end. */
-function changeFrom(from: number, before: string, after: string) {
-  let start = 0;
-  const shortest = Math.min(before.length, after.length);
-  while (start < shortest && before[start] === after[start]) start++;
-  let end = 0;
-  while (end < shortest - start && before.at(-1 - end) === after.at(-1 - end)) end++;
-  return {
-    from: from + start,
-    to: from + before.length - end,
-    insert: after.slice(start, after.length - end),
-  };
-}
-
 /**
  * What runs `command` on the table the selection is in, at its cell, and leaves the caret at the
  * end of the text of that cell, where it went; false where the command has nothing to do
@@ -278,14 +203,10 @@ export const tableCommand =
     const at = selectedCell(state);
     if (!at || !tableCommandsAt(state)?.can[command]) return false;
     const { table } = at;
-    const start = state.doc.lineAt(table.from);
-    const edit = EDITS[command](gridOf(state, at), at.index, at.cell);
-    const first = start.text.slice(0, table.from - start.from);
-    const { text, endOf } = written(edit.grid, first, rowPrefix(table));
+    const edit = EDITS[command](gridOf(state, table, table.columns), at.index, at.cell);
     dispatch(
       state.update({
-        changes: changeFrom(start.from, state.sliceDoc(start.from, table.end), text),
-        selection: { anchor: start.from + endOf(edit.row, edit.column) },
+        ...gridWritten(state, table, edit.grid, edit),
         scrollIntoView: true,
         // Rows and columns, not text typed in a cell, whose pipes `keepCells` would escape.
         filter: false,

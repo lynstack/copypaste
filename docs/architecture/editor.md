@@ -40,7 +40,8 @@ Markdown shows formatted as you type, as in chat apps: `**bold**`, `*italic*`, `
   pad their cells and the delimiter row under the header are never drawn ([Tables](#tables)).
 - **Headings** (`#` to `######`) show bold, levels 1 to 3 larger by level.
 - **Tasks.** A task's `[ ]` or `[x]` shows as a box. Pressing it changes that one character, an
-  edit like any other; a done task's text is struck through.
+  edit like any other; a done task's text is struck through. A heading in one (`- [ ] # Item`)
+  shows as a heading, as in Obsidian, where GFM keeps its `#` as text (`TaskHeading`).
 - **Links.** A press on a link drawn with its syntax hidden opens it, as in Obsidian, and leaves
   the caret where it was (`linkClicks`). Where the link's syntax shows, a press places the caret,
   and Ctrl-click (Cmd-click on a Mac) opens it, as does the button that names its site while the
@@ -90,16 +91,23 @@ none have a word processor's, and Ctrl-Alt-1 to 6 (Cmd-Option on a Mac) set a he
 0 taking it off (`headingKey`). Obsidian's Ctrl-L for a task is left to the browser, whose
 address bar it is.
 
-Each works as Obsidian's command of the same name does (measured in Obsidian 1.15.1, with what
-its 1.16 changes), down to where the caret is left:
+Each works as Obsidian's command of the same name does (measured in Obsidian 1.15.1 and 1.16.2),
+down to where the caret is left:
 
 - **Bold, italic, strikethrough and inline code** (`toggleInline`):
   - At a caret on a word, a press wraps the word and keeps the caret in it; from the word's end
-    the caret goes past the closing marks, to go on typing plain. Away from words it opens an
-    empty pair with the caret inside, and a second press removes it.
+    the caret goes past the closing marks, to go on typing plain.
+  - Away from words a press writes nothing: the format waits, its button pressed, for the text
+    typed there next, or pasted in one line, and goes on it past the spaces it starts with
+    (`pending-formats.ts`). Several can wait. A second press, a move of the caret or any other edit
+    of this device's ends the wait. An IME's text can't have marks put around it as it is composed,
+    so they go in as its composition starts; on Android, whose keyboards compose all text, an
+    empty pair goes in at the press, and a second press removes it.
+  - Chinese, Japanese, Thai, Lao, Khmer and Myanmar have no spaces between words, so a caret in
+    their text is on no word, but inside one of another script or a number (`wordAt`).
   - A caret a span holds or touches removes the span's marks, whole, whatever they are (`__`
-    as well as `**`); from the end of the span's text it steps out past the closing marks
-    instead, as typing them would.
+    as well as `**`). From the end of the span's text a shortcut steps out past the closing marks
+    instead, as typing them would (`FORMAT_KEY_COMMANDS`); a button removes them there too.
   - A selection one span holds removes that span, whole. Any other selection gets the format,
     in one pair of marks with the spans it overlaps or touches, without the spaces at its ends.
     Each line of a selection is formatted on its own, after its list, quote or heading marker,
@@ -150,6 +158,8 @@ In Live Preview and Source mode, the keys work as Obsidian's do with its smart l
   item. In an empty item it moves the item out one level, or at the outermost level removes
   its marker, ending the list. In a quote it goes on quoting, and on an empty quoted line ends
   the quote. **Shift-Enter** starts a line of the same item, indented to its text.
+- **Enter at the end of text typed in a format that waited for it** goes past the format's closing
+  marks (`leaveFormat`), and again starts a line. In a table, Enter is the table's.
 - **Tab** nests the list items the selection's lines start under the item before each, with
   what is nested in them, one tab a level; an item with none before it stays, so a list never
   skips a level. **Shift-Tab** moves them out one level. In a code block they indent the
@@ -162,7 +172,7 @@ In Live Preview and Source mode, the keys work as Obsidian's do with its smart l
   in the lists they reach, so two devices never renumber against each other, and a list no
   one touches keeps the numbers it was pasted with. Numbers in code blocks are left alone.
 - **Typing closes what it opens** (`autoPair`), as Obsidian's auto-pairing does (measured in
-  1.15.1), in code as in text:
+  1.15.1 and 1.16.2), in code as in text:
   - A bracket (`(`, `[`, `{`) gets its closing one before a space, a line's end, a closing
     bracket, a quote, `:`, `;` or `>`.
   - A quote (`"`, `'`), `*`, `_` or a backtick gets a second one before a space or a line's end,
@@ -173,14 +183,18 @@ In Live Preview and Source mode, the keys work as Obsidian's do with its smart l
   - Any of these, `~` or `=` typed over a selection wraps it.
   - Typing a closing character steps over the one typing put in, until the caret leaves its
     line, without writing to the text; one that was there already gets another before it.
+  - Text of a script with no spaces between words reads as a space on either side.
   - Nothing closes while an IME composes.
 - **Backspace** between a character and its closing one deletes both, whoever typed them.
   Elsewhere it deletes one character, a list marker's space too.
+- **A paste stays in its block** (`pasteInBlocks`): in a quote, each line pasted gets the quote's
+  markers; right after a list item's marker, a list pasted goes on with that item, its first
+  marker left out. Code keeps what is pasted in it, but for the markers of a quote it is in.
 
 ## Tables
 
-A table is edited in its cells, as in Obsidian's table editor (measured in Obsidian 1.15.1, with
-what its 1.16 changes). Obsidian draws a table as a widget with an editor of its own in each cell;
+A table is edited in its cells, as in Obsidian's table editor (measured in Obsidian 1.15.1 and
+1.16.2). Obsidian draws a table as a widget with an editor of its own in each cell;
 here the table stays lines of the one text, drawn as a grid (`tableDrawing`), so live sync, undo,
 other devices' carets and an IME work in a cell as anywhere else.
 
@@ -198,6 +212,12 @@ other devices' carets and an IME work in a cell as anywhere else.
   takes their text and leaves the pipes, the delimiter row and the rows' lines; a selection of
   whole rows deletes them. Text typed or pasted into a cell has its line breaks made spaces and
   its pipes escaped (`\|`).
+- **Cells are pasted as cells** (`pastedInCells`): those copied from a spreadsheet, a web page or a
+  Markdown table go each in a cell, in place of its text, from the caret's on, with the rows and
+  columns the table lacks added. Tabs, pipes or the clipboard's HTML tell them from text. Pasted
+  over a selection across cells, any text fills the block between the selection's two ends,
+  repeated where the block holds it a whole number of times. Outside a table, cells are pasted as
+  the plain text they were copied with, where Obsidian makes a table of them.
 - **The table is written formatted** (`keepTablesFormatted`): after an edit of this device's in a
   table, each cell's text sits after one space and is padded to its column's width, and the
   delimiter row's dashes are as wide as their columns. Obsidian formats a table when the caret

@@ -11,6 +11,10 @@ export function delimiterCell(align: Align, width: number): string {
   return `${left}${"-".repeat(width - left.length - right.length)}${right}`;
 }
 
+/** What a table's cell can't hold, as a cell's text: a line break, and a pipe unescaped. */
+export const asCellText = (text: string) =>
+  text.replace(/\r?\n/g, " ").replace(/(?<!\\)\|/g, "\\|");
+
 /** A row's cells as written: a space each side of each, between pipes. */
 export const rowText = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
 

@@ -8,6 +8,7 @@ import {
 import { keymap, type Command, type EditorView } from "@codemirror/view";
 import { pastRow } from "./table-cells.ts";
 import { MIN_COLUMN_WIDTH, rowText } from "./table-format.ts";
+import { rowPrefix } from "./table-grid.ts";
 import {
   cellAt,
   contentOf,
@@ -18,10 +19,6 @@ import {
   type Table,
 } from "./table-rows.ts";
 import { selectedTable, selectTable } from "./table-selection.ts";
-
-/** The markup `table`'s lines after its first start with: a quote's, or a list item's indent. */
-export const rowPrefix = (table: Table) =>
-  table.divider.text.slice(0, table.dividerFrom - table.divider.from);
 
 /**
  * Adds an empty row to `table` under the line `after`, one of its own, with the caret in its

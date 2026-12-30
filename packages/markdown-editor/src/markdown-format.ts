@@ -4,7 +4,7 @@ import {
   type EditorState,
   type TransactionSpec,
 } from "@codemirror/state";
-import type { Command } from "@codemirror/view";
+import type { Command, ViewUpdate } from "@codemirror/view";
 import { enclosing, formatCommand, inCodeBlock, spanAt } from "./format-ranges.ts";
 import { inlineFormatOn, toggleInline } from "./inline-formats.ts";
 import {
@@ -17,6 +17,7 @@ import {
   type HeadingLevel,
 } from "./line-formats.ts";
 import { lineShiftsAt } from "./markdown-keys.ts";
+import { pendingAt } from "./pending-formats.ts";
 import { tableCommandsAt } from "./table-commands.ts";
 
 export { HEADING_LEVELS, setHeading, type HeadingLevel } from "./line-formats.ts";
@@ -116,7 +117,7 @@ const toggleCodeBlock = formatCommand((state): TransactionSpec => {
   };
 });
 
-/** Each format's command: what a toolbar button or a shortcut runs. */
+/** Each format's command, as a toolbar's button runs it. */
 export const FORMAT_COMMANDS: Record<Format, Command> = {
   bold: toggleInline("bold"),
   italic: toggleInline("italic"),
@@ -128,6 +129,18 @@ export const FORMAT_COMMANDS: Record<Format, Command> = {
   taskList: toggleTask,
   link: insertLink,
   codeBlock: toggleCodeBlock,
+};
+
+/**
+ * Each format's command, as its shortcut runs it: at the end of an inline format's text it goes
+ * on past the format, where the button removes it.
+ */
+export const FORMAT_KEY_COMMANDS: Record<Format, Command> = {
+  ...FORMAT_COMMANDS,
+  bold: toggleInline("bold", { stepsOut: true }),
+  italic: toggleInline("italic", { stepsOut: true }),
+  strike: toggleInline("strike", { stepsOut: true }),
+  code: toggleInline("code", { stepsOut: true }),
 };
 
 /** The markup of `pos`'s line as a toolbar shows it: null in a code block, where it is code. */
@@ -173,6 +186,10 @@ export const formatStateAt = (state: EditorState): FormatState => ({
   ...lineShiftsAt(state),
   table: tableCommandsAt(state),
 });
+
+/** Whether `update` may have changed the main selection's `FormatState`. */
+export const formatStateChanged = ({ docChanged, selectionSet, startState, state }: ViewUpdate) =>
+  docChanged || selectionSet || pendingAt(startState) !== pendingAt(state);
 
 /**
  * The formats the main selection is in, as a toolbar shows them pressed: an inline format it is

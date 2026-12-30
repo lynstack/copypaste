@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { setHeading } from "./line-formats.ts";
 import {
   FORMAT_COMMANDS,
+  FORMAT_KEY_COMMANDS,
   FORMATS,
   formatsAt,
   headingAt,
@@ -77,7 +78,8 @@ describe("inline formats", () => {
     // A caret in a span.
     ["removes the whole span a caret is in", "**hello wor|ld** x", "hello wor|ld x"],
     ["removes the span from between its opening marks", "*|*hello** x", "|hello x"],
-    ["steps out past the closing marks from the text's end", "**hello|** x", "**hello**| x"],
+    // As in 1.16.2, whose button removes the span where its shortcut steps out.
+    ["removes the span from its text's end", "**hello|** x", "hello| x"],
     ["removes one format of two around a caret", "***he|llo*** x", "*he|llo* x"],
     // Ours: Obsidian writes a second pair into the marks there, or does nothing.
     ["removes the span a caret is just before", "|**hello** x", "|hello x"],
@@ -120,11 +122,47 @@ describe("inline formats", () => {
     ["bolds the ranges not bold, where some are", "**«one»** «two»", "**«one»** **«two»**"],
     ["wraps a word two carets share once", "h|e|llo", "**h|e|llo**"],
     ["wraps a caret's word and a selection in it once", "«a b»c|", "**«a b»c**|"],
+    ["wraps once a word a selection and then a caret are in", "a b«c»d|e", "a **b«c»d|e**"],
     ["wraps selections that touch once", "«ab»«cd»", "**«ab»«cd»**"],
     ["leaves a span a caret is in, where another is in none", "__o|ne__ t|wo", "__o|ne__ **t|wo**"],
     ["leaves a span a selection is in, as typed", "«__one__» «two»", "«__one__» **«two»**"],
   ])("%s", (_case, before, after) => {
     expect(apply("bold", before)).toBe(after);
+  });
+
+  // As measured in Obsidian 1.16.2: a word is told by its spaces, or by another script around it.
+  it.each([
+    [
+      "wraps a word of another script inside text with no spaces",
+      "我买了iPho|ne15手机",
+      "我买了**iPho|ne15**手机",
+    ],
+    ["wraps a number inside such text", "日2|0年", "日**2|0**年"],
+    ["is on no word in such text", "我买|了手机", "我买**|**了手机"],
+    ["is on no word before such text", "x |日本", "x **|**日本"],
+    ["is on no word at the start of a word in it", "我买了|iPhone", "我买了**|**iPhone"],
+    ["is on no word at the end of a word in it", "买iPhone|手机", "买iPhone**|**手机"],
+    ["is on no word at the end of a word after it", "日本abc| x", "日本abc**|** x"],
+    ["is on no word in Thai", "ไทย|ภาษา", "ไทย**|**ภาษา"],
+    ["wraps a Korean word, which spaces end", "한국|어 x", "**한국|어** x"],
+    ["wraps a Vietnamese word", "xin ch|ào bạn", "xin **ch|ào** bạn"],
+    ["wraps a selection of such text", "«日本»語", "**«日本»**語"],
+  ])("%s", (_case, before, after) => {
+    expect(apply("bold", before)).toBe(after);
+  });
+
+  it.each([
+    ["bold", "**hello|** x", "**hello**| x"],
+    ["italic", "*hello|* x", "*hello*| x"],
+    ["strike", "~~hello|~~ x", "~~hello~~| x"],
+    ["code", "`hello|` x", "`hello`| x"],
+    ["bold", "***hello|*** x", "***hello**|* x"],
+    ["bold", "**hel|lo** x", "hel|lo x"],
+    ["bold", "a **|** b", "a | b"],
+    ["bold", "hel|lo x", "**hel|lo** x"],
+    ["quote", "x|", "> x|"],
+  ] as const)("the shortcut of %s makes %j %j", (format, before, after) => {
+    expect(run(FORMAT_KEY_COMMANDS[format], before)).toBe(after);
   });
 
   it("removes bold from inside italic", () => {
