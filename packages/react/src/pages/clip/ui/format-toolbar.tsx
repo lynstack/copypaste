@@ -15,11 +15,11 @@ import {
 import { useMessages } from "#/shared/i18n";
 import {
   BoldIcon,
-  Button,
-  buttonVariants,
+  iconButtonVariants,
   CodeBlockIcon,
   CodeIcon,
   HeadingIcon,
+  IconButton,
   IndentIcon,
   ItalicIcon,
   LinkIcon,
@@ -32,9 +32,10 @@ import {
   RedoIcon,
   StrikethroughIcon,
   TableIcon,
+  ToggleButton,
   UndoIcon,
 } from "#/shared/ui";
-import { IN_MORE, MoreFormats } from "./more-formats";
+import { IN_MORE, MENU_PRESSED, MoreFormats } from "./more-formats";
 import { TableMenu } from "./table-menu";
 import { KEEPS_FOCUS, sized, ToolButton, type History, type Size } from "./tool-button";
 
@@ -104,10 +105,9 @@ function HeadingMenu({
     <RadioMenu
       label={t.headingLevels}
       triggerLabel={t.heading}
-      triggerClassName={buttonVariants({
-        variant: "ghost",
-        size: "icon-xs",
-        className: level > 0 ? "bg-accent text-primary" : undefined,
+      triggerClassName={iconButtonVariants({
+        size: "xs",
+        className: level > 0 ? MENU_PRESSED : undefined,
       })}
       trigger={sized(<HeadingIcon />)}
       value={`${level}`}
@@ -124,7 +124,7 @@ function HeadingMenu({
 /**
  * The toolbar's buttons, in groups, each format's pressed while the selection is in it, and an
  * edit's disabled while it has nothing to do (nothing to undo, no line to indent): in the
- * clip's toolbar, or in the row over a phone's keyboard (`size` "icon", 44 px). The heading's
+ * clip's toolbar, or in the row over a phone's keyboard (`size` "md", 44 px). The heading's
  * button opens a menu of levels, or with `onHeadings` calls it instead, for what shows them.
  * The table's button inserts a table; with the caret in one, it opens the table's menu instead,
  * its own or with `onTableMenu` the one that shows at a point. With `more`, the clip's toolbar's,
@@ -137,7 +137,7 @@ export function FormatButtons({
   onHeadings,
   onTableMenu,
   textElement,
-  size = "icon-xs",
+  size = "xs",
   more,
 }: {
   formats: FormatState;
@@ -165,18 +165,17 @@ export function FormatButtons({
   const button = (item: Item) => {
     if (item === "heading") {
       return onHeadings ? (
-        <Button
+        <ToggleButton
           key="heading"
-          variant="ghost"
+          label={t.heading}
+          labelHidden
+          icon={sized(<HeadingIcon />)}
+          pressed={formats.heading > 0}
           size={size}
-          aria-pressed={formats.heading > 0}
           aria-expanded={false}
-          aria-label={t.heading}
           {...KEEPS_FOCUS}
-          onClick={onHeadings}
-        >
-          {sized(<HeadingIcon />)}
-        </Button>
+          onPressedChange={onHeadings}
+        />
       ) : (
         <HeadingMenu
           key="heading"
@@ -188,13 +187,13 @@ export function FormatButtons({
     }
     if (item === "table" && formats.table && onTableMenu) {
       return (
-        <Button
+        <IconButton
           key="table"
-          variant="ghost"
+          label={t.table.menu}
           size={size}
           aria-pressed
           aria-haspopup="menu"
-          aria-label={t.table.menu}
+          className={MENU_PRESSED}
           {...KEEPS_FOCUS}
           onClick={(event) => {
             const { left, top } = event.currentTarget.getBoundingClientRect();
@@ -202,7 +201,7 @@ export function FormatButtons({
           }}
         >
           {sized(<TableIcon />)}
-        </Button>
+        </IconButton>
       );
     }
     if (item === "table") {
@@ -214,25 +213,19 @@ export function FormatButtons({
           textElement={textElement}
           trigger={{
             content: sized(<TableIcon />),
-            className: buttonVariants({
-              variant: "ghost",
-              size,
-              className: "bg-accent text-primary",
-            }),
+            className: iconButtonVariants({ size: "xs", className: MENU_PRESSED }),
           }}
         />
       ) : (
-        <Button
+        <IconButton
           key="table"
-          variant="ghost"
+          label={t.table.insert}
           size={size}
-          aria-label={t.table.insert}
-          title={t.table.insert}
           {...KEEPS_FOCUS}
           onClick={() => onCommand({ insert: "table" })}
         >
           {sized(<TableIcon />)}
-        </Button>
+        </IconButton>
       );
     }
     if ("edit" in item) {

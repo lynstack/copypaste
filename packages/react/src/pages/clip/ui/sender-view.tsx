@@ -11,7 +11,7 @@ import {
   Badge,
   Button,
   buttonVariants,
-  cardVariants,
+  cardRecipe,
   CheckIcon,
   CopyButton,
   CopyIcon,
@@ -164,7 +164,13 @@ export function SenderView({ secret, encrypted }: HeldLink) {
           <h2 className="text-sm font-semibold">{t.sentList}</h2>
           <ol className="flex flex-col gap-2">
             {state.sent.map((entry) => (
-              <li key={entry.id} className={`${cardVariants()} flex items-start gap-2 p-3 text-sm`}>
+              <li
+                key={entry.id}
+                className={cardRecipe({
+                  padding: "sm",
+                  className: "flex items-start gap-2 text-sm",
+                })}
+              >
                 <span className="mt-0.5 text-muted-foreground">
                   <CheckIcon />
                 </span>

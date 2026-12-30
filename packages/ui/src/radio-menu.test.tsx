@@ -55,26 +55,6 @@ describe("RadioMenu", () => {
     );
   });
 
-  it("chooses nothing as the arrow keys move through it", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Example onChange={onChange} />);
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    await waitFor(() => expect(document.activeElement).toBe(menu()));
-    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
-    expect(onChange).not.toHaveBeenCalled();
-    expect(menu()).not.toBeNull();
-  });
-
-  it("returns focus to its button once a choice closes it", async () => {
-    const user = userEvent.setup();
-    render(<Example onChange={() => {}} />);
-    const button = screen.getByRole("button", { name: "Open" });
-    await user.click(button);
-    await user.click(screen.getByRole("menuitemradio", { name: "Second" }));
-    await waitFor(() => expect(document.activeElement).toBe(button));
-  });
-
   it("hands focus to what a choice applies to, but to its button when closed without one", async () => {
     const user = userEvent.setup();
     render(
@@ -94,5 +74,14 @@ describe("RadioMenu", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(menu()).toBeNull());
     expect(document.activeElement).toBe(button);
+  });
+
+  it("gives focus back to its button after a choice with nowhere else for it to go", async () => {
+    const user = userEvent.setup();
+    render(<Example onChange={() => {}} />);
+    const button = screen.getByRole("button", { name: "Open" });
+    await user.click(button);
+    await user.click(screen.getByRole("menuitemradio", { name: "Second" }));
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 });

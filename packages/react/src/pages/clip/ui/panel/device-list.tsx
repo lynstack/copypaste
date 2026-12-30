@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useMessages, type Locale, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button, buttonVariants, HelpIcon, Popover, TransferIcon } from "#/shared/ui";
+import { Button, iconButtonVariants, HelpIcon, Popover, TransferIcon } from "#/shared/ui";
 import { DeviceAvatar } from "./device-avatar";
 import { ClipQrCode } from "./share-menu";
 
@@ -150,7 +150,7 @@ export function DeviceList({
           label={t.namesFrom}
           trigger={<HelpIcon />}
           triggerLabel={t.namesFrom}
-          triggerClassName={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+          triggerClassName={iconButtonVariants({ size: "xs" })}
           align="end"
           className="w-64"
         >

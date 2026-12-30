@@ -26,7 +26,7 @@ export function LoadErrorScreen({ message, children }: { message: Message; child
   return (
     <StatusScreen
       icon={<AlertIcon />}
-      tone="destructive"
+      variant="destructive"
       title={m.clip.screens.loadFailed}
       description={say(message)}
       actions={
@@ -74,7 +74,7 @@ export function SealedScreen({
   return (
     <StatusScreen
       icon={<FlameIcon />}
-      tone="primary"
+      variant="primary"
       title={t.title}
       description={t.body}
       actions={<RevealButton onReveal={onReveal} />}
@@ -111,12 +111,11 @@ export function LockedScreen({
   return (
     <StatusScreen
       icon={<LockIcon />}
-      tone="primary"
+      variant="primary"
       title={t.title}
       titleId={titleId}
       description={`${t.body}${burned ? ` ${t.burnedKeepOpen}` : ""}`}
       descriptionId={descriptionId}
-      focusTitle={!focusPassphrase}
       actions={
         <PassphraseForm
           submitLabel={t.unlock}
@@ -144,7 +143,7 @@ export function LinkKeyScreen({ wrong, children }: { wrong: boolean; children?: 
   return (
     <StatusScreen
       icon={<LockIcon />}
-      tone="primary"
+      variant="primary"
       title={t.title}
       description={t.body}
       actions={

@@ -270,8 +270,8 @@ export function PassphraseForm({
             value={value}
             onChange={(e) => fresh.setValue(e.target.value)}
             placeholder={label}
-            aria-label={label}
-            aria-invalid={wrong}
+            label={label}
+            error={wrong && t.wrong}
             aria-describedby={describedByOf(describedBy, isNew ? fresh.aid.adviceId : undefined)}
             autoComplete={AUTOCOMPLETE[purpose]}
           />
@@ -289,11 +289,6 @@ export function PassphraseForm({
           )}
         </div>
       </div>
-      {wrong && (
-        <p role="alert" className="text-sm text-destructive">
-          {t.wrong}
-        </p>
-      )}
       {children}
       {isNew && (
         <span className="text-xs text-muted-foreground">{m.clipCommon.shareSeparately}</span>

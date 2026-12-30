@@ -1,10 +1,11 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button } from "#/shared/ui";
+import { IconButton, ToggleButton } from "#/shared/ui";
 import { useShortcut } from "./use-shortcut";
 
-export type Size = "icon-xs" | "icon";
+/** In the text's toolbar, or in the row over a phone's keyboard, 44 px there. */
+export type Size = "xs" | "md";
 
 /** Whether there is an edit to undo, and one undone to redo (`useHistory`). */
 export type History = { canUndo: boolean; canRedo: boolean };
@@ -42,22 +43,30 @@ export function ToolButton({
   onPress: () => void;
 }) {
   const shortcut = useShortcut(keys);
+  const common = {
+    label,
+    shortcut: shortcut.keys,
+    size,
+    "aria-disabled": disabled || undefined,
+    "aria-keyshortcuts": shortcut.aria,
+    ...KEEPS_FOCUS,
+  } as const;
+  // A press on a disabled button lands on the wrapper, which keeps focus in the text too.
   return (
-    // The tooltip sits on a wrapper: on the button, a screen reader would read its name twice.
-    // A press on a disabled button lands on the wrapper, which keeps focus in the text too.
-    <span title={`${label} (${shortcut.words})`} className="flex" {...KEEPS_FOCUS}>
-      <Button
-        variant="ghost"
-        size={size}
-        aria-pressed={pressed}
-        aria-disabled={disabled || undefined}
-        aria-label={label}
-        aria-keyshortcuts={shortcut.aria}
-        {...KEEPS_FOCUS}
-        onClick={disabled ? undefined : onPress}
-      >
-        {sized(icon)}
-      </Button>
+    <span className="flex" {...KEEPS_FOCUS}>
+      {pressed === undefined ? (
+        <IconButton {...common} onClick={disabled ? undefined : onPress}>
+          {sized(icon)}
+        </IconButton>
+      ) : (
+        <ToggleButton
+          {...common}
+          labelHidden
+          icon={sized(icon)}
+          pressed={pressed}
+          onPressedChange={onPress}
+        />
+      )}
     </span>
   );
 }

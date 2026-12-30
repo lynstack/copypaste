@@ -175,32 +175,7 @@ export const AlertIcon = () => (
   </Icon>
 );
 
-export const Spinner = () => (
-  <svg
-    viewBox="0 0 24 24"
-    width="1em"
-    height="1em"
-    aria-hidden="true"
-    className="shrink-0 animate-spin"
-  >
-    <circle
-      cx="12"
-      cy="12"
-      r="9"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      opacity="0.25"
-    />
-    <path
-      d="M21 12a9 9 0 0 0-9-9"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
-    />
-  </svg>
-);
+export { Spinner } from "@lynstack/gom-react/spinner";
 
 export const ShareIcon = () => (
   <Icon tint={<path d="M5 13h14v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />}>

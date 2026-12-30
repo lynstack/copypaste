@@ -1,12 +1,11 @@
 "use client";
 
-import { Switch as ArkSwitch } from "@ark-ui/react/switch";
 import { cva, cx } from "@lynstack/class-recipe";
+import { switchRecipe } from "@lynstack/gom-react/switch";
 import { createContext, use, useId, useRef, useState, type ReactNode } from "react";
 import { useFocusFallback } from "./focus-fallback.ts";
 import { ChevronRightIcon } from "./icons.tsx";
 import { Reveal } from "./reveal.tsx";
-import { switchThumb, switchTrack } from "./switch.tsx";
 
 // A list of settings, each one line: an icon, its name and, at the line's end, a summary of its
 // state. A row with
@@ -18,17 +17,15 @@ export const summaryRowLine = cva({
   base: "flex w-full items-center gap-3 px-3 py-2.5 text-left pointer-coarse:min-h-14",
   variants: {
     // What the line is: a button (with no hover of its own while its row is open, the row's block
-    // showing it), the label of a switch (its input, visually hidden, focused inside it), or text.
+    // showing it), or the label of a switch (its input, visually hidden, focused inside it).
     interactive: {
       button:
         "cursor-pointer hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
       open: "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-      switch:
-        "relative cursor-pointer hover:bg-accent has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring",
-      none: "",
+      // `group`, which gom's track reads the input's state from; the track shows the focus.
+      switch: "group relative cursor-pointer hover:bg-accent",
     },
   },
-  defaultVariants: { interactive: "none" },
 });
 
 /** The icon's tile, in primary while its row is open; in the destructive color for a danger row. */
@@ -83,6 +80,9 @@ export const summaryRowChevron = cva({
  * cut short where the line has no room for it all.
  */
 const SUMMARY = "min-w-0 flex-1 truncate text-right text-sm text-muted-foreground";
+
+/** gom's switch, its track at the end of a row's own line. */
+const TRACK = switchRecipe();
 
 /** The icon, name and summary every row shows on its line. */
 function RowText({
@@ -194,25 +194,6 @@ export function SummaryRow({
   );
 }
 
-/** A row that only shows a state, with nothing to open or change. */
-export function SummaryInfoRow({
-  icon,
-  title,
-  summary,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  summary?: ReactNode;
-}) {
-  return (
-    <div className={SUMMARY_ROW}>
-      <div className={summaryRowLine()}>
-        <RowText icon={icon} title={title} summary={summary} />
-      </div>
-    </div>
-  );
-}
-
 /**
  * A row that is one on/off setting: its whole line toggles the switch at its end. `data-*`
  * attributes go on the row, to find it by.
@@ -236,35 +217,38 @@ export function SummarySwitchRow({
   /** What turning it on does, read with the switch where the summary doesn't say. */
   description?: string;
 }) {
-  const summaryId = useId();
-  const descriptionId = useId();
+  const id = useId();
+  const [labelId, summaryId, descriptionId] = [`${id}-label`, `${id}-summary`, `${id}-more`];
   return (
     <div className={SUMMARY_ROW} {...data}>
-      <ArkSwitch.Root
-        checked={checked}
-        onCheckedChange={(details) => onCheckedChange(details.checked)}
-        className={summaryRowLine({ interactive: "switch" })}
-      >
+      <label className={summaryRowLine({ interactive: "switch" })}>
         <span aria-hidden className={summaryRowIcon()}>
           {icon}
         </span>
-        <ArkSwitch.Label className={summaryRowTitle()}>{title}</ArkSwitch.Label>
+        <span id={labelId} className={summaryRowTitle()}>
+          {title}
+        </span>
         <span id={summaryId} className={SUMMARY}>
           {summary}
         </span>
-        <ArkSwitch.Control className={switchTrack({ checked })}>
-          <ArkSwitch.Thumb className={switchThumb({ checked })} />
-        </ArkSwitch.Control>
         {description && (
           <span id={descriptionId} hidden>
             {description}
           </span>
         )}
-        <ArkSwitch.HiddenInput
+        <input
+          type="checkbox"
           role="switch"
+          aria-labelledby={labelId}
           aria-describedby={description ? descriptionId : summary ? summaryId : undefined}
+          checked={checked}
+          className={TRACK.hiddenInput}
+          onChange={() => onCheckedChange(!checked)}
         />
-      </ArkSwitch.Root>
+        <span className={TRACK.control}>
+          <span className={TRACK.thumb} />
+        </span>
+      </label>
     </div>
   );
 }

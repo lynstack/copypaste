@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import type { EditorCommand, FormatState, MenuPoint } from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
-import { ActionMenu, buttonVariants, MoreIcon } from "#/shared/ui";
+import { ActionMenu, iconButtonVariants, MoreIcon } from "#/shared/ui";
 import { sized } from "./tool-button";
 
 /**
@@ -11,6 +11,9 @@ import { sized } from "./tool-button";
  * them on one row: the last of a list's and the last group.
  */
 export const IN_MORE = new Set(["indent", "outdent", "codeBlock", "table"]);
+
+/** A menu's button while the selection is in what the menu sets, as a pressed button looks. */
+export const MENU_PRESSED = "bg-accent text-primary";
 
 /** What the More menu does: each button it takes in. */
 type MoreAction = "indent" | "outdent" | "codeBlock" | "table";
@@ -56,10 +59,9 @@ export function MoreFormats({
         trigger={{
           content: sized(<MoreIcon />),
           label: t.moreFormats,
-          className: buttonVariants({
-            variant: "ghost",
-            size: "icon-xs",
-            className: pressed ? "bg-accent text-primary" : undefined,
+          className: iconButtonVariants({
+            size: "xs",
+            className: pressed ? MENU_PRESSED : undefined,
           }),
         }}
       />

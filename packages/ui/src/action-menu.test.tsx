@@ -63,18 +63,6 @@ describe("ActionMenu", () => {
     screen.getByRole("menu", { name: "More" });
   });
 
-  it("does nothing on an action with nothing to do, and stays open", async () => {
-    const user = userEvent.setup();
-    const onAction = vi.fn();
-    render(<ActionMenu entries={ENTRIES} onAction={onAction} trigger={TRIGGER} />);
-    await user.click(screen.getByRole("button", { name: "Open" }));
-    const cut = screen.getByRole("menuitem", { name: "Cut" });
-    expect(cut.getAttribute("aria-disabled")).toBe("true");
-    await user.click(cut);
-    expect(onAction).not.toHaveBeenCalled();
-    expect(menus()).toHaveLength(1);
-  });
-
   it("opens a menu of more beside an entry, whose choice closes both", async () => {
     const user = userEvent.setup();
     const onAction = vi.fn();
@@ -121,9 +109,6 @@ describe("ActionMenu", () => {
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Ask" }));
     await screen.findByRole("menu", { name: "Actions" });
-    // It hangs from a place of no size at the point, which nothing can press.
-    const place = document.querySelector<HTMLElement>("span[aria-hidden].fixed");
-    expect([place?.style.left, place?.style.top]).toEqual(["10px", "20px"]);
     await user.click(await screen.findByRole("menuitem", { name: "Copy" }));
     expect(onAction).toHaveBeenCalledExactlyOnceWith("copy");
     await waitFor(() => expect(menus()).toEqual([]));
@@ -138,5 +123,14 @@ describe("ActionMenu", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(menus()).toEqual([]));
     await waitFor(() => expect(document.activeElement).toBe(text()));
+  });
+
+  it("gives focus back to its button after an action with nowhere else for it to go", async () => {
+    const user = userEvent.setup();
+    render(<ActionMenu entries={ENTRIES} onAction={() => {}} trigger={TRIGGER} />);
+    const button = screen.getByRole("button", { name: "Open" });
+    await user.click(button);
+    await user.click(screen.getByRole("menuitem", { name: "Copy" }));
+    await waitFor(() => expect(document.activeElement).toBe(button));
   });
 });

@@ -84,7 +84,7 @@ export function ReportAbuse({ email }: { email: string }) {
           {trigger}
         </button>
         <Sheet value={sheet} title={t.title} closeLabel={m.common.close}>
-          <div className="px-4 pt-2 text-sm">
+          <div className="text-sm">
             <ReportAbuseBody email={email} />
           </div>
         </Sheet>

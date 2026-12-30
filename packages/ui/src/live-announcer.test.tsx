@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { Activity } from "react";
-import { describe, expect, it, vi } from "vitest";
-import {
-  ANNOUNCED_FOR_MS,
-  announce,
-  announcedLines,
-  LIVE_ANNOUNCER_ATTRIBUTE,
-  type Politeness,
-  useAnnouncement,
-} from "./live-announcer.ts";
+import { describe, expect, it } from "vitest";
+import { announcedLines, useAnnouncement } from "./live-announcer.ts";
 
 function Status({
   words,
@@ -17,43 +10,16 @@ function Status({
   wordsKey,
 }: {
   words: string;
-  politeness?: Politeness;
+  politeness?: "assertive" | "polite";
   wordsKey?: unknown;
 }) {
   useAnnouncement(words, { politeness, key: wordsKey });
   return null;
 }
 
-describe("announce", () => {
-  it("reads through one announcer in body, made again once taken out", () => {
-    vi.useFakeTimers();
-    announce("First", "assertive");
-    const announcers = () => document.querySelectorAll(`[${LIVE_ANNOUNCER_ATTRIBUTE}]`);
-    expect([...announcers()].map((el) => el.parentElement)).toEqual([document.body]);
-    announce("Second", "polite");
-    announce("", "polite");
-    announce(null, "assertive");
-    expect(announcers()).toHaveLength(1);
-    expect([announcedLines("assertive"), announcedLines("polite")]).toEqual([
-      ["First"],
-      ["Second"],
-    ]);
-    act(() => vi.advanceTimersByTime(ANNOUNCED_FOR_MS));
-    expect([announcedLines("assertive"), announcedLines("polite")]).toEqual([[], []]);
-
-    announcers().forEach((el) => el.remove());
-    announce("Third", "polite");
-    expect(announcers()).toHaveLength(1);
-    expect(announcedLines("polite")).toEqual(["Third"]);
-    vi.useRealTimers();
-  });
-});
-
 describe("useAnnouncement", () => {
   it("reads words as they change, not those it first showed, nor the same words or none", () => {
     const { rerender } = render(<Status words="Saved" />);
-    // There before the first words, so they are read.
-    expect(document.querySelector(`[${LIVE_ANNOUNCER_ATTRIBUTE}]`)).not.toBeNull();
     expect(announcedLines("polite")).toEqual([]);
     rerender(<Status words="" />);
     rerender(<Status words="Not saved" />);

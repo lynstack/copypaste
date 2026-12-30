@@ -27,7 +27,7 @@ export function ErrorPage({
   return (
     <StatusScreen
       icon={<AlertIcon />}
-      tone="destructive"
+      variant="destructive"
       title={m.common.somethingWrong}
       description={m.errorPage.hint}
       actions={

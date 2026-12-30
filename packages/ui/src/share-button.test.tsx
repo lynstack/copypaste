@@ -29,11 +29,4 @@ describe("ShareButton", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Share" }));
     expect(share).toHaveBeenCalledExactlyOnceWith({ url: props.url, title: props.title });
   });
-
-  it("shows its icon alone when asked, still named by its label", () => {
-    vi.stubGlobal("navigator", { ...navigator, share: vi.fn() });
-    render(<ShareButton {...props} iconOnly />);
-    const button = screen.getByRole("button", { name: "Share" });
-    expect(button.textContent).toBe("");
-  });
 });

@@ -1,5 +1,5 @@
 import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
-import { LIVE_ANNOUNCER_ATTRIBUTE } from "@copypaste/ui/live-announcer";
+import { readyAnnouncer, takeAnnouncerOut } from "@copypaste/ui/testing/announcer";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 // The real client the tab's record asks, which a test's double of `#/shared/api` leaves in place.
@@ -11,6 +11,7 @@ import { api } from "../src/shared/api/clip-api";
 // sync (a suite that joins channels names one: `setupClipEditorTests`), the API at `/api`, and
 // a tab that knows no limits yet, whose server tells `TEST_SITE_LIMITS` when asked.
 beforeEach(() => {
+  readyAnnouncer();
   setClientConfig({ basePath: "" });
   siteLimits.forget();
   vi.spyOn(api, "siteSettings").mockResolvedValue({ limits: TEST_SITE_LIMITS });
@@ -33,10 +34,7 @@ beforeEach(() => {
 // that let React render outside act.
 afterEach(() => {
   cleanup();
-  // The live announcer outlives the components that spoke through it; each test starts without.
-  if (typeof document !== "undefined") {
-    document.querySelectorAll(`[${LIVE_ANNOUNCER_ATTRIBUTE}]`).forEach((el) => el.remove());
-  }
+  takeAnnouncerOut();
   // A page that moved within itself (`pushLocation`) leaves jsdom's URL there.
   if (typeof window !== "undefined") window.history.replaceState(null, "", "/");
   const outsideAct = (errorsLogged?.mock.calls ?? [])
@@ -49,6 +47,9 @@ afterEach(() => {
     );
   }
 });
+
+// jsdom places nothing, so nothing is under a point, which gom's sheet and toasts ask.
+if (typeof document !== "undefined") document.elementFromPoint ??= () => null;
 
 // jsdom's Blob has no stream(), by which a file is read as it is sealed: here all of it at once.
 if (typeof window !== "undefined") {

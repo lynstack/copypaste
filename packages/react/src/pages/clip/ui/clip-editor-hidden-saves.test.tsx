@@ -31,6 +31,7 @@ import { clipFixture, world, storedClip } from "../test/fake-world";
 import { holdAt, holdMarked } from "../test/held-requests";
 import { hidePage } from "../test/page-visibility";
 import { flushPending, pastLongestSaveRetry } from "../test/waits";
+import { withinTab } from "../test/within-tab";
 
 setupClipEditorTests();
 
@@ -352,7 +353,7 @@ describe("ClipEditor saving as the page hides", () => {
     /** Renders the editor, deletes its clip from it, and hides it while `meanwhile` runs. */
     async function hideAfterDeleting(meanwhile: () => void = () => {}) {
       const view = render(editor("visible"));
-      const page = within(view.container);
+      const page = withinTab(view.container);
       await eventually(() => expect(editorText(editorField(view.container))).toBe("hello"));
       const user = setupUser();
       await openPanelRows("More", view.container);

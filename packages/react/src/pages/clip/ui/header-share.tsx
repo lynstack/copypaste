@@ -1,15 +1,14 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { LINK_KINDS, type LinkKind } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
 import {
   Button,
-  buttonVariants,
-  ChevronDownIcon,
   ChevronRightIcon,
-  CopyButton,
+  CopySplitButton,
   EyeIcon,
+  IconButton,
   InboxIcon,
   LinkIcon,
   QrCodeIcon,
@@ -79,11 +78,11 @@ function MenuPage({
   return (
     <div className="flex flex-col gap-3 p-1.5">
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon-xs" aria-label={t.back} onClick={onBack}>
+        <IconButton size="xs" label={t.back} onClick={onBack}>
           <span className="flex rotate-180">
             <ChevronRightIcon />
           </span>
-        </Button>
+        </IconButton>
         <p className="text-sm font-semibold">{title}</p>
       </div>
       {children}
@@ -117,93 +116,84 @@ export function ShareSplitButton({
   /** The kind of link whose page of the menu shows, if one does. */
   const linkPage = LINK_KINDS.find((kind) => LINK_ROWS[kind] === page);
   const back = () => panel.setOpenRow(PANEL_ROW.share);
+  const menu = (button: ReactElement) => (
+    <SettingPopover
+      panel={panel}
+      rows={[PANEL_ROW.share, PANEL_ROW.qr, LINK_ROWS.read, LINK_ROWS.write]}
+      label={t.share.title}
+      button={button}
+      className="w-80 p-1.5"
+    >
+      {page === PANEL_ROW.qr ? (
+        <MenuPage title={t.qr.title} onBack={back}>
+          <ClipQrCode url={url} />
+        </MenuPage>
+      ) : linkable && linkPage ? (
+        <MenuPage title={m.links.panel.of[linkPage].title} onBack={back}>
+          <LinkSettings settings={settings} kind={linkPage} linkable={linkable} />
+        </MenuPage>
+      ) : (
+        <div className="flex flex-col">
+          <MenuLine
+            icon={<QrCodeIcon />}
+            title={t.qr.title}
+            leads
+            onClick={() => panel.setOpenRow(PANEL_ROW.qr)}
+          />
+          {sharable && (
+            <MenuLine
+              icon={<ShareIcon />}
+              title={t.share.toApp}
+              onClick={() => {
+                navigator.share({ url, title }).catch(() => {
+                  // Dismissing the share sheet rejects; nothing to report.
+                });
+              }}
+            />
+          )}
+          {linkable ? (
+            <>
+              <span className="mx-1.5 my-1 h-px bg-border" />
+              <p className="px-2.5 pt-1 pb-0.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                {t.header.limitedLinks}
+              </p>
+              {LINK_KINDS.map((kind) => (
+                <MenuLine
+                  key={kind}
+                  icon={LINK_ICONS[kind]}
+                  title={m.links.panel.of[kind].title}
+                  value={settings.linkSummary(kind)}
+                  leads
+                  onClick={() => panel.setOpenRow(LINK_ROWS[kind])}
+                />
+              ))}
+            </>
+          ) : (
+            settings.view.clip?.burnAfterRead && (
+              <p className="border-t border-border px-2.5 pt-2.5 pb-1.5 text-xs text-muted-foreground">
+                {t.header.burnHasNoLinks}
+              </p>
+            )
+          )}
+        </div>
+      )}
+    </SettingPopover>
+  );
   return (
-    <div className="flex shrink-0">
-      <CopyButton
+    <div className="relative flex shrink-0">
+      <CopySplitButton
         label={t.editor.copyLink}
         value={url}
         icon={<LinkIcon />}
-        variant="default"
-        shape="joinedStart"
+        more={menu}
+        moreLabel={linksOn ? t.header.moreSharingLinksOn : t.header.moreSharing}
       />
-      <SettingPopover
-        panel={panel}
-        rows={[PANEL_ROW.share, PANEL_ROW.qr, LINK_ROWS.read, LINK_ROWS.write]}
-        label={t.share.title}
-        triggerLabel={linksOn ? t.header.moreSharingLinksOn : t.header.moreSharing}
-        triggerClassName={buttonVariants({
-          variant: "default",
-          size: "icon",
-          shape: "joinedEnd",
-          className: "relative border-l border-primary-foreground/30",
-        })}
-        trigger={
-          <>
-            <ChevronDownIcon />
-            {linksOn && (
-              <span
-                aria-hidden
-                className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary-foreground"
-              />
-            )}
-          </>
-        }
-        className="w-80 p-1.5"
-      >
-        {page === PANEL_ROW.qr ? (
-          <MenuPage title={t.qr.title} onBack={back}>
-            <ClipQrCode url={url} />
-          </MenuPage>
-        ) : linkable && linkPage ? (
-          <MenuPage title={m.links.panel.of[linkPage].title} onBack={back}>
-            <LinkSettings settings={settings} kind={linkPage} linkable={linkable} />
-          </MenuPage>
-        ) : (
-          <div className="flex flex-col">
-            <MenuLine
-              icon={<QrCodeIcon />}
-              title={t.qr.title}
-              leads
-              onClick={() => panel.setOpenRow(PANEL_ROW.qr)}
-            />
-            {sharable && (
-              <MenuLine
-                icon={<ShareIcon />}
-                title={t.share.toApp}
-                onClick={() => {
-                  navigator.share({ url, title }).catch(() => {
-                    // Dismissing the share sheet rejects; nothing to report.
-                  });
-                }}
-              />
-            )}
-            {linkable ? (
-              <>
-                <span className="mx-1.5 my-1 h-px bg-border" />
-                <p className="px-2.5 pt-1 pb-0.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {t.header.limitedLinks}
-                </p>
-                {LINK_KINDS.map((kind) => (
-                  <MenuLine
-                    key={kind}
-                    icon={LINK_ICONS[kind]}
-                    title={m.links.panel.of[kind].title}
-                    value={settings.linkSummary(kind)}
-                    leads
-                    onClick={() => panel.setOpenRow(LINK_ROWS[kind])}
-                  />
-                ))}
-              </>
-            ) : (
-              settings.view.clip?.burnAfterRead && (
-                <p className="border-t border-border px-2.5 pt-2.5 pb-1.5 text-xs text-muted-foreground">
-                  {t.header.burnHasNoLinks}
-                </p>
-              )
-            )}
-          </div>
-        )}
-      </SettingPopover>
+      {linksOn && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1.5 right-1.5 z-1 size-1.5 rounded-full bg-primary-foreground"
+        />
+      )}
     </div>
   );
 }

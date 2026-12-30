@@ -14,6 +14,7 @@ import { restoreVisibility } from "./page-visibility";
 import { openPanelRows } from "./settings-panels";
 import { tabExpiry } from "./tab-expiry";
 import { advance } from "./timers";
+import { withinTab } from "./within-tab";
 import { clipInTab } from "../model/session/clip-in-tab";
 import { SAVE_DEBOUNCE_MS } from "../model/text/autosave";
 import { BROADCAST_INTERVAL_MS } from "../model/text/live-text";
@@ -154,7 +155,7 @@ export function openTab(slug = "my-clip", linkSecret: string | null = null) {
   const { container, unmount, rerender } = render(
     <ClipEditor slug={slug} linkSecret={linkSecret} />,
   );
-  const tab = within(container);
+  const tab = withinTab(container);
   const user = setupUser();
   const field = () => editorField(container);
   /** Opens the clip's setting `title` (`openPanelRows`), unless it is open already. */

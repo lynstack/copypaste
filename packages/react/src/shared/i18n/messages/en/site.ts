@@ -76,6 +76,9 @@ export const common = {
   copied: "Copied",
   copyFailed: "Couldn't copy",
   dismiss: "Dismiss",
+  dismissAll: "Dismiss all",
+  /** Names the region the page's notices stand in, for screen readers. */
+  notices: "Notices",
   showPassphrase: "Show passphrase",
   hidePassphrase: "Hide passphrase",
   share: "Share",

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode, Ref } from "react";
-import { cardVariants } from "#/shared/ui";
+import { cardRecipe } from "#/shared/ui";
 import type { FilesSummary } from "./files-jump";
 import type { Upload } from "../../model/files/use-uploads";
 import type { TransferEntry } from "../../model/transfer/tab-transfers";
@@ -25,7 +25,8 @@ export function FilesCard({
   return (
     <div
       ref={ref}
-      className={cardVariants({
+      className={cardRecipe({
+        padding: "none",
         className: `grid ${both ? "divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0" : ""}`,
       })}
     >

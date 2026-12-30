@@ -45,3 +45,7 @@ patchedDependencies:
 permissions:
   "@lynstack/class-recipe":
     skills: true
+
+# TRIAL ONLY: gom 0.2.0 as its release packs it, before it is on npm.
+overrides:
+  "@lynstack/gom-core": "file:.gom-trial/lynstack-gom-core-0.2.0.tgz"

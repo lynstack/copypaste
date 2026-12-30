@@ -15,7 +15,7 @@ import {
   Badge,
   Button,
   buttonVariants,
-  cardVariants,
+  cardRecipe,
   CopyButton,
   CopyIcon,
   EyeIcon,
@@ -57,7 +57,7 @@ function SharedText({ doc, footer }: { doc: Y.Doc; footer?: ReactNode }) {
   const text = useTextOf(doc);
   const [source] = useState(() => textSourceOf(doc));
   return (
-    <div className={cardVariants()}>
+    <div className={cardRecipe({ padding: "none" })}>
       <div className="flex items-center justify-end gap-2 border-b border-border px-2 py-1.5">
         <CopyButton
           label={m.clip.text.copy}

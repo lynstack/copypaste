@@ -46,6 +46,7 @@
     "@lezer/highlight": "catalog:",
     "@lezer/markdown": "catalog:",
     "@lynstack/class-recipe": "catalog:",
+    "@lynstack/gom-react": "file:../../.gom-trial/lynstack-gom-react-0.2.0.tgz",
     "dbmate": "catalog:",
     "diff": "catalog:",
     "jose": "catalog:",

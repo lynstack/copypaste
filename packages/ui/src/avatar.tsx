@@ -1,49 +1,8 @@
-import { cva, cx, type VariantsOf } from "@lynstack/class-recipe";
-import type { ReactNode } from "react";
+export { Avatar } from "@lynstack/gom-react/avatar";
+export type { AvatarIdentity } from "@lynstack/gom-react/avatar";
 
-export const avatar = cva({
-  base: "grid place-items-center rounded-full bg-card font-semibold text-card-foreground uppercase",
-  variants: {
-    color: {
-      1: "border-identity-1",
-      2: "border-identity-2",
-      3: "border-identity-3",
-      4: "border-identity-4",
-      5: "border-identity-5",
-    },
-    size: { sm: "size-5 border text-[0.625rem]/none", md: "size-7 border-2 text-xs/none" },
-  },
-  defaultVariants: { size: "md" },
-});
-
-export type AvatarColor = NonNullable<VariantsOf<typeof avatar>["color"]>;
-export const AVATAR_COLORS = avatar.variantOptions.color.map(Number) as AvatarColor[];
-
-/**
- * A round mark for someone, ringed in an identity color. Decorative: the name it stands for
- * is always written beside it or in its button's label.
- */
-export function Avatar({
-  initial,
-  color,
-  size,
-  mark,
-  className,
-}: {
-  initial: string;
-  color: AvatarColor;
-  size?: VariantsOf<typeof avatar>["size"];
-  /** A small sign on its lower edge, such as a typing bubble. */
-  mark?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span aria-hidden className={cx("relative inline-grid shrink-0", className)}>
-      <span className={avatar({ color, size })}>{initial}</span>
-      {mark && <span className="absolute -right-1 -bottom-1">{mark}</span>}
-    </span>
-  );
-}
+/** The identity colors an avatar's ring takes. */
+export const AVATAR_COLORS = [1, 2, 3, 4, 5] as const;
 
 /** Three dots in a bubble, pulsing: someone is typing. */
 export function TypingMark() {

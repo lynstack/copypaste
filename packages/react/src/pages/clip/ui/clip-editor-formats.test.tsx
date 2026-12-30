@@ -18,8 +18,26 @@ setupClipEditorTests();
 
 const formatting = () => screen.queryAllByRole("toolbar", { name: "Formatting" });
 const bold = () => screen.getByRole("button", { name: "Bold" });
-/** The tooltip a format's button shows, from the wrapper that holds it. */
-const tooltip = (button: HTMLElement) => button.parentElement?.getAttribute("title");
+/** Presses a menu's `button` once the menu it opened before is gone, a frame after a choice. */
+async function pressOnceClosed(user: ReturnType<typeof setupUser>, button: HTMLElement) {
+  await eventually(() => expect(screen.queryByRole("menu")).toBeNull());
+  await user.click(button);
+}
+
+/** The keys the tooltip of a format's button shows while the button is pointed at. */
+async function keysShown(button: HTMLElement) {
+  const user = setupUser();
+  await user.hover(button);
+  const tooltip = await eventually(() =>
+    defined(document.querySelector("[data-scope=tooltip][data-part=content]") ?? undefined),
+  );
+  const keys = Array.from(tooltip.querySelectorAll("kbd"), (key) => key.textContent);
+  await user.unhover(button);
+  await eventually(() =>
+    expect(document.querySelector("[data-scope=tooltip][data-part=content]")).toBeNull(),
+  );
+  return keys;
+}
 
 describe("ClipEditor's formats", () => {
   it("formats the text from the toolbar, its button pressed while the caret is in the format", async () => {
@@ -91,8 +109,9 @@ describe("ClipEditor's formats", () => {
     selectIn(field, 7, 7);
     const user = setupUser();
     const more = screen.getByRole("button", { name: "More formats" });
+    const openMore = () => pressOnceClosed(user, more);
     const choose = async (name: string) => {
-      await user.click(more);
+      await openMore();
       const menu = await screen.findByRole("menu");
       return { menu, item: within(menu).getByRole("menuitem", { name }) };
     };
@@ -128,7 +147,7 @@ describe("ClipEditor's formats", () => {
     expect(a.text()).toBe("hello\n\n|     |     |\n| --- | --- |\n|     |     |\n");
     expect(more.classList.contains("bg-accent")).toBe(true);
 
-    await user.click(more);
+    await pressOnceClosed(user, more);
     await user.click(await screen.findByRole("menuitem", { name: "Table" }));
     const menu = await screen.findByRole("menu", { name: "Table" });
     within(menu).getByRole("menuitem", { name: "Row" });
@@ -238,17 +257,15 @@ describe("ClipEditor's formats", () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     expect(bold().getAttribute("aria-keyshortcuts")).toBe("Control+b");
-    expect(tooltip(bold())).toBe("Bold (Ctrl+B)");
+    expect(await keysShown(bold())).toEqual(["Ctrl", "B"]);
     const codeBlock = screen.getByRole("button", { name: "Code block" });
-    expect(tooltip(codeBlock)).toBe("Code block (Ctrl+Alt+C)");
+    expect(await keysShown(codeBlock)).toEqual(["Ctrl", "Alt", "C"]);
     expect(codeBlock.getAttribute("aria-keyshortcuts")).toBe("Control+Alt+c");
-    expect(tooltip(screen.getByRole("button", { name: "Undo" }))).toBe("Undo (Ctrl+Z)");
+    expect(await keysShown(screen.getByRole("button", { name: "Undo" }))).toEqual(["Ctrl", "Z"]);
     // A named key reads as it is.
     const outdent = screen.getByRole("button", { name: "Unindent list item" });
-    expect(tooltip(outdent)).toBe("Unindent list item (Shift+Tab)");
+    expect(await keysShown(outdent)).toEqual(["Shift", "Tab"]);
     expect(outdent.getAttribute("aria-keyshortcuts")).toBe("Shift+Tab");
-    // On the button, the tooltip would be read after its name, repeating it.
-    expect(bold().getAttribute("title")).toBeNull();
   });
 
   it("names each button's shortcut as an Apple keyboard spells it", async () => {
@@ -256,16 +273,13 @@ describe("ClipEditor's formats", () => {
     const a = openTab();
     await eventually(() => expect(a.text()).toBe("hello"));
     expect(bold().getAttribute("aria-keyshortcuts")).toBe("Meta+b");
-    expect(tooltip(bold())).toBe("Bold (⌘B)");
+    expect(await keysShown(bold())).toEqual(["⌘", "B"]);
     // In the order Apple's menus list modifiers: ⌥, ⇧, then ⌘.
-    expect(tooltip(screen.getByRole("button", { name: "Strikethrough" }))).toBe(
-      "Strikethrough (⇧⌘X)",
-    );
-    expect(tooltip(screen.getByRole("button", { name: "Code block" }))).toBe("Code block (⌥⌘C)");
-    expect(tooltip(screen.getByRole("button", { name: "Redo" }))).toBe("Redo (⇧⌘Z)");
-    expect(tooltip(screen.getByRole("button", { name: "Indent list item" }))).toBe(
-      "Indent list item (Tab)",
-    );
+    const shown = async (name: string) => keysShown(screen.getByRole("button", { name }));
+    expect(await shown("Strikethrough")).toEqual(["⇧", "⌘", "X"]);
+    expect(await shown("Code block")).toEqual(["⌥", "⌘", "C"]);
+    expect(await shown("Redo")).toEqual(["⇧", "⌘", "Z"]);
+    expect(await shown("Indent list item")).toEqual(["Tab"]);
   });
 
   it("offers no formats once the text can't change", async () => {

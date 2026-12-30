@@ -89,10 +89,11 @@ describe("KeySlotsControl", () => {
     const current = screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
     expect(current.value).toBe("");
     await user.type(current, "old one{Enter}");
-    await screen.findByRole("alert");
+    await screen.findByText("Wrong passphrase. Try again.");
+    expect(current.getAttribute("aria-invalid")).toBe("true");
 
     await user.click(opensWith().getByRole("button", { name: "Change" }));
     expect(screen.getByPlaceholderText<HTMLInputElement>("Passphrase").value).toBe("");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Wrong passphrase. Try again.")).toBeNull();
   });
 });

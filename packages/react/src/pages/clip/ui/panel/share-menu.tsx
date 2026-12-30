@@ -34,14 +34,12 @@ export function ShareMenu({
   return (
     <Popover
       side={side}
-      portal
       align="end"
       label={t.share.title}
       className="flex w-72 flex-col items-center gap-3 p-4"
       triggerClassName={buttonVariants({
         variant: "secondary",
         size: large ? "lg" : "default",
-        shape: large ? "large" : "default",
         className: triggerClassName,
       })}
       trigger={

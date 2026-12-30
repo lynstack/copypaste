@@ -24,7 +24,7 @@ describe("StatusScreen", () => {
     screen.getByText("Check your connection.");
     screen.getByRole("button", { name: "Try again" });
     screen.getByText("Your words are kept below.");
-    expect(screen.getByTestId("icon").parentElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getByTestId("icon").closest("[aria-hidden=true]")).not.toBeNull();
     expect(container.querySelectorAll("h1")).toHaveLength(1);
   });
 });

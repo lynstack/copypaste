@@ -1,6 +1,6 @@
-import { within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
+import { withinTab } from "./within-tab";
 
 // Opening the clip's settings as a person does, from the header's buttons: Ark opens a popover
 // once a microtask has run, so each is pressed as a user would, never in a test's own `act`.
@@ -21,7 +21,7 @@ const SETTING_TRIGGER: Record<string, string> = {
 
 /** The buttons in `where` that open a panel (they say whether it is open) named from `name`. */
 const panelTriggers = (where: HTMLElement, name: string) =>
-  within(where)
+  withinTab(where)
     .queryAllByRole("button", { name: new RegExp(`^${name}`) })
     .filter((button) => button.hasAttribute("aria-expanded"));
 
@@ -39,7 +39,7 @@ export async function openPanelRows(title: string, where: HTMLElement = document
   }
   if (!(title in SETTING_TRIGGER) || title === "Devices") return;
   // A link's line in the share menu leads to its page.
-  for (const line of within(where).queryAllByRole("button", { name: new RegExp(`^${title}`) })) {
+  for (const line of withinTab(where).queryAllByRole("button", { name: new RegExp(`^${title}`) })) {
     if (!line.hasAttribute("aria-expanded")) await user.click(line);
   }
 }
@@ -50,7 +50,7 @@ export async function openShareMenu(where: HTMLElement = document.body) {
   for (const trigger of panelTriggers(where, "More ways to share")) {
     if (trigger.getAttribute("aria-expanded") !== "true") await user.click(trigger);
   }
-  for (const back of within(where).queryAllByRole("button", { name: "Back" })) {
+  for (const back of withinTab(where).queryAllByRole("button", { name: "Back" })) {
     await user.click(back);
   }
 }
@@ -58,5 +58,5 @@ export async function openShareMenu(where: HTMLElement = document.body) {
 /** The share menu's line for the clip's links of `title` ("Read-only link"), the menu opened. */
 export async function linkLine(title: string, where: HTMLElement = document.body) {
   await openShareMenu(where);
-  return within(where).getByRole("button", { name: new RegExp(`^${title}`) });
+  return withinTab(where).getByRole("button", { name: new RegExp(`^${title}`) });
 }

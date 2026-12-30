@@ -1,6 +1,5 @@
 "use client";
 
-import { cva } from "@lynstack/class-recipe";
 import type { ReactNode } from "react";
 import { type NewPassphrase, NewPassphraseAid } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
@@ -8,6 +7,7 @@ import type { Lifetime } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
 import { useMatchesMedia } from "#/shared/lib";
 import {
+  buttonVariants,
   CheckIcon,
   ChevronDownIcon,
   ClockIcon,
@@ -16,12 +16,11 @@ import {
   LockIcon,
   PasswordInput,
   Popover,
-  PRESSABLE,
   RadioMenu,
   RenewIcon,
   SegmentedControl,
   Sheet,
-  skeletonVariants,
+  skeletonRecipe,
   useSheet,
 } from "#/shared/ui";
 
@@ -38,19 +37,9 @@ const fromOptionValue = (value: string): Lifetime =>
 /** Below Tailwind's `sm`, where the encryption's choices open in a sheet. */
 const PHONE = "(max-width: 39.98rem)";
 
-/**
- * A chip of the paste box's options: on (a choice made) in the primary's soft fill and edge, so
- * a glance tells it, besides its words or pressed state.
- */
-export const optionChip = cva({
-  base: `inline-flex ${CONTROL_HEIGHT.chip} min-w-0 items-center justify-center gap-1.5 rounded-full border px-3 text-sm font-medium ${PRESSABLE}`,
-  variants: {
-    on: {
-      true: "border-primary bg-primary/10 text-primary hover:bg-primary/15",
-      false: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/70",
-    },
-  },
-});
+/** One of the paste box's options, in gom's look of what is on once a choice is made. */
+const optionButton = (on: boolean) =>
+  buttonVariants({ variant: on ? "active" : "secondary", size: "md", className: "min-w-0" });
 
 /** The words of a chip that a phone shows as its icon alone; screen readers read them still. */
 const ChipWords = ({ children }: { children: ReactNode }) => (
@@ -83,6 +72,7 @@ export function CreateOptions({
   newPassphrase,
   encryptionOpen,
   onEncryptionOpen,
+  formId,
 }: {
   /** The lifetime chosen; undefined: the site's default, which the server gives. */
   lifetime: Lifetime | undefined;
@@ -98,6 +88,8 @@ export function CreateOptions({
   /** The encryption's panel is open; the form closes it to create, so it hides no result. */
   encryptionOpen: boolean;
   onEncryptionOpen: (open: boolean) => void;
+  /** The form's id: the encryption's panel opens outside it, and Enter in its field submits it. */
+  formId: string;
 }) {
   const t = useMessages().clipCommon;
   return (
@@ -106,7 +98,7 @@ export function CreateOptions({
       <button
         type="button"
         aria-pressed={burn}
-        className={optionChip({ on: burn })}
+        className={optionButton(burn)}
         onClick={() => onBurn(!burn)}
       >
         <FlameIcon />
@@ -119,6 +111,7 @@ export function CreateOptions({
         passphrase={passphrase}
         onPassphrase={onPassphrase}
         newPassphrase={newPassphrase}
+        formId={formId}
         open={encryptionOpen}
         onOpenChange={onEncryptionOpen}
       />
@@ -140,7 +133,11 @@ function LifetimeChip({
   // Until the tab knows the site's default, a lifetime not chosen is only a placeholder.
   const shown = lifetime === undefined ? limits?.defaultLifetime : lifetime;
   if (limits === null || shown === undefined) {
-    return <span className={skeletonVariants({ className: `${CONTROL_HEIGHT.chip} w-24` })} />;
+    return (
+      <span
+        className={skeletonRecipe({ shape: "box", className: `${CONTROL_HEIGHT.chip} w-24` })}
+      />
+    );
   }
   const kept = shown === null;
   const span = kept ? m.clipCommon.keptWhileUsed : m.time.span(shown);
@@ -148,7 +145,7 @@ function LifetimeChip({
     <RadioMenu
       label={t.expires}
       triggerLabel={kept ? span : t.expiresAfter(span)}
-      triggerClassName={optionChip({ on: lifetime !== undefined })}
+      triggerClassName={optionButton(lifetime !== undefined)}
       trigger={
         <>
           {kept ? <RenewIcon /> : <ClockIcon />}
@@ -174,6 +171,7 @@ type EncryptionProps = {
   onPassphrase: (passphrase: string) => void;
   /** The passphrase's field, of `passphrase`: held with it, as the panel closes over the field. */
   newPassphrase: NewPassphrase;
+  formId: string;
 };
 
 /**
@@ -206,7 +204,7 @@ function EncryptionChip({
         label={t.label}
         triggerLabel={chipName}
         trigger={chip}
-        triggerClassName={optionChip({ on: encrypts })}
+        triggerClassName={optionButton(encrypts)}
         className="flex w-80 flex-col gap-3 p-3"
         open={open}
         onOpenChange={onOpenChange}
@@ -222,13 +220,13 @@ function EncryptionChip({
         aria-label={chipName}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={optionChip({ on: encrypts })}
+        className={optionButton(encrypts)}
         onClick={() => onOpenChange(true)}
       >
         {chip}
       </button>
       <Sheet value={sheet} title={t.label} closeLabel={m.common.close}>
-        <div className="flex flex-col gap-3 px-4 pt-2">
+        <div className="flex flex-col gap-3">
           <EncryptionChoice {...choice} titled />
         </div>
       </Sheet>
@@ -251,6 +249,7 @@ function EncryptionChoice({
   onPassphrase,
   titled = false,
   newPassphrase: fresh,
+  formId,
 }: EncryptionProps & { titled?: boolean }) {
   const m = useMessages();
   const t = m.home.create;
@@ -271,10 +270,11 @@ function EncryptionChoice({
         <div className="flex flex-col gap-2.5">
           <PasswordInput
             {...fresh.field}
+            form={formId}
             value={passphrase}
             onChange={(e) => onPassphrase(e.target.value)}
             placeholder={t.encryption.passphrase}
-            aria-label={t.encryption.passphrase}
+            label={t.encryption.passphrase}
             autoComplete="new-password"
           />
           <NewPassphraseAid {...fresh.aid} />

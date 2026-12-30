@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, useAnnouncement, XIcon } from "#/shared/ui";
+import { Button, IconButton, useAnnouncement, XIcon } from "#/shared/ui";
 import { useNewVersion } from "./new-version";
 
 /**
@@ -25,15 +25,14 @@ export function NewVersionNotice({ version }: { version: string | null }) {
           <Button size="sm" onClick={() => window.location.reload()}>
             {m.site.newVersion.reload}
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
+          <IconButton
+            size="xs"
+            label={m.common.dismiss}
             className="-mr-2"
             onClick={() => setDismissed(true)}
-            aria-label={m.common.dismiss}
           >
             <XIcon />
-          </Button>
+          </IconButton>
         </div>
       </div>
     )

@@ -11,7 +11,7 @@ function ClipScreenFailedView({ text, retry }: { text: string; retry: () => void
   return (
     <StatusScreen
       icon={<AlertIcon />}
-      tone="destructive"
+      variant="destructive"
       title={t.renderFailed}
       description={text ? t.renderFailedTextKept : t.renderFailedHint}
       actions={

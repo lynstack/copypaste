@@ -348,7 +348,10 @@ describe("ClipEditor's settings crossing `lg`", () => {
       expect(screen.queryByRole("dialog", { name: "Clip settings" })).toBeNull(),
     );
     await openSheet();
-    await eventually(() => expect(focused()).toBe(sheet().getByRole("button", { name: "Close" })));
+    // The sheet itself, as whenever it opens, not the control carried into it before.
+    await eventually(() =>
+      expect(focused()).toBe(screen.getByRole("dialog", { name: "Clip settings" })),
+    );
   });
 
   it("keeps a passphrase being set busy as the screen shrinks, until it is set", async () => {

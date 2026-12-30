@@ -2,7 +2,10 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import * as formatIcons from "./format-icons.tsx";
-import * as icons from "./icons.tsx";
+import * as allIcons from "./icons.tsx";
+
+// gom's, at a size of its own.
+const { Spinner: _, ...icons } = allIcons;
 
 describe("icons", () => {
   it.each(Object.entries({ ...icons, ...formatIcons }))(

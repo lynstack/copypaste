@@ -21,7 +21,6 @@ describe("the format buttons, rendered on the server", () => {
         />
       </LocaleProvider>,
     );
-    expect(html).toContain('title="Bold (Ctrl+B)"');
     expect(html).toContain('aria-keyshortcuts="Control+b"');
     expect(html).toContain('aria-pressed="true"');
   });

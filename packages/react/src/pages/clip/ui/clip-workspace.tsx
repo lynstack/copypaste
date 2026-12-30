@@ -196,8 +196,7 @@ export function ClipWorkspace({
           text && (
             <Button
               variant="destructive"
-              size="chip"
-              shape="pill"
+              size="sm"
               onClick={() => void session.actions.saveAsNewClip()}
             >
               {t.saveAsNew}
@@ -297,8 +296,7 @@ export function ClipWorkspace({
             value={shareUrl}
             icon={<LinkIcon />}
             variant="default"
-            size="lg"
-            shape="large"
+            size="md"
             className="min-w-0 flex-1"
           />
           <ShareMenu url={shareUrl} title={title} side="top" large />
