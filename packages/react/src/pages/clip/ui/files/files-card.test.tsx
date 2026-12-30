@@ -3,6 +3,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { buttonVariants } from "#/shared/ui";
 import { filesSummary, FilesCard } from "./files-card";
 import { FilesJump, type FilesSummary } from "./files-jump";
 import type { Upload } from "../../model/files/use-uploads";
@@ -114,6 +115,19 @@ describe("FilesJump", () => {
   ])("names what the card holds: %o", (shown, name) => {
     setup(shown);
     screen.getByRole("button", { name });
+  });
+
+  it.each([
+    ["quiet", summary({ attached: 1 }), "secondary"],
+    ["in primary while a file goes up", summary({ uploading: 0.5 }), "active"],
+    ["in primary while one is sent directly", summary({ moving: 0.5 }), "active"],
+    ["in red once one failed", summary({ uploading: 0.5, failed: 1 }), "destructive-ghost"],
+  ] as const)("shows %s", (_, shown, variant) => {
+    setup(shown);
+    const own = shown.failed > 0 ? "-my-px shrink-0 bg-destructive/10" : "-my-px shrink-0";
+    expect(screen.getByRole("button").className).toBe(
+      buttonVariants({ variant, size: "xs", className: own }),
+    );
   });
 
   it("scrolls to the card and focuses its heading", async () => {
