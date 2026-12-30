@@ -109,7 +109,8 @@ for (const theme of THEMES) {
   test(`home, ${theme}`, async ({ browser }) => {
     const page = await newDevice(browser, theme, DESKTOP);
     await page.goto(sitePath("/"));
-    await expect(page.getByLabel("Text to share")).toBeVisible();
+    // Shown once the site's settings load; until then, the page holds placeholders.
+    await expect(page.getByText("Paste or drop files to attach them")).toBeVisible();
     await shot(page, "home", theme);
   });
 
