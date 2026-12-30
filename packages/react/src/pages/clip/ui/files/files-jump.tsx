@@ -1,5 +1,6 @@
 "use client";
 
+import { cx } from "@lynstack/class-recipe";
 import { useEffect, useState, type RefObject } from "react";
 import { formatPercent, useLocale, useMessages } from "#/shared/i18n";
 import { AlertIcon, Button, ChevronDownIcon, PaperclipIcon, TransferIcon } from "#/shared/ui";
@@ -62,10 +63,10 @@ export function FilesJump({
   const busy = uploading !== null || moving !== null;
   return (
     <Button
-      variant="secondary"
+      variant={failed > 0 ? "destructive-ghost" : busy ? "active" : "secondary"}
       size="xs"
       // Over the line's border, which its least height counts, so the line doesn't grow.
-      className={`-my-px shrink-0 ${failed > 0 ? "bg-destructive/10 text-destructive" : busy ? "bg-primary/10 text-primary" : ""}`}
+      className={cx("-my-px shrink-0", failed > 0 && "bg-destructive/10")}
       aria-label={t.jump(said.length > 0 ? said.join(", ") : t.jumpEmpty)}
       onClick={() => {
         const card = target.current;
