@@ -1,19 +1,14 @@
 "use client";
 
+import { EyeIcon } from "@lynstack/gom-react/icons/eye";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { InboxIcon } from "@lynstack/gom-react/icons/inbox";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { MonitorIcon } from "@lynstack/gom-react/icons/monitor";
 import { useRef, type ReactNode } from "react";
 import { LINK_KINDS, tabMay, type LinkKind } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
-import {
-  EyeIcon,
-  FlameIcon,
-  InboxIcon,
-  LockIcon,
-  MonitorIcon,
-  SummaryRow,
-  SummaryRows,
-  SummarySwitchRow,
-  useFocusFallback,
-} from "#/shared/ui";
+import { SummaryRow, SummaryRows, SummarySwitchRow, useFocusFallback } from "#/shared/ui";
 import { ClipPanel, type useClipPanel } from "./panel/clip-panel";
 import { panelPart } from "./panel/cross-lg";
 import { DeleteClip } from "./panel/delete-clip";

@@ -1,8 +1,10 @@
 "use client";
 
+import { LinkIcon } from "@lynstack/gom-react/icons/link";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, LinkIcon, LockIcon, Spinner } from "#/shared/ui";
+import { Button, Spinner } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { PassphraseForm } from "./encryption-control";
 import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";

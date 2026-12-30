@@ -1,8 +1,9 @@
 "use client";
 
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import { useEffect, useState } from "react";
 import { useMessages } from "#/shared/i18n";
-import { CopyButton, CopyIcon, Popover } from "#/shared/ui";
+import { CopyButton, Popover } from "#/shared/ui";
 import { CLIP_NAME, CLIP_NAME_TEXT } from "./layout";
 
 /**
@@ -49,7 +50,7 @@ export function ClipName({ slug }: { slug: string }) {
           <CopyButton
             label={t.copyName}
             value={slug}
-            icon={<CopyIcon />}
+            icon={CopyIcon}
             variant="secondary"
             size="sm"
           />

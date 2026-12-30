@@ -1,9 +1,11 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import type { ReactNode } from "react";
 import { useMessages } from "#/shared/i18n";
 import { reportClientError } from "#/shared/telemetry";
-import { AlertIcon, Button, CopyButton, CopyIcon, ErrorBoundary, StatusScreen } from "#/shared/ui";
+import { Button, CopyButton, ErrorBoundary, StatusScreen } from "#/shared/ui";
 
 function ClipScreenFailedView({ text, retry }: { text: string; retry: () => void }) {
   const m = useMessages();
@@ -17,7 +19,7 @@ function ClipScreenFailedView({ text, retry }: { text: string; retry: () => void
       actions={
         <>
           {text && (
-            <CopyButton label={t.copyMyText} value={text} icon={<CopyIcon />} variant="default" />
+            <CopyButton label={t.copyMyText} value={text} icon={CopyIcon} variant="default" />
           )}
           <Button variant="secondary" onClick={() => retry()}>
             {m.common.tryAgain}

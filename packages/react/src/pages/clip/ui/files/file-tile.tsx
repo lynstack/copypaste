@@ -1,9 +1,9 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
+import { FileIcon } from "@lynstack/gom-react/icons/file";
 import type { ReactNode } from "react";
 import type { FileKind } from "#/shared/lib";
-import { FileIcon } from "#/shared/ui";
 
 /** A file's tile: its extension, in its kind's color. */
 export const fileTile = cva({

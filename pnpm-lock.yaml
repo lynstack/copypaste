@@ -202,8 +202,8 @@ catalogs:
       specifier: 2.0.0
       version: 2.0.0
     '@lynstack/gom-react':
-      specifier: 0.2.0
-      version: 0.2.0
+      specifier: 0.3.0
+      version: 0.3.0
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
@@ -295,9 +295,6 @@ importers:
 
   apps/host-next:
     dependencies:
-      '@ark-ui/react':
-        specifier: 5.40.3
-        version: 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
@@ -703,9 +700,6 @@ importers:
 
   packages/copypaste:
     dependencies:
-      '@ark-ui/react':
-        specifier: ^5.40.1
-        version: 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@codemirror/commands':
         specifier: 'catalog:'
         version: 6.11.2
@@ -732,7 +726,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@supabase/postgrest-js':
         specifier: ^2.119.2
         version: 2.120.1
@@ -1369,6 +1363,9 @@ importers:
       '@lynstack/class-recipe':
         specifier: 'catalog:'
         version: 2.0.0
+      '@lynstack/gom-react':
+        specifier: 'catalog:'
+        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -1379,9 +1376,6 @@ importers:
         specifier: 'catalog:'
         version: 0.3.6(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(yjs@13.6.33)
     devDependencies:
-      '@ark-ui/react':
-        specifier: 5.40.3
-        version: 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
@@ -1582,7 +1576,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
     devDependencies:
       '@copypaste/eslint-config':
         specifier: workspace:*
@@ -2835,13 +2829,13 @@ packages:
   '@lynstack/class-recipe@2.0.0':
     resolution: {integrity: sha512-oHTUl1NvBT4HCAPXV6mjzuqGVOWsrLVN6fn8YSBLYlpaZHclrF27kRgKZz+DQCA58WZ/P3DFq0Rrt75l0HENtw==}
 
-  '@lynstack/gom-core@0.2.0':
-    resolution: {integrity: sha512-bofLS8PSmrRKkp5zU3CExM3+Bu5i1VPwU9ZOpCOCbXqMf2h/zIkDil9nQlzVnlaMkBPYPVv0UeA9z4/3+ACSAA==}
+  '@lynstack/gom-core@0.3.0':
+    resolution: {integrity: sha512-4tPzzERJrwjcp5cpqC0Ko5RnmbId8CC9BhrtXIACmTGqYM+1DtBnTWQ3UGbycruomWiwFvl9o3vu20oJ9QKDvA==}
     peerDependencies:
       tailwindcss: ^4.3.5
 
-  '@lynstack/gom-react@0.2.0':
-    resolution: {integrity: sha512-SB1APSymJkII4BgIl6ctEVI4fJcjBMnxiq6f/F0ZAJuZfWOuhELGfqYzs7N30G20ukexVeKyxUf1OwIhwcQGCw==}
+  '@lynstack/gom-react@0.3.0':
+    resolution: {integrity: sha512-+DR9QbsYsgHdCi63+ZdXFqu2TyGSHKxESu5Tnbicaojt4KKH1R9Qpmc4kcQksLBnS3ZspADXfnYmJU94t/aTSQ==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -7956,15 +7950,15 @@ snapshots:
     dependencies:
       '@lynstack/recipe': 2.0.0
 
-  '@lynstack/gom-core@0.2.0(tailwindcss@4.3.5)':
+  '@lynstack/gom-core@0.3.0(tailwindcss@4.3.5)':
     dependencies:
       '@lynstack/class-recipe': 2.0.0
       tailwindcss: 4.3.5
 
-  '@lynstack/gom-react@0.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+  '@lynstack/gom-react@0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
       '@ark-ui/react': 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lynstack/gom-core': 0.2.0(tailwindcss@4.3.5)
+      '@lynstack/gom-core': 0.3.0(tailwindcss@4.3.5)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       tailwindcss: 4.3.5

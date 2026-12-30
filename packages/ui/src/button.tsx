@@ -69,6 +69,9 @@ export function iconButtonVariants({
   return iconButtonRecipe({ variant, size: SIZE[size], className });
 }
 
+/** The size of an icon in a button: 14 px in `xs`, and an icon's own 16 px in the rest. */
+export const buttonIcon = (size: ButtonSize) => (size === "xs" ? "size-3.5" : undefined);
+
 /** gom's Button, by the app's names for its looks and sizes. */
 export function Button({
   variant = "default",

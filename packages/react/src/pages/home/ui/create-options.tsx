@@ -1,5 +1,11 @@
 "use client";
 
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
+import { ClockIcon } from "@lynstack/gom-react/icons/clock";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { RenewIcon } from "@lynstack/gom-react/icons/renew";
 import type { ReactNode } from "react";
 import { type NewPassphrase, NewPassphraseAid } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
@@ -8,16 +14,10 @@ import { useMessages } from "#/shared/i18n";
 import { useMatchesMedia } from "#/shared/lib";
 import {
   buttonVariants,
-  CheckIcon,
-  ChevronDownIcon,
-  ClockIcon,
   CONTROL_HEIGHT,
-  FlameIcon,
-  LockIcon,
   PasswordInput,
   Popover,
   RadioMenu,
-  RenewIcon,
   SegmentedControl,
   Sheet,
   skeletonRecipe,

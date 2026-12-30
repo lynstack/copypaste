@@ -1,16 +1,10 @@
 "use client";
 
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { FlagIcon } from "@lynstack/gom-react/icons/flag";
+import { MailIcon } from "@lynstack/gom-react/icons/mail";
 import { useMessages } from "#/shared/i18n";
-import {
-  buttonVariants,
-  CopyButton,
-  CopyIcon,
-  FlagIcon,
-  MailIcon,
-  Popover,
-  Sheet,
-  useSheet,
-} from "#/shared/ui";
+import { buttonVariants, CopyButton, Popover, Sheet, useSheet } from "#/shared/ui";
 
 /**
  * How to report, `email` to copy, and a mail to it with the subject filled in. The mail names no
@@ -25,7 +19,7 @@ function ReportAbuseBody({ email }: { email: string }) {
         <span className="flex min-h-9 min-w-0 flex-1 items-center rounded-md border border-border px-3 font-mono text-[0.8125rem] wrap-anywhere pointer-coarse:min-h-11">
           {email}
         </span>
-        <CopyButton label={t.copy} value={email} icon={<CopyIcon />} />
+        <CopyButton label={t.copy} value={email} icon={CopyIcon} />
       </div>
       <a
         href={`mailto:${email}?subject=${encodeURIComponent(t.subject)}`}
@@ -54,7 +48,7 @@ export function ReportAbuse({ email }: { email: string }) {
   const sheet = useSheet();
   const trigger = (
     <>
-      <FlagIcon />
+      <FlagIcon className="size-3.5" />
       {t.button}
     </>
   );

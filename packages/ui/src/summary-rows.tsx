@@ -1,10 +1,10 @@
 "use client";
 
 import { cva, cx } from "@lynstack/class-recipe";
+import { ChevronRightIcon } from "@lynstack/gom-react/icons/chevron-right";
 import { switchRecipe } from "@lynstack/gom-react/switch";
 import { createContext, use, useId, useRef, useState, type ReactNode } from "react";
 import { useFocusFallback } from "./focus-fallback.ts";
-import { ChevronRightIcon } from "./icons.tsx";
 import { Reveal } from "./reveal.tsx";
 
 // A list of settings, each one line: an icon, its name and, at the line's end, a summary of its

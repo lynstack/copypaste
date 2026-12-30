@@ -1,15 +1,11 @@
 "use client";
 
+import { MonitorIcon } from "@lynstack/gom-react/icons/monitor";
+import { MoonIcon } from "@lynstack/gom-react/icons/moon";
+import { SunIcon } from "@lynstack/gom-react/icons/sun";
 import { useLayoutEffect, useSyncExternalStore, type ComponentType } from "react";
 import { useMessages } from "#/shared/i18n";
-import {
-  iconButtonVariants,
-  MonitorIcon,
-  MoonIcon,
-  RadioMenu,
-  SegmentedControl,
-  SunIcon,
-} from "#/shared/ui";
+import { iconButtonVariants, RadioMenu, SegmentedControl } from "#/shared/ui";
 import {
   applyTheme,
   chooseTheme,

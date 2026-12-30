@@ -1,5 +1,9 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { EyeIcon } from "@lynstack/gom-react/icons/eye";
+import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
 import { useEffect, useState, type ReactNode } from "react";
 import * as Y from "yjs";
 import type { HeldLink } from "#/entities/clip";
@@ -10,18 +14,7 @@ import { MarkdownEditor, type TextSource } from "#/shared/editor";
 import { useMessages, type Messages } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
 import { isNotLive } from "#/shared/realtime";
-import {
-  AlertIcon,
-  Badge,
-  Button,
-  buttonVariants,
-  cardRecipe,
-  CopyButton,
-  CopyIcon,
-  EyeIcon,
-  StatusScreen,
-  UnlinkIcon,
-} from "#/shared/ui";
+import { Badge, Button, buttonVariants, cardRecipe, CopyButton, StatusScreen } from "#/shared/ui";
 import { CheckForChanges } from "./check-for-changes";
 import { ClipSkeleton } from "./clip-skeleton";
 import { EDITOR_TEXT } from "./clip-text-field";
@@ -62,7 +55,7 @@ function SharedText({ doc, footer }: { doc: Y.Doc; footer?: ReactNode }) {
         <CopyButton
           label={m.clip.text.copy}
           value={text}
-          icon={<CopyIcon />}
+          icon={CopyIcon}
           variant="ghost"
           size="xs"
         />
@@ -139,7 +132,7 @@ export function ReaderView({ secret, encrypted }: HeldLink) {
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">{m.links.view.title}</h1>
         <Badge>
-          <EyeIcon />
+          <EyeIcon className="size-3.5" />
           {m.links.view.viewOnly}
         </Badge>
       </header>

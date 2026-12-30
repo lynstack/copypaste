@@ -1,11 +1,14 @@
 "use client";
 
 import { cva } from "@lynstack/class-recipe";
+import { ClockIcon } from "@lynstack/gom-react/icons/clock";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { RenewIcon } from "@lynstack/gom-react/icons/renew";
 import { useId, useRef } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { EXTEND_OPTIONS, type Lifetime } from "#/shared/config";
 import { useLocale, useMessages } from "#/shared/i18n";
-import { Button, ClockIcon, LockIcon, RenewIcon, Reveal } from "#/shared/ui";
+import { Button, Reveal } from "#/shared/ui";
 import { Countdown, remainingTime, useExpiryPhase } from "./countdown";
 import { panelPart } from "./cross-lg";
 import { formatExpiry, LifetimeChoice } from "./expiry";
@@ -76,7 +79,7 @@ export function ExpiryCard({
         ) : (
           expiresAt !== null && (
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <LockIcon />
+              <LockIcon className="size-3.5" />
               {t.onlyCreatorChanges}
             </span>
           )
@@ -149,14 +152,14 @@ function KeptWhileUsed({ days }: { days: number | null }) {
   return (
     <>
       <div className="flex items-center gap-3">
-        <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xl text-primary">
-          <RenewIcon />
+        <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <RenewIcon className="size-5" />
         </span>
         <span className="text-lg/tight font-semibold">{m.clipCommon.keptWhileUsed}</span>
       </div>
       {days !== null && (
         <p className="flex items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs text-muted-foreground">
-          <ClockIcon />
+          <ClockIcon className="size-3.5" />
           {m.clip.expiry.keptWhileUsedHint(days)}
         </p>
       )}

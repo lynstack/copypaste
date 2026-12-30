@@ -88,7 +88,6 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@ark-ui/react": "^5.40.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.0",
     "@opentelemetry/api": "^1.10.0",

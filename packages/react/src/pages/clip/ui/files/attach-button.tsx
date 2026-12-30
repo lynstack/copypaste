@@ -1,8 +1,9 @@
 "use client";
 
+import { PaperclipIcon } from "@lynstack/gom-react/icons/paperclip";
 import { type Ref, useRef } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, PaperclipIcon } from "#/shared/ui";
+import { Button } from "#/shared/ui";
 
 /**
  * Opens the browser's file picker and hands the files picked to `onPick`: the attached files'
@@ -29,7 +30,7 @@ export function AttachButton({
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
       >
-        <PaperclipIcon />
+        <PaperclipIcon className="size-3.5" />
         {t.attach}
       </Button>
       <input

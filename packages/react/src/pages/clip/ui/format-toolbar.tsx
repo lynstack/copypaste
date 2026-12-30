@@ -1,5 +1,21 @@
 "use client";
 
+import { BoldIcon } from "@lynstack/gom-react/icons/bold";
+import { CodeIcon } from "@lynstack/gom-react/icons/code";
+import { CodeBlockIcon } from "@lynstack/gom-react/icons/code-block";
+import { HeadingIcon } from "@lynstack/gom-react/icons/heading";
+import { IndentIcon } from "@lynstack/gom-react/icons/indent";
+import { ItalicIcon } from "@lynstack/gom-react/icons/italic";
+import { LinkIcon } from "@lynstack/gom-react/icons/link";
+import { ListIcon } from "@lynstack/gom-react/icons/list";
+import { ListOrderedIcon } from "@lynstack/gom-react/icons/list-ordered";
+import { ListTodoIcon } from "@lynstack/gom-react/icons/list-todo";
+import { OutdentIcon } from "@lynstack/gom-react/icons/outdent";
+import { QuoteIcon } from "@lynstack/gom-react/icons/quote";
+import { RedoIcon } from "@lynstack/gom-react/icons/redo";
+import { StrikethroughIcon } from "@lynstack/gom-react/icons/strikethrough";
+import { TableIcon } from "@lynstack/gom-react/icons/table";
+import { UndoIcon } from "@lynstack/gom-react/icons/undo";
 import type { ReactNode } from "react";
 import {
   EDIT_KEYS,
@@ -13,30 +29,10 @@ import {
   type MenuPoint,
 } from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
-import {
-  BoldIcon,
-  CodeBlockIcon,
-  CodeIcon,
-  HeadingIcon,
-  IconButton,
-  IndentIcon,
-  ItalicIcon,
-  LinkIcon,
-  ListIcon,
-  ListOrderedIcon,
-  ListTodoIcon,
-  OutdentIcon,
-  QuoteIcon,
-  RadioMenu,
-  RedoIcon,
-  StrikethroughIcon,
-  TableIcon,
-  ToggleButton,
-  UndoIcon,
-} from "#/shared/ui";
+import { IconButton, RadioMenu, ToggleButton } from "#/shared/ui";
 import { IN_MORE, menuButton, MoreFormats } from "./more-formats";
 import { TableMenu } from "./table-menu";
-import { KEEPS_FOCUS, sized, ToolButton, type History, type Size } from "./tool-button";
+import { KEEPS_FOCUS, ToolButton, type History, type Size } from "./tool-button";
 
 const FORMAT_ICONS = {
   bold: <BoldIcon />,
@@ -105,7 +101,7 @@ function HeadingMenu({
       label={t.headingLevels}
       triggerLabel={t.heading}
       triggerClassName={menuButton(level > 0)}
-      trigger={sized(<HeadingIcon />)}
+      trigger=<HeadingIcon />
       value={`${level}`}
       focusAfterChoice={textElement}
       options={LEVELS.map(({ level: choice, value }) => ({ value, label: t.headingLevel(choice) }))}
@@ -165,7 +161,7 @@ export function FormatButtons({
           key="heading"
           label={t.heading}
           labelHidden
-          icon={sized(<HeadingIcon />)}
+          icon={<HeadingIcon />}
           pressed={formats.heading > 0}
           size={size}
           aria-expanded={false}
@@ -196,7 +192,7 @@ export function FormatButtons({
             onTableMenu({ x: left, y: top });
           }}
         >
-          {sized(<TableIcon />)}
+          <TableIcon />
         </IconButton>
       );
     }
@@ -208,7 +204,7 @@ export function FormatButtons({
           onCommand={onCommand}
           textElement={textElement}
           trigger={{
-            content: sized(<TableIcon />),
+            content: <TableIcon />,
             className: menuButton(true),
           }}
         />
@@ -220,7 +216,7 @@ export function FormatButtons({
           {...KEEPS_FOCUS}
           onClick={() => onCommand({ insert: "table" })}
         >
-          {sized(<TableIcon />)}
+          <TableIcon />
         </IconButton>
       );
     }

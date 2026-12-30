@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CopyButton, CopySplitButton } from "./copy-button.tsx";
 
@@ -14,7 +17,7 @@ describe("CopyButton", () => {
         value="https://example.test/x"
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
-        icon={null}
+        icon={CopyIcon}
       />,
     );
 
@@ -32,12 +35,37 @@ describe("CopyButton", () => {
         value="x"
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
-        icon={null}
+        icon={CopyIcon}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Copy link" }));
     await screen.findByRole("button", { name: "Couldn't copy" });
   });
+
+  it.each(["default", "xs"] as const)(
+    "draws its icon at its size (%s), then a check once it copied",
+    async (size) => {
+      const user = userEvent.setup();
+      const { container } = render(
+        <CopyButton
+          label="Copy"
+          value="x"
+          copiedLabel="Copied"
+          failedLabel="Couldn't copy"
+          icon={CopyIcon}
+          size={size}
+        />,
+      );
+      const shapes = () => container.querySelector("svg")?.innerHTML;
+      const drawn = (icon: ReactElement) => render(icon).container.querySelector("svg")?.innerHTML;
+      expect(shapes()).toBe(drawn(<CopyIcon />));
+      expect(container.querySelector("svg")?.getAttribute("class")).toBe(
+        size === "xs" ? "size-3.5" : null,
+      );
+      await user.click(screen.getByRole("button", { name: "Copy" }));
+      expect(shapes()).toBe(drawn(<CheckIcon />));
+    },
+  );
 
   it.each([
     ["copied", 1500, () => Promise.resolve(), "Copied"],
@@ -52,7 +80,7 @@ describe("CopyButton", () => {
         value="x"
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
-        icon={null}
+        icon={CopyIcon}
       />,
     );
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy link" })));
@@ -71,7 +99,7 @@ describe("CopyButton", () => {
         value="x"
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
-        icon={null}
+        icon={CopyIcon}
         labelShown="from-xl"
       />,
     );
@@ -91,7 +119,7 @@ describe("CopySplitButton", () => {
         value="https://example.test/x"
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
-        icon={null}
+        icon={CopyIcon}
         moreLabel="More ways to share"
         more={(button) => <div data-testid="more">{button}</div>}
       />,

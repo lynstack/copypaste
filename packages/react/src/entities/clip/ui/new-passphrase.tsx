@@ -2,10 +2,13 @@
 
 import { isShortPassphrase, PASSPHRASE_ADVISED_CHARACTERS } from "@copypaste/core/limits";
 import { cva } from "@lynstack/class-recipe";
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { RefreshIcon } from "@lynstack/gom-react/icons/refresh";
 import { useId, useState } from "react";
 import { generatePassphrase } from "#/shared/crypto";
 import { useMessages } from "#/shared/i18n";
-import { AlertIcon, Button, CopyButton, CopyIcon, RefreshIcon, useAnnouncement } from "#/shared/ui";
+import { Button, CopyButton, useAnnouncement } from "#/shared/ui";
 
 /** The line under a new passphrase's field: plain advice, or a warning once it applies. */
 export const passphraseAdvice = cva({
@@ -119,13 +122,13 @@ export function NewPassphraseAid({
   return (
     <div className="flex flex-col gap-2">
       <p id={adviceId} className={passphraseAdvice({ warns: warning !== null })}>
-        {warning !== null && <AlertIcon />}
+        {warning !== null && <AlertIcon className="size-3.5" />}
         {warning ?? t.advice(PASSPHRASE_ADVISED_CHARACTERS)}
       </p>
       <div className={passphraseActions({ copies: isGenerated })}>
-        {isGenerated && <CopyButton size="xs" label={t.copy} value={value} icon={<CopyIcon />} />}
+        {isGenerated && <CopyButton size="xs" label={t.copy} value={value} icon={CopyIcon} />}
         <Button variant="link" size="xs" onClick={onGenerate}>
-          <RefreshIcon />
+          <RefreshIcon className="size-3.5" />
           {isGenerated ? t.generateAnother : t.generate}
         </Button>
       </div>

@@ -1,9 +1,13 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { FileIcon } from "@lynstack/gom-react/icons/file";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import { useId, useRef, type ReactNode } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
-import { AlertIcon, Button, CheckIcon, FileIcon, LockIcon, OVERLAY_LAYER } from "#/shared/ui";
+import { Button, OVERLAY_LAYER } from "#/shared/ui";
 import { promptOf } from "./transfer-shown";
 import { useCardFocus } from "./use-card-focus";
 import type { TransferAction, TransferEntry } from "../../model/transfer/tab-transfers";

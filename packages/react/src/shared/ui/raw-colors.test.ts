@@ -13,11 +13,6 @@ const ALLOWED: AllowedRawColor[] = [
     line: /^export const THEME_COLORS = /,
     why: "the theme-color meta, mirroring the background tokens",
   },
-  {
-    file: "src/pages/clip/ui/panel/share-menu.tsx",
-    line: /^  base: "shrink-0 rounded-lg bg-white",$/,
-    why: "the QR code's white quiet zone, which scanners need in both themes",
-  },
 ];
 
 const SOURCES = globSync(["styles.css", "src/**/*.{ts,tsx,css}"])

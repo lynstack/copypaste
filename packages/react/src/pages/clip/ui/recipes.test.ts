@@ -8,7 +8,6 @@ import { textDock, workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
 import { expiryCard } from "./panel/expiry-card";
-import { qrCode } from "./panel/share-menu";
 
 describe("clip page recipes", () => {
   it.each(
@@ -19,7 +18,6 @@ describe("clip page recipes", () => {
       fileName,
       fileTile,
       passphraseForm,
-      qrCode,
       remainingTime,
       textDock,
       tileBadge,

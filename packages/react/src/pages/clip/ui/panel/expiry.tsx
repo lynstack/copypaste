@@ -1,10 +1,12 @@
 "use client";
 
+import { HelpIcon } from "@lynstack/gom-react/icons/help";
+import { RenewIcon } from "@lynstack/gom-react/icons/renew";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { type Lifetime, offersLifetime, type SiteLimits } from "#/shared/config";
 import { useLocale, useMessages, type Locale } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
-import { iconButtonVariants, HelpIcon, Popover, RenewIcon } from "#/shared/ui";
+import { iconButtonVariants, Popover } from "#/shared/ui";
 
 /** "14:32" today, "14:32, 20 Nov" on another day, in the page's language. */
 export function formatExpiry(iso: string, locale: Locale): string {
@@ -88,7 +90,7 @@ function KeepWhileUsedButton({ days, onKeep }: { days: number; onKeep: () => voi
       />
       <Popover
         label={t.keepWhileUsed}
-        trigger={<HelpIcon />}
+        trigger={<HelpIcon className="size-3.5" />}
         triggerLabel={t.keptWhileUsedMore}
         triggerClassName={iconButtonVariants({ size: "xs" })}
         align="end"

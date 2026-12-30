@@ -18,7 +18,6 @@ const SINGLE_COPIES: Record<string, string> = {
   // An extension or a state of one copy is foreign to the other's editor.
   "@codemirror/state": "its extensions' identity",
   "@codemirror/view": "its extensions' identity",
-  "@ark-ui/react": "its components' contexts",
   tailwindcss: "the one stylesheet it builds",
   // A second copy holds no tracer provider: spans of ours would go nowhere the host's SDK sends.
   "@opentelemetry/api": "its registered tracer provider",

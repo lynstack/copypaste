@@ -1,8 +1,9 @@
 "use client";
 
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { XIcon } from "@lynstack/gom-react/icons/x";
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
 import { fileKind } from "#/shared/lib";
-import { CheckIcon, XIcon } from "#/shared/ui";
 import type { HistoryItem } from "../../model/transfer/transfer-history";
 import { FileTile } from "../files/file-tile";
 

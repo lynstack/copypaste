@@ -1,8 +1,11 @@
 "use client";
 
+import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
+import { ClockIcon } from "@lynstack/gom-react/icons/clock";
+import { RenewIcon } from "@lynstack/gom-react/icons/renew";
 import type { ComponentProps } from "react";
 import { useMessages } from "#/shared/i18n";
-import { buttonVariants, ChevronDownIcon, ClockIcon, RenewIcon } from "#/shared/ui";
+import { buttonVariants } from "#/shared/ui";
 import { SettingPopover } from "../header-settings";
 import type { useClipPanel } from "./clip-panel";
 import { ExpiryCard, ExpiryShort } from "./expiry-card";

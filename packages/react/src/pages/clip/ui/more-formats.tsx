@@ -1,10 +1,10 @@
 "use client";
 
+import { MoreIcon } from "@lynstack/gom-react/icons/more";
 import { useRef } from "react";
 import type { EditorCommand, FormatState, MenuPoint } from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
-import { ActionMenu, iconButtonVariants, MoreIcon } from "#/shared/ui";
-import { sized } from "./tool-button";
+import { ActionMenu, iconButtonVariants } from "#/shared/ui";
 
 /**
  * The buttons the clip's toolbar takes into its More menu below `xl`, where it has no room for
@@ -58,7 +58,7 @@ export function MoreFormats({
         onAction={act}
         focusAfterAction={textElement}
         trigger={{
-          content: sized(<MoreIcon />),
+          content: <MoreIcon />,
           label: t.moreFormats,
           className: menuButton(pressed),
         }}

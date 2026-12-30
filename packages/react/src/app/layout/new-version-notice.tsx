@@ -1,8 +1,9 @@
 "use client";
 
+import { XIcon } from "@lynstack/gom-react/icons/x";
 import { useState } from "react";
 import { useMessages } from "#/shared/i18n";
-import { Button, IconButton, useAnnouncement, XIcon } from "#/shared/ui";
+import { Button, IconButton, useAnnouncement } from "#/shared/ui";
 import { useNewVersion } from "./new-version";
 
 /**
@@ -31,7 +32,7 @@ export function NewVersionNotice({ version }: { version: string | null }) {
             className="-mr-2"
             onClick={() => setDismissed(true)}
           >
-            <XIcon />
+            <XIcon className="size-3.5" />
           </IconButton>
         </div>
       </div>

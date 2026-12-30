@@ -1,18 +1,12 @@
 "use client";
 
+import { ClockIcon } from "@lynstack/gom-react/icons/clock";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
 import type { ReactNode } from "react";
 import { burnedFilesUntil } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
-import {
-  Badge,
-  Banner,
-  ClockIcon,
-  FlameIcon,
-  LockIcon,
-  Spinner,
-  statusButtonVariants,
-  useAnnouncement,
-} from "#/shared/ui";
+import { Badge, Banner, Spinner, statusButtonVariants, useAnnouncement } from "#/shared/ui";
 import { SettingPopover } from "./header-settings";
 import { useLastWords } from "./last-words";
 import { liveSyncDown } from "./live-sync-status";
@@ -112,7 +106,7 @@ export function StatusPills({
       />
       {burned && filesUntil && holdsFiles && !burnGraceOver && (
         <Badge variant="outline">
-          <ClockIcon />
+          <ClockIcon className="size-3.5" />
           {compact ? m.clip.editor.filesDownloadableShort : m.clip.editor.filesDownloadableFor}
           <Countdown expiresAt={filesUntil} onExpire={onBurnGraceOver} />
         </Badge>
@@ -128,8 +122,8 @@ export function StatusPills({
 export function ClipNameMarks({ encrypted, burnOn }: { encrypted: boolean; burnOn: boolean }) {
   const t = useMessages().clip.status;
   const marks = [
-    { on: encrypted, label: t.encrypted, icon: <LockIcon /> },
-    { on: burnOn, label: t.burnAfterRead, icon: <FlameIcon /> },
+    { on: encrypted, label: t.encrypted, icon: <LockIcon className="size-4.5" /> },
+    { on: burnOn, label: t.burnAfterRead, icon: <FlameIcon className="size-4.5" /> },
   ];
   return marks
     .filter((mark) => mark.on)
@@ -139,7 +133,7 @@ export function ClipNameMarks({ encrypted, burnOn }: { encrypted: boolean; burnO
         role="img"
         aria-label={mark.label}
         title={mark.label}
-        className="inline-flex text-lg text-muted-foreground transition-opacity duration-150 starting:opacity-0"
+        className="inline-flex text-muted-foreground transition-opacity duration-150 starting:opacity-0"
       >
         {mark.icon}
       </span>

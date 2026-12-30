@@ -1,19 +1,15 @@
 "use client";
 
+import { ChevronRightIcon } from "@lynstack/gom-react/icons/chevron-right";
+import { EyeIcon } from "@lynstack/gom-react/icons/eye";
+import { InboxIcon } from "@lynstack/gom-react/icons/inbox";
+import { LinkIcon } from "@lynstack/gom-react/icons/link";
+import { QrCodeIcon } from "@lynstack/gom-react/icons/qr-code";
+import { ShareIcon } from "@lynstack/gom-react/icons/share";
 import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { LINK_KINDS, type LinkKind } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
-import {
-  Button,
-  ChevronRightIcon,
-  CopySplitButton,
-  EyeIcon,
-  IconButton,
-  InboxIcon,
-  LinkIcon,
-  QrCodeIcon,
-  ShareIcon,
-} from "#/shared/ui";
+import { Button, CopySplitButton, IconButton } from "#/shared/ui";
 import { SettingPopover } from "./header-settings";
 import type { useClipPanel } from "./panel/clip-panel";
 import { PANEL_ROW } from "./panel/panel-rows";
@@ -80,7 +76,7 @@ function MenuPage({
       <div className="flex items-center gap-1">
         <IconButton size="xs" label={t.back} onClick={onBack}>
           <span className="flex rotate-180">
-            <ChevronRightIcon />
+            <ChevronRightIcon className="size-3.5" />
           </span>
         </IconButton>
         <p className="text-sm font-semibold">{title}</p>
@@ -184,7 +180,7 @@ export function ShareSplitButton({
       <CopySplitButton
         label={t.editor.copyLink}
         value={url}
-        icon={<LinkIcon />}
+        icon={LinkIcon}
         more={menu}
         moreLabel={linksOn ? t.header.moreSharingLinksOn : t.header.moreSharing}
       />

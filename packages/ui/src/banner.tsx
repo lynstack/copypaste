@@ -1,7 +1,7 @@
 "use client";
 
 import { Banner as GomBanner } from "@lynstack/gom-react/banner";
-import { isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useAnnouncement } from "./live-announcer.ts";
 import { Reveal } from "./reveal.tsx";
 
@@ -49,7 +49,7 @@ export function Banner({
     variant: tone === "danger" ? "destructive" : tone === "warning" ? "warning" : "neutral",
     layout: layout === "strip" ? "strip" : "box",
     column: layout === "strip" ? "var(--container-page)" : undefined,
-    icon: isValidElement(icon) ? icon : undefined,
+    icon: icon ? <span className="flex [&>svg]:size-5">{icon}</span> : undefined,
     actions,
     children,
   } as const;

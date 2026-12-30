@@ -21,7 +21,7 @@ To mount it in an app you already have, generate one the same way and copy from 
 Requires Node 22.12 or later.
 
 ```sh
-npm install @lynstack/copypaste next react react-dom tailwindcss @ark-ui/react \
+npm install @lynstack/copypaste next react react-dom tailwindcss \
   @codemirror/state @codemirror/view yjs @opentelemetry/api
 ```
 

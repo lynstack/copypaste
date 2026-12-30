@@ -1,15 +1,9 @@
 "use client";
 
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { InboxIcon } from "@lynstack/gom-react/icons/inbox";
 import { useMessages } from "#/shared/i18n";
-import {
-  Banner,
-  Button,
-  ConfirmDeleteButton,
-  CopyButton,
-  CopyIcon,
-  InboxIcon,
-  useAnnouncement,
-} from "#/shared/ui";
+import { Banner, Button, ConfirmDeleteButton, CopyButton, useAnnouncement } from "#/shared/ui";
 import { asParagraph } from "../lib/entry-paragraph";
 import type { ClipSessionHandle } from "../model/session/use-clip-session";
 import { useEntryMerging } from "../model/text/use-pending-entries";
@@ -45,7 +39,7 @@ export function PendingEntriesStrip({ handle }: { handle: ClipSessionHandle }) {
               <CopyButton
                 label={t.copy}
                 value={joined(waiting.texts)}
-                icon={<CopyIcon />}
+                icon={CopyIcon}
                 variant="warning"
                 size="sm"
               />

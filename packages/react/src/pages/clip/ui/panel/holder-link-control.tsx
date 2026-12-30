@@ -1,10 +1,12 @@
 "use client";
 
+import { CopyIcon } from "@lynstack/gom-react/icons/copy";
+import { PlusIcon } from "@lynstack/gom-react/icons/plus";
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import type { LinkKind } from "#/entities/clip";
 import { useMessages, type Message } from "#/shared/i18n";
 import { hostRunsLiveSync } from "#/shared/realtime";
-import { Button, CopyButton, CopyIcon, PlusIcon, Spinner, useFocusFallback } from "#/shared/ui";
+import { Button, CopyButton, Spinner, useFocusFallback } from "#/shared/ui";
 import { useCancelOnEscape } from "./cancel-on-escape";
 import { draftKey, usePanelDraft, usePanelWork } from "./panel-drafts";
 import { LINK_ROWS } from "./use-clip-settings";
@@ -183,7 +185,7 @@ export function HolderLinkControl({
                 <CopyButton
                   label={t.copyShort}
                   value={link.url}
-                  icon={<CopyIcon />}
+                  icon={CopyIcon}
                   variant="secondary"
                   size="sm"
                 />

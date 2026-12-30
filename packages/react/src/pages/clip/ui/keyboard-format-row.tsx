@@ -1,5 +1,7 @@
 "use client";
 
+import { HeadingIcon } from "@lynstack/gom-react/icons/heading";
+import { KeyboardHideIcon } from "@lynstack/gom-react/icons/keyboard-hide";
 import { useState, type Ref } from "react";
 import {
   HEADING_LEVELS,
@@ -9,9 +11,9 @@ import {
   type MenuPoint,
 } from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
-import { HeadingIcon, IconButton, KeyboardHideIcon, ToggleButton, Toolbar } from "#/shared/ui";
+import { IconButton, ToggleButton, Toolbar } from "#/shared/ui";
 import { FormatButtons } from "./format-toolbar";
-import { KEEPS_FOCUS, sized, type History } from "./tool-button";
+import { KEEPS_FOCUS, type History } from "./tool-button";
 import { useKeyboardInset } from "./typing-on-touch";
 
 /**
@@ -33,7 +35,7 @@ function HeadingLevels({
       <ToggleButton
         label={t.heading}
         labelHidden
-        icon={sized(<HeadingIcon />)}
+        icon={<HeadingIcon />}
         pressed={level > 0}
         aria-expanded
         {...KEEPS_FOCUS}
@@ -123,7 +125,7 @@ export function KeyboardFormatRow({
           put its keyboard away and get the page's bottom bar back. */}
       <span className="flex shrink-0 border-l border-border px-1.5">
         <IconButton label={t.hideKeyboard} {...KEEPS_FOCUS} onClick={onHide}>
-          {sized(<KeyboardHideIcon />)}
+          <KeyboardHideIcon />
         </IconButton>
       </span>
     </div>

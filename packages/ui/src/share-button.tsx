@@ -1,8 +1,8 @@
 "use client";
 
+import { ShareIcon } from "@lynstack/gom-react/icons/share";
 import { useSyncExternalStore } from "react";
 import { Button } from "./button.tsx";
-import { ShareIcon } from "./icons.tsx";
 
 const noSubscribe = () => () => {};
 

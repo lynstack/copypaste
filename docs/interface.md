@@ -46,12 +46,15 @@ and dark, at phone and desktop width:
 The controls are those of [Gốm](https://github.com/lynstack/gom) (`@lynstack/gom-react`), our design
 system: its components, tokens, typeface (Be Vietnam Pro) and corners. `@copypaste/ui` hands them on
 by the app's own names, and adds what a design system has no reason to hold: a row of settings, a
-button that copies, icons. It holds no business logic and no words, every label a prop (ESLint
+button that copies. It holds no business logic and no words, every label a prop (ESLint
 `react/jsx-no-literals` there too). The app wraps a control with words in `@copypaste/react`'s
 `shared/ui`, giving it the catalogs'.
 
 - A control Gốm has is Gốm's: never drawn again here, nor its look changed by a `className`. What
   it lacks and any app would need is asked for there.
+- An icon is one of Gốm's, imported by its own path (`@lynstack/gom-react/icons/copy`), and is 16 px:
+  14 px (`size-3.5`) in an `xs` button, a badge or a line of small text. A `Banner` and a
+  `StatusScreen` size theirs, and a `CopyButton` takes the icon itself, not drawn.
 - Gốm tests its own components. The tests here cover what this library adds or maps, and what the
   app does with a control.
 - A button whose work is in flight, and those beside it, take `Button`'s `busy`, never `disabled`:
@@ -69,7 +72,7 @@ text is drawn on, and the primary's own tints under it. Text in a token drawn on
 into `TEXT_ON` (`@copypaste/ui/testing`), and a new opacity of the primary under text into
 `PRIMARY_TINTS` or `PRIMARY_HOVER`: the token test and that check read the same lists.
 
-A raw color appears only where its purpose fixes it (the QR code's quiet zone, `THEME_COLORS`, a
+A raw color appears only where its purpose fixes it (`THEME_COLORS`, a
 scrim, the flags, the app icon, the lock page): each package's `raw-colors.test.ts` lists those in
 its files and fails on any other; the component library has none.
 

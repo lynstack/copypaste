@@ -1,18 +1,14 @@
 "use client";
 
+import { AlertIcon } from "@lynstack/gom-react/icons/alert";
+import { FlameIcon } from "@lynstack/gom-react/icons/flame";
+import { LockIcon } from "@lynstack/gom-react/icons/lock";
+import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
 import { useId, useState, type ReactNode } from "react";
 import { pagePath } from "#/shared/config";
 import { useMessages, useSay, type Message } from "#/shared/i18n";
 import { Link } from "#/shared/navigation";
-import {
-  AlertIcon,
-  Button,
-  buttonVariants,
-  FlameIcon,
-  LockIcon,
-  StatusScreen,
-  UnlinkIcon,
-} from "#/shared/ui";
+import { Button, buttonVariants, StatusScreen } from "#/shared/ui";
 import { RevealButton } from "./controls";
 import { PassphraseForm } from "./panel/encryption-control";
 import { RememberKeyToggle } from "./panel/remember-key-toggle";

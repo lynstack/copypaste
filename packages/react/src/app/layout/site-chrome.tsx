@@ -1,5 +1,8 @@
 "use client";
 
+import { MenuIcon } from "@lynstack/gom-react/icons/menu";
+import { PlusIcon } from "@lynstack/gom-react/icons/plus";
+import { SearchIcon } from "@lynstack/gom-react/icons/search";
 import { Fragment, useState, type MouseEvent, type ReactNode } from "react";
 import { ThemeChoiceRow, ThemeSwitch } from "#/app/theme";
 import { OpenClipByName } from "#/entities/clip";
@@ -7,17 +10,7 @@ import { clientConfig, LEGAL_LINK_KINDS, pagePath, siteName } from "#/shared/con
 import { useMessages } from "#/shared/i18n";
 import { requestNewClip } from "#/shared/lib";
 import { Link, useRouter } from "#/shared/navigation";
-import {
-  buttonVariants,
-  iconButtonVariants,
-  Logo,
-  MenuIcon,
-  PlusIcon,
-  Popover,
-  SearchIcon,
-  Sheet,
-  useSheet,
-} from "#/shared/ui";
+import { buttonVariants, iconButtonVariants, Logo, Popover, Sheet, useSheet } from "#/shared/ui";
 import { LanguageChoiceRow, LanguageMenu } from "./language-switch";
 import { ReportAbuse } from "./report-abuse";
 

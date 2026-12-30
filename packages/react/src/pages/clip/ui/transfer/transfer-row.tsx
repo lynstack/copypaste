@@ -1,10 +1,14 @@
 "use client";
 
+import { CheckIcon } from "@lynstack/gom-react/icons/check";
+import { DownloadIcon } from "@lynstack/gom-react/icons/download";
+import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
+import { XIcon } from "@lynstack/gom-react/icons/x";
 import type { ReactNode } from "react";
 import { RECOVER_MS, type TransferEnd, type TransferState } from "#/shared/direct-transfer";
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
 import { fileKind } from "#/shared/lib";
-import { Button, CheckIcon, DownloadIcon, TransferIcon, XIcon } from "#/shared/ui";
+import { Button } from "#/shared/ui";
 import type { TransferAction, TransferEntry } from "../../model/transfer/tab-transfers";
 import { FileTile } from "../files/file-tile";
 

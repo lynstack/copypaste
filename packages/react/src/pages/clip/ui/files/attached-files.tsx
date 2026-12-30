@@ -1,11 +1,12 @@
 "use client";
 
+import { PaperclipIcon } from "@lynstack/gom-react/icons/paperclip";
 import { useRef } from "react";
 import type { SealKey } from "#/entities/clip";
 import { useSiteLimits, type ClipFile } from "#/shared/api";
 import { takesFiles } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay } from "#/shared/i18n";
-import { Button, PaperclipIcon, useAnnouncement } from "#/shared/ui";
+import { Button, useAnnouncement } from "#/shared/ui";
 import { AttachButton } from "./attach-button";
 import { EmptyNote, FileColumn, useShownRows } from "./file-column";
 import { FileRow } from "./file-row";

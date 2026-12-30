@@ -46,11 +46,11 @@ describe("ShareMenu", () => {
   });
 
   it("encodes at error correction M, which a link of 30 bytes takes past version 2", async () => {
-    // At L, 30 bytes fit version 2: 25 modules a side; at M they take version 3, 29. Each draws a
-    // module of quiet zone around it, at Ark's 10 units a module.
+    // At L, 30 bytes fit version 2: 25 modules a side; at M they take version 3, 29. gom draws 4
+    // modules of quiet zone at each edge, at 10 units a module.
     await openPanel(renderMenu("https://example.com/abcdefghij"));
     const frame = screen.getByRole("img", { name: "QR code for this clip" }).querySelector("svg");
-    expect(frame?.getAttribute("viewBox")).toBe("0 0 310 310");
+    expect(frame?.getAttribute("viewBox")).toBe("0 0 370 370");
   });
 
   it("closes on Escape, with focus back on Share, and on a press outside", async () => {

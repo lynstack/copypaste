@@ -1,7 +1,8 @@
 "use client";
 
+import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
 import { useMessages, useSay } from "#/shared/i18n";
-import { Button, TransferIcon } from "#/shared/ui";
+import { Button } from "#/shared/ui";
 import { SendDirectButton } from "./send-direct-button";
 import { TransferHistoryList } from "./transfer-history-list";
 import { TransferRow } from "./transfer-row";

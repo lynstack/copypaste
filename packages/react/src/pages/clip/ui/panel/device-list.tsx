@@ -1,10 +1,12 @@
 "use client";
 
+import { HelpIcon } from "@lynstack/gom-react/icons/help";
+import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useMessages, type Locale, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button, iconButtonVariants, HelpIcon, Popover, TransferIcon } from "#/shared/ui";
+import { Button, iconButtonVariants, Popover } from "#/shared/ui";
 import { DeviceAvatar } from "./device-avatar";
 import { ClipQrCode } from "./share-menu";
 
@@ -118,7 +120,7 @@ export function DeviceList({
                     pickRef.current?.click();
                   }}
                 >
-                  <TransferIcon />
+                  <TransferIcon className="size-3.5" />
                   {m.clip.transfer.send}
                 </Button>
               )}
@@ -148,7 +150,7 @@ export function DeviceList({
         {t.namesFrom}
         <Popover
           label={t.namesFrom}
-          trigger={<HelpIcon />}
+          trigger={<HelpIcon className="size-3.5" />}
           triggerLabel={t.namesFrom}
           triggerClassName={iconButtonVariants({ size: "xs" })}
           align="end"
