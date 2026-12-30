@@ -61,7 +61,7 @@ export function HomePage() {
       <HomeStructuredData />
       <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 sm:gap-5">
         <div className="flex flex-col gap-2 sm:gap-3 sm:text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
             {t.headline}
           </h1>
           <p className="text-pretty text-muted-foreground sm:text-lg">{t.intro(offers.files)}</p>

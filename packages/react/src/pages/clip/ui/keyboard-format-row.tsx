@@ -9,7 +9,7 @@ import {
   type MenuPoint,
 } from "#/shared/editor";
 import { useMessages } from "#/shared/i18n";
-import { Button, HeadingIcon, KeyboardHideIcon, Toolbar } from "#/shared/ui";
+import { HeadingIcon, IconButton, KeyboardHideIcon, ToggleButton, Toolbar } from "#/shared/ui";
 import { FormatButtons } from "./format-toolbar";
 import { KEEPS_FOCUS, sized, type History } from "./tool-button";
 import { useKeyboardInset } from "./typing-on-touch";
@@ -30,17 +30,15 @@ function HeadingLevels({
   const t = useMessages().clip.text;
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-pressed={level > 0}
+      <ToggleButton
+        label={t.heading}
+        labelHidden
+        icon={sized(<HeadingIcon />)}
+        pressed={level > 0}
         aria-expanded
-        aria-label={t.heading}
         {...KEEPS_FOCUS}
-        onClick={onClose}
-      >
-        {sized(<HeadingIcon />)}
-      </Button>
+        onPressedChange={onClose}
+      />
       <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-border" />
       <span
         role="group"
@@ -48,17 +46,15 @@ function HeadingLevels({
         className="flex shrink-0 items-center gap-0.5"
       >
         {HEADING_LEVELS.map((choice) => (
-          <Button
+          <ToggleButton
             key={choice}
-            variant="ghost"
+            label={t.headingLevel(choice)}
+            pressed={choice === level}
             size="sm"
-            className="shrink-0 whitespace-nowrap"
-            aria-pressed={choice === level}
+            className="shrink-0"
             {...KEEPS_FOCUS}
-            onClick={() => onLevel(choice)}
-          >
-            {t.headingLevel(choice)}
-          </Button>
+            onPressedChange={() => onLevel(choice)}
+          />
         ))}
       </span>
     </>
@@ -102,10 +98,7 @@ export function KeyboardFormatRow({
       style={{ bottom, paddingBottom: bottom === 0 ? "env(safe-area-inset-bottom)" : undefined }}
       className="fixed inset-x-0 z-40 flex items-center border-t border-border bg-card"
     >
-      <Toolbar
-        label={t.formatting}
-        className="flex min-w-0 flex-1 [scrollbar-width:none] items-center overflow-x-auto px-1.5"
-      >
+      <Toolbar label={t.formatting} overflow="scroll" className="min-w-0 flex-1">
         {headings ? (
           <HeadingLevels
             level={formats.heading}
@@ -122,22 +115,16 @@ export function KeyboardFormatRow({
             onCommand={onCommand}
             onHeadings={() => setHeadings(true)}
             onTableMenu={onTableMenu}
-            size="icon"
+            size="md"
           />
         )}
       </Toolbar>
       {/* Always in reach, at the row's end: a phone with no key for it has no other way to
           put its keyboard away and get the page's bottom bar back. */}
       <span className="flex shrink-0 border-l border-border px-1.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t.hideKeyboard}
-          {...KEEPS_FOCUS}
-          onClick={onHide}
-        >
+        <IconButton label={t.hideKeyboard} {...KEEPS_FOCUS} onClick={onHide}>
           {sized(<KeyboardHideIcon />)}
-        </Button>
+        </IconButton>
       </span>
     </div>
   );

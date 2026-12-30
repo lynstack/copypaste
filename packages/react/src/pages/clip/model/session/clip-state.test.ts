@@ -251,12 +251,12 @@ describe("ClipState", () => {
     expect(state.clip).toBeNull();
   });
 
-  it("shows toasts until each is dismissed, and joins words offered more than once", () => {
+  it("holds each toast until the page shows it, and joins words offered more than once", () => {
     const state = new ClipState("my-clip");
     state.notify(verbatim("First"));
     state.notify(verbatim("Second"), "info");
     const first = defined(state.getSnapshot().notices[0]);
-    state.dismissNotice(first.id);
+    state.noticeShown(first.id);
     const notices = state.getSnapshot().notices.map((n) => [say(n.text, "en"), n.tone]);
     expect(notices).toEqual([["Second", "info"]]);
 

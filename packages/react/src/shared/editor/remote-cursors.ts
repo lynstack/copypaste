@@ -2,14 +2,14 @@ import { StateEffect, StateField, type EditorState, type Range } from "@codemirr
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { ySyncAnnotation, ySyncFacet } from "y-codemirror.next";
 import * as Y from "yjs";
-import type { AvatarColor } from "#/shared/ui";
+import type { AvatarIdentity } from "#/shared/ui";
 
 /** Another device's caret and selection in the text, where its edits would go. */
 export type RemoteCursor = {
   key: string;
   /** The device's name, shown beside its caret for a moment after it moves. */
   label: string;
-  color: AvatarColor;
+  color: AvatarIdentity;
   anchor: Y.RelativePosition;
   head: Y.RelativePosition;
   /** When it last moved, in ms: a new value shows the label again. */
@@ -23,12 +23,12 @@ export type LocalSelection = { anchor: number; head: number };
 export const setRemoteCursors = StateEffect.define<readonly RemoteCursor[]>();
 
 /** The device's color, from the identity tokens, as the caret and its selection paint it. */
-const colorStyle = (color: AvatarColor) => `--peer-color: var(--identity-${color})`;
+const colorStyle = (color: AvatarIdentity) => `--peer-color: var(--identity-${color})`;
 
 class CaretWidget extends WidgetType {
   constructor(
     private readonly label: string,
-    private readonly color: AvatarColor,
+    private readonly color: AvatarIdentity,
     private readonly movedAt: number,
   ) {
     super();

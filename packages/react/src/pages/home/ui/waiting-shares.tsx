@@ -13,7 +13,7 @@ import {
   AlertIcon,
   Banner,
   Button,
-  cardVariants,
+  cardRecipe,
   PaperclipIcon,
   PlusIcon,
   ShareIcon,
@@ -75,7 +75,7 @@ export function WaitingShares({
             return (
               <li
                 key={share.id}
-                className={cardVariants({ className: "flex flex-col gap-2 rounded-2xl p-3" })}
+                className={cardRecipe({ padding: "sm", className: "flex flex-col gap-2" })}
               >
                 <p className="flex items-center gap-2 text-sm font-semibold">
                   <span className="text-primary">

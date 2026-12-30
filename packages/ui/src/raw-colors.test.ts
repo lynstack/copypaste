@@ -2,19 +2,13 @@ import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { RAW_COLOR, rawColorLines } from "./testing/raw-colors.ts";
 
-/** The one place this library writes colors as themselves: the design tokens. */
-const TOKEN = /^\s*--[a-z0-9-]+:\s*oklch\(/;
-
 describe("raw colors", () => {
-  it("are only the design tokens; every component uses a token", () => {
+  it("are nowhere: every color is one of gom's tokens", () => {
     const files = globSync(["styles.css", "src/**/*.{ts,tsx}"]).filter(
       (file) => !/\.test\.tsx?$|^src\/testing\//.test(file),
     );
-    const stray = rawColorLines(files).filter(
-      ({ file, text }) => !(file === "styles.css" && TOKEN.test(text)),
-    );
-    expect(stray.map(({ at, text }) => `${at}: ${text.trim()}`)).toEqual([]);
-    expect(rawColorLines(["styles.css"]).length).toBeGreaterThan(0);
+    expect(files).toContain("styles.css");
+    expect(rawColorLines(files).map(({ at, text }) => `${at}: ${text.trim()}`)).toEqual([]);
   });
 
   it.each([

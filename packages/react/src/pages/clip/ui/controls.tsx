@@ -151,7 +151,7 @@ export function SaveIndicator({
   const indicators: Record<SaveShown, { announced: string; drawn: ReactNode }> = {
     idle: { announced: "", drawn: notCreated ? muted(null, m.clip.editor.notSavedYet) : null },
     pending: { announced: "", drawn: muted(null, t.editing) },
-    saving: { announced: "", drawn: muted(<Spinner />, t.saving) },
+    saving: { announced: "", drawn: muted(<Spinner size="sm" />, t.saving) },
     saved: { announced: t.saved, drawn: muted(<CheckIcon />, t.saved) },
     error: notSaved,
     held: notSaved,

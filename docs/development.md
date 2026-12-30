@@ -244,27 +244,27 @@ A pnpm workspace run by Turborepo.
 | `tooling/*`          | Shared ESLint, TypeScript, Vitest and tsdown settings, the end-to-end steps, the realtime protocol's conformance suite, and what packs a release |
 | `infra/docker`       | The local stacks and the self-hosting Compose file                                                                                               |
 
-| Package                      | Holds                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `@copypaste/core`            | A clip's rules: limits, expiry, names, who may do what, each refusal         |
-| `@copypaste/protocol`        | What both ends of the API and of live sync agree on                          |
-| `@copypaste/crypto`          | The encryption format                                                        |
-| `@copypaste/crdt`            | The clip's text as a Yjs document                                            |
-| `@copypaste/db`              | The schema, its migrations and tests, and the database drivers               |
-| `@copypaste/storage`         | The file store drivers                                                       |
-| `@copypaste/server`          | The API's routes, as `(Request) => Response`                                 |
-| `@copypaste/host`            | A host's side any framework shares: the proxy's decisions, config, app files |
-| `@copypaste/client`          | The API's client, its retry queue, and what live-sync transports implement   |
-| `@copypaste/realtime`        | Each realtime server's driver: the browser's transport and the server's side |
-| `@copypaste/ui`              | Generic components and design tokens, with no business logic or words        |
-| `@copypaste/markdown-editor` | The Markdown editor's CodeMirror parts, with no framework, app or words      |
-| `@copypaste/react`           | The screens, their words, and the browser's parts of the client              |
-| `@copypaste/next`            | The Next.js shell: layout, error pages, metadata, proxy and the API's route  |
-| `@copypaste/config`          | Where each setting comes from, read from the environment or the config file  |
-| `@copypaste/logger`          | Structured JSON logs                                                         |
-| `@lynstack/copypaste-cli`    | The CLI                                                                      |
-| `@lynstack/create-copypaste` | The generator: a host's files from what it is made of                        |
-| `@lynstack/copypaste`        | The published package: every subpath a host imports, from the packages above |
+| Package                      | Holds                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `@copypaste/core`            | A clip's rules: limits, expiry, names, who may do what, each refusal          |
+| `@copypaste/protocol`        | What both ends of the API and of live sync agree on                           |
+| `@copypaste/crypto`          | The encryption format                                                         |
+| `@copypaste/crdt`            | The clip's text as a Yjs document                                             |
+| `@copypaste/db`              | The schema, its migrations and tests, and the database drivers                |
+| `@copypaste/storage`         | The file store drivers                                                        |
+| `@copypaste/server`          | The API's routes, as `(Request) => Response`                                  |
+| `@copypaste/host`            | A host's side any framework shares: the proxy's decisions, config, app files  |
+| `@copypaste/client`          | The API's client, its retry queue, and what live-sync transports implement    |
+| `@copypaste/realtime`        | Each realtime server's driver: the browser's transport and the server's side  |
+| `@copypaste/ui`              | Gốm's components by the app's names, and generic ones it lacks, with no words |
+| `@copypaste/markdown-editor` | The Markdown editor's CodeMirror parts, with no framework, app or words       |
+| `@copypaste/react`           | The screens, their words, and the browser's parts of the client               |
+| `@copypaste/next`            | The Next.js shell: layout, error pages, metadata, proxy and the API's route   |
+| `@copypaste/config`          | Where each setting comes from, read from the environment or the config file   |
+| `@copypaste/logger`          | Structured JSON logs                                                          |
+| `@lynstack/copypaste-cli`    | The CLI                                                                       |
+| `@lynstack/create-copypaste` | The generator: a host's files from what it is made of                         |
+| `@lynstack/copypaste`        | The published package: every subpath a host imports, from the packages above  |
 
 Each package has a README. Packages export by subpath (`@copypaste/core/slug`), never from one
 root. A package's code takes its settings through `@copypaste/config`, and reads the environment

@@ -35,7 +35,7 @@ describe("PassphraseForm", () => {
     const user = userEvent.setup();
     render(<PassphraseForm submitLabel="Unlock" purpose="current" onSubmit={async () => false} />);
     await user.type(screen.getByPlaceholderText("Passphrase"), "nope{Enter}");
-    await screen.findByText(/wrong passphrase/i);
+    await screen.findByText(/wrong passphrase/i, { selector: ":not([data-gom-announcer] *)" });
   });
 
   it("asks for the clip's passphrase with no advice on a new one, nor an offer to generate", () => {

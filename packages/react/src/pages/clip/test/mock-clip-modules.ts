@@ -17,3 +17,6 @@ vi.mock("#/shared/realtime", async (importOriginal) =>
 vi.mock("#/shared/navigation", async (importOriginal) =>
   (await import("../../../../test/navigation-double")).navigationDouble(importOriginal),
 );
+vi.mock("@copypaste/ui/notices", async () => ({
+  Notices: (await import("./fake-notices")).FakeNotices,
+}));

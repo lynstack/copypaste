@@ -3,7 +3,7 @@
 import { useLayoutEffect, useSyncExternalStore, type ComponentType } from "react";
 import { useMessages } from "#/shared/i18n";
 import {
-  buttonVariants,
+  iconButtonVariants,
   MonitorIcon,
   MoonIcon,
   RadioMenu,
@@ -66,7 +66,7 @@ export function ThemeSwitch() {
       className="w-48"
       label={t.label}
       triggerLabel={t.button(t[choice])}
-      triggerClassName={buttonVariants({ variant: "ghost", size: "icon" })}
+      triggerClassName={iconButtonVariants()}
       trigger={<Current />}
       value={choice}
       options={options}

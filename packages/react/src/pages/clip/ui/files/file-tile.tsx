@@ -7,7 +7,7 @@ import { FileIcon } from "#/shared/ui";
 
 /** A file's tile: its extension, in its kind's color. */
 export const fileTile = cva({
-  base: "relative flex size-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold tracking-wide [&>svg]:size-4",
+  base: "relative flex size-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-semibold tracking-wide [&>svg]:size-4",
   variants: {
     kind: {
       image: "bg-success text-success-foreground",

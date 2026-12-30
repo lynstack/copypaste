@@ -1,41 +1,42 @@
-import { cva, type VariantsOf } from "@lynstack/class-recipe";
+import { Badge as GomBadge, badgeRecipe } from "@lynstack/gom-react/badge";
+import { buttonRecipe } from "@lynstack/gom-react/button";
 import type { ComponentProps } from "react";
-import { CONTROL_HEIGHT, PRESSABLE } from "./button.tsx";
 
-/** A badge's classes; `asButton` for a button that looks like one. */
-export const badgeVariants = cva({
-  base: "inline-flex items-center gap-1.5 rounded-full border font-medium whitespace-nowrap",
-  variants: {
-    // Chip: as tall as the buttons in a row of chips (`buttonVariants`' `size: "chip"`).
-    size: { default: "px-2.5 py-1 text-xs", chip: `${CONTROL_HEIGHT.chip} min-w-0 px-3 text-sm` },
-    // Status reads as colored text on an outline, not a filled pill, so a row of them stays calm.
-    variant: {
-      default: "border-primary/40 text-primary",
-      secondary: "border-transparent bg-secondary text-secondary-foreground",
-      destructive: "border-destructive/40 text-destructive",
-      outline: "border-input",
-      muted: "border-input text-muted-foreground",
-      // Filled, unlike the others: something to notice, not a calm status.
-      warning: "border-warning-border bg-warning text-warning-foreground",
-      // Something running as it should (live sync): filled, so it is seen, in its own color.
-      success: "border-success-border bg-success text-success-foreground",
-    },
-    // A badge that is a button: it shows hover, and is a 44 px target on touch screens.
-    asButton: {
-      true: `${PRESSABLE} hover:opacity-85 pointer-coarse:min-h-11`,
-      false: "",
-    },
-  },
-  defaultVariants: { variant: "default", size: "default", asButton: false },
-});
+const VARIANT = {
+  default: "primary",
+  destructive: "destructive",
+  outline: "neutral",
+  warning: "warning",
+  success: "success",
+} as const;
+type BadgeVariant = keyof typeof VARIANT;
 
-type BadgeVariants = VariantsOf<typeof badgeVariants>;
-
-export function Badge({
-  variant,
-  size,
+/** A badge's classes, for an element of the app's own. */
+export function badgeVariants({
+  variant = "default",
   className,
+}: { variant?: BadgeVariant; className?: string } = {}) {
+  return badgeRecipe({ variant: VARIANT[variant], outlined: true, className });
+}
+
+/** The classes of a button that shows a state and opens more on it, by that state's color. */
+export function statusButtonVariants({
+  variant,
+  size = "xs",
+  className,
+}: {
+  variant: "warning" | "success";
+  /** "md", 40 px tall, in a phone's line, where it is pressed by touch. */
+  size?: "xs" | "compact" | "md";
+  className?: string;
+}) {
+  return buttonRecipe({ variant, size, className });
+}
+
+/** gom's Badge with an edge, as the app shows every one, by the app's names for its looks. */
+export function Badge({
+  variant = "default",
   ...props
-}: ComponentProps<"span"> & Omit<BadgeVariants, "asButton">) {
-  return <span className={badgeVariants({ variant, size, className })} {...props} />;
+}: Omit<ComponentProps<typeof GomBadge>, "variant" | "outlined"> & { variant?: BadgeVariant }) {
+  return <GomBadge {...props} variant={VARIANT[variant]} outlined />;
 }

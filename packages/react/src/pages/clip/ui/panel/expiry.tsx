@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { type Lifetime, offersLifetime, type SiteLimits } from "#/shared/config";
 import { useLocale, useMessages, type Locale } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
-import { buttonVariants, HelpIcon, Popover, RenewIcon } from "#/shared/ui";
+import { iconButtonVariants, HelpIcon, Popover, RenewIcon } from "#/shared/ui";
 
 /** "14:32" today, "14:32, 20 Nov" on another day, in the page's language. */
 export function formatExpiry(iso: string, locale: Locale): string {
@@ -90,7 +90,7 @@ function KeepWhileUsedButton({ days, onKeep }: { days: number; onKeep: () => voi
         label={t.keepWhileUsed}
         trigger={<HelpIcon />}
         triggerLabel={t.keptWhileUsedMore}
-        triggerClassName={buttonVariants({ variant: "ghost", size: "icon-xs" })}
+        triggerClassName={iconButtonVariants({ size: "xs" })}
         align="end"
         className="w-64"
       >

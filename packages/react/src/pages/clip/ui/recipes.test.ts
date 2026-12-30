@@ -4,7 +4,6 @@ import { checkWords } from "./check-for-changes";
 import { fileColumn } from "./files/file-column";
 import { fileName } from "./files/file-row";
 import { fileTile, tileBadge } from "./files/file-tile";
-import { settingChip } from "./header-settings";
 import { textDock, workspace } from "./layout";
 import { remainingTime } from "./panel/countdown";
 import { passphraseForm } from "./panel/encryption-control";
@@ -22,7 +21,6 @@ describe("clip page recipes", () => {
       passphraseForm,
       qrCode,
       remainingTime,
-      settingChip,
       textDock,
       tileBadge,
       workspace,

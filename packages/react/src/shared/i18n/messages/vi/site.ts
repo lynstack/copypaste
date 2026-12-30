@@ -58,6 +58,8 @@ export const common: Messages["common"] = {
   copied: "Đã sao chép",
   copyFailed: "Không sao chép được",
   dismiss: "Đóng",
+  dismissAll: "Đóng tất cả",
+  notices: "Thông báo",
   showPassphrase: "Hiện mật khẩu",
   hidePassphrase: "Ẩn mật khẩu",
   share: "Chia sẻ",

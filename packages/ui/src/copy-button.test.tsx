@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CopyButton } from "./copy-button.tsx";
+import { CopyButton, CopySplitButton } from "./copy-button.tsx";
 
 describe("CopyButton", () => {
   it("copies the value and confirms", async () => {
@@ -62,7 +62,7 @@ describe("CopyButton", () => {
     screen.getByRole("button", { name: "Copy link" });
   });
 
-  it("keeps its name and result for screen readers when the label shows only from sm", async () => {
+  it("keeps its name and result for screen readers when the label shows only from xl", async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     render(
@@ -72,11 +72,34 @@ describe("CopyButton", () => {
         copiedLabel="Copied"
         failedLabel="Couldn't copy"
         icon={null}
-        labelShown="from-sm"
+        labelShown="from-xl"
       />,
     );
     await user.click(screen.getByRole("button", { name: "Copy text" }));
     const result = screen.getByRole("button", { name: "Copied" }).querySelector("[aria-live]");
-    expect(result?.className).toContain("max-sm:sr-only");
+    expect(result?.className).toContain("max-xl:sr-only");
+  });
+});
+
+describe("CopySplitButton", () => {
+  it("copies from its first button, and opens more from its second", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText");
+    render(
+      <CopySplitButton
+        label="Copy link"
+        value="https://example.test/x"
+        copiedLabel="Copied"
+        failedLabel="Couldn't copy"
+        icon={null}
+        moreLabel="More ways to share"
+        more={(button) => <div data-testid="more">{button}</div>}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith("https://example.test/x");
+    screen.getByRole("button", { name: "Copied" });
+    const more = screen.getByRole("button", { name: "More ways to share" });
+    expect(screen.getByTestId("more").contains(more)).toBe(true);
   });
 });

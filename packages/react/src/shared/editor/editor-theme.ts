@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 
-const mono = "var(--ui-font-mono, ui-monospace, monospace)";
+const mono = "var(--font-mono, ui-monospace, monospace)";
 const blockGap = "0.375rem";
 /** The smallest touch target every screen keeps to (docs/interface.md). */
 const tapTarget = "44px";
@@ -220,7 +220,7 @@ export const editorTheme = EditorView.theme({
   // A table as typed, in Source mode: a fixed-width font lines its pipes up, as in Obsidian.
   ".cm-md-source-table": { fontFamily: mono, fontSize: "0.875em" },
   ".cm-md-table-typed": { color: "var(--muted-foreground)" },
-  ".cm-md-heading": { fontWeight: "700", letterSpacing: "-0.01em" },
+  ".cm-md-heading": { fontWeight: "600", letterSpacing: "-0.01em" },
   ".cm-md-h1": { fontSize: "1.5em", lineHeight: "1.3" },
   ".cm-md-h2": { fontSize: "1.25em", lineHeight: "1.35" },
   ".cm-md-h3": { fontSize: "1.1em" },

@@ -403,14 +403,14 @@ export class ClipState {
     if (saveState !== this.fields.saveState) this.set({ saveState });
   }
 
-  /** Shows `text` as a toast (an error until dismissed); returns its id, for `dismissNotice`. */
-  notify(text: Message, tone: Notice["tone"] = "error"): number {
+  /** Has the page show `text` as a toast (an error until closed). */
+  notify(text: Message, tone: Notice["tone"] = "error") {
     const notice = { id: Date.now() + Math.random(), tone, text };
     this.set({ notices: [...this.fields.notices, notice] });
-    return notice.id;
   }
 
-  dismissNotice = (id: number) => {
+  /** The page shows the notice `id` now: there is nothing left to show of it. */
+  noticeShown = (id: number) => {
     this.set({ notices: this.fields.notices.filter((n) => n.id !== id) });
   };
 

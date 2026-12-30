@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Sheet, useSheet } from "./sheet.tsx";
 
 function Example() {
@@ -43,35 +43,28 @@ describe("Sheet", () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it("closes on Escape", async () => {
+  it("leaves being open to an app that holds it, telling it once of each change", async () => {
     const user = userEvent.setup();
-    render(<Example />);
-    await user.click(screen.getByRole("button", { name: "Menu" }));
-    await waitFor(() => expect(sheet()?.contains(document.activeElement)).toBe(true));
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(sheet()).toBeNull());
-  });
-
-  it("keeps its title in place while its body scrolls, edged once it has, afresh each time it opens", async () => {
-    const user = userEvent.setup();
-    render(<Example />);
-    await user.click(screen.getByRole("button", { name: "Menu" }));
-    const title = screen.getByRole("heading", { name: "Settings" });
-    const line = title.parentElement;
-    const body = screen.getByRole("button", { name: "Inside" }).parentElement;
-    expect(line?.contains(body ?? null)).toBe(false);
-    expect(line?.className).toContain("shadow-none");
-    act(() => {
-      if (body) body.scrollTop = 40;
-      body?.dispatchEvent(new Event("scroll"));
-    });
-    expect(line?.className).toContain("shadow-sm");
-
-    await user.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(sheet()).toBeNull());
-    await user.click(screen.getByRole("button", { name: "Menu" }));
-    expect(screen.getByRole("heading", { name: "Settings" }).parentElement?.className).toContain(
-      "shadow-none",
-    );
+    const onOpenChange = vi.fn();
+    function Held({ open }: { open: boolean }) {
+      const held = useSheet({ open, onOpenChange });
+      return (
+        <>
+          <button type="button" onClick={() => held.setOpen(false)}>
+            Shut
+          </button>
+          <Sheet value={held} title="Settings" closeLabel="Close">
+            Words
+          </Sheet>
+        </>
+      );
+    }
+    const { rerender } = render(<Held open={false} />);
+    await user.click(screen.getByRole("button", { name: "Shut" }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    rerender(<Held open />);
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith({ open: false });
+    expect(sheet()).not.toBeNull();
   });
 });

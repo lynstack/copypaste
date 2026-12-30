@@ -1,5 +1,13 @@
-import { cva, type VariantsOf } from "@lynstack/class-recipe";
-import type { ComponentProps, MouseEvent } from "react";
+import {
+  Button as GomButton,
+  buttonRecipe,
+  type ButtonVariant as GomVariant,
+} from "@lynstack/gom-react/button";
+import { iconButtonRecipe, type IconButtonVariant } from "@lynstack/gom-react/icon-button";
+import type { ComponentProps } from "react";
+
+export { IconButton } from "@lynstack/gom-react/icon-button";
+export { ToggleButton } from "@lynstack/gom-react/toggle-button";
 
 /** A control's least height, 44 px on touch screens; a placeholder for one takes it too. */
 export const CONTROL_HEIGHT = {
@@ -16,92 +24,59 @@ export const CONTROL_HEIGHT = {
 export const PRESSABLE =
   "[transition:color_150ms,background-color_150ms,border-color_150ms,scale_120ms_ease-out] motion-safe:active:scale-97";
 
-/** A button's classes, also for a link that looks like one. */
-export const buttonVariants = cva({
-  base: `inline-flex items-center justify-center gap-1.5 font-medium ${PRESSABLE} disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50`,
-  variants: {
-    // shadcn/ui's names, plus outlined and ghost forms of destructive for a delete that is still
-    // to be confirmed and a failure the user can retry. A pressed toggle shows in primary (and,
-    // when ghost, on a fill); its label or an icon must say so too, as color can't alone.
-    // Secondary is the quiet button beside a primary one: a fill, no border, since its label
-    // identifies it; outline is for a control that needs its edge seen.
-    variant: {
-      default: "bg-primary text-primary-foreground hover:bg-primary/90",
-      secondary:
-        "bg-secondary text-secondary-foreground hover:bg-secondary/70 aria-pressed:bg-primary aria-pressed:text-primary-foreground",
-      destructive:
-        "border border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90",
-      outline:
-        "border border-input bg-card hover:bg-accent hover:text-accent-foreground aria-pressed:border-primary/50 aria-pressed:text-primary",
-      ghost:
-        "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-primary",
-      "destructive-outline":
-        "border border-destructive/60 bg-transparent text-destructive hover:bg-destructive/10",
-      "destructive-ghost": "text-destructive hover:bg-destructive/10",
-      // A warning's action, on its warning: the warning's colors swapped.
-      warning: "bg-warning-foreground text-warning hover:bg-warning-foreground/90",
-      // An action that reads as a link: in primary, filled only on hover.
-      link: "text-primary hover:bg-primary/10",
-      // One of joined choices on a muted track (a view, a mode): the pressed one raised on a card.
-      segment:
-        "text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm",
-    },
-    // Each at least 44 px on touch screens. Extra-small buttons may shrink to truncate a label;
-    // icon buttons never shrink below their size.
-    size: {
-      default: `${CONTROL_HEIGHT.default} px-3 py-1.5 text-sm`,
-      sm: "min-h-8 px-2.5 py-1 text-sm pointer-coarse:min-h-11",
-      xs: `${CONTROL_HEIGHT.xs} min-w-0 px-2 py-1 text-xs pointer-coarse:min-w-11`,
-      icon: "size-9 shrink-0 pointer-coarse:size-11",
-      "icon-xs": "size-7 shrink-0 text-xs pointer-coarse:size-11",
-      // A chip in a row of chips and status badges (`badgeVariants`' `size: "chip"`).
-      chip: `${CONTROL_HEIGHT.chip} px-3 py-1 text-sm`,
-      // The main actions of a page or a bar, 48 px tall.
-      lg: "min-h-12 px-4 py-2 text-[0.9375rem]",
-    },
-    // Its corners: a control's, a pill's (a chip), or a large button's.
-    // Two buttons joined as one (a split button) take the start's corners and the end's.
-    shape: {
-      default: "rounded-md",
-      pill: "rounded-full",
-      large: "rounded-xl",
-      joinedStart: "rounded-l-md",
-      joinedEnd: "rounded-r-md",
-    },
-  },
-  defaultVariants: { variant: "default", size: "default", shape: "default" },
-});
+const VARIANT = {
+  default: "primary",
+  secondary: "secondary",
+  destructive: "destructive",
+  outline: "outline",
+  ghost: "ghost",
+  active: "active",
+  "destructive-outline": "destructive-outline",
+  "destructive-ghost": "destructive-ghost",
+  // gom's `warning` is a tint: on a warning's own tint its action needs an edge.
+  warning: "outline",
+  link: "link",
+} as const satisfies Record<string, GomVariant>;
 
-type ButtonVariants = VariantsOf<typeof buttonVariants>;
-export type ButtonVariant = NonNullable<ButtonVariants["variant"]>;
-export type ButtonSize = NonNullable<ButtonVariants["size"]>;
-export type ButtonShape = NonNullable<ButtonVariants["shape"]>;
+const SIZE = { default: "compact", sm: "sm", xs: "xs", md: "md", lg: "lg" } as const;
 
-/** Also keeps a submit button, pressed or by Enter in a field, from submitting its form. */
-const ignorePress = (e: MouseEvent) => e.preventDefault();
+export type ButtonVariant = keyof typeof VARIANT;
+export type ButtonSize = keyof typeof SIZE;
 
-/**
- * A `type="button"` unless told otherwise, so it never submits a form by accident. While `busy`
- * (its work, or the work of a button beside it, is in flight) it ignores every press and reads as
- * disabled, but keeps the focus `disabled` would drop.
- */
-export function Button({
-  variant,
-  size,
-  shape,
+/** A button's classes, for a link that looks like one or the button that opens a panel. */
+export function buttonVariants({
+  variant = "default",
+  size = "default",
   className,
-  type = "button",
-  busy = false,
-  onClick,
+}: {
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
+  className?: string | undefined;
+} = {}) {
+  return buttonRecipe({ variant: VARIANT[variant], size: SIZE[size], className });
+}
+
+/** The same, for one that shows an icon alone. */
+export function iconButtonVariants({
+  variant = "ghost",
+  size = "default",
+  className,
+}: {
+  variant?: IconButtonVariant | undefined;
+  size?: "default" | "xs" | undefined;
+  className?: string | undefined;
+} = {}) {
+  return iconButtonRecipe({ variant, size: SIZE[size], className });
+}
+
+/** gom's Button, by the app's names for its looks and sizes. */
+export function Button({
+  variant = "default",
+  size = "default",
   ...props
-}: ComponentProps<"button"> & ButtonVariants & { busy?: boolean }) {
-  return (
-    <button
-      type={type}
-      className={buttonVariants({ variant, size, shape, className })}
-      {...props}
-      {...(busy && { "aria-disabled": true })}
-      onClick={busy ? ignorePress : onClick}
-    />
-  );
+}: Omit<ComponentProps<typeof GomButton>, "variant" | "size"> & {
+  variant?: ButtonVariant | undefined;
+  size?: ButtonSize | undefined;
+}) {
+  return <GomButton {...props} variant={VARIANT[variant]} size={SIZE[size]} />;
 }

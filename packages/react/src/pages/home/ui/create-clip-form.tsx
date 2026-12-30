@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { cx } from "@lynstack/class-recipe";
+import { useEffect, useId, useRef, useState } from "react";
 import { pastedAs, TextSize, textOverLimit, useNewPassphrase } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
 import { offersLifetime, takesFiles, type Lifetime } from "#/shared/config";
@@ -8,9 +9,9 @@ import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/s
 import { answerNewClip, errorMessage, prefersStill, scrollToShow } from "#/shared/lib";
 import {
   Button,
-  cardVariants,
+  cardRecipe,
   fieldText,
-  skeletonVariants,
+  skeletonRecipe,
   Spinner,
   useAnnouncement,
   useFileDrop,
@@ -67,6 +68,7 @@ export function CreateClipForm() {
   const [encryptionOpen, setEncryptionOpen] = useState(false);
   const listRef = useRef<HTMLUListElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
   // The header's New clip, pressed here or on the way here, brings the caret to the paste box.
   useEffect(() => answerNewClip(() => showPasteBox(formRef.current, textRef.current)), []);
@@ -165,9 +167,12 @@ export function CreateClipForm() {
       />
       <form
         ref={formRef}
-        className={cardVariants({
-          border: dragging ? "active" : "focusable",
-          className: "relative p-3",
+        id={formId}
+        className={cardRecipe({
+          padding: "sm",
+          variant: "field",
+          // Where a file dragged over the page would land.
+          className: cx("relative", dragging && "outline-2 -outline-offset-1 outline-primary"),
         })}
         {...dropTarget}
         onSubmit={(e) => {
@@ -250,6 +255,7 @@ export function CreateClipForm() {
               newPassphrase={newPassphrase}
               encryptionOpen={encryptionOpen}
               onEncryptionOpen={setEncryptionOpen}
+              formId={formId}
             />
           </fieldset>
           <Button
@@ -287,7 +293,7 @@ export function CreateClipForm() {
           </p>
         ) : (
           // As tall as the hint's line, so it takes its place without moving the form.
-          <p className={skeletonVariants({ className: "mt-2 h-4 w-3/4" })} />
+          <p className={skeletonRecipe({ shape: "box", className: "mt-2 h-4 w-3/4" })} />
         )}
       </form>
     </div>

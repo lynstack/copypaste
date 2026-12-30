@@ -27,7 +27,7 @@ function Field() {
     <>
       <PasswordInput
         {...fresh.field}
-        aria-label="Passphrase"
+        label="Passphrase"
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
@@ -44,7 +44,7 @@ function DraftField() {
     <>
       <PasswordInput
         {...fresh.field}
-        aria-label="Passphrase"
+        label="Passphrase"
         value={draft.value}
         onChange={(e) => fresh.setValue(e.target.value)}
       />

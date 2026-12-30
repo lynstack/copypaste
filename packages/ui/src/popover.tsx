@@ -1,34 +1,29 @@
 "use client";
 
-import { Popover as ArkPopover } from "@ark-ui/react/popover";
-import { Portal } from "@ark-ui/react/portal";
 import { cx } from "@lynstack/class-recipe";
-import type { ReactNode } from "react";
-import { FLOATING_PANEL } from "./floating-panel.ts";
-import { OVERLAY_LAYER } from "./layers.ts";
+import { Popover as GomPopover } from "@lynstack/gom-react/popover";
+import type { ReactElement, ReactNode } from "react";
 
-// Ark (zag) places the panel and closes it on Escape or a press outside, returning focus to the
-// button.
-
-/** A button that shows a panel under (or over) it: a non-modal popover, not an ARIA menu. */
+/**
+ * gom's Popover around the app's own box: the box sets its width and its padding. The panel is
+ * drawn at the end of the document, so nothing in it is inside the form or frame of its button.
+ */
 export function Popover({
+  button,
   trigger,
   triggerClassName,
   triggerLabel,
-  label,
-  align = "start",
-  side = "bottom",
-  portal = false,
   className,
+  children,
   open,
   onOpenChange,
-  onEscapeKeyDown,
   initialFocusEl,
-  children,
+  ...props
 }: {
-  /** What the button shows. */
-  trigger: ReactNode;
-  triggerClassName: string;
+  /** A button of its own, in place of the one made from `trigger` and `triggerClassName`. */
+  button?: ReactElement;
+  trigger?: ReactNode;
+  triggerClassName?: string;
   /**
    * The button's name where what it shows doesn't name it (an icon alone, a code): starting with
    * any words it shows, as a voice command names what it sees.
@@ -40,8 +35,6 @@ export function Popover({
   align?: "start" | "end";
   /** Which side of the button the panel opens on: above it for a bar at the bottom. */
   side?: "bottom" | "top";
-  /** Renders the panel at the end of the page, out of a fixed bar's layer that would cap it. */
-  portal?: boolean;
   /** The panel's classes, e.g. its width. */
   className?: string;
   /** Set to control it, e.g. to close it from outside; left out, it opens and closes itself. */
@@ -53,27 +46,22 @@ export function Popover({
   initialFocusEl?: () => HTMLElement | null;
   children: ReactNode;
 }) {
-  const positioner = (
-    <ArkPopover.Positioner className={OVERLAY_LAYER}>
-      <ArkPopover.Content aria-label={label} className={cx(FLOATING_PANEL, className)}>
-        {children}
-      </ArkPopover.Content>
-    </ArkPopover.Positioner>
-  );
-  return (
-    <ArkPopover.Root
-      lazyMount
-      unmountOnExit
-      open={open}
-      positioning={{ placement: `${side}-${align}`, gutter: 6 }}
-      onOpenChange={(details) => onOpenChange?.(details.open)}
-      onEscapeKeyDown={onEscapeKeyDown}
-      initialFocusEl={initialFocusEl}
-    >
-      <ArkPopover.Trigger className={triggerClassName} aria-label={triggerLabel}>
+  const box = {
+    ...props,
+    trigger: button ?? (
+      <button type="button" className={triggerClassName} aria-label={triggerLabel}>
         {trigger}
-      </ArkPopover.Trigger>
-      {portal ? <Portal>{positioner}</Portal> : positioner}
-    </ArkPopover.Root>
+      </button>
+    ),
+    initialFocus: initialFocusEl,
+    arrow: false,
+    padding: "none",
+    size: "fit",
+    children: <div className={cx("p-1.5 text-sm", className)}>{children}</div>,
+  } as const;
+  return open === undefined ? (
+    <GomPopover {...box} onOpenChange={onOpenChange} />
+  ) : (
+    <GomPopover {...box} open={open} onOpenChange={(next) => onOpenChange?.(next)} />
   );
 }

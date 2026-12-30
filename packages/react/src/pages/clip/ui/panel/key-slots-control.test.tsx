@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { announcedLines } from "@copypaste/ui/live-announcer";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -89,10 +90,14 @@ describe("KeySlotsControl", () => {
     const current = screen.getByPlaceholderText<HTMLInputElement>("Passphrase");
     expect(current.value).toBe("");
     await user.type(current, "old one{Enter}");
-    await screen.findByRole("alert");
+    const wrong = { selector: ":not([data-gom-announcer] *)" };
+    await screen.findByText("Wrong passphrase. Try again.", wrong);
+    expect(current.getAttribute("aria-invalid")).toBe("true");
+    // Focus never left the field, so its error is read by itself.
+    expect(announcedLines("assertive")).toEqual(["Wrong passphrase. Try again."]);
 
     await user.click(opensWith().getByRole("button", { name: "Change" }));
     expect(screen.getByPlaceholderText<HTMLInputElement>("Passphrase").value).toBe("");
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Wrong passphrase. Try again.", wrong)).toBeNull();
   });
 });
