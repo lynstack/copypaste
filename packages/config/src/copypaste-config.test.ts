@@ -540,7 +540,7 @@ describe("the settings, read", () => {
 
   it("refuses a brand color that doesn't read on its theme, at build too", () => {
     vi.stubEnv("BRAND_COLOR_DARK", "#00785f");
-    const refusal = "BRAND_COLOR_DARK reads 3.5:1 on the dark theme's background";
+    const refusal = "BRAND_COLOR_DARK reads 3.1:1 on the dark theme's background";
     expect(() => appConfig.site.brand()).toThrow(refusal);
     expect(() => appConfig.writtenAtBuild()).toThrow(refusal);
   });

@@ -6,8 +6,7 @@ import type { SealKey } from "#/entities/clip";
 import { useSiteLimits, type ClipFile } from "#/shared/api";
 import { takesFiles } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay } from "#/shared/i18n";
-import { Button, useAnnouncement } from "#/shared/ui";
-import { AttachButton } from "./attach-button";
+import { Button, FileButton, ProgressBar, useAnnouncement } from "#/shared/ui";
 import { EmptyNote, FileColumn, useShownRows } from "./file-column";
 import { FileRow } from "./file-row";
 import { clipFileUrlOf } from "../../model/files/file-bytes";
@@ -93,7 +92,14 @@ export function AttachedFiles({
     <FileColumn
       headingId={FILES_HEADING_ID}
       title={heading}
-      action={onAttach && <AttachButton disabled={full} onPick={onAttach} />}
+      action={
+        onAttach && (
+          <FileButton multiple disabled={full} onPick={onAttach}>
+            <PaperclipIcon className="size-3.5" />
+            {t.attach}
+          </FileButton>
+        )
+      }
       hint={canEdit && !empty && (full ? t.full(slots.taken) : limitsLine)}
       dropping={dropHere}
     >
@@ -168,19 +174,7 @@ function UploadRow({
           <p className="text-xs text-destructive">{failure}</p>
         ) : (
           <div className="mt-1 flex items-center gap-2">
-            <div
-              role="progressbar"
-              aria-label={t.uploading(upload.name)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              className="h-1.5 flex-1 overflow-hidden rounded-full bg-border"
-            >
-              <div
-                className="h-full bg-primary transition-[width]"
-                style={{ width: `${percent}%` }}
-              />
-            </div>
+            <ProgressBar label={t.uploading(upload.name)} value={percent} className="flex-1" />
             <span className="w-24 text-right text-xs text-muted-foreground tabular-nums">
               {upload.state === "queued"
                 ? t.waiting

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "@lynstack/gom-react/styles.css";
-@import "@lynstack/gom-react/themes/violet.css";
+@import "@lynstack/gom-react/themes/teal.css";
 
 /* The components' classes, for a host whose Tailwind builds this stylesheet. */
 @source "./src";

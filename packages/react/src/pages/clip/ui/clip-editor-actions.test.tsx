@@ -58,8 +58,10 @@ describe("ClipEditor actions", () => {
     await eventually(() => expect(a.text()).toBe("hello"));
     a.paste(new File(["hi"], "a.txt", { type: "text/plain" }));
 
-    const bar = await eventually(() => within(document.body).getByRole("progressbar"));
-    await eventually(() => expect(bar.getAttribute("aria-valuenow")).toBe("100"));
+    const bar = await eventually(() =>
+      within(document.body).getByRole<HTMLProgressElement>("progressbar"),
+    );
+    await eventually(() => expect(bar.value).toBe(100));
   });
 
   it("reloads the clip when an upload is refused because encryption changed elsewhere", async () => {

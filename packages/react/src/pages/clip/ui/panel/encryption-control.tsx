@@ -112,7 +112,7 @@ export function EncryptionControl({
           submitLabel={t.encryptShort}
           describedBy={passphraseId}
           onSubmit={async (p) => {
-            // Encryption on, the control leaves; its row keeps the focus (`SummaryRow`).
+            // Encryption on, the control leaves; its row keeps the focus (`SettingsRow`).
             await onEnable(p);
             return true;
           }}

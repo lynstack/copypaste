@@ -150,10 +150,7 @@ describe("the site's header and footer", () => {
         <SiteFooter release="v1.2.3" />
       </LocaleProvider>,
     );
-    // A popover's button from `sm`, a sheet's below.
-    expect(
-      within(screen.getByRole("contentinfo")).getAllByRole("button", { name: words }),
-    ).toHaveLength(2);
+    within(screen.getByRole("contentinfo")).getByRole("button", { name: words });
   });
 });
 

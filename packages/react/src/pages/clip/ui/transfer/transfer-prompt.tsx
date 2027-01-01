@@ -15,7 +15,7 @@ import type { TransferAction, TransferEntry } from "../../model/transfer/tab-tra
 type Words = Messages["clip"]["transfer"];
 
 /** A transfer's card over the page: in its corner, or along the bottom of a phone's screen. */
-export const FLOATING_CARD = `fixed inset-x-0 bottom-0 ${OVERLAY_LAYER} flex flex-col gap-3 rounded-t-2xl border border-border bg-popover p-4 text-sm text-popover-foreground shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[24rem] sm:rounded-2xl outline-none`;
+export const FLOATING_CARD = `fixed inset-x-0 bottom-0 ${OVERLAY_LAYER} flex flex-col gap-3 rounded-t-2xl border border-border bg-popover p-4 text-sm text-popover-foreground shadow-float sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-[24rem] sm:rounded-2xl outline-none`;
 
 /**
  * What a transfer asks of the person (`promptOf`), floating over the page's corner, or along the

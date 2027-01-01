@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { RECOVER_MS, type TransferEnd, type TransferState } from "#/shared/direct-transfer";
 import { formatSize, useLocale, useMessages, type Messages } from "#/shared/i18n";
 import { fileKind } from "#/shared/lib";
-import { Button } from "#/shared/ui";
+import { Button, ProgressBar } from "#/shared/ui";
 import type { TransferAction, TransferEntry } from "../../model/transfer/tab-transfers";
 import { FileTile } from "../files/file-tile";
 
@@ -130,19 +130,12 @@ function RowDetail({
   return (
     <>
       <p className="truncate text-xs text-muted-foreground">{status}</p>
-      <div
-        role="progressbar"
-        aria-label={going}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className="mt-1 h-1.5 overflow-hidden rounded-full bg-border"
-      >
-        <div
-          className={`h-full transition-[width] ${state.held || state.reconnecting ? "bg-muted-foreground" : "bg-primary"}`}
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+      <ProgressBar
+        label={going}
+        value={percent}
+        variant={state.held || state.reconnecting ? "neutral" : "primary"}
+        className="mt-1"
+      />
       <p className="mt-1 text-xs text-muted-foreground tabular-nums">{detail}</p>
     </>
   );

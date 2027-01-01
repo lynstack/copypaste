@@ -19,7 +19,7 @@ catalog:
   "@lezer/highlight": 1.2.5
   "@lezer/markdown": 1.8.3
   "@lynstack/class-recipe": 2.0.0
-  "@lynstack/gom-react": 0.3.0
+  "@lynstack/gom-react": 0.5.0
   "@opentelemetry/api": 1.10.0
   "@opentelemetry/context-async-hooks": 3.2.0
   "@opentelemetry/core": 3.2.0

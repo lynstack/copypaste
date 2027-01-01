@@ -45,8 +45,7 @@ and dark, at phone and desktop width:
 
 The controls are those of [Gốm](https://github.com/lynstack/gom) (`@lynstack/gom-react`), our design
 system: its components, tokens, typeface (Be Vietnam Pro) and corners. `@copypaste/ui` hands them on
-by the app's own names, and adds what a design system has no reason to hold: a row of settings, a
-button that copies. It holds no business logic and no words, every label a prop (ESLint
+by the app's own names, and adds what a design system has no reason to hold: a button that copies. It holds no business logic and no words, every label a prop (ESLint
 `react/jsx-no-literals` there too). The app wraps a control with words in `@copypaste/react`'s
 `shared/ui`, giving it the catalogs'.
 
@@ -63,14 +62,14 @@ button that copies. It holds no business logic and no words, every label a prop 
 
 ## Colors
 
-Styling uses Tailwind with Gốm's tokens, in its violet theme, named in shadcn/ui's structure
+Styling uses Tailwind with Gốm's tokens, in its teal theme, named in shadcn/ui's structure
 (`bg-card`, `text-muted-foreground`, …), each with a value for both light and dark.
 
 A site may replace the primary color in each theme (`BRAND_COLOR_LIGHT` and `BRAND_COLOR_DARK`,
 [Configuration](configuration.md#site)), which its build checks against the surfaces primary
 text is drawn on, and the primary's own tints under it. Text in a token drawn on a new surface goes
 into `TEXT_ON` (`@copypaste/ui/testing`), and a new opacity of the primary under text into
-`PRIMARY_TINTS` or `PRIMARY_HOVER`: the token test and that check read the same lists.
+`PRIMARY_TINTS` or `PRIMARY_HOVER`, and a surface a tint is laid on into `TINTED_SURFACES`: the token test and that check read the same lists.
 
 A raw color appears only where its purpose fixes it (`THEME_COLORS`, a
 scrim, the flags, the app icon, the lock page): each package's `raw-colors.test.ts` lists those in

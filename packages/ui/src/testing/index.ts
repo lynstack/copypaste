@@ -10,6 +10,7 @@ export {
   primaryOpacitiesIn,
   sameColor,
   TEXT_ON,
+  TINTED_SURFACES,
   themeTokens,
 } from "./design-tokens.ts";
 export { RAW_COLOR, rawColorLines, type RawColorLine } from "./raw-colors.ts";

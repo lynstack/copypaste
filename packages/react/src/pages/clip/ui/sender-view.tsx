@@ -5,7 +5,7 @@ import { CheckIcon } from "@lynstack/gom-react/icons/check";
 import { CopyIcon } from "@lynstack/gom-react/icons/copy";
 import { InboxIcon } from "@lynstack/gom-react/icons/inbox";
 import { UnlinkIcon } from "@lynstack/gom-react/icons/unlink";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { HeldLink } from "#/entities/clip";
 import { MAX_ENTRY_BYTES, pagePath, pageTitle } from "#/shared/config";
 import { type Messages, useMessages } from "#/shared/i18n";
@@ -17,9 +17,9 @@ import {
   buttonVariants,
   cardRecipe,
   CopyButton,
-  fieldText,
   Spinner,
   StatusScreen,
+  Textarea,
 } from "#/shared/ui";
 import { ClipSkeleton } from "./clip-skeleton";
 import { useUnsentText } from "../model/sender/unsent-text";
@@ -51,8 +51,6 @@ export function SenderView({ secret, encrypted }: HeldLink) {
   const t = m.links.send;
   const { state, send, retry } = useSender(secret, encrypted);
   const [text, setText] = useUnsentText({ secret, encrypted });
-  const fieldId = useId();
-  const hintId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Typed text is this tab's alone until it is sent.
   const unsent = text.trim() !== "";
@@ -125,23 +123,16 @@ export function SenderView({ secret, encrypted }: HeldLink) {
           void submit();
         }}
       >
-        <label htmlFor={fieldId} className="text-sm font-semibold">
-          {t.label}
-        </label>
-        <textarea
+        <Textarea
           ref={fieldRef}
-          id={fieldId}
+          label={t.label}
+          description={t.hint}
+          error={tooLong && t.tooLong}
           value={text}
+          onValueChange={setText}
           rows={8}
           readOnly={busy}
-          aria-describedby={hintId}
-          aria-invalid={tooLong}
-          onChange={(e) => setText(e.target.value)}
-          className={`w-full rounded-lg border border-input bg-card p-3 text-foreground outline-none focus:border-ring ${fieldText}`}
         />
-        <p id={hintId} className="text-sm text-muted-foreground">
-          {tooLong ? t.tooLong : t.hint}
-        </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" aria-disabled={busy || tooLong || empty}>
             {busy ? <Spinner /> : <InboxIcon />}

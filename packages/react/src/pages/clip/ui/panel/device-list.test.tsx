@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { defined } from "@copypaste/vitest-config";
-import { fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { ChannelDevice } from "#/shared/realtime";
@@ -66,21 +66,19 @@ describe("DeviceList", () => {
 });
 
 describe("DeviceStack", () => {
-  it("shows the first three devices' marks, hidden from screen readers, never typing", () => {
-    const { container } = render(
-      <DeviceStack
-        devices={[
-          device("a", { device: "Chrome · Android", typing: true }),
-          device("b", { device: "Safari · iOS" }),
-          device("c", { device: "Edge · macOS" }),
-          device("d", { device: "Firefox · Linux" }),
-        ]}
-      />,
-    );
+  it("shows the devices' marks, hidden from screen readers, never typing, and counts the rest", () => {
+    const devices = [
+      device("a", { device: "Chrome · Android", typing: true }),
+      device("b", { device: "Safari · iOS" }),
+      device("c", { device: "Edge · macOS" }),
+      device("d", { device: "Firefox · Linux" }),
+      device("e", { device: "Firefox · Linux" }),
+    ];
+    const { container } = render(<DeviceStack devices={devices} />);
     const stack = defined(container.firstElementChild ?? undefined);
     expect(stack.getAttribute("aria-hidden")).toBe("true");
     // Each initial is the system's, as the list's avatars show.
-    expect(stack.textContent).toBe("Aim");
+    expect(stack.textContent).toMatch(/Aim\D*2$/);
     expect(stack.querySelector(".animate-pulse")).toBeNull();
   });
 });
@@ -128,23 +126,21 @@ describe("DeviceList, sending a file", () => {
     expect(screen.getByText("Same network only").tagName).toBe("P");
   });
 
-  it("names a nameless device, and sends nothing without both a device and a file", async () => {
+  it("sends each device the file picked with its own button, naming a nameless one", async () => {
     const sent: string[] = [];
     render(
       <DeviceList
-        devices={[device("me"), device("guest", { device: "" })]}
+        devices={[device("me"), device("a"), device("b", { device: "" })]}
         selfKey="me"
         selfIsOwner={false}
         onSend={(key) => sent.push(key)}
       />,
     );
-    const input = defined(
-      document.querySelector<HTMLInputElement>('input[type="file"]') ?? undefined,
-    );
-    await userEvent.upload(input, new File(["x"], "a.txt"));
-    await userEvent.click(screen.getByRole("button", { name: "Send file to Unknown device" }));
-    fireEvent.change(input, { target: { files: [] } });
-    expect(sent).toEqual([]);
+    screen.getByRole("button", { name: "Send file to Unknown device" });
+    const inputs = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    await userEvent.upload(defined(inputs[1]), new File(["x"], "a.txt"));
+    expect(sent).toEqual(["b"]);
   });
 
   it("offers nothing where sending isn't offered", () => {

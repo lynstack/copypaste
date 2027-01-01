@@ -21,7 +21,7 @@ export function TypingPill({ devices, selfKey }: { devices: ChannelDevice[]; sel
 
   if (typing.length === 0) return null;
   return (
-    <p className="flex h-7 items-center gap-2 rounded-full border border-border bg-muted py-0.5 pr-3 pl-1 text-xs text-foreground shadow-md">
+    <p className="flex h-7 items-center gap-2 rounded-full border border-border bg-muted py-0.5 pr-3 pl-1 text-xs text-foreground shadow-raised">
       <span className="flex -space-x-1.5">
         {typing.slice(0, 3).map((d) => (
           <DeviceAvatar key={d.key} device={{ ...d, typing: false }} size="sm" />

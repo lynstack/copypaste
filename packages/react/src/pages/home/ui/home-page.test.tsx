@@ -118,7 +118,7 @@ describe("HomePage", () => {
     );
   });
 
-  it("answers its common questions under headings a summary opens", () => {
+  it("answers its common questions under headings that open them, each in the page while closed", () => {
     render(
       <LocaleProvider locale="vi">
         <HomePage />
@@ -127,7 +127,11 @@ describe("HomePage", () => {
     const faq = within(screen.getByRole("region", { name: "Câu hỏi thường gặp" }));
     const questions = faq.getAllByRole("heading", { level: 3 });
     expect(questions).toHaveLength(MESSAGES.vi.home.faq.items.length);
-    expect(questions[0]?.closest("summary")).not.toBeNull();
+    for (const { question, answer } of MESSAGES.vi.home.faq.items) {
+      const line = faq.getByRole("button", { name: question });
+      expect(line.getAttribute("aria-expanded")).toBe("false");
+      faq.getByText(answer);
+    }
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
       "Clipboard online: dán ở đây, mở ở bất kỳ đâu",
     ]);

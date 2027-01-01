@@ -31,7 +31,7 @@ async function openSheet() {
 const rowNames = () =>
   sheet()
     .getAllByRole("button")
-    .filter((button) => button.hasAttribute("data-summary-row"))
+    .filter((button) => button.closest("[data-settings-row]") !== null)
     .map((button) => button.textContent);
 
 describe("ClipEditor's settings on a phone", () => {
@@ -80,7 +80,9 @@ describe("ClipEditor's settings on a phone", () => {
     await openSheet();
     const user = setupUser();
     await user.click(sheet().getByRole("button", { name: /^Encryption/ }));
-    await user.click(sheet().getByRole("switch", { name: /remember on this device/i }));
+    await user.click(
+      await eventually(() => sheet().getByRole("switch", { name: /remember on this device/i })),
+    );
     await eventually(() => expect(world.storedKeys.has("my-clip")).toBe(true));
   });
 
@@ -91,7 +93,7 @@ describe("ClipEditor's settings on a phone", () => {
     await eventually(() => expect(a.text()).toBe("hello"));
     await openSheet();
     await setupUser().click(sheet().getByRole("button", { name: /^Encryption/ }));
-    sheet().getByText("Opens with: Passphrase");
+    await eventually(() => sheet().getByText("Opens with: Passphrase"));
     sheet().getByRole("switch", { name: /remember on this device/i });
     expect(sheet().queryByRole("button", { name: "Remove encryption" })).toBeNull();
   });
@@ -124,7 +126,10 @@ describe("ClipEditor's settings on a phone", () => {
     await openSheet();
     const user = setupUser();
     await user.click(sheet().getByRole("button", { name: /^Encryption/ }));
-    await user.type(sheet().getByLabelText("Passphrase"), "correct horse battery{Enter}");
+    await user.type(
+      await eventually(() => sheet().getByLabelText("Passphrase")),
+      "correct horse battery{Enter}",
+    );
     await eventually(() => expect(sheet().queryByLabelText("Passphrase")).toBeNull());
     await eventually(() =>
       expect(
@@ -140,7 +145,7 @@ describe("ClipEditor's settings on a phone", () => {
     await openSheet();
     const user = setupUser();
     await user.click(sheet().getByRole("button", { name: /^Delete clip\s*For everyone/ }));
-    await user.click(sheet().getByRole("button", { name: "Delete clip" }));
+    await user.click(await eventually(() => sheet().getByRole("button", { name: "Delete clip" })));
     await eventually(() => expect(world.clip).toBeNull());
   });
 });
