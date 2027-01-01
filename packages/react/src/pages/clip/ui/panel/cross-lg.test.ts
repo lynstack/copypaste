@@ -6,7 +6,9 @@ import { PANEL_ROW } from "./panel-rows";
 /** A setting's controls, marked as each place marks them, after a row's line. */
 function drawSettings() {
   document.body.innerHTML = `
-    <div data-settings-row="${PANEL_ROW.encryption}"><button>Encryption</button></div>
+    <div data-settings-row="${PANEL_ROW.encryption}">
+      <button>Encryption</button><a href="#more">More</a>
+    </div>
     <div ${Object.entries(panelPart(PANEL_ROW.encryption))
       .map(([name, value]) => `${name}="${value}"`)
       .join(" ")}>
@@ -36,6 +38,9 @@ describe("focusInSettings", () => {
     });
     expect(focusInSettings(line, null)).toBeNull();
     expect(focusInSettings(document.body, PANEL_ROW.encryption)).toBeNull();
+    // In the row, but not its line.
+    const more = document.querySelector("a") as HTMLElement;
+    expect(focusInSettings(more, PANEL_ROW.encryption)).toBeNull();
   });
 });
 
