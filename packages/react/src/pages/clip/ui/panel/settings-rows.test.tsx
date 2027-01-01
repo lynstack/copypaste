@@ -50,13 +50,15 @@ describe("SettingsRows", () => {
 
   it("keeps a closing row's controls, inert, until gom hides them, shut", async () => {
     const user = userEvent.setup();
-    render(<Rows first="b" />);
-    const region = screen.getByRole("region", { name: /^Beta/ });
+    render(<Rows />);
+    await user.click(line(/^Beta/));
+    const region = await screen.findByRole("region", { name: /^Beta/ });
     // As a browser's, which slides before it hides; jsdom animates nothing.
     region.style.animationName = "slide";
     await user.click(line(/^Beta/));
     await waitFor(() => expect(region.dataset.state).toBe("closed"));
-    expect(control("Second control")?.closest("[inert]")).not.toBeNull();
+    const closing = screen.getByRole("button", { name: "Second control", hidden: true });
+    expect(closing.closest("[inert]")).not.toBeNull();
 
     fireEvent.animationEnd(region);
     await waitFor(() => expect(control("Second control")).toBeNull());
