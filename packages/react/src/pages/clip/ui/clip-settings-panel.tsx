@@ -8,7 +8,7 @@ import { MonitorIcon } from "@lynstack/gom-react/icons/monitor";
 import { useRef, type ReactNode } from "react";
 import { LINK_KINDS, tabMay, type LinkKind } from "#/entities/clip";
 import { useMessages } from "#/shared/i18n";
-import { SummaryRow, SummaryRows, SummarySwitchRow, useFocusFallback } from "#/shared/ui";
+import { AccordionSwitch, useFocusFallback } from "#/shared/ui";
 import { ClipPanel, type useClipPanel } from "./panel/clip-panel";
 import { panelPart } from "./panel/cross-lg";
 import { DeleteClip } from "./panel/delete-clip";
@@ -17,6 +17,7 @@ import { ExpiryCard } from "./panel/expiry-card";
 import { PanelDraftsContext } from "./panel/panel-drafts";
 import { PANEL_ROW } from "./panel/panel-rows";
 import { DevicesSettings, EncryptionSettings, LinkSettings } from "./panel/settings-controls";
+import { SettingsRow, SettingsRows } from "./panel/settings-rows";
 import { LINK_ROWS, useClipSettings, type ClipSettingsProps } from "./panel/use-clip-settings";
 import type { DirectTransfers } from "./transfer/use-direct-transfers";
 
@@ -44,13 +45,13 @@ export function ClipSettingsPanel({ panel, ...props }: SheetProps) {
     <ClipPanel state={panel}>
       {/* Inside the panel, so a sheet the user closed opens afresh with every row closed. */}
       <PanelDraftsContext value={panel.drafts}>
-        <SettingsRows {...props} panel={panel} />
+        <ClipSettingsRows {...props} panel={panel} />
       </PanelDraftsContext>
     </ClipPanel>
   );
 }
 
-function SettingsRows({ panel, direct, ...props }: SheetProps) {
+function ClipSettingsRows({ panel, direct, ...props }: SheetProps) {
   const m = useMessages();
   const t = m.clip;
   const settings = useClipSettings(props, panel.openRow);
@@ -76,50 +77,45 @@ function SettingsRows({ panel, direct, ...props }: SheetProps) {
           onLifetime={setLifetime}
         />
       )}
-      <SummaryRows
-        open={panel.openRow}
-        onOpenChange={panel.setOpenRow}
-        className="overflow-hidden rounded-2xl border border-border bg-card"
-      >
+      <SettingsRows openRow={panel.openRow} onOpenRowChange={panel.setOpenRow}>
         {(may.changeEncryption || held) && (
-          <SummaryRow
+          <SettingsRow
             value={PANEL_ROW.encryption}
             icon={<LockIcon />}
             title={t.panel.encryption}
-            summary={encryptionSummary}
+            detail={encryptionSummary}
           >
             <EncryptionSettings settings={settings} changes={may.changeEncryption} />
-          </SummaryRow>
+          </SettingsRow>
         )}
         {may.changeBurn && (
-          <SummarySwitchRow
+          <AccordionSwitch
             {...panelPart(PANEL_ROW.burn)}
             checked={burnOn}
             onCheckedChange={(on) => void setBurn(on)}
             icon={<FlameIcon />}
-            title={m.clipCommon.burn.label}
-            summary={burnOn ? t.panel.on : t.encryption.off}
+            label={m.clipCommon.burn.label}
             description={m.clipCommon.burn.hint}
           />
         )}
         {linkable &&
           LINK_KINDS.map((kind) => (
-            <SummaryRow
+            <SettingsRow
               key={kind}
               value={LINK_ROWS[kind]}
               icon={LINK_ICONS[kind]}
               title={m.links.panel.of[kind].title}
-              summary={settings.linkSummary(kind)}
+              detail={settings.linkSummary(kind)}
             >
               <LinkSettings settings={settings} kind={kind} linkable={linkable} />
-            </SummaryRow>
+            </SettingsRow>
           ))}
         {devicesCount && (
-          <SummaryRow
+          <SettingsRow
             value={PANEL_ROW.devices}
             icon={<MonitorIcon />}
             title={t.panel.devices}
-            summary={
+            detail={
               <span className="flex items-center justify-end gap-2">
                 {channel.devices.length > 1 && <DeviceStack devices={channel.devices} />}
                 {devicesCount}
@@ -127,9 +123,9 @@ function SettingsRows({ panel, direct, ...props }: SheetProps) {
             }
           >
             <DevicesSettings settings={settings} sharing={sharing} direct={direct} />
-          </SummaryRow>
+          </SettingsRow>
         )}
-      </SummaryRows>
+      </SettingsRows>
       {clip && (
         <DeleteClip onDelete={destroy} openRow={panel.openRow} onOpenRowChange={panel.setOpenRow} />
       )}

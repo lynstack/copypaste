@@ -11,17 +11,14 @@ import { type NewPassphrase, NewPassphraseAid } from "#/entities/clip";
 import { useSiteLimits } from "#/shared/api";
 import type { Lifetime } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
-import { useMatchesMedia } from "#/shared/lib";
 import {
   buttonVariants,
   CONTROL_HEIGHT,
   PasswordInput,
-  Popover,
+  Panel,
   RadioMenu,
   SegmentedControl,
-  Sheet,
   skeletonRecipe,
-  useSheet,
 } from "#/shared/ui";
 
 /** How the new clip is encrypted: not, under a passphrase, or by its secret link's key. */
@@ -33,9 +30,6 @@ const optionValue = (lifetime: Lifetime) =>
   lifetime === null ? KEPT_WHILE_USED : String(lifetime);
 const fromOptionValue = (value: string): Lifetime =>
   value === KEPT_WHILE_USED ? null : Number(value);
-
-/** Below Tailwind's `sm`, where the encryption's choices open in a sheet. */
-const PHONE = "(max-width: 39.98rem)";
 
 /** One of the paste box's options, in gom's look of what is on once a choice is made. */
 const optionButton = (on: boolean) =>
@@ -175,9 +169,9 @@ type EncryptionProps = {
 };
 
 /**
- * Encryption: a chip naming how the clip will be encrypted, which opens the choice in a popover,
- * in a sheet on a phone. A passphrase chosen but not typed encrypts nothing yet: the chip shows it
- * off, and the form won't create the clip until one is typed or encryption turned off.
+ * Encryption: a chip naming how the clip will be encrypted, which opens the choice in a panel. A
+ * passphrase chosen but not typed encrypts nothing yet: the chip shows it off, and the form won't
+ * create the clip until one is typed or encryption turned off.
  */
 function EncryptionChip({
   open,
@@ -186,51 +180,29 @@ function EncryptionChip({
 }: EncryptionProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const m = useMessages();
   const t = m.home.create.encryption;
-  const phone = useMatchesMedia(PHONE, false);
-  const sheet = useSheet({ open, onOpenChange: (details) => onOpenChange(details.open) });
   const encrypts = encrypting(choice);
-  const chip = (
-    <>
-      <LockIcon />
-      <ChipWords>{encrypts ? t[choice.encryption] : t.label}</ChipWords>
-      {encrypts && <OnMark />}
-      <ChevronDownIcon />
-    </>
-  );
-  const chipName = encrypts ? `${t.label}: ${t[choice.encryption]}` : t.label;
-  if (!phone) {
-    return (
-      <Popover
-        label={t.label}
-        triggerLabel={chipName}
-        trigger={chip}
-        triggerClassName={optionButton(encrypts)}
-        className="flex w-80 flex-col gap-3 p-3"
-        open={open}
-        onOpenChange={onOpenChange}
-      >
-        <EncryptionChoice {...choice} />
-      </Popover>
-    );
-  }
   return (
-    <>
-      <button
-        type="button"
-        aria-label={chipName}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className={optionButton(encrypts)}
-        onClick={() => onOpenChange(true)}
-      >
-        {chip}
-      </button>
-      <Sheet value={sheet} title={t.label} closeLabel={m.common.close}>
-        <div className="flex flex-col gap-3">
-          <EncryptionChoice {...choice} titled />
-        </div>
-      </Sheet>
-    </>
+    <Panel
+      size="lg"
+      title={t.label}
+      closeLabel={m.common.close}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={
+        <button
+          type="button"
+          aria-label={encrypts ? `${t.label}: ${t[choice.encryption]}` : t.label}
+          className={optionButton(encrypts)}
+        >
+          <LockIcon />
+          <ChipWords>{encrypts ? t[choice.encryption] : t.label}</ChipWords>
+          {encrypts && <OnMark />}
+          <ChevronDownIcon />
+        </button>
+      }
+    >
+      <EncryptionChoice {...choice} />
+    </Panel>
   );
 }
 
@@ -247,10 +219,9 @@ function EncryptionChoice({
   onEncryption,
   passphrase,
   onPassphrase,
-  titled = false,
   newPassphrase: fresh,
   formId,
-}: EncryptionProps & { titled?: boolean }) {
+}: EncryptionProps) {
   const m = useMessages();
   const t = m.home.create;
   const ways = (["off", "passphrase", "secretLink"] as const).map((way) => ({
@@ -264,7 +235,7 @@ function EncryptionChoice({
         value={encryption}
         options={ways}
         onValueChange={onEncryption}
-        labelHidden={titled}
+        labelHidden
       />
       {encryption === "passphrase" && (
         <div className="flex flex-col gap-2.5">

@@ -1,5 +1,6 @@
 // The app's components: @copypaste/ui's, those with words of their own given the catalogs'
 // (copy, password, notices) in place of the library's, and the app's logo.
+export * from "@copypaste/ui/accordion";
 export * from "@copypaste/ui/action-menu";
 export * from "@copypaste/ui/avatar";
 export * from "@copypaste/ui/badge";
@@ -8,9 +9,13 @@ export * from "@copypaste/ui/button";
 export * from "@copypaste/ui/card";
 export * from "@copypaste/ui/confirm-delete-button";
 export * from "@copypaste/ui/error-boundary";
+export * from "@copypaste/ui/file-button";
 export * from "@copypaste/ui/focus-fallback";
 export { useAnnouncement } from "@copypaste/ui/live-announcer";
+export * from "@copypaste/ui/panel";
 export * from "@copypaste/ui/popover";
+export * from "@copypaste/ui/progress-bar";
+export * from "@copypaste/ui/radio-group";
 export * from "@copypaste/ui/radio-menu";
 export * from "@copypaste/ui/reveal";
 export * from "@copypaste/ui/segmented-control";
@@ -19,8 +24,8 @@ export * from "@copypaste/ui/sheet";
 export * from "@copypaste/ui/skeleton";
 export * from "@copypaste/ui/spinner";
 export * from "@copypaste/ui/status-screen";
-export * from "@copypaste/ui/summary-rows";
 export * from "@copypaste/ui/switch";
+export * from "@copypaste/ui/textarea";
 export * from "@copypaste/ui/toolbar";
 export * from "@copypaste/ui/use-file-drop";
 export { CopyButton, CopySplitButton } from "./copy-button";

@@ -50,7 +50,7 @@ const focused = () => document.activeElement;
 const deleteLine = () =>
   sheet()
     .getAllByRole("button", { name: /^Delete clip/ })
-    .find((button) => button.hasAttribute("data-summary-row")) as HTMLElement;
+    .find((button) => button.hasAttribute("aria-expanded")) as HTMLElement;
 
 async function openClip() {
   const a = openTab();
@@ -246,12 +246,14 @@ describe("ClipEditor's settings crossing `lg`", () => {
   it("never hands focus to the text on the way from the sheet to the header's panel", async () => {
     wide = false;
     const a = await openClip();
+    // Found now: the sheet hides the page behind it from the accessibility tree.
+    const text = a.field();
     await openSheet();
     await setupUser().click(sheet().getByRole("button", { name: /^Encryption/ }));
     const field = await eventually(() => sheet().getByPlaceholderText("Passphrase"));
     field.focus();
     const tookFocus = vi.fn();
-    a.field().addEventListener("focusin", tookFocus);
+    text.addEventListener("focusin", tookFocus);
 
     resize(true);
     await eventually(() =>
@@ -279,7 +281,7 @@ describe("ClipEditor's settings crossing `lg`", () => {
     await eventually(() => expect(deleteLine().getAttribute("aria-expanded")).toBe("true"));
     const deleteAgain = sheet()
       .getAllByRole("button", { name: /^Delete clip/ })
-      .find((button) => !button.hasAttribute("data-summary-row")) as HTMLElement;
+      .find((button) => !button.hasAttribute("aria-expanded")) as HTMLElement;
     expect(deleteAgain.getAttribute("aria-disabled")).toBe("true");
     expect(sheet().getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBe(
       "true",

@@ -2,12 +2,12 @@
 
 import { HelpIcon } from "@lynstack/gom-react/icons/help";
 import { TransferIcon } from "@lynstack/gom-react/icons/transfer";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useLocale, useMessages, type Locale, type Messages } from "#/shared/i18n";
 import { serverNow } from "#/shared/lib";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button, iconButtonVariants, Popover } from "#/shared/ui";
-import { DeviceAvatar } from "./device-avatar";
+import { AvatarGroup, FileButton, iconButtonVariants, Popover } from "#/shared/ui";
+import { DeviceAvatar, deviceColor, deviceInitial } from "./device-avatar";
 import { ClipQrCode } from "./share-menu";
 
 /** "just now", "3 minutes ago", "2 hours ago", "yesterday", in the page's language. */
@@ -37,13 +37,20 @@ export function useDevicesCount(devices: ChannelDevice[]): string | null {
   return devices.length === 1 ? t.onlyThisDevice : t.count(devices.length);
 }
 
-/** Up to three devices' avatars, overlapping, for the panel row's summary of several. */
+/** The devices' avatars, overlapping, for the sheet's Devices row, whose words say how many. */
 export function DeviceStack({ devices }: { devices: ChannelDevice[] }) {
+  const t = useMessages().clip.devices;
   return (
-    <span aria-hidden className="flex -space-x-1.5">
-      {devices.slice(0, 3).map((d) => (
-        <DeviceAvatar key={d.key} device={{ ...d, typing: false }} size="sm" />
-      ))}
+    <span aria-hidden className="flex">
+      <AvatarGroup
+        label={t.title}
+        size="sm"
+        avatars={devices.map(({ key, device }) => ({
+          id: key,
+          initials: deviceInitial(device),
+          identity: deviceColor(key),
+        }))}
+      />
     </span>
   );
 }
@@ -74,8 +81,6 @@ export function DeviceList({
   const { locale } = useLocale();
   const [now, setNow] = useState(serverNow);
   const titleId = useId();
-  const pickRef = useRef<HTMLInputElement>(null);
-  const sendingTo = useRef<string | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(serverNow()), 30_000);
@@ -110,37 +115,21 @@ export function DeviceList({
                 </span>
               </span>
               {onSend && !self && (
-                <Button
-                  variant="secondary"
-                  size="xs"
+                <FileButton
                   className="ml-auto"
-                  aria-label={m.clip.transfer.sendTo(d.device || t.unknown)}
-                  onClick={() => {
-                    sendingTo.current = d.key;
-                    pickRef.current?.click();
+                  onPick={([file]) => {
+                    if (file) onSend(d.key, file);
                   }}
                 >
                   <TransferIcon className="size-3.5" />
-                  {m.clip.transfer.send}
-                </Button>
+                  <span aria-hidden>{m.clip.transfer.send}</span>
+                  <span className="sr-only">{m.clip.transfer.sendTo(d.device || t.unknown)}</span>
+                </FileButton>
               )}
             </li>
           );
         })}
       </ul>
-      {onSend && (
-        <input
-          ref={pickRef}
-          type="file"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            const to = sendingTo.current;
-            e.target.value = "";
-            if (file && to) onSend(to, file);
-          }}
-        />
-      )}
       {sendNote && (
         <p className="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
           {sendNote}

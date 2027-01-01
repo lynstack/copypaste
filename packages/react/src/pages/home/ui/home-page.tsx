@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronDownIcon } from "@lynstack/gom-react/icons/chevron-down";
 import { ClockIcon } from "@lynstack/gom-react/icons/clock";
 import { EyeIcon } from "@lynstack/gom-react/icons/eye";
 import { FileIcon } from "@lynstack/gom-react/icons/file";
@@ -11,6 +10,7 @@ import type { ReactNode } from "react";
 import { OpenClipByName } from "#/entities/clip";
 import { siteName } from "#/shared/config";
 import { useMessages } from "#/shared/i18n";
+import { Accordion, AccordionItem } from "#/shared/ui";
 import { CreateClipForm } from "./create-clip-form";
 import { HomeStructuredData } from "./structured-data";
 import { useHostOffers, type HostOffer } from "../model/host-offers";
@@ -29,15 +29,6 @@ const FEATURES: { icon: ReactNode; needs?: HostOffer }[] = [
 ];
 
 const SECTION_TITLE = "text-xl font-semibold tracking-tight sm:text-2xl";
-
-/**
- * A question that opens by its height and closes the same way, where the browser can animate to
- * a height of `auto` (`interpolate-size`, `::details-content`); elsewhere it opens at once. Its
- * answer stays in the page closed, for search engines. Still where the person asked for less
- * motion.
- */
-const FAQ_ITEM =
-  "group [interpolate-size:allow-keywords] [&::details-content]:[block-size:0] [&::details-content]:overflow-clip motion-safe:[&::details-content]:[transition:block-size_200ms_ease-out,content-visibility_200ms_allow-discrete] open:[&::details-content]:[block-size:auto]";
 
 /**
  * The home page, the one page search engines index: what the site is, the paste box first, then
@@ -127,22 +118,14 @@ export function HomePage() {
         <h2 id="faq" className={SECTION_TITLE}>
           {t.faq.title}
         </h2>
-        <div className="divide-y divide-border border-y border-border">
+        {/* A closed answer stays in the page, for search engines and the browser's find. */}
+        <Accordion headingLevel={3}>
           {t.faq.items.map((item) => (
-            <details key={item.question} className={FAQ_ITEM}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-4 font-medium pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-                <h3>{item.question}</h3>
-                <span
-                  aria-hidden
-                  className="text-muted-foreground transition-transform group-open:rotate-180"
-                >
-                  <ChevronDownIcon />
-                </span>
-              </summary>
-              <p className="pb-4 text-sm text-pretty text-muted-foreground">{item.answer}</p>
-            </details>
+            <AccordionItem key={item.question} value={item.question} title={item.question}>
+              <p className="text-pretty text-muted-foreground">{item.answer}</p>
+            </AccordionItem>
           ))}
-        </div>
+        </Accordion>
       </section>
     </main>
   );

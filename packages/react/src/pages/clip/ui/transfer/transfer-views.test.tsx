@@ -76,12 +76,11 @@ describe("TransferRow", () => {
         <TransferRow entry={entry("sending", moving())} peer="x" onAct={() => {}} />
       </ul>,
     );
-    const bar = screen.getByRole("progressbar");
-    expect(bar.getAttribute("aria-valuenow")).toBe("25");
-    expect(bar.querySelector("div")?.style.width).toBe("25%");
+    const moved = () => screen.getByRole<HTMLProgressElement>("progressbar").value;
+    expect(moved()).toBe(25);
     unmount();
     row(entry("sending", moving({ bytes: 0, total: 0 })));
-    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
+    expect(moved()).toBe(0);
   });
 
   it("cancels while it goes, and hides once it ended", async () => {

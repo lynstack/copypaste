@@ -6,8 +6,11 @@ import { PANEL_ROW } from "./panel-rows";
  */
 export const panelPart = (owner: string) => ({ "data-panel-part": owner });
 
+/** Marks the sheet's row of a setting (a `PANEL_ROW`), whose line is its first button. */
+export const settingsRow = (row: string) => ({ "data-settings-row": row });
+
 const PART = "data-panel-part";
-const ROW_LINE = "data-summary-row";
+const ROW = "data-settings-row";
 const FOCUSABLE = "button, input, textarea, select, a[href], [tabindex]";
 
 /** Where focus was in the clip's settings: `owner`'s control at that index, or its row's line. */
@@ -21,7 +24,8 @@ export function focusInSettings(element: Element, openRow: string | null): Focus
   const part = element.closest(`[${PART}]`);
   const owner = part?.getAttribute(PART);
   if (part && owner) return { owner, at: [...part.querySelectorAll(FOCUSABLE)].indexOf(element) };
-  const line = element.closest(`[${ROW_LINE}]`)?.getAttribute(ROW_LINE);
+  const row = element.closest(`[${ROW}]`);
+  const line = row?.querySelector("button") === element ? row?.getAttribute(ROW) : null;
   return line && line === openRow ? { owner: line, at: "line" } : null;
 }
 
@@ -64,7 +68,7 @@ export function carriedAcross(
 /** The control `focus` names, once its setting shows on the page; null until it does. */
 export function findInSettings({ owner, at }: FocusInSettings): HTMLElement | null {
   const escaped = CSS.escape(owner);
-  if (at === "line") return document.querySelector<HTMLElement>(`[${ROW_LINE}="${escaped}"]`);
+  if (at === "line") return document.querySelector<HTMLElement>(`[${ROW}="${escaped}"] button`);
   const part = document.querySelector(`[${PART}="${escaped}"]`);
   const controls = part?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [];
   return controls[at] ?? controls[0] ?? null;

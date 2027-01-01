@@ -31,8 +31,8 @@ Each component has its own path, `@copypaste/ui/<name>`:
 
 | Group    | Names                                                                                                                                                                          |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `password-input`, `switch`, `segmented-control`, `toolbar`                                                   |
-| Display  | `avatar`, `badge`, `banner`, `card`, `notices`, `skeleton`, `spinner`, `status-screen`, `summary-rows`, `reveal`                                                               |
+| Controls | `button`, `copy-button`, `share-button`, `confirm-delete-button`, `file-button`, `password-input`, `switch`, `segmented-control`, `toolbar`                                    |
+| Display  | `avatar`, `badge`, `banner`, `card`, `notices`, `progress-bar`, `skeleton`, `spinner`, `status-screen`, `reveal`                                                               |
 | Overlays | `popover`, `radio-menu`, `action-menu`, `sheet`                                                                                                                                |
 | Behavior | `error-boundary`, `use-file-drop`, `focus-fallback`, `live-announcer` (words read to screen readers, past a modal)                                                             |
 | Styles   | `styles.css`: Gốm's tokens and base styles                                                                                                                                     |
@@ -43,7 +43,7 @@ Each component has its own path, `@copypaste/ui/<name>`:
 
 - Peer dependencies: `react` and `react-dom` 19.2+ and `tailwindcss` 4.3+.
 - A host loads the typeface, Be Vietnam Pro at 400, 500 and 600, and names it in `--ui-font-sans`.
-- Colors are Gốm's tokens, in its violet theme (`bg-card`, `text-muted-foreground`, …).
+- Colors are Gốm's tokens, in its teal theme (`bg-card`, `text-muted-foreground`, …).
 - Classes that depend on props come from `@lynstack/class-recipe` recipes.
 - The rules a change follows (tokens, raw colors, recipes, Gốm):
   [Interface](../../docs/interface.md#components).

@@ -1,25 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { copyLabel } from "./copy-button.tsx";
 import { reveal } from "./reveal.tsx";
-import {
-  summaryRowBlock,
-  summaryRowChevron,
-  summaryRowIcon,
-  summaryRowLine,
-  summaryRowTitle,
-} from "./summary-rows.tsx";
 import { recipeConflicts } from "./testing/recipe-conflicts.ts";
 import { unlistedRecipes } from "./testing/unlisted-recipes.ts";
 
-const RECIPES = {
-  copyLabel,
-  reveal,
-  summaryRowBlock,
-  summaryRowChevron,
-  summaryRowIcon,
-  summaryRowLine,
-  summaryRowTitle,
-};
+const RECIPES = { copyLabel, reveal };
 
 describe("shared recipes", () => {
   it("lists every recipe the library defines", () => {

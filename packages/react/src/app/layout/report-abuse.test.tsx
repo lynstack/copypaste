@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { defined } from "@copypaste/vitest-config";
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -15,13 +14,8 @@ const renderReport = (locale: Locale = "en") =>
     </LocaleProvider>,
   );
 
-/** Report abuse's buttons: the popover's, shown from `sm`, then the sheet's, shown below. */
-const buttons = (locale: Locale = "en") => {
-  const [popover, sheet] = screen.getAllByRole("button", {
-    name: MESSAGES[locale].site.reportAbuse.button,
-  });
-  return { popover: defined(popover), sheet: defined(sheet) };
-};
+const button = (locale: Locale = "en") =>
+  screen.getByRole("button", { name: MESSAGES[locale].site.reportAbuse.button });
 
 /** What the panel shows, wherever it opened. */
 function expectReportPanel(panel: HTMLElement, locale: Locale, subject: string) {
@@ -43,17 +37,25 @@ describe("Report abuse", () => {
     async (locale, subject) => {
       const user = userEvent.setup();
       renderReport(locale);
-      await user.click(buttons(locale).popover);
-      const panel = screen.getByRole("dialog", { name: MESSAGES[locale].site.reportAbuse.title });
+      await user.click(button(locale));
+      const panel = await screen.findByRole("dialog", {
+        name: MESSAGES[locale].site.reportAbuse.title,
+      });
       expectReportPanel(panel, locale, subject);
     },
   );
 
   it("shows the same in a sheet on a phone, which Close shuts", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: false,
+      media,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     const user = userEvent.setup();
     renderReport();
-    await user.click(buttons().sheet);
-    const sheet = screen.getByRole("dialog", { name: MESSAGES.en.site.reportAbuse.title });
+    await user.click(button());
+    const sheet = await screen.findByRole("dialog", { name: MESSAGES.en.site.reportAbuse.title });
     expectReportPanel(sheet, "en", "Abuse%20report");
     await user.click(within(sheet).getByRole("button", { name: "Close" }));
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -63,8 +65,8 @@ describe("Report abuse", () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     renderReport();
-    await user.click(buttons().popover);
-    await user.click(screen.getByRole("button", { name: "Copy" }));
+    await user.click(button());
+    await user.click(await screen.findByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith(EMAIL);
     screen.getByRole("button", { name: "Copied" });
   });
@@ -74,8 +76,9 @@ describe("Report abuse", () => {
     window.location.hash = "#my-clip.k1secret";
     try {
       renderReport();
-      await user.click(buttons().popover);
-      const href = screen.getByRole("link", { name: "Open your mail app" }).getAttribute("href");
+      await user.click(button());
+      const mail = await screen.findByRole("link", { name: "Open your mail app" });
+      const href = mail.getAttribute("href");
       expect(href).toBe(`mailto:${EMAIL}?subject=Abuse%20report`);
     } finally {
       window.location.hash = "";

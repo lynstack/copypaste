@@ -7,11 +7,12 @@ import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider, verbatim } from "#/shared/i18n";
-import { Notices, SummaryRow, SummaryRows, type Notice } from "#/shared/ui";
+import { Notices, type Notice } from "#/shared/ui";
 import { ClipPanel, ClipPanelButton, useClipPanel, WIDE_SCREEN } from "./clip-panel";
 import { panelPart } from "./cross-lg";
 import { EncryptionControl } from "./encryption-control";
 import { PanelDraftsContext } from "./panel-drafts";
+import { SettingsRow, SettingsRows } from "./settings-rows";
 
 let wide = false;
 const widthListeners = new Set<() => void>();
@@ -219,20 +220,20 @@ function RowsPage() {
       <output aria-label="Open setting">{panel.openRow}</output>
       {!panel.wide && (
         <ClipPanel state={panel}>
-          <SummaryRows open={panel.openRow} onOpenChange={panel.setOpenRow}>
-            <SummaryRow value="a" icon="A" title="Alpha">
+          <SettingsRows openRow={panel.openRow} onOpenRowChange={panel.setOpenRow}>
+            <SettingsRow value="a" title="Alpha">
               <button type="button">First control</button>
-            </SummaryRow>
-            <SummaryRow value="b" icon="B" title="Beta">
+            </SettingsRow>
+            <SettingsRow value="b" title="Beta">
               <button type="button">Second control</button>
-            </SummaryRow>
+            </SettingsRow>
             {/* A setting the header draws no panel for here, as when live sync's badge is gone. */}
-            <SummaryRow value="devices" icon="D" title="Devices">
+            <SettingsRow value="devices" title="Devices">
               <div {...panelPart("devices")}>
                 <button type="button">Device control</button>
               </div>
-            </SummaryRow>
-          </SummaryRows>
+            </SettingsRow>
+          </SettingsRows>
         </ClipPanel>
       )}
     </LocaleProvider>

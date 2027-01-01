@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <style>
-    .tile { fill: #4e3ac1; }
+    .tile { fill: #046c68; }
     .mark { stroke: #ffffff; }
-    .clip { fill: #ffffff; stroke: #4e3ac1; }
+    .clip { fill: #ffffff; stroke: #046c68; }
     @media (prefers-color-scheme: dark) {
-      .tile { fill: #a6a1fd; }
-      .mark { stroke: #19123d; }
-      .clip { fill: #19123d; stroke: #a6a1fd; }
+      .tile { fill: #42d2c3; }
+      .mark { stroke: #02201e; }
+      .clip { fill: #02201e; stroke: #42d2c3; }
     }
   </style>
   <rect class="tile" x="3" y="5" width="26" height="26" rx="6.5" />

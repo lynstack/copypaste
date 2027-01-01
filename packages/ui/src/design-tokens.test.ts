@@ -6,6 +6,7 @@ import {
   PRIMARY_HOVER,
   PRIMARY_TINTS,
   TEXT_ON,
+  TINTED_SURFACES,
 } from "./testing/design-tokens.ts";
 
 const THEMES = ["light", "dark"] as const;
@@ -41,12 +42,14 @@ describe("design tokens", () => {
     (theme) => {
       const tokens = designTokens()[theme];
       const [primary, text] = [tokens.primary ?? "", tokens["primary-foreground"] ?? ""];
-      for (const surface of TEXT_ON.primary ?? []) {
-        const under = tokens[surface] ?? "";
+      for (const surface of TINTED_SURFACES) {
         for (const alpha of PRIMARY_TINTS) {
-          const ratio = contrast(primary, over(primary, alpha, under));
+          const ratio = contrast(primary, over(primary, alpha, tokens[surface] ?? ""));
           expect(ratio, `primary on its ${alpha} over ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
+      }
+      for (const surface of TEXT_ON.primary ?? []) {
+        const under = tokens[surface] ?? "";
         const hover = contrast(text, over(primary, PRIMARY_HOVER, under));
         expect(hover, `primary-foreground on its hover over ${surface}`).toBeGreaterThanOrEqual(
           4.5,

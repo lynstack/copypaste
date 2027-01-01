@@ -17,12 +17,10 @@ export function themeTokens(css: string): ThemeTokens {
   return { light: tokens(css.slice(0, dark)), dark: tokens(css.slice(dark)) };
 }
 
-/** The design tokens, as gom's violet theme, which `styles.css` takes, defines them. */
+/** The design tokens, as gom's teal theme, which `styles.css` takes, defines them. */
 export function designTokens(): ThemeTokens {
-  const binding = createRequire(import.meta.url).resolve("@lynstack/gom-react/themes/violet.css");
-  const theme = createRequire(realpathSync(binding)).resolve(
-    "@lynstack/gom-core/themes/violet.css",
-  );
+  const binding = createRequire(import.meta.url).resolve("@lynstack/gom-react/themes/teal.css");
+  const theme = createRequire(realpathSync(binding)).resolve("@lynstack/gom-core/themes/teal.css");
   return themeTokens(readFileSync(theme, "utf8").split("@theme")[0] ?? "");
 }
 
@@ -38,7 +36,7 @@ export const TEXT_ON: Record<string, string[]> = {
   "secondary-foreground": ["secondary"],
   "accent-foreground": ["accent"],
   "primary-foreground": ["primary"],
-  primary: ["background", "card", "secondary"],
+  primary: ["background", "card", "popover", "secondary"],
   destructive: ["background", "card"],
   "destructive-foreground": ["destructive"],
   "warning-foreground": ["warning", "background", "card"],
@@ -46,11 +44,13 @@ export const TEXT_ON: Record<string, string[]> = {
 };
 
 /**
- * How opaque the primary color is laid under primary text (`bg-primary/10`, `/15`), and under its
- * own text as a button is hovered (`hover:bg-primary/90`), over each surface primary text is drawn
- * on (`TEXT_ON.primary`).
+ * How opaque the primary color is laid under primary text (`bg-primary/10`, `/15`), over each of
+ * `TINTED_SURFACES`; and under its own text as a button is hovered (`hover:bg-primary/90`), over
+ * each surface primary text is drawn on (`TEXT_ON.primary`).
  */
 export const PRIMARY_TINTS = [0.1, 0.15];
+/** The surfaces a page is made of, as gom's: no tint is laid on a control's own fill. */
+export const TINTED_SURFACES = ["background", "card", "popover"];
 export const PRIMARY_HOVER = 0.9;
 
 /** Each opacity `files` lay the primary color at (`bg-primary/10` is 0.1), once, in order. */

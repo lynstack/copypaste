@@ -17,22 +17,25 @@ export const BRAND_MIN_CONTRAST = 4.5;
  */
 export const PRIMARY_TEXT_SURFACES = {
   light: {
-    background: "oklch(0.984 0.002 280)",
-    card: "oklch(1 0 0)",
-    secondary: "oklch(0.962 0.004 280)",
+    background: "oklch(0.968 0.006 256)",
+    card: "oklch(0.998 0.001 256)",
+    popover: "oklch(0.998 0.001 256)",
+    secondary: "oklch(0.938 0.009 256)",
   },
   dark: {
-    background: "oklch(0.17 0.006 280)",
-    card: "oklch(0.205 0.006 280)",
-    secondary: "oklch(0.255 0.006 280)",
+    background: "oklch(0.222 0.016 256)",
+    card: "oklch(0.268 0.02 256)",
+    popover: "oklch(0.318 0.024 256)",
+    secondary: "oklch(0.37 0.026 256)",
   },
 } as const satisfies Record<Theme, Record<string, string>>;
 
 /**
- * The text a brand color holds, whichever reads best on it: the light theme's card and the dark
- * theme's background. A color that reads on the one as text holds it as text in turn.
+ * The text a brand color holds, whichever reads best on it: white, and the dark theme's
+ * background. A color that reads on the light theme's card, or on that background, as text holds
+ * one of them as text in turn.
  */
-const TEXT_ON_BRAND = [PRIMARY_TEXT_SURFACES.light.card, PRIMARY_TEXT_SURFACES.dark.background];
+const TEXT_ON_BRAND = ["oklch(1 0 0)", PRIMARY_TEXT_SURFACES.dark.background];
 
 /** The text color that reads best on `color`. */
 const textOn = (color: string): string =>
@@ -51,6 +54,9 @@ const ratioText = (ratio: number) => `${(Math.floor(ratio * 10) / 10).toFixed(1)
 export const PRIMARY_TINTS = [0.1, 0.15] as const;
 export const PRIMARY_HOVER = 0.9;
 
+/** The surfaces a tint is laid on: `TINTED_SURFACES` in `@copypaste/ui/testing`, kept equal too. */
+export const TINTED_SURFACES = ["background", "card", "popover"] as const;
+
 const percent = (alpha: number) => `${Math.round(alpha * 100)}%`;
 
 /** Each pair a brand color must hold apart in `theme`: text and what it is drawn on, named. */
@@ -62,10 +68,10 @@ function pairs(color: string, theme: Theme): { text: string; on: string; where: 
       on: value,
       where: `reads %s on the ${theme} theme's ${surface}`,
     })),
-    ...surfaces.flatMap(([surface, value]) =>
+    ...TINTED_SURFACES.flatMap((surface) =>
       PRIMARY_TINTS.map((alpha) => ({
         text: color,
-        on: over(color, alpha, value),
+        on: over(color, alpha, PRIMARY_TEXT_SURFACES[theme][surface]),
         where: `reads %s on itself at ${percent(alpha)} over the ${theme} theme's ${surface}`,
       })),
     ),

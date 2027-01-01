@@ -80,9 +80,7 @@ export function useClipPanel(focusWhenGone: RefObject<HTMLElement | null>) {
   const takeRowToFocus = () => {
     const row = rowToFocus.current;
     rowToFocus.current = null;
-    return row === null
-      ? null
-      : document.querySelector<HTMLElement>(`[data-summary-row="${CSS.escape(row)}"]`);
+    return row === null ? null : findInSettings({ owner: row, at: "line" });
   };
   const dialog = useSheet({
     // The trap would select a field's text, which the next key typed would replace.

@@ -202,8 +202,8 @@ catalogs:
       specifier: 2.0.0
       version: 2.0.0
     '@lynstack/gom-react':
-      specifier: 0.3.0
-      version: 0.3.0
+      specifier: 0.5.0
+      version: 0.5.0
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
@@ -726,7 +726,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@supabase/postgrest-js':
         specifier: ^2.119.2
         version: 2.120.1
@@ -1365,7 +1365,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -1576,7 +1576,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
     devDependencies:
       '@copypaste/eslint-config':
         specifier: workspace:*
@@ -2829,13 +2829,13 @@ packages:
   '@lynstack/class-recipe@2.0.0':
     resolution: {integrity: sha512-oHTUl1NvBT4HCAPXV6mjzuqGVOWsrLVN6fn8YSBLYlpaZHclrF27kRgKZz+DQCA58WZ/P3DFq0Rrt75l0HENtw==}
 
-  '@lynstack/gom-core@0.3.0':
-    resolution: {integrity: sha512-4tPzzERJrwjcp5cpqC0Ko5RnmbId8CC9BhrtXIACmTGqYM+1DtBnTWQ3UGbycruomWiwFvl9o3vu20oJ9QKDvA==}
+  '@lynstack/gom-core@0.5.0':
+    resolution: {integrity: sha512-gpL2SB2dP3oPZxm98HUpaO7gdGW5zrfICn+z1PF9l5KypCTkotYUViioiFf50zgfAVgxaztZMNDkL7rTBWDoww==}
     peerDependencies:
       tailwindcss: ^4.3.5
 
-  '@lynstack/gom-react@0.3.0':
-    resolution: {integrity: sha512-+DR9QbsYsgHdCi63+ZdXFqu2TyGSHKxESu5Tnbicaojt4KKH1R9Qpmc4kcQksLBnS3ZspADXfnYmJU94t/aTSQ==}
+  '@lynstack/gom-react@0.5.0':
+    resolution: {integrity: sha512-zyTwzUMgnTUAltpfki2W8Kf6KxIoeup8SZOgtdUEyqnNND/n2irIMiA/22kOqFAJE7yVYxH703vOl5UVbtTmbQ==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -3704,6 +3704,15 @@ packages:
 
   '@tailwindcss/turbopack@4.3.5':
     resolution: {integrity: sha512-0f0rOTyz4yGtPzpSiIP3ppAaYtMnQbGnEsHPGK4Yy8wNbE4xZWlNPjWtD6oyXvQZTg2N0XF4BZEhfsgvJe889g==}
+
+  '@tanstack/react-virtual@3.15.7':
+    resolution: {integrity: sha512-d3+QdklZVIhdq4jWveW15ggk9BcV0KMH5zgUuMT2grOf8UuZv0Mt+F5jIISPCIQZGE6xHY7dTCOOo7DERiNZEA==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  '@tanstack/virtual-core@3.22.5':
+    resolution: {integrity: sha512-S29PH98XNywoUuA0nTIu17KFoxWEfz6LqerMTIoSW8UPzWlgZcIixgUd1EgaOpVXOrL3epcOSX75TplSlMal+w==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -7950,15 +7959,16 @@ snapshots:
     dependencies:
       '@lynstack/recipe': 2.0.0
 
-  '@lynstack/gom-core@0.3.0(tailwindcss@4.3.5)':
+  '@lynstack/gom-core@0.5.0(tailwindcss@4.3.5)':
     dependencies:
       '@lynstack/class-recipe': 2.0.0
       tailwindcss: 4.3.5
 
-  '@lynstack/gom-react@0.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+  '@lynstack/gom-react@0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
       '@ark-ui/react': 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lynstack/gom-core': 0.3.0(tailwindcss@4.3.5)
+      '@lynstack/gom-core': 0.5.0(tailwindcss@4.3.5)
+      '@tanstack/react-virtual': 3.15.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       tailwindcss: 4.3.5
@@ -8579,6 +8589,14 @@ snapshots:
       '@tailwindcss/node': 4.3.5
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
+
+  '@tanstack/react-virtual@3.15.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@tanstack/virtual-core': 3.22.5
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@tanstack/virtual-core@3.22.5': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:

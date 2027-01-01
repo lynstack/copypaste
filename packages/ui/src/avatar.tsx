@@ -1,4 +1,5 @@
 export { Avatar } from "@lynstack/gom-react/avatar";
+export { AvatarGroup } from "@lynstack/gom-react/avatar-group";
 export type { AvatarIdentity } from "@lynstack/gom-react/avatar";
 
 /** The identity colors an avatar's ring takes. */

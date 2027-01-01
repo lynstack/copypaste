@@ -6,7 +6,7 @@ import { PANEL_ROW } from "./panel-rows";
 /** A setting's controls, marked as each place marks them, after a row's line. */
 function drawSettings() {
   document.body.innerHTML = `
-    <button data-summary-row="${PANEL_ROW.encryption}">Encryption</button>
+    <div data-settings-row="${PANEL_ROW.encryption}"><button>Encryption</button></div>
     <div ${Object.entries(panelPart(PANEL_ROW.encryption))
       .map(([name, value]) => `${name}="${value}"`)
       .join(" ")}>
@@ -15,7 +15,7 @@ function drawSettings() {
       <button>Generate one</button>
     </div>`;
   return {
-    line: document.querySelector("[data-summary-row]") as HTMLElement,
+    line: document.querySelector("[data-settings-row] button") as HTMLElement,
     field: document.querySelector("input") as HTMLElement,
     generate: document.querySelectorAll("button")[1] as HTMLElement,
   };

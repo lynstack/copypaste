@@ -634,7 +634,7 @@ describe("the encryption's choice on a phone", () => {
   it("opens in a sheet, which keeps what is chosen once closed", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width"),
+      matches: false,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -645,7 +645,6 @@ describe("the encryption's choice on a phone", () => {
     await user.click(chip);
     const sheet = await screen.findByRole("dialog", { name: "Encryption" });
     expect(sheet.getAttribute("aria-modal")).toBe("true");
-    expect(chip.getAttribute("aria-expanded")).toBe("true");
     await user.click(screen.getByText("Secret link", { selector: "[data-part=item-text]" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

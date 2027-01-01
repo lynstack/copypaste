@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useSiteLimits } from "#/shared/api";
 import { formatSize, useLocale, useMessages } from "#/shared/i18n";
 import type { ChannelDevice } from "#/shared/realtime";
-import { Button } from "#/shared/ui";
+import { Button, RadioGroup } from "#/shared/ui";
 import { FLOATING_CARD } from "./transfer-prompt";
 import { useCardFocus } from "./use-card-focus";
 import type { Picking } from "./use-direct-transfers";
@@ -75,28 +75,16 @@ export function TransferPicker({
         </div>
       </div>
       {devices.length > 0 ? (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {t.pickTitle}
-          </legend>
-          {devices.map((d) => (
-            <label
-              key={d.key}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 has-checked:border-primary has-checked:bg-primary/10"
-            >
-              <input
-                type="radio"
-                name={titleId}
-                checked={shown === d.key}
-                onChange={() => setChosen(d.key)}
-                className="accent-primary"
-              />
-              <span className="min-w-0 truncate font-medium">
-                {d.device || m.clip.devices.unknown}
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <RadioGroup
+          variant="card"
+          label={t.pickTitle}
+          value={shown ?? undefined}
+          onValueChange={setChosen}
+          options={devices.map(({ key, device }) => ({
+            value: key,
+            label: device || m.clip.devices.unknown,
+          }))}
+        />
       ) : (
         <div className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3">
           <ClipQrCode url={url} compact />

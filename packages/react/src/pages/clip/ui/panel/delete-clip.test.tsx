@@ -34,6 +34,12 @@ function setup(onDelete: () => Promise<unknown> = vi.fn(async () => {})) {
   return { user: userEvent.setup(), opened };
 }
 
+/** Ends `element`'s animation, by both names React may listen for: jsdom has no AnimationEvent. */
+const slid = (element: HTMLElement) => {
+  for (const type of ["animationend", "webkitAnimationEnd"])
+    fireEvent(element, new Event(type, { bubbles: true }));
+};
+
 describe("DeleteClip", () => {
   it("says first what deleting does, and deletes once confirmed", async () => {
     const onDelete = vi.fn(async () => {});
@@ -55,14 +61,14 @@ describe("DeleteClip", () => {
     Object.assign(HTMLElement.prototype, { scrollIntoView: scrolled });
     onTestFinished(() => void Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
     const { user } = setup();
-    const slid = (propertyName: string) => fireEvent.transitionEnd(line(), { propertyName });
     await user.click(line());
-    slid("opacity");
+    const region = screen.getByRole("region", { name: /^Delete clip/ });
+    slid(confirm());
     expect(scrolled).not.toHaveBeenCalled();
-    slid("grid-template-rows");
+    slid(region);
     expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest", behavior: "smooth" });
     await user.click(cancelButton());
-    slid("grid-template-rows");
+    slid(region);
     expect(scrolled).toHaveBeenCalledOnce();
   });
 
@@ -70,7 +76,7 @@ describe("DeleteClip", () => {
     const { user } = setup();
     await user.click(line());
     await user.click(screen.getByRole("button", { name: "Open another row" }));
-    expect(screen.queryByText(ASKED)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(ASKED)).toBeNull());
   });
 
   it("deletes once and stays open while the clip is being deleted, to answer again if it isn't", async () => {
