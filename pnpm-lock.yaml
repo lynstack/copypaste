@@ -202,8 +202,8 @@ catalogs:
       specifier: 2.0.0
       version: 2.0.0
     '@lynstack/gom-react':
-      specifier: 0.5.0
-      version: 0.5.0
+      specifier: 0.6.0
+      version: 0.6.0
     '@opentelemetry/api':
       specifier: 1.10.0
       version: 1.10.0
@@ -726,7 +726,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       '@supabase/postgrest-js':
         specifier: ^2.119.2
         version: 2.120.1
@@ -1365,7 +1365,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -1576,7 +1576,7 @@ importers:
         version: 2.0.0
       '@lynstack/gom-react':
         specifier: 'catalog:'
-        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+        version: 0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
     devDependencies:
       '@copypaste/eslint-config':
         specifier: workspace:*
@@ -2829,13 +2829,13 @@ packages:
   '@lynstack/class-recipe@2.0.0':
     resolution: {integrity: sha512-oHTUl1NvBT4HCAPXV6mjzuqGVOWsrLVN6fn8YSBLYlpaZHclrF27kRgKZz+DQCA58WZ/P3DFq0Rrt75l0HENtw==}
 
-  '@lynstack/gom-core@0.5.0':
-    resolution: {integrity: sha512-gpL2SB2dP3oPZxm98HUpaO7gdGW5zrfICn+z1PF9l5KypCTkotYUViioiFf50zgfAVgxaztZMNDkL7rTBWDoww==}
+  '@lynstack/gom-core@0.6.0':
+    resolution: {integrity: sha512-OJQ8cBZF8SXDzPrvQWnYkhbUDx0400EgKOh89I2UuMiac+pIoRhTIjBJHszrQnQy5eCWqtaX8c6kBhv7AXdBNA==}
     peerDependencies:
       tailwindcss: ^4.3.5
 
-  '@lynstack/gom-react@0.5.0':
-    resolution: {integrity: sha512-zyTwzUMgnTUAltpfki2W8Kf6KxIoeup8SZOgtdUEyqnNND/n2irIMiA/22kOqFAJE7yVYxH703vOl5UVbtTmbQ==}
+  '@lynstack/gom-react@0.6.0':
+    resolution: {integrity: sha512-UUKCynyrAJiJ99Lhz4Ml9Aro5fFQAwxHLgFVdMG76rq0jFNj9zMIoSN8JI583dJmn+DlnkuBwBULb18iPUYgvQ==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -7959,15 +7959,15 @@ snapshots:
     dependencies:
       '@lynstack/recipe': 2.0.0
 
-  '@lynstack/gom-core@0.5.0(tailwindcss@4.3.5)':
+  '@lynstack/gom-core@0.6.0(tailwindcss@4.3.5)':
     dependencies:
       '@lynstack/class-recipe': 2.0.0
       tailwindcss: 4.3.5
 
-  '@lynstack/gom-react@0.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
+  '@lynstack/gom-react@0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)':
     dependencies:
       '@ark-ui/react': 5.40.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@lynstack/gom-core': 0.5.0(tailwindcss@4.3.5)
+      '@lynstack/gom-core': 0.6.0(tailwindcss@4.3.5)
       '@tanstack/react-virtual': 3.15.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

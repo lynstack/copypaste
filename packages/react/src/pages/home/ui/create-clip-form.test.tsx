@@ -645,6 +645,7 @@ describe("the encryption's choice on a phone", () => {
     await user.click(chip);
     const sheet = await screen.findByRole("dialog", { name: "Encryption" });
     expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(chip.getAttribute("aria-expanded")).toBe("true");
     await user.click(screen.getByText("Secret link", { selector: "[data-part=item-text]" }));
     await user.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

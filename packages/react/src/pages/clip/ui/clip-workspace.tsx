@@ -84,10 +84,8 @@ export function ClipWorkspace({
 
   // Unknown limits offer files: the server refuses them on a site that takes none.
   const offersFiles = limits === null || takesFiles(limits);
-  const { dragging, dropTarget } = useFileDrop(
-    (dropped) => attach(dropped),
-    editing && offersFiles,
-  );
+  const pageRef = useRef<HTMLElement>(null);
+  const { dragging } = useFileDrop(pageRef, (dropped) => attach(dropped), editing && offersFiles);
 
   const title = pageTitle(clipTitle(slug));
   // The clip's link, whose name no request carries: what Copy link, Share and the QR code give,
@@ -143,9 +141,9 @@ export function ClipWorkspace({
 
   return (
     <main
+      ref={pageRef}
       className={workspace({ bottomBar: offersSharing })}
       data-keyboard={typingOnTouch || undefined}
-      {...dropTarget}
     >
       {dragging && (
         <div className="pointer-events-none absolute inset-2 z-30 grid place-items-center rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium">

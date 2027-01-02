@@ -44,13 +44,13 @@ describe("design tokens", () => {
       const [primary, text] = [tokens.primary ?? "", tokens["primary-foreground"] ?? ""];
       for (const surface of TINTED_SURFACES) {
         for (const alpha of PRIMARY_TINTS) {
-          const ratio = contrast(primary, over(primary, alpha, tokens[surface] ?? ""));
+          const ratio = contrast(primary, over(primary, tokens[surface] ?? "", alpha));
           expect(ratio, `primary on its ${alpha} over ${surface}`).toBeGreaterThanOrEqual(4.5);
         }
       }
       for (const surface of TEXT_ON.primary ?? []) {
         const under = tokens[surface] ?? "";
-        const hover = contrast(text, over(primary, PRIMARY_HOVER, under));
+        const hover = contrast(text, over(primary, under, PRIMARY_HOVER));
         expect(hover, `primary-foreground on its hover over ${surface}`).toBeGreaterThanOrEqual(
           4.5,
         );

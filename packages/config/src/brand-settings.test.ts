@@ -98,6 +98,11 @@ describe("readBrand", () => {
       "oklch(1.2.3 0 0)",
       "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
     ],
+    [
+      "light",
+      "oklch(0.45 0.08 175 / 50%)",
+      "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
+    ],
     ["dark", "red", "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)"],
     [
       "light",

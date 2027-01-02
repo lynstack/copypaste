@@ -1,5 +1,5 @@
 import type { BrandTokens, Theme } from "@copypaste/ui/brand";
-import { contrast, inSrgbGamut, isColor, over } from "@copypaste/ui/color";
+import { alphaOf, contrast, inSrgbGamut, isColor, over } from "@copypaste/ui/color";
 import * as v from "valibot";
 import { optional, readSettings } from "./read-settings.ts";
 import { UNSET, type Source } from "./source.ts";
@@ -59,6 +59,9 @@ export const TINTED_SURFACES = ["background", "card", "popover"] as const;
 
 const percent = (alpha: number) => `${Math.round(alpha * 100)}%`;
 
+/** Whether `color` is one the site can be branded in: a surface shows through none. */
+const isBrandColor = (color: string) => isColor(color) && alphaOf(color) === 1;
+
 /** Each pair a brand color must hold apart in `theme`: text and what it is drawn on, named. */
 function pairs(color: string, theme: Theme): { text: string; on: string; where: string }[] {
   const surfaces = Object.entries(PRIMARY_TEXT_SURFACES[theme]);
@@ -71,13 +74,13 @@ function pairs(color: string, theme: Theme): { text: string; on: string; where: 
     ...TINTED_SURFACES.flatMap((surface) =>
       PRIMARY_TINTS.map((alpha) => ({
         text: color,
-        on: over(color, alpha, PRIMARY_TEXT_SURFACES[theme][surface]),
+        on: over(color, PRIMARY_TEXT_SURFACES[theme][surface], alpha),
         where: `reads %s on itself at ${percent(alpha)} over the ${theme} theme's ${surface}`,
       })),
     ),
     ...surfaces.map(([surface, value]) => ({
       text: textOn(color),
-      on: over(color, PRIMARY_HOVER, value),
+      on: over(color, value, PRIMARY_HOVER),
       where: `holds its text at %s once hovered, at ${percent(PRIMARY_HOVER)} over the ${theme} theme's ${surface}`,
     })),
   ];
@@ -110,12 +113,12 @@ const BrandColor = (theme: Theme) =>
   v.pipe(
     v.string(),
     v.check(
-      isColor,
+      isBrandColor,
       "must be a color in hex, e.g. #006b55, or in OKLCH, e.g. oklch(0.45 0.08 175)",
     ),
     v.rawCheck(({ dataset, addIssue }) => {
       // The check before it already refused a value that isn't a color.
-      if (!dataset.typed || !isColor(dataset.value)) return;
+      if (!dataset.typed || !isBrandColor(dataset.value)) return;
       const problem = brandProblem(dataset.value, theme);
       if (problem !== null) addIssue({ message: problem });
     }),

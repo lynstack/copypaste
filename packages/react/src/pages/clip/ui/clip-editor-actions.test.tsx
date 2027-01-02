@@ -51,6 +51,15 @@ describe("ClipEditor actions", () => {
     await a.findText(/files weren't attached/i);
   });
 
+  it("attaches a file dropped on the editor itself, which reads none into its text", async () => {
+    const { a } = await openTwoTabs();
+    const text = a.text();
+    const file = new File(["hi"], "dropped.txt", { type: "text/plain" });
+    fireEvent.drop(a.field(), { dataTransfer: { files: [file], types: ["Files"] } });
+    await a.findText("dropped.txt");
+    expect(a.text()).toBe(text);
+  });
+
   it("shows an encrypted upload's progress against the file's own size", async () => {
     handOverKey();
     world.clip = clipFixture({ encrypted: true, keyId: "keyidkeyidkeyid0", content: "enc:hello" });
