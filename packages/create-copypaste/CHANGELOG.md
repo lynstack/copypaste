@@ -1,5 +1,14 @@
 # @lynstack/create-copypaste
 
+## 0.9.0
+
+### Minor Changes
+
+- 4a7196f: A new site takes the teal theme of [Gốm](https://github.com/lynstack/gom) 0.6 in place of violet: its
+  tab icons, and the app's own colors and logo.
+
+  What a host that exists may change is in the changelog of `@lynstack/copypaste`.
+
 ## 0.8.0
 
 No changes in this release.
