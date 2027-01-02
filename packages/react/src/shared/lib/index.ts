@@ -10,6 +10,7 @@ export { useMatchesMedia } from "./browser/media-query";
 export { answerNewClip, requestNewClip } from "./browser/new-clip-request";
 export { prefersStill, scrollToShow } from "./browser/scroll-to-show";
 export { registerServiceWorker } from "./browser/service-worker";
+export { useTypedBeforeHydration } from "./browser/typed-before-hydration";
 export { DEVICE_NAME_SEPARATOR, deviceName } from "./format/device-name";
 export { FILE_KINDS, fileKind, type FileKind, type FileKindName } from "./format/file-kind";
 export { nameScreenshot } from "./format/screenshot-name";

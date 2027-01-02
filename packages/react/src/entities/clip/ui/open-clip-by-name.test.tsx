@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { setClientConfig, SHORT_SLUG_WARNING_LENGTH } from "#/shared/config";
 import { useRouter } from "#/shared/navigation";
@@ -103,6 +104,15 @@ describe("OpenClipByName", () => {
     fireEvent.change(field, { target: { value: "Fine Name" } });
     fireEvent.submit(field);
     expect(useRouter().push).toHaveBeenCalledExactlyOnceWith(page);
+  });
+
+  it("opens the name typed before the page's scripts ran", () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<OpenClipByName layout="row" />);
+    screen.getByRole<HTMLInputElement>("textbox").value = "typed-early";
+    render(<OpenClipByName layout="row" />, { container, hydrate: true });
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(useRouter().push).toHaveBeenCalledExactlyOnceWith("/clip#typed-early");
   });
 
   it("empties the field and tells its caller once it opened a clip", () => {

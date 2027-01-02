@@ -3,10 +3,11 @@
 import { clipAddressPath } from "@copypaste/core/clip-link";
 import { isValidSlug, normalizeSlug } from "@copypaste/core/slug";
 import { cva } from "@lynstack/class-recipe";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { prefetchClip } from "#/shared/api";
 import { pagePath, SHORT_SLUG_WARNING_LENGTH } from "#/shared/config";
 import { richText, useMessages, type Messages } from "#/shared/i18n";
+import { useTypedBeforeHydration } from "#/shared/lib";
 import { useRouter } from "#/shared/navigation";
 import { Button, FLOATING_PANEL, fieldText, OVERLAY_LAYER } from "#/shared/ui";
 
@@ -74,6 +75,8 @@ export function OpenClipByName({
   const fieldId = `${id}-name`;
   const hintId = `${id}-hint`;
   const [name, setName] = useState("");
+  const fieldRef = useRef<HTMLInputElement>(null);
+  useTypedBeforeHydration(fieldRef, setName);
   const slug = normalizeSlug(name);
   const valid = isValidSlug(slug);
   const typed = name.trim() !== "";
@@ -89,6 +92,8 @@ export function OpenClipByName({
   return (
     <form
       className={openClipForm({ layout })}
+      // Before the scripts run, a submit does nothing: a reload would lose the name.
+      method="dialog"
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
@@ -119,8 +124,10 @@ export function OpenClipByName({
             #
           </span>
           <input
+            ref={fieldRef}
             id={fieldId}
             value={name}
+            autoComplete="off"
             onChange={(e) => setName(e.target.value)}
             placeholder={field.placeholder}
             aria-label={field.name}

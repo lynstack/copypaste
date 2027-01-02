@@ -4,6 +4,7 @@ import { TEST_SITE_LIMITS } from "@copypaste/protocol/cases";
 import { defined } from "@copypaste/vitest-config";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type * as SharedApi from "#/shared/api";
 import { RESEND_BASE_MS, takeClip } from "#/shared/api";
@@ -84,6 +85,16 @@ async function renderForm() {
 }
 
 describe("CreateClipForm", () => {
+  it("creates the clip with the text typed before the page's scripts ran", async () => {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = renderToString(<CreateClipForm />);
+    screen.getByLabelText<HTMLTextAreaElement>("Text to share").value = "typed early";
+    render(<CreateClipForm />, { container, hydrate: true });
+    await screen.findByText(/Paste or drop files to attach them/);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Create clip" }));
+    await waitFor(() => expect(saved()).toMatchObject([{ content: "typed early" }]));
+  });
+
   it("asks before the page is left while it holds words not yet in a clip", async () => {
     const user = userEvent.setup();
     await renderForm();

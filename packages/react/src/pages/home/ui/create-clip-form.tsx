@@ -6,7 +6,13 @@ import { pastedAs, TextSize, textOverLimit, useNewPassphrase } from "#/entities/
 import { useSiteLimits } from "#/shared/api";
 import { offersLifetime, takesFiles, type Lifetime } from "#/shared/config";
 import { formatSize, useLocale, useMessages, useSay, type ShownWords } from "#/shared/i18n";
-import { answerNewClip, errorMessage, prefersStill, scrollToShow } from "#/shared/lib";
+import {
+  answerNewClip,
+  errorMessage,
+  prefersStill,
+  scrollToShow,
+  useTypedBeforeHydration,
+} from "#/shared/lib";
 import {
   Button,
   cardRecipe,
@@ -70,6 +76,7 @@ export function CreateClipForm() {
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
+  useTypedBeforeHydration(textRef, setText);
   // The header's New clip, pressed here or on the way here, brings the caret to the paste box.
   useEffect(() => answerNewClip(() => showPasteBox(formRef.current, textRef.current)), []);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -178,6 +185,8 @@ export function CreateClipForm() {
           // Where a file dragged over the page would land.
           className: cx("relative", dragging && "outline-2 -outline-offset-1 outline-primary"),
         })}
+        // Before the scripts run, a submit does nothing: a reload would lose the text.
+        method="dialog"
         onSubmit={(e) => {
           e.preventDefault();
           void create();
@@ -191,6 +200,8 @@ export function CreateClipForm() {
           ref={textRef}
           id="new-clip"
           value={text}
+          // The browser would restore the text on Back, without the encryption chosen for it.
+          autoComplete="off"
           readOnly={busy}
           onChange={(e) => {
             setText(e.target.value);
