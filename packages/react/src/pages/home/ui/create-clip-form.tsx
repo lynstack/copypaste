@@ -86,11 +86,15 @@ export function CreateClipForm() {
     submitRef,
   });
   // What is added while a clip is created would go once it is: the clip took what was there.
-  const { dragging, dropTarget } = useFileDrop((files) => {
-    if (busy) return;
-    attachments.attach(files);
-    intake.keepFilled();
-  }, !busy && offersFiles);
+  const { dragging } = useFileDrop(
+    formRef,
+    (files) => {
+      if (busy) return;
+      attachments.attach(files);
+      intake.keepFilled();
+    },
+    !busy && offersFiles,
+  );
 
   useAnnouncement(intake.added > 0 ? m.home.shared.added : "", { key: intake.added });
 
@@ -174,7 +178,6 @@ export function CreateClipForm() {
           // Where a file dragged over the page would land.
           className: cx("relative", dragging && "outline-2 -outline-offset-1 outline-primary"),
         })}
-        {...dropTarget}
         onSubmit={(e) => {
           e.preventDefault();
           void create();
