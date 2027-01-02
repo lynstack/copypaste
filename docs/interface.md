@@ -59,6 +59,9 @@ by the app's own names, and adds what a design system has no reason to hold: a b
 - A button whose work is in flight, and those beside it, take `Button`'s `busy`, never `disabled`:
   Chrome and Firefox drop the focus of a focused button once it is disabled. `disabled` is for a
   button with nothing to do yet (an empty field).
+- A field the server renders can be typed in before the page's scripts run, and React then erases
+  it. It keeps what was typed through `useTypedBeforeHydration` (`shared/lib`), with
+  `autoComplete="off"`, and its form takes `method="dialog"`, whose submit does nothing until then.
 
 ## Colors
 
