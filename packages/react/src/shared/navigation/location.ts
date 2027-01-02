@@ -16,6 +16,16 @@ export function subscribeToLocation(onChange: () => void): () => void {
   };
 }
 
+/**
+ * Whether `path` is another address of the page shown: its pathname, with any other query or
+ * fragment. False for the very address shown, where there is nowhere to move.
+ */
+export function isPageShown(path: string): boolean {
+  const { href, pathname } = window.location;
+  const to = new URL(path, href);
+  return to.pathname === pathname && to.href !== href;
+}
+
 function tellListeners() {
   for (const listener of listeners) listener();
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { createContext, use, type ComponentType, type ReactNode } from "react";
+import { isPageShown, pushLocation } from "./location";
 
 /** How the page moves to another of its paths. */
 export type Router = {
-  /** Shows `path`, adding it to the history. */
+  /** Shows `path`, adding it to the history, unless it is the address shown. */
   push: (path: string) => void;
   /** Loads what `path` needs ahead of a `push`, where the host can. */
   prefetch: (path: string) => void;
@@ -44,9 +45,17 @@ export function NavigationProvider({
   return <NavigationContext value={navigation}>{children}</NavigationContext>;
 }
 
-/** The host's router. */
+/**
+ * The host's router, but for a path of the page already shown (`isPageShown`), as from one clip to
+ * another: that moves by `pushLocation`, as a host's router may tell nobody that the fragment
+ * changed (Next.js's fires no event), and the page would go on showing what it did.
+ */
 export function useRouter(): Router {
-  return use(NavigationContext).useRouter();
+  const host = use(NavigationContext).useRouter();
+  return {
+    push: (path) => (isPageShown(path) ? pushLocation(path) : host.push(path)),
+    prefetch: (path) => host.prefetch(path),
+  };
 }
 
 /** A link to one of the page's paths, as the host renders one. */
