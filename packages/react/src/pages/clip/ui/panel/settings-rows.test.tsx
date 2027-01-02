@@ -50,13 +50,18 @@ describe("SettingsRows", () => {
 
   it("keeps a closing row's controls, inert, until gom hides them, shut", async () => {
     const user = userEvent.setup();
-    render(<Rows />);
+    // As a browser's, which slides before it hides. In a sheet: gom clears the element's own.
+    render(
+      <>
+        <style>{"[role=region] { animation-name: slide }"}</style>
+        <Rows />
+      </>,
+    );
     await user.click(line(/^Beta/));
     const region = await screen.findByRole("region", { name: /^Beta/ });
-    // As a browser's, which slides before it hides; jsdom animates nothing.
-    region.style.animationName = "slide";
     await user.click(line(/^Beta/));
-    await waitFor(() => expect(region.dataset.state).toBe("closed"));
+    // Set by gom once it waits for the slide to end.
+    await waitFor(() => expect(region.style.animationFillMode).toBe("forwards"));
     const closing = screen.getByRole("button", { name: "Second control", hidden: true });
     expect(closing.closest("[inert]")).not.toBeNull();
 
