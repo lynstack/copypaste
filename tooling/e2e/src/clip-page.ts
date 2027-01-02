@@ -196,7 +196,7 @@ export async function expectDevices(page: Page, count: number) {
   }
   await openClipPanel(page);
   await expect(page.getByRole("button", { name: /^Devices/ })).toContainText(counted);
-  await page.keyboard.press("Escape");
+  await closeClipPanel(page);
 }
 
 /**
